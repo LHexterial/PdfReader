@@ -1,6 +1,6 @@
 import { openDB } from 'idb';
 import type { DBSchema, IDBPDatabase } from 'idb';
-import type { PdfDocumentMeta, ReaderPreferences } from '../../types';
+import type { DictEntry, PdfDocumentMeta, ReaderPreferences, TranslationResult, TranslationSettings } from '../../types';
 import type { StorageAdapter } from '../../platform/storage';
 
 interface LexiDatabase extends DBSchema {
@@ -12,8 +12,9 @@ interface LexiDatabase extends DBSchema {
   documentBlobs: { key: string; value: Uint8Array<ArrayBuffer> };
   annotations: { key: string; value: unknown };
   vocab: { key: string; value: unknown };
-  translationCache: { key: string; value: unknown };
-  settings: { key: 'reader'; value: ReaderPreferences };
+  translationCache: { key: string; value: TranslationResult };
+  customDict: { key: string; value: DictEntry };
+  settings: { key: 'reader' | 'translation'; value: ReaderPreferences | TranslationSettings };
 }
 
 export const DB_NAME = 'lexipdf-db';
@@ -21,15 +22,18 @@ export const MAX_CACHED_PDF_SIZE = 40 * 1024 * 1024;
 let connection: Promise<IDBPDatabase<LexiDatabase>> | undefined;
 
 export function getDatabase() {
-  connection ??= openDB<LexiDatabase>(DB_NAME, 1, {
-    upgrade(db) {
-      db.createObjectStore('documents', { keyPath: 'id' })
-        .createIndex('byLastOpened', 'lastOpenedAt');
-      db.createObjectStore('documentBlobs');
-      db.createObjectStore('annotations');
-      db.createObjectStore('vocab');
-      db.createObjectStore('translationCache');
-      db.createObjectStore('settings');
+  connection ??= openDB<LexiDatabase>(DB_NAME, 2, {
+    upgrade(db, oldVersion) {
+      if (oldVersion < 1) {
+        db.createObjectStore('documents', { keyPath: 'id' })
+          .createIndex('byLastOpened', 'lastOpenedAt');
+        db.createObjectStore('documentBlobs');
+        db.createObjectStore('annotations');
+        db.createObjectStore('vocab');
+        db.createObjectStore('translationCache');
+        db.createObjectStore('settings');
+      }
+      if (oldVersion < 2) db.createObjectStore('customDict');
     },
     blocking() {
       void connection?.then((db) => db.close());
@@ -90,10 +94,28 @@ export const readerStorage: StorageAdapter = {
   },
 
   async readPreferences() {
-    return (await getDatabase()).get('settings', 'reader');
+    return await (await getDatabase()).get('settings', 'reader') as ReaderPreferences | undefined;
   },
 
   async writePreferences(preferences) {
     await (await getDatabase()).put('settings', preferences, 'reader');
+  },
+};
+
+export const translationStorage = {
+  async readSettings() {
+    return await (await getDatabase()).get('settings', 'translation') as TranslationSettings | undefined;
+  },
+  async writeSettings(settings: TranslationSettings) {
+    await (await getDatabase()).put('settings', settings, 'translation');
+  },
+  async readCache(key: string) {
+    return (await getDatabase()).get('translationCache', key);
+  },
+  async writeCache(key: string, result: TranslationResult) {
+    await (await getDatabase()).put('translationCache', result, key);
+  },
+  async clearCache() {
+    await (await getDatabase()).clear('translationCache');
   },
 };

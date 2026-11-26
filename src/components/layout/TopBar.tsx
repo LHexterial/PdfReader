@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import {
   BookOpen, BookOpenText, Check, ChevronDown, ChevronLeft, ChevronRight, Ellipsis,
-  File, FolderOpen, Minus, Moon, MoveHorizontal, PanelLeft, PanelRight, Plus, RotateCw, Scan, Search, Sun, X,
+  File, FolderOpen, Minus, Moon, MoveHorizontal, PanelLeft, PanelRight, Plus, RotateCw, Scan, Search, Settings2, Sun, X,
 } from 'lucide-react';
 import { clampScale, MAX_SCALE, MIN_SCALE, normalizeRotation } from '../../core/pdf/zoom';
 import { useReaderStore } from '../../store/useReaderStore';
+import { useTranslationActions } from '../../store/useTranslationStore';
 import type { ReadingTheme, Rotation } from '../../types';
 import { IconButton, Popover } from './controls';
 
@@ -20,6 +21,7 @@ export function BrandMark() {
 
 export function TopBar({ openPicker, openSearch }: { openPicker: () => void; openSearch: () => void }) {
   const { state, setPreferences, goToPage, closeDocument, setLeftTab } = useReaderStore();
+  const translations = useTranslationActions();
   const { preferences, currentPage, effectiveScale, opened } = state;
   const { leftSidebarOpen, rightInspectorOpen, theme, fitMode, viewMode, rotation, darkPdfInvert } = preferences;
   const count = opened?.docMeta.numPages ?? 1;
@@ -98,6 +100,7 @@ export function TopBar({ openPicker, openSearch }: { openPicker: () => void; ope
       </div>}
 
       <div className="toolbar-right">
+        <IconButton label="Translation settings" onClick={translations.openSettings}><Settings2 /></IconButton>
         {opened && <IconButton label="Find in document" aria-pressed={searchOpen}
           onClick={searchOpen ? () => setLeftTab('outline') : openSearch}><Search /></IconButton>}
         <Popover label="Reading theme" trigger={<><ThemeIcon /><span className="theme-label">{activeTheme.label}</span>

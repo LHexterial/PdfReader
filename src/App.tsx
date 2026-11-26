@@ -8,16 +8,19 @@ import { WelcomeScreen } from './components/layout/WelcomeScreen';
 import { IconButton } from './components/layout/controls';
 import { lazy, Suspense } from 'react';
 import { ReaderProvider, useReaderStore } from './store/useReaderStore';
+import { TranslationProvider } from './store/useTranslationStore';
+import { SelectionPopover } from './components/translation/SelectionPopover';
+import { TranslationSettingsModal } from './components/translation/TranslationSettingsModal';
 
 const PdfViewer = lazy(() => import('./components/viewer/PdfViewer').then(({ PdfViewer }) => ({ default: PdfViewer })));
 
 export default function App() {
-  return <ReaderProvider><Workspace /></ReaderProvider>;
+  return <ReaderProvider><TranslationProvider><Workspace /></TranslationProvider></ReaderProvider>;
 }
 
 function Workspace() {
   const {
-    state, openFile, setLeftTab, cancel, dismissError, passwordPrompt, submitPassword, storageStatus,
+    state, openFile, setLeftTab, setRightTab, setPreferences, cancel, dismissError, passwordPrompt, submitPassword, storageStatus,
   } = useReaderStore();
   const { opened, preferences, loading, error } = state;
   const picker = useRef<HTMLInputElement>(null);
@@ -29,6 +32,11 @@ function Workspace() {
     setLeftTab('search');
     requestAnimationFrame(() => document.getElementById('reader-search-query')?.focus());
   }, [setLeftTab]);
+  const pinTranslation = () => {
+    if (!preferences.rightInspectorOpen) setPreferences({ rightInspectorOpen: true });
+    if (state.rightTab !== 'translate') setRightTab('translate');
+    requestAnimationFrame(() => document.getElementById('manual-translation')?.focus({ preventScroll: true }));
+  };
   const hasDocument = Boolean(opened);
 
   useEffect(() => {
@@ -92,6 +100,10 @@ function Workspace() {
         </Suspense>
         {preferences.rightInspectorOpen && <RightInspector opened={opened} />}
       </div> : <WelcomeScreen openPicker={openPicker} dragging={dragging} />}
+      <SelectionPopover documentId={opened?.instance}
+        layout={`${state.effectiveScale}:${preferences.rotation}:${preferences.viewMode}:${preferences.leftSidebarOpen}:${preferences.rightInspectorOpen}`}
+        onPin={pinTranslation} />
+      <TranslationSettingsModal />
       {dragging && <div className="drop-overlay" aria-hidden="true">
         <span><Upload /> Drop to open PDF</span>
       </div>}
