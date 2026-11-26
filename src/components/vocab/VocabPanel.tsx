@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Download, Search, Trash2, Volume2 } from 'lucide-react';
 import { exportVocabAnkiTsv, exportVocabCsv, exportVocabMarkdown } from '../../core/storage/exporters';
 import { useReaderStore } from '../../store/useReaderStore';
@@ -15,22 +15,48 @@ const exportFormats = [
 ];
 
 export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
-  const { goToPage } = useReaderStore();
-  const { entries, ready, error, showInlineGloss, focusedEntryId } = useVocabStore();
+  const { goToPage, recents, cachedRecentIds, openRecent } = useReaderStore();
+  const { entries, ready, error, showInlineGloss, focusedEntryId, focusSequence } = useVocabStore();
   const actions = useVocabActions();
   const [scope, setScope] = useState<'document' | 'all'>('document');
   const [query, setQuery] = useState('');
   const [feedback, setFeedback] = useState('');
+  const focusedCard = useRef<HTMLLIElement>(null);
   const needle = query.trim().toLowerCase();
   const scoped = entries.filter((entry) => scope === 'all' || entry.documentId === document.id);
   const filtered = scoped.filter((entry) => [
     entry.word, entry.lemma, entry.summaryZh, entry.contextSentence, entry.contextualNote, entry.documentName,
   ].some((part) => part?.toLowerCase().includes(needle))).sort((a, b) => b.updatedAt - a.updatedAt);
+  const cachedSources = new Map(recents.filter(({ id }) => cachedRecentIds.has(id)).map((meta) => [meta.id, meta]));
 
-  function jump(entry: VocabEntry) {
-    if (entry.documentId !== document.id || !entry.pageNumber) return;
-    goToPage(entry.pageNumber, entry.rects?.[0]);
+  useEffect(() => {
+    focusedCard.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [focusSequence]);
+
+  async function jump(entry: VocabEntry, source?: PdfDocumentMeta) {
+    if (!entry.pageNumber) return;
+    const rect = entry.rects?.[0];
+    if (source) {
+      if (!await openRecent(source, { page: entry.pageNumber, rect })) return;
+    } else {
+      goToPage(entry.pageNumber, rect);
+    }
     actions.focus(entry.id);
+  }
+
+  function sourceBadge(entry: VocabEntry) {
+    const source = scope === 'all' && entry.documentId && entry.documentId !== document.id
+      ? cachedSources.get(entry.documentId) : undefined;
+    const sameDocument = entry.documentId === document.id;
+    const name = entry.documentName || source?.name;
+    const label = sameDocument && entry.pageNumber ? `Page ${entry.pageNumber}`
+      : [name, entry.pageNumber && `p. ${entry.pageNumber}`].filter(Boolean).join(' · ');
+    if (entry.pageNumber && (sameDocument || source)) {
+      return <button className="study-jump vocab-source" type="button" onClick={() => void jump(entry, source)}>
+        {label} <ArrowUpRight />
+      </button>;
+    }
+    return label && <p className="vocab-source">{label}</p>;
   }
 
   function exportWords({ label, extension, mime, format }: typeof exportFormats[number]) {
@@ -70,7 +96,8 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
       {scoped.length ? 'No saved words match your search.' : 'Bookmark a word from the selection popover to save it here.'}
     </p>}
     <ul className="study-cards">
-      {filtered.map((entry) => <li key={entry.id} className="study-card vocab-card" data-focused={focusedEntryId === entry.id}>
+      {filtered.map((entry) => <li key={entry.id} className="study-card vocab-card" data-focused={focusedEntryId === entry.id}
+        ref={focusedEntryId === entry.id ? focusedCard : undefined}>
         <div className="study-card-head">
           <div className="vocab-word"><h3>{entry.word}</h3>{entry.phonetic && <span>{entry.phonetic}</span>}</div>
           <IconButton label={`Pronounce ${entry.word}`} onClick={() => {
@@ -82,11 +109,7 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
         {entry.summaryZh && <p className="vocab-meaning" dir="auto">{entry.summaryZh}</p>}
         {entry.contextualNote && <p className="vocab-context" dir="auto">{entry.contextualNote}</p>}
         {entry.contextSentence && <blockquote className="study-quote">{entry.contextSentence}</blockquote>}
-        {entry.documentId === document.id && entry.pageNumber ? <button className="study-jump vocab-source"
-          type="button" onClick={() => jump(entry)}>Page {entry.pageNumber} <ArrowUpRight /></button> :
-          (entry.documentName || entry.pageNumber) && <p className="vocab-source">
-            {[entry.documentName, entry.pageNumber && `p. ${entry.pageNumber}`].filter(Boolean).join(' · ')}
-          </p>}
+        {sourceBadge(entry)}
       </li>)}
     </ul>
   </div>;

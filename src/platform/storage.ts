@@ -2,6 +2,7 @@ import type { PdfDocumentMeta, ReaderPreferences } from '../types';
 
 export interface StorageAdapter {
   listDocuments(): Promise<PdfDocumentMeta[]>;
+  listCachedDocumentIds(): Promise<string[]>;
   getDocument(id: string): Promise<PdfDocumentMeta | undefined>;
   getDocumentBytes(id: string): Promise<Uint8Array<ArrayBuffer> | undefined>;
   saveDocument(meta: PdfDocumentMeta, bytes: Uint8Array<ArrayBuffer>): Promise<void>;

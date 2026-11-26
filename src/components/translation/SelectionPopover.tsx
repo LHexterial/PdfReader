@@ -3,7 +3,7 @@ import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotat
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
 import type { PdfDocumentMeta } from '../../types';
 import { positionPopover } from '../../utils/positioning';
-import { readPdfSelection } from '../../utils/selection';
+import { pdfSelectionSignature, readPdfSelection } from '../../utils/selection';
 import { TranslationActions, TranslationCard } from './TranslationCard';
 import { SelectionAnnotationActions } from './SelectionAnnotationActions';
 
@@ -49,7 +49,7 @@ export function SelectionPopover({ documentId, documentMeta, layout, onPin }: {
           signature = '';
           return;
         }
-        const next = JSON.stringify([selection.pageNumber, selection.text, selection.normalizedRects]);
+        const next = pdfSelectionSignature(selection);
         if (next === signature) return;
         signature = next;
         store.select(selection);
@@ -69,7 +69,7 @@ export function SelectionPopover({ documentId, documentMeta, layout, onPin }: {
     };
     const selectionChange = () => schedule(160);
     const keyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close();
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) close();
       else if (event.shiftKey && /^(Arrow|Home|End|Page)/.test(event.key)) {
         const anchorNode = window.getSelection()?.anchorNode;
         if ((event.target instanceof Element && event.target.closest('.reader-scroll'))
@@ -110,7 +110,7 @@ export function SelectionPopover({ documentId, documentMeta, layout, onPin }: {
         width: viewport?.width ?? window.innerWidth, height: viewport?.height ?? window.innerHeight,
         left: viewport?.offsetLeft, top: viewport?.offsetTop,
       };
-      card.style.maxWidth = `${Math.max(0, Math.min(348, view.width - 16))}px`;
+      card.style.maxWidth = `${Math.max(0, view.width - 16)}px`;
       card.style.maxHeight = `${Math.max(0, view.height - 16)}px`;
       const { top, left, placement } = positionPopover(anchor, card.getBoundingClientRect(), view);
       card.style.left = `${left}px`;

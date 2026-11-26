@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import {
   BookOpen, BookOpenText, Check, ChevronDown, ChevronLeft, ChevronRight, Ellipsis,
-  File, FolderOpen, Minus, Moon, MoveHorizontal, PanelLeft, PanelRight, Plus, RotateCw, Scan, Search, Settings2, Sun, X,
+  File, FolderOpen, Keyboard, Minus, Moon, MoveHorizontal, PanelLeft, PanelRight, Plus, RotateCw, Scan, Search, Settings2, Sun, X,
 } from 'lucide-react';
-import { clampScale, MAX_SCALE, MIN_SCALE, normalizeRotation } from '../../core/pdf/zoom';
+import { MAX_SCALE, MIN_SCALE, normalizeRotation, stepScale } from '../../core/pdf/zoom';
 import { useReaderStore } from '../../store/useReaderStore';
 import { useTranslationActions } from '../../store/useTranslationStore';
 import type { ReadingTheme, Rotation } from '../../types';
@@ -20,7 +20,9 @@ export function BrandMark() {
   return <span className="brand-mark" aria-hidden="true"><BookOpen size={16} /></span>;
 }
 
-export function TopBar({ openPicker, openSearch }: { openPicker: () => void; openSearch: () => void }) {
+export function TopBar({ openPicker, openSearch, openShortcuts }: {
+  openPicker: () => void; openSearch: () => void; openShortcuts: () => void;
+}) {
   const { state, setPreferences, goToPage, closeDocument, setLeftTab } = useReaderStore();
   const translations = useTranslationActions();
   const { preferences, currentPage, effectiveScale, opened } = state;
@@ -29,8 +31,8 @@ export function TopBar({ openPicker, openSearch }: { openPicker: () => void; ope
   const activeTheme = themes.find(({ id }) => id === theme) ?? themes[0];
   const ThemeIcon = activeTheme.Icon;
   const searchOpen = leftSidebarOpen && state.leftTab === 'search';
-  const zoom = (delta: number) => setPreferences({
-    fitMode: 'manual', scale: clampScale(Math.round((effectiveScale + delta) * 100) / 100),
+  const zoom = (direction: 1 | -1) => setPreferences({
+    fitMode: 'manual', scale: stepScale(effectiveScale, direction),
   });
   const toggleSpread = () => setPreferences({ viewMode: viewMode === 'single' ? 'double' : 'single' });
   const turn = () => setPreferences({ rotation: normalizeRotation(rotation + 90) as Rotation });
@@ -67,11 +69,11 @@ export function TopBar({ openPicker, openSearch }: { openPicker: () => void; ope
         </div>
         <span className="toolbar-divider" />
         <div className="zoom-controls">
-          <IconButton label="Zoom out" disabled={effectiveScale <= MIN_SCALE} onClick={() => zoom(-0.1)}><Minus /></IconButton>
+          <IconButton label="Zoom out" disabled={effectiveScale <= MIN_SCALE} onClick={() => zoom(-1)}><Minus /></IconButton>
           <button type="button" className="zoom-label" title="Reset zoom to 100%" onClick={() => setPreferences({
             fitMode: 'manual', scale: 1,
           })}>{Math.round(effectiveScale * 100)}%</button>
-          <IconButton label="Zoom in" disabled={effectiveScale >= MAX_SCALE} onClick={() => zoom(0.1)}><Plus /></IconButton>
+          <IconButton label="Zoom in" disabled={effectiveScale >= MAX_SCALE} onClick={() => zoom(1)}><Plus /></IconButton>
         </div>
         <div className="wide-view-controls">
           <IconButton label="Fit width" aria-pressed={fitMode === 'fit-width'} onClick={() => setPreferences({ fitMode: 'fit-width' })}>
@@ -122,6 +124,8 @@ export function TopBar({ openPicker, openSearch }: { openPicker: () => void; ope
             </label>}
           </>}
         </Popover>
+        <IconButton label="Keyboard shortcuts" aria-haspopup="dialog" aria-keyshortcuts="?"
+          onClick={openShortcuts}><Keyboard /></IconButton>
         {opened && <>
           <span className="toolbar-divider right-divider" />
           <IconButton label={rightInspectorOpen ? 'Hide inspector' : 'Show inspector'}

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { readerStorage } from '../core/storage/db';
+import { MAX_CACHED_PDF_SIZE, readerStorage } from '../core/storage/db';
 import { readPageGeometry } from '../core/pdf/document';
 import type { loadPdf } from '../core/pdf/loadPdf';
 import { readOutline } from '../core/pdf/outline';
@@ -9,7 +9,7 @@ import { nextMatchIndex, searchDocument } from '../core/pdf/search';
 import type { NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences } from '../types';
 import { sha256 } from '../utils/sha256';
 import { clampPage, DEFAULT_PREFERENCES, initialState, readerReducer } from './readerState';
-import type { LeftTab, RightTab } from './readerState';
+import type { LeftTab, PageTarget, RightTab } from './readerState';
 
 interface PasswordPrompt {
   name: string;
@@ -33,6 +33,7 @@ function describeError(error: unknown) {
 function useReaderController() {
   const [state, dispatch] = useReducer(readerReducer, undefined, () => initialState());
   const [recents, setRecents] = useState<PdfDocumentMeta[]>([]);
+  const [cachedRecentIds, setCachedRecentIds] = useState<ReadonlySet<string>>(() => new Set());
   const [storageStatus, setStorageStatus] = useState(false);
   const [passwordPrompt, setPasswordPrompt] = useState<PasswordPrompt | null>(null);
   const [searchRequest, setSearchRequest] = useState(0);
@@ -83,6 +84,11 @@ function useReaderController() {
     }).catch(() => {
       if (live) setStorageStatus(true);
     });
+    void readerStorage.listCachedDocumentIds().then((ids) => {
+      if (live) setCachedRecentIds(new Set(ids));
+    }).catch(() => {
+      if (live) setStorageStatus(true);
+    });
     return () => {
       live = false;
       const request = pending.current;
@@ -112,7 +118,7 @@ function useReaderController() {
   const startOpen = useCallback(async (
     name: string,
     getBytes: () => Promise<Uint8Array<ArrayBuffer>>,
-    readFallback?: () => Promise<OutlineItem[]>,
+    { readFallback, target }: { readFallback?: () => Promise<OutlineItem[]>; target?: PageTarget } = {},
   ) => {
     cancel();
     const request: NonNullable<typeof pending.current> = { controller: new AbortController() };
@@ -149,25 +155,33 @@ function useReaderController() {
         scale: previous?.scale,
       };
 
-      void queueWrite(() => readerStorage.saveDocument(docMeta, bytes));
+      void queueWrite(async () => {
+        await readerStorage.saveDocument(docMeta, bytes);
+        if (bytes.byteLength <= MAX_CACHED_PDF_SIZE) {
+          setCachedRecentIds((ids) => ids.has(id) ? ids : new Set(ids).add(id));
+        }
+      });
       setRecents((entries) => [docMeta, ...entries.filter((entry) => entry.id !== id)]);
       const previousTask = activeTask.current;
       activeTask.current = task;
       pending.current = null;
       dispatch({
         type: 'opened',
+        target,
         document: {
           instance: ++instance.current, pdfDoc, docMeta, rawBytes: bytes, pages,
           outline,
         },
       });
       destroyTask(previousTask);
+      return true;
     } catch (error: unknown) {
-      if (pending.current !== request) return;
+      if (pending.current !== request) return false;
       pending.current = null;
       destroyTask(request.task);
       setPasswordPrompt(null);
       dispatch({ type: 'error', message: error instanceof MissingCachedPdf ? error.message : describeError(error) });
+      return false;
     }
   }, [cancel, queueWrite]);
 
@@ -185,21 +199,36 @@ function useReaderController() {
     return startOpen(
       SAMPLE_TITLE,
       async () => (await sample).createSamplePdf(),
-      async () => (await sample).SAMPLE_OUTLINE,
+      { readFallback: async () => (await sample).SAMPLE_OUTLINE },
     );
   }, [startOpen]);
 
-  const openRecent = useCallback((meta: PdfDocumentMeta) => startOpen(meta.name, async () => {
+  const forgetCachedId = useCallback((id: string) => {
+    setCachedRecentIds((ids) => {
+      if (!ids.has(id)) return ids;
+      const remaining = new Set(ids);
+      remaining.delete(id);
+      return remaining;
+    });
+  }, []);
+
+  const openRecent = useCallback((meta: PdfDocumentMeta, target?: PageTarget) => startOpen(meta.name, async () => {
     await writes.current;
     const bytes = await readerStorage.getDocumentBytes(meta.id);
-    if (!bytes) throw new MissingCachedPdf('This PDF needs its original file. Open it again to resume reading.');
+    if (!bytes) {
+      forgetCachedId(meta.id);
+      throw new MissingCachedPdf('This PDF needs its original file. Open it again to resume reading.');
+    }
     return bytes;
-  }), [startOpen]);
+  }, { target }), [forgetCachedId, startOpen]);
 
   const removeRecent = useCallback((id: string) => {
     setRecents((entries) => entries.filter((entry) => entry.id !== id));
-    void queueWrite(() => readerStorage.removeDocument(id));
-  }, [queueWrite]);
+    void queueWrite(async () => {
+      await readerStorage.removeDocument(id);
+      forgetCachedId(id);
+    });
+  }, [forgetCachedId, queueWrite]);
 
   const { opened, searchQuery } = state;
   useEffect(() => {
@@ -239,7 +268,7 @@ function useReaderController() {
   const selectMatch = useCallback((index: number) => dispatch({ type: 'match', index }), []);
 
   return {
-    state, recents, storageStatus, passwordPrompt, openFile, openSample, openRecent, removeRecent,
+    state, recents, cachedRecentIds, storageStatus, passwordPrompt, openFile, openSample, openRecent, removeRecent,
     cancel, setPreferences, goToPage, setVisiblePage, setEffectiveScale, setLeftTab, setRightTab,
     changeQuery, selectMatch,
     submitSearch: () => {

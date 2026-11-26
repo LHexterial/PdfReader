@@ -28,7 +28,7 @@ export function Popover({ label, trigger, children, className = '' }: {
       if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
     };
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) {
         event.preventDefault();
         setOpen(false);
         button.current?.focus();

@@ -8,6 +8,7 @@ import { annotationStorage, getDatabase, readerStorage, translationStorage, voca
 import { defaultTranslationSettings } from '../src/core/translation/settings';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
 import { normalizeSelectionRect } from '../src/utils/selection';
+import { sha256 } from '../src/utils/sha256';
 
 const mocks = vi.hoisted(() => ({
   rasterize: vi.fn(() => ({ promise: Promise.resolve(), cancel: vi.fn() })),
@@ -288,5 +289,111 @@ describe('Phase 3 reading workflow', () => {
     expect(downloadNames[1]).toBe('lexipdf-vocabulary.tsv');
     expect(await text(payloads[1])).toContain('sequence\t序列<br>Another PDF.pdf · p. 5\tLexiPDF');
     expect(await text(payloads[1])).not.toContain('architecture');
+  });
+});
+
+describe('Phase 4 keyboard and vocabulary workflow', () => {
+  it('navigates and zooms with the reader keys, toggles gloss, and keeps shortcuts out of search fields', async () => {
+    const { viewer } = await openEdition();
+    const page = screen.getByRole('textbox', { name: 'Page number' });
+    const gloss = screen.getByRole('button', { name: 'Inline word gloss' });
+    const press = (key: string, modifiers?: KeyboardEventInit) => fireEvent.keyDown(viewer, { key, ...modifiers });
+    press('[');
+    expect(page).toHaveValue('1');
+    press(']');
+    press(']');
+    expect(page).toHaveValue('2');
+    press('[');
+    expect(page).toHaveValue('1');
+    press('+', { shiftKey: true });
+    expect(screen.getByRole('button', { name: '110%' })).toBeVisible();
+    press('=');
+    expect(screen.getByRole('button', { name: '120%' })).toBeVisible();
+    press('-');
+    expect(screen.getByRole('button', { name: '110%' })).toBeVisible();
+    press('0');
+    expect(screen.getByRole('button', { name: '100%' })).toBeVisible();
+    press('g');
+    expect(gloss).toHaveAttribute('aria-pressed', 'true');
+    press('F', { metaKey: true });
+    const search = await screen.findByRole('searchbox', { name: 'Search this PDF' });
+    await waitFor(() => expect(search).toHaveFocus());
+    fireEvent.keyDown(search, { key: 'g' });
+    fireEvent.keyDown(search, { key: ']' });
+    expect(gloss).toHaveAttribute('aria-pressed', 'true');
+    expect(page).toHaveValue('1');
+    search.blur();
+    press('g');
+    expect(gloss).toHaveAttribute('aria-pressed', 'false');
+
+    const picker = screen.getByLabelText('Select a PDF');
+    const open = vi.spyOn(picker, 'click').mockImplementation(() => {});
+    press('o', { ctrlKey: true });
+    expect(open).toHaveBeenCalledOnce();
+  });
+
+  it('quick-highlights with all five keys only when the open popover matches the live selection', async () => {
+    const { pages, meta, viewer } = await openEdition();
+    expect(fireEvent.keyDown(viewer, { key: '1' })).toBe(true);
+    const { popover, selection } = await selectWord(pages[0]);
+    selection.removeAllRanges();
+    expect(fireEvent.keyDown(viewer, { key: '1' })).toBe(true);
+    expect(await annotationStorage.list(meta.id)).toEqual([]);
+    fireEvent.keyDown(viewer, { key: 'Escape' });
+    expect(popover).not.toBeInTheDocument();
+
+    for (const key of ['1', '2', '3', '4', '5']) {
+      const { popover } = await selectWord(pages[0]);
+      expect(fireEvent.keyDown(viewer, { key })).toBe(false);
+      await waitFor(() => expect(popover).not.toBeInTheDocument());
+    }
+    expect((await annotationStorage.list(meta.id)).map(({ color }) => color).sort())
+      .toEqual(['amber', 'mint', 'rose', 'sky', 'violet']);
+  });
+
+  async function addSource(name: string, bytes: Uint8Array<ArrayBuffer>, cached: boolean) {
+    const id = await sha256(bytes);
+    const meta = { id, name, size: bytes.byteLength, numPages: 2, lastPage: 1, lastOpenedAt: 1 };
+    if (cached) await readerStorage.saveDocument(meta, bytes);
+    else await (await getDatabase()).put('documents', meta);
+    await vocabStorage.save({
+      id, word: name.split('.')[0], normalized: '', summaryZh: '信号',
+      documentName: name, documentId: id, pageNumber: 2,
+      rects: [{ x: .2, y: .55, width: .1, height: .02 }], createdAt: 1, updatedAt: 1,
+    });
+    return id;
+  }
+
+  it('opens a cached source directly to its saved page and pulses the word with gloss turned off', async () => {
+    await addSource('Signal.pdf', Uint8Array.of(1), true);
+    await addSource('Archive.pdf', Uint8Array.of(2), false);
+    const { inspector } = await openEdition();
+    fireEvent.click(within(inspector).getByRole('tab', { name: 'Vocabulary' }));
+    expect(within(inspector).queryByText('Signal.pdf · p. 2')).not.toBeInTheDocument();
+    fireEvent.click(within(inspector).getByRole('button', { name: 'All words' }));
+    expect(await within(inspector).findByText('Archive.pdf · p. 2')).toBeVisible();
+    expect(within(inspector).queryByRole('button', { name: /Archive.pdf/ })).not.toBeInTheDocument();
+    fireEvent.click(await within(inspector).findByRole('button', { name: 'Signal.pdf · p. 2' }));
+    await screen.findByRole('button', { name: 'Page 2' });
+    expect(screen.getByRole('textbox', { name: 'Page number' })).toHaveValue('2');
+    const card = screen.getByRole('heading', { name: 'Signal' }).closest('li');
+    expect(card).toHaveAttribute('data-focused', 'true');
+    const page = document.querySelector('.pdf-page[data-page-number="2"]')!;
+    expect(page.querySelector('.gloss-layer .overlay-pulse')).toBeInTheDocument();
+    expect(page.querySelector('.gloss-layer .gloss-chip')).not.toBeInTheDocument();
+  });
+
+  it('stays in the current PDF when a previously cached source can no longer be opened', async () => {
+    const id = await addSource('Signal.pdf', Uint8Array.of(1), true);
+    const { inspector } = await openEdition();
+    fireEvent.click(within(inspector).getByRole('tab', { name: 'Vocabulary' }));
+    fireEvent.click(within(inspector).getByRole('button', { name: 'All words' }));
+    const jump = await within(inspector).findByRole('button', { name: 'Signal.pdf · p. 2' });
+    await (await getDatabase()).delete('documentBlobs', id);
+    fireEvent.click(jump);
+    expect(await screen.findByRole('alert')).toHaveTextContent('This PDF needs its original file');
+    expect(screen.getByRole('textbox', { name: 'Page number' })).toHaveValue('1');
+    expect(inspector.querySelector('[data-focused="true"]')).not.toBeInTheDocument();
+    expect(within(inspector).getByText('Signal.pdf · p. 2').tagName).toBe('P');
   });
 });

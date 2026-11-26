@@ -142,16 +142,7 @@ const AnnotationContext = createContext(createAnnotationStore());
 
 export function AnnotationProvider({ children }: { children: ReactNode }) {
   const [store] = useState(createAnnotationStore);
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') store.setTool('select');
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      store.dispose();
-    };
-  }, [store]);
+  useEffect(() => store.dispose, [store]);
   return <AnnotationContext.Provider value={store}>{children}</AnnotationContext.Provider>;
 }
 

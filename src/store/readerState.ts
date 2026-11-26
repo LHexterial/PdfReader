@@ -6,6 +6,11 @@ import type { NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences } 
 export type LeftTab = 'outline' | 'thumbnails' | 'search';
 export type RightTab = 'translate' | 'annotations' | 'vocab';
 
+export interface PageTarget {
+  page: number;
+  rect?: NormalizedRect;
+}
+
 export interface OpenDocument {
   instance: number;
   pdfDoc: PDFDocumentProxy;
@@ -69,7 +74,7 @@ type Action =
   | { type: 'hydrate'; preferences?: Partial<ReaderPreferences> }
   | { type: 'preferences'; patch: Partial<ReaderPreferences> }
   | { type: 'opening'; name: string }
-  | { type: 'opened'; document: OpenDocument }
+  | { type: 'opened'; document: OpenDocument; target?: PageTarget }
   | { type: 'cancel' }
   | { type: 'closed' }
   | { type: 'error'; message: string | null }
@@ -106,8 +111,9 @@ export function readerReducer(state: ReaderState, action: Action): ReaderState {
         opened: action.document,
         preferences: { ...state.preferences, scale: docMeta.scale ?? state.preferences.scale },
         effectiveScale: docMeta.scale ?? state.preferences.scale,
-        currentPage: clampPage(docMeta.lastPage, docMeta.numPages),
-        navigation: { sequence: state.navigation.sequence + 1, matchId: null },
+        currentPage: clampPage(action.target?.page ?? docMeta.lastPage, docMeta.numPages),
+        navigation: { sequence: state.navigation.sequence + 1, matchId: null,
+          ...(action.target?.rect && { rect: action.target.rect }) },
         loading: null,
         error: null,
       };

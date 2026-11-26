@@ -59,6 +59,10 @@ export const readerStorage: StorageAdapter = {
     return (await db.getAllFromIndex('documents', 'byLastOpened')).reverse();
   },
 
+  async listCachedDocumentIds() {
+    return (await getDatabase()).getAllKeys('documentBlobs');
+  },
+
   async getDocument(id) {
     return (await getDatabase()).get('documents', id);
   },

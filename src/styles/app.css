@@ -730,8 +730,63 @@ button.wordmark:hover { background: var(--hover); }
 .password-dialog .password-error { color: var(--accent-ink); margin: 6px 0 0; }
 .dialog-actions { display: flex; gap: 7px; justify-content: flex-end; margin-top: 14px; }
 
+.shortcuts-dialog {
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: clamp(16px, 5vw, 24px);
+}
+.shortcuts-head { position: relative; }
+.shortcuts-head .icon-button { position: absolute; inset: 0 0 auto auto; }
+.shortcut-section {
+  display: grid;
+  gap: 6px;
+  margin-top: 15px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+.shortcut-section h3 { font-size: 12px; font-weight: 720; color: var(--accent-ink); }
+.shortcut-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+.shortcut-row dd, .shortcut-palette li { display: flex; align-items: center; gap: 4px; }
+.shortcuts-dialog kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  min-height: 21px;
+  padding-inline: 5px;
+  white-space: nowrap;
+  border: 1px solid var(--strong-line);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--surface);
+  font: 600 11px/1.2 ui-monospace, monospace;
+}
+.shortcut-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  padding: 2px 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 11px;
+}
+.shortcut-palette kbd { border-bottom-color: rgb(var(--annotation-rgb)); }
+
 @keyframes appear { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 980px) {
+  .top-bar { grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr); }
+  .wide-view-controls { display: none; }
+  .compact-view-controls { display: block; }
+}
 
 @media (max-width: 950px) {
   .workspace[data-left], .workspace[data-right] { --left-width: 0px; --right-width: 0px; }
@@ -744,17 +799,7 @@ button.wordmark:hover { background: var(--hover); }
 }
 
 @media (max-width: 760px) {
-  .wide-view-controls { display: none; }
-  .compact-view-controls { display: block; }
-  .welcome-intro h1 { font-size: clamp(46px, 8.2vw, 69px); }
-  .welcome-intro { padding: 28px; }
-  .sample-preview { min-height: 376px; padding: 14px; }
-  .sample-illustration { top: 12px; bottom: 74px; }
-  .sample-back-page, .sample-front-page { width: 62%; }
-}
-
-@media (max-width: 580px) {
-  .top-bar { grid-template-columns: minmax(0, 1fr) auto max-content; padding: 0 6px; gap: 3px; }
+  .top-bar { padding: 0 6px; gap: 3px; }
   .toolbar-left, .toolbar-center, .toolbar-right, .page-navigation, .zoom-controls { gap: 1px; }
   .top-bar .icon-button { width: 26px; }
   .top-bar .popover-trigger { padding: 0 3px; }
@@ -763,6 +808,14 @@ button.wordmark:hover { background: var(--hover); }
   .document-chip, .document-divider, .right-divider, .theme-label, .theme-chevron { display: none; }
   .toolbar-divider { margin: 0 2px; }
   .zoom-label { width: 36px; }
+  .welcome-intro h1 { font-size: clamp(46px, 8.2vw, 69px); }
+  .welcome-intro { padding: 28px; }
+  .sample-preview { min-height: 376px; padding: 14px; }
+  .sample-illustration { top: 12px; bottom: 74px; }
+  .sample-back-page, .sample-front-page { width: 62%; }
+}
+
+@media (max-width: 580px) {
   .welcome-shell { width: calc(100% - 30px); padding: 25px 0 36px; }
   .welcome-hero { grid-template-columns: minmax(0, 1fr); border-radius: 13px; }
   .welcome-intro h1 { max-width: 100%; }
@@ -775,10 +828,6 @@ button.wordmark:hover { background: var(--hover); }
   .recents { margin-top: 23px; }
 }
 
-@media (max-width: 440px) {
-  .top-bar .page-arrow { display: none; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
@@ -788,7 +837,8 @@ button.wordmark:hover { background: var(--hover); }
   position: fixed;
   z-index: 7;
   visibility: hidden;
-  width: 348px;
+  width: min(364px, calc(100vw - 16px));
+  container-type: inline-size;
   overflow: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--line);

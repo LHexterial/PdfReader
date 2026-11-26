@@ -121,3 +121,7 @@ export function readPdfSelection(selection = window.getSelection()): SelectionPa
     normalizedRects,
   };
 }
+
+export function pdfSelectionSignature({ pageNumber, text, normalizedRects }: SelectionPayload) {
+  return JSON.stringify([pageNumber, text, normalizedRects]);
+}

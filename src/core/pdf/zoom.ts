@@ -14,6 +14,10 @@ export function clampScale(scale: number): number {
   return Number.isNaN(scale) ? 1 : Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
 }
 
+export function stepScale(scale: number, direction: 1 | -1): number {
+  return clampScale(Math.round((scale + direction * 0.1) * 100) / 100);
+}
+
 export function normalizeRotation(rotation: number): number {
   return ((rotation % 360) + 360) % 360;
 }
