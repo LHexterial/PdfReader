@@ -1,0 +1,89 @@
+import { useEffect, useRef, useState } from 'react';
+import { FileText } from 'lucide-react';
+import type { OpenDocument } from '../../store/readerState';
+import { renderBitmap } from '../../core/pdf/render';
+import { normalizeRotation, rotateDimensions } from '../../core/pdf/zoom';
+
+const THUMB_WIDTH = 91;
+const THUMB_HEIGHT = 118;
+
+export function Thumbnails({ opened, currentPage, rotation, goToPage }: {
+  opened: OpenDocument;
+  currentPage: number;
+  rotation: number;
+  goToPage: (page: number) => void;
+}) {
+  const grid = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState<Set<number>>(() => new Set());
+
+  useEffect(() => {
+    const node = grid.current!;
+    const root = node.closest('.sidebar-content');
+    const observer = new IntersectionObserver((entries) => {
+      setVisible((previous) => {
+        const next = new Set(previous);
+        for (const entry of entries) {
+          const number = Number((entry.target as HTMLElement).dataset.thumbnail);
+          if (entry.isIntersecting) next.add(number);
+          else next.delete(number);
+        }
+        return next;
+      });
+    }, { root, rootMargin: '230px 0px' });
+    for (const thumb of node.querySelectorAll('[data-thumbnail]')) observer.observe(thumb);
+    return () => observer.disconnect();
+  }, [opened]);
+
+  useEffect(() => {
+    grid.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+  }, [currentPage]);
+
+  return <div className="thumbnail-grid" ref={grid}>
+    {opened.pages.map((page, index) => {
+      const number = index + 1;
+      const dimensions = rotateDimensions(page, rotation);
+      const scale = Math.min(THUMB_WIDTH / dimensions.width, THUMB_HEIGHT / dimensions.height);
+      return <button type="button" className="thumbnail" key={number} data-thumbnail={number}
+        aria-label={`Go to page ${number}`} aria-current={number === currentPage ? 'page' : undefined}
+        onClick={() => goToPage(number)}>
+        <span className="thumb-frame">
+          <span className="thumb-paper" style={{ width: dimensions.width * scale, height: dimensions.height * scale }}>
+            {visible.has(number)
+              ? <ThumbnailCanvas opened={opened} number={number} rotation={rotation} scale={scale} />
+              : <FileText aria-hidden="true" />}
+          </span>
+          <span className="thumb-number">{number}</span>
+        </span>
+      </button>;
+    })}
+  </div>;
+}
+
+function ThumbnailCanvas({ opened, number, rotation, scale }: {
+  opened: OpenDocument; number: number; rotation: number; scale: number;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current!;
+    let live = true;
+    let task: ReturnType<typeof renderBitmap> | undefined;
+    void opened.pdfDoc.getPage(number).then((page) => {
+      if (!live) return;
+      const viewport = page.getViewport({ scale, rotation: normalizeRotation(page.rotate + rotation) });
+      task = renderBitmap(page, canvas, viewport, Math.min(window.devicePixelRatio || 1, 1.5));
+      return task.promise;
+    }).catch(() => {
+      if (live) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    });
+    return () => {
+      live = false;
+      task?.cancel();
+      canvas.width = 0;
+      canvas.height = 0;
+    };
+  }, [opened, number, rotation, scale]);
+  return <canvas aria-hidden="true" ref={ref} />;
+}

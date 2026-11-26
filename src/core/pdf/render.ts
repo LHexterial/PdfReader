@@ -1,0 +1,31 @@
+import type { PDFPageProxy } from 'pdfjs-dist';
+
+export function rasterSize(width: number, height: number, dpr: number) {
+  // Guard Canvas limits for unusually large PDFs while retaining native DPR for normal pages.
+  const density = Math.min(dpr, 16_384 / Math.max(width, height), Math.sqrt(33_554_432 / (width * height)));
+  const pixelWidth = Math.max(1, Math.round(width * density));
+  const pixelHeight = Math.max(1, Math.round(height * density));
+  return { pixelWidth, pixelHeight, scaleX: pixelWidth / width, scaleY: pixelHeight / height };
+}
+
+export function renderBitmap(
+  page: PDFPageProxy,
+  canvas: HTMLCanvasElement,
+  viewport: ReturnType<PDFPageProxy['getViewport']>,
+  dpr: number,
+) {
+  const { pixelWidth, pixelHeight, scaleX, scaleY } = rasterSize(viewport.width, viewport.height, dpr);
+  canvas.width = pixelWidth;
+  canvas.height = pixelHeight;
+  return page.render({
+    canvas,
+    viewport,
+    transform: [scaleX, 0, 0, scaleY, 0, 0],
+    background: '#ffffff',
+  });
+}
+
+export function isCancelled(error: unknown) {
+  return error instanceof Error
+    && (error.name === 'RenderingCancelledException' || error.name === 'AbortException');
+}
