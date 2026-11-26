@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { Copy, LoaderCircle, Pin, RotateCw, Sparkles, Volume2, X } from 'lucide-react';
 import type { TranslationResult, TranslationSource } from '../../types';
 import { cleanPdfText, selectionMatches } from '../../core/text/cleanPdfText';
@@ -16,12 +17,13 @@ const sourceNames: Record<TranslationSource, string> = {
   ai: 'AI context',
 };
 
-export function TranslationActions({ query, result, pending, pin, close }: {
+export function TranslationActions({ query, result, pending, pin, close, leading }: {
   query: string;
   result?: TranslationResult;
   pending: boolean;
   pin?: () => void;
   close?: () => void;
+  leading?: ReactNode;
 }) {
   const store = useTranslationActions();
   const [feedback, setFeedback] = useState('');
@@ -33,26 +35,30 @@ export function TranslationActions({ query, result, pending, pin, close }: {
 
   return <div className="translation-tools">
     <div className="translation-tools-buttons">
-      <IconButton label="Play English pronunciation" disabled={!canSpeak} onClick={() => {
-        setFeedback('');
-        void pronounce(result?.lemma ?? result?.cleanedText ?? cleanPdfText(query), result?.audioUrl).catch((error: Error) => setFeedback(error.message));
-      }}><Volume2 /></IconButton>
-      <IconButton label="Copy translation" disabled={!result?.summaryZh} onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(result!.summaryZh);
-          setFeedback('Copied');
-        } catch {
-          setFeedback('Clipboard unavailable.');
-        }
-      }}><Copy /></IconButton>
-      <IconButton label="Translate with AI context" className="context-action" onClick={ai} disabled={!query.trim()}>
-        <Sparkles />
-      </IconButton>
-      {close ? <>
-        <IconButton label="Pin translation to inspector" onClick={pin}><Pin /></IconButton>
-        <IconButton label="Close translation popover" onClick={close}><X /></IconButton>
-      </> : <IconButton label="Retry translation" disabled={!query.trim() || pending}
-        onClick={() => store.retry()}><RotateCw /></IconButton>}
+      {leading}
+      <div className="translation-action-group" role="group" aria-label="Translation actions">
+        <IconButton label="Play English pronunciation" disabled={!canSpeak} onClick={() => {
+          setFeedback('');
+          const spoken = result?.lemma ?? result?.cleanedText ?? cleanPdfText(query);
+          void pronounce(spoken, result?.audioUrl).catch((error: Error) => setFeedback(error.message));
+        }}><Volume2 /></IconButton>
+        <IconButton label="Copy translation" disabled={!result?.summaryZh} onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(result!.summaryZh);
+            setFeedback('Copied');
+          } catch {
+            setFeedback('Clipboard unavailable.');
+          }
+        }}><Copy /></IconButton>
+        <IconButton label="Translate with AI context" className="context-action" onClick={ai} disabled={!query.trim()}>
+          <Sparkles />
+        </IconButton>
+        {close ? <>
+          <IconButton label="Pin translation to inspector" onClick={pin}><Pin /></IconButton>
+          <IconButton label="Close translation popover" onClick={close}><X /></IconButton>
+        </> : <IconButton label="Retry translation" disabled={!query.trim() || pending}
+          onClick={() => store.retry()}><RotateCw /></IconButton>}
+      </div>
     </div>
     {feedback && <p className="translation-feedback" role="status">{feedback}</p>}
   </div>;

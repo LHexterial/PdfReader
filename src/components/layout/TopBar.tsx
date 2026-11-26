@@ -8,6 +8,7 @@ import { useReaderStore } from '../../store/useReaderStore';
 import { useTranslationActions } from '../../store/useTranslationStore';
 import type { ReadingTheme, Rotation } from '../../types';
 import { IconButton, Popover } from './controls';
+import { AnnotationTools } from '../annotations/AnnotationTools';
 
 const themes = [
   { id: 'light', label: 'Paper', Icon: Sun },
@@ -100,6 +101,7 @@ export function TopBar({ openPicker, openSearch }: { openPicker: () => void; ope
       </div>}
 
       <div className="toolbar-right">
+        {opened && <AnnotationTools opened={opened} />}
         <IconButton label="Translation settings" onClick={translations.openSettings}><Settings2 /></IconButton>
         {opened && <IconButton label="Find in document" aria-pressed={searchOpen}
           onClick={searchOpen ? () => setLeftTab('outline') : openSearch}><Search /></IconButton>}

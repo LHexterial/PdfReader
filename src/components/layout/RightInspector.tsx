@@ -3,6 +3,8 @@ import { useReaderStore } from '../../store/useReaderStore';
 import type { OpenDocument } from '../../store/readerState';
 import { formatBytes } from '../../utils/format';
 import { TranslatePanel } from '../translation/TranslatePanel';
+import { AnnotationsPanel } from '../annotations/AnnotationsPanel';
+import { VocabPanel } from '../vocab/VocabPanel';
 import { IconButton, SegmentedTabs } from './controls';
 
 const tabs = [
@@ -11,16 +13,10 @@ const tabs = [
   { id: 'vocab', label: 'Vocabulary', icon: <Bookmark /> },
 ] as const;
 
-const empty = {
-  annotations: { Icon: StickyNote, title: 'Document notes', copy: 'Your highlights and margin notes will appear here.' },
-  vocab: { Icon: Bookmark, title: 'Vocabulary', copy: 'Your saved words will appear here as you build your vocabulary.' },
-};
-
 export function RightInspector({ opened }: { opened: OpenDocument }) {
   const { state, setRightTab, setPreferences } = useReaderStore();
   const { currentPage, rightTab } = state;
   const { name, numPages, size } = opened.docMeta;
-  const entry = rightTab === 'translate' ? undefined : empty[rightTab];
   return (
     <aside className="reader-sidebar right-inspector" id="reader-inspector" aria-label="Reader inspector">
       <div className="sidebar-head">
@@ -32,12 +28,10 @@ export function RightInspector({ opened }: { opened: OpenDocument }) {
       </div>
       <div className="inspector-body sidebar-content">
         <div id="inspector-panel" role="tabpanel" aria-labelledby={`inspector-tab-${rightTab}`}
-          className={entry ? 'panel-empty inspector-empty' : 'inspector-translate'} key={rightTab}>
-          {entry ? <>
-            <span className="panel-icon"><entry.Icon /></span>
-            <h3>{entry.title}</h3>
-            <p>{entry.copy}</p>
-          </> : <TranslatePanel />}
+          className="inspector-translate" key={rightTab}>
+          {rightTab === 'translate' && <TranslatePanel />}
+          {rightTab === 'annotations' && <AnnotationsPanel opened={opened} />}
+          {rightTab === 'vocab' && <VocabPanel document={opened.docMeta} />}
         </div>
         <section className="document-details" aria-labelledby="document-details-title">
           <h3 id="document-details-title">Document details</h3>

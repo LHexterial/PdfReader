@@ -479,7 +479,6 @@ button.wordmark:hover { background: var(--hover); }
 .search-results mark { background: var(--pdf-match); color: var(--ink); border-radius: 2px; }
 
 .inspector-body { display: flex; flex-direction: column; }
-.inspector-empty { flex: 1 0 190px; }
 .document-details { margin: auto 13px 13px; padding: 14px; background: var(--raised); border: 1px solid var(--line); border-radius: 9px; }
 .document-details h3 { color: var(--muted); font-size: 11px; font-weight: 730; }
 .details-name { margin-top: 7px; font-size: 13px; font-weight: 680; overflow-wrap: anywhere; line-height: 1.4; }
@@ -805,7 +804,6 @@ button.wordmark:hover { background: var(--hover); }
 .translation-tools-buttons .icon-button { width: 30px; height: 29px; }
 .translation-tools-buttons .icon-button svg { width: 15px; height: 15px; }
 .translation-tools-buttons .context-action { color: var(--accent-ink); }
-.selection-popover .translation-tools-buttons .icon-button:last-child { margin-left: auto; }
 .translation-tools .translation-feedback { padding: 0 10px 7px; }
 
 .translation-card { display: grid; align-content: start; gap: 9px; overflow-wrap: anywhere; }

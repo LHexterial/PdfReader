@@ -2,21 +2,24 @@
 
 ## 1. 架构师实现思路
 
-Phase 3 将把「看、译、标、记、存」彻底融为一体，技术设计上有四个必须死守的关键点：
-
-1. **四方向旋转与 PDF 写回坐标绝对精确**：
-   - Phase 2 已约定存储未旋转 `[0, 1]` 归一化坐标；Phase 3 的页面渲染叠加层必须使用严格的逆变换 `denormalizeRect(rect, effectiveRotation)`，而 `pdf-lib` 写回必须考虑原 PDF 的 `CropBox` 偏移与页面自身固有 `Rotate` 属性，确保无论文档横版、竖版还是用户旋转阅读，屏幕标注与导出 PDF 标注都 100% 严丝合缝。
-2. **原生文本选择与标注叠加层零冲突**：
-   - 很多 Web PDF 标注器一加高亮层就导致鼠标选不中文字。
-   - 方案：在 `'select'` 模式下，将高亮/下划线/删除线/区域视觉层设为 `pointer-events: none`（仅微小的批注气泡角标保留 `pointer-events: auto`），高亮视觉位于 TextLayer 下方（或配合 `mix-blend-mode: multiply`），让原生文本选择永远丝滑如初；仅在用户主动切换至 `'area'` 或 `'note'` 工具时激活画布级指针捕获层，按 `Esc` 一键退出。
-3. **不破坏现有 IndexedDB 结构**：
-   - `lexipdf-db` 在 Phase 1 已创建了 `annotations` 与 `vocab` 两个外置键 store，直接以 `record.id` 作为 key 存取即可，零破坏性迁移，所有 Phase 1/2 测试自然保持全绿。
-4. **审美克制的高亮配色**：
-   - 避开高饱和荧光黄/荧光绿，选用 5 组低刺眼度的编辑出版物水彩质感色调（Amber / Mint / Sky / Rose / Violet），在 Paper、Sepia、Dark 三套主题下独立调校透明度与混合模式，确保高亮美观且绝不遮挡正文锐度。
+Phase 3 将阅读、翻译、标注、PDF 标准写回与生词沉淀整合为一个完整闭环，重点保障四项工程底线：
+1. **四方向旋转与 PDF 写回坐标绝对精确**：`denormalizeRect` 与 `normalizeSelectionRect` 严格互逆，`exportAnnotatedPdf` 基于 `MediaBox ∩ CropBox` 可见边界换算至 `pdf-lib` 左下角坐标系；
+2. **标注叠加层零干扰原生文本选择**：`'select'` 模式下视觉层 `pointer-events: none`，仅角落批注徽标响应点击，`'area'` / `'note'` 工具独立启用捕获层；
+3. **零破坏复用 IndexedDB**：沿用 `lexipdf-db` 既有 `annotations` 与 `vocab` 外置键 store，不破坏 v1/v2 升级兼容性；
+4. **低刺眼编辑级配色**：Amber / Mint / Sky / Rose / Violet 五组水彩质感配色适配三套主题。
 
 ---
 
-## 2. Codex CLI 委派与审查记录
+## 2. Codex CLI 委派与架构/审美审查结论
 
 - **委派模型**：`gpt-6.2-sol`（`model_reasoning_effort = "high"`）
-- **状态**：待执行并审查。
+- **验证结果**：
+  - `npm run typecheck`：通过（零错误）
+  - `npm run test`：122/122 单元测试通过（含原有 99 项测试与新增 23 项标注/坐标/写回/导出/生词测试）
+  - `npm run build`：通过（580ms 构建完成，代码按需分包）
+  - 浏览器与 Poppler 实测：Chromium 实测四方向标注、选词与画布不重绘；导出的 PDF 经 `pdftoppm` 渲染验证，高亮、下划线、删除线、区域框选及带中文/Emoji 的 `/Text` 批注外观流均完整可读。
+- **架构审查意见（PASSED，发现 4 处 Phase 4 打磨项）**：
+  1. 顶栏图标去重：`TopBar` 的 `Fit page` 与 `AnnotationTools` 的 `Draw area annotation` 均使用了 `<Scan />`，且 `Inline word gloss` 与 `Translate` 共用了 `<Languages />`；需在 Phase 4 替换为高辨识度专属图标。
+  2. 悬浮气泡操作区点击舒适度：`SelectionPopover` 顶部操作条的色点命中宽度仅 `15px`，在 Phase 4 需放宽触控/点击热区至 `22px–24px` 并优化双行/分组留白，使操作从容不拥挤。
+  3. 快捷键体系补齐：补全阅读与标注高频快捷键（缩放、翻页、开关页内注音、`1–5` 快速高亮、`Esc` 退出工具、`?` 快捷键速查面板）。
+  4. 跨文档生词跳转与项目文档：在 `All words` 模式下支持点击其他已缓存文档的生词直接打开并跳页，并补充 `README.md` 完成交付闭环。

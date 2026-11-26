@@ -1,2 +1,4 @@
 export type * from './pdf';
 export type * from './translation';
+export type * from './annotation';
+export type * from './vocab';

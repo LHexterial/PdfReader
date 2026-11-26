@@ -6,7 +6,7 @@ import type { loadPdf } from '../core/pdf/loadPdf';
 import { readOutline } from '../core/pdf/outline';
 import { SAMPLE_TITLE } from '../core/pdf/sampleTitle';
 import { nextMatchIndex, searchDocument } from '../core/pdf/search';
-import type { OutlineItem, PdfDocumentMeta, ReaderPreferences } from '../types';
+import type { NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences } from '../types';
 import { sha256 } from '../utils/sha256';
 import { clampPage, DEFAULT_PREFERENCES, initialState, readerReducer } from './readerState';
 import type { LeftTab, RightTab } from './readerState';
@@ -227,11 +227,11 @@ function useReaderController() {
     Object.assign(mutablePreferences.current, patch);
     dispatch({ type: 'preferences', patch });
   }, []);
-  const goToPage = useCallback((page: number) => dispatch({ type: 'go', page }), []);
+  const goToPage = useCallback((page: number, rect?: NormalizedRect) => dispatch({ type: 'go', page, rect }), []);
   const setVisiblePage = useCallback((page: number) => dispatch({ type: 'visible', page }), []);
   const setEffectiveScale = useCallback((scale: number) => dispatch({ type: 'scale', scale }), []);
   const setLeftTab = useCallback((tab: LeftTab) => dispatch({ type: 'left-tab', tab }), []);
-  const setRightTab = useCallback((tab: RightTab) => dispatch({ type: 'right-tab', tab }), []);
+  const setRightTab = useCallback((tab: RightTab, open?: boolean) => dispatch({ type: 'right-tab', tab, open }), []);
   const changeQuery = useCallback((query: string) => {
     setSearchRequest(0);
     dispatch({ type: 'query', query });

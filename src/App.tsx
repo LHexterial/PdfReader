@@ -9,13 +9,17 @@ import { IconButton } from './components/layout/controls';
 import { lazy, Suspense } from 'react';
 import { ReaderProvider, useReaderStore } from './store/useReaderStore';
 import { TranslationProvider } from './store/useTranslationStore';
+import { AnnotationProvider, useAnnotationActions } from './store/useAnnotationStore';
+import { VocabProvider } from './store/useVocabStore';
 import { SelectionPopover } from './components/translation/SelectionPopover';
 import { TranslationSettingsModal } from './components/translation/TranslationSettingsModal';
 
 const PdfViewer = lazy(() => import('./components/viewer/PdfViewer').then(({ PdfViewer }) => ({ default: PdfViewer })));
 
 export default function App() {
-  return <ReaderProvider><TranslationProvider><Workspace /></TranslationProvider></ReaderProvider>;
+  return <ReaderProvider><TranslationProvider><AnnotationProvider><VocabProvider>
+    <Workspace />
+  </VocabProvider></AnnotationProvider></TranslationProvider></ReaderProvider>;
 }
 
 function Workspace() {
@@ -23,6 +27,9 @@ function Workspace() {
     state, openFile, setLeftTab, setRightTab, setPreferences, cancel, dismissError, passwordPrompt, submitPassword, storageStatus,
   } = useReaderStore();
   const { opened, preferences, loading, error } = state;
+  const annotationActions = useAnnotationActions();
+  const openedId = opened?.docMeta.id;
+  useLayoutEffect(() => { void annotationActions.openDocument(openedId); }, [annotationActions, openedId]);
   const picker = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
   const [dragging, setDragging] = useState(false);
@@ -98,9 +105,9 @@ function Workspace() {
         <Suspense fallback={<main className="viewer-wait" aria-busy="true" />}>
           <PdfViewer opened={opened} key={opened.instance} />
         </Suspense>
-        {preferences.rightInspectorOpen && <RightInspector opened={opened} />}
+        {preferences.rightInspectorOpen && <RightInspector opened={opened} key={opened.instance} />}
       </div> : <WelcomeScreen openPicker={openPicker} dragging={dragging} />}
-      <SelectionPopover documentId={opened?.instance}
+      <SelectionPopover documentId={opened?.instance} documentMeta={opened?.docMeta}
         layout={`${state.effectiveScale}:${preferences.rotation}:${preferences.viewMode}:${preferences.leftSidebarOpen}:${preferences.rightInspectorOpen}`}
         onPin={pinTranslation} />
       <TranslationSettingsModal />

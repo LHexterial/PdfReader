@@ -1,7 +1,7 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { IndexedMatch } from '../core/pdf/search';
 import type { PageGeometry } from '../core/pdf/document';
-import type { OutlineItem, PdfDocumentMeta, ReaderPreferences } from '../types';
+import type { NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences } from '../types';
 
 export type LeftTab = 'outline' | 'thumbnails' | 'search';
 export type RightTab = 'translate' | 'annotations' | 'vocab';
@@ -42,7 +42,7 @@ export interface ReaderState extends SearchState {
   preferencesReady: boolean;
   currentPage: number;
   effectiveScale: number;
-  navigation: { sequence: number; matchId: string | null };
+  navigation: { sequence: number; matchId: string | null; rect?: NormalizedRect };
   leftTab: LeftTab;
   rightTab: RightTab;
   loading: string | null;
@@ -73,11 +73,11 @@ type Action =
   | { type: 'cancel' }
   | { type: 'closed' }
   | { type: 'error'; message: string | null }
-  | { type: 'go'; page: number }
+  | { type: 'go'; page: number; rect?: NormalizedRect }
   | { type: 'visible'; page: number }
   | { type: 'scale'; scale: number }
   | { type: 'left-tab'; tab: LeftTab }
-  | { type: 'right-tab'; tab: RightTab }
+  | { type: 'right-tab'; tab: RightTab; open?: boolean }
   | { type: 'query'; query: string }
   | { type: 'results'; query: string; instance: number; matches: IndexedMatch[]; error?: string }
   | { type: 'match'; index: number };
@@ -122,7 +122,8 @@ export function readerReducer(state: ReaderState, action: Action): ReaderState {
       return {
         ...state,
         currentPage: clampPage(action.page, state.opened?.docMeta.numPages ?? 1),
-        navigation: { sequence: state.navigation.sequence + 1, matchId: null },
+        navigation: { sequence: state.navigation.sequence + 1, matchId: null,
+          ...(action.rect && { rect: action.rect }) },
       };
     case 'visible':
       return action.page === state.currentPage ? state : { ...state, currentPage: action.page };
@@ -137,7 +138,14 @@ export function readerReducer(state: ReaderState, action: Action): ReaderState {
           : { ...state.preferences, leftSidebarOpen: true },
       };
     case 'right-tab':
-      return { ...state, rightTab: action.tab };
+      if (state.rightTab === action.tab && (!action.open || state.preferences.rightInspectorOpen)) return state;
+      return {
+        ...state,
+        rightTab: action.tab,
+        preferences: action.open && !state.preferences.rightInspectorOpen
+          ? { ...state.preferences, rightInspectorOpen: true }
+          : state.preferences,
+      };
     case 'query':
       return {
         ...state, ...emptySearch, searchQuery: action.query,

@@ -4,6 +4,7 @@ import '@fontsource-variable/dm-sans/wght.css';
 import '@fontsource-variable/newsreader/wght.css';
 import './styles/app.css';
 import './styles/textLayer.css';
+import './styles/annotations.css';
 import App from './App';
 
 createRoot(document.getElementById('root')!).render(

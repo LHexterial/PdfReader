@@ -1,21 +1,30 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
+import type { PdfDocumentMeta } from '../../types';
 import { positionPopover } from '../../utils/positioning';
 import { readPdfSelection } from '../../utils/selection';
 import { TranslationActions, TranslationCard } from './TranslationCard';
+import { SelectionAnnotationActions } from './SelectionAnnotationActions';
 
-export function SelectionPopover({ documentId, layout, onPin }: {
+export function SelectionPopover({ documentId, documentMeta, layout, onPin }: {
   documentId?: number;
+  documentMeta?: PdfDocumentMeta;
   layout: string;
   onPin: () => void;
 }) {
   const store = useTranslationActions();
+  const annotations = useAnnotationActions();
+  const { activeTool } = useAnnotationStore();
   const { activeSelection, popoverOpen, query, result, error, pending } = useTranslationState();
   const root = useRef<HTMLElement>(null);
   const anchor = activeSelection?.anchorRect;
 
   useLayoutEffect(() => store.resetPdfSelection(), [documentId, store]);
   useLayoutEffect(() => store.dismissPopover(), [layout, store]);
+  useLayoutEffect(() => {
+    if (activeTool !== 'select') store.dismissPopover();
+  }, [activeTool, store]);
 
   useEffect(() => {
     if (documentId === undefined) return;
@@ -31,8 +40,9 @@ export function SelectionPopover({ documentId, layout, onPin }: {
     };
     const schedule = (delay: number) => {
       clearTimeout(timer);
-      if (!armed || held || store.getSnapshot().settingsOpen) return;
+      if (!armed || held || store.getSnapshot().settingsOpen || annotations.getSnapshot().activeTool !== 'select') return;
       timer = setTimeout(() => {
+        if (annotations.getSnapshot().activeTool !== 'select') return;
         const selection = readPdfSelection();
         if (!selection) {
           store.dismissPopover();
@@ -48,7 +58,8 @@ export function SelectionPopover({ documentId, layout, onPin }: {
     const pointerDown = (event: PointerEvent) => {
       if (!(event.target instanceof Element) || root.current?.contains(event.target)) return;
       close();
-      armed = Boolean(event.target.closest('.reader-scroll'));
+      armed = Boolean(event.target.closest('.reader-scroll')
+        && !event.target.closest('.annotation-placement, .annotation-marker'));
       held = armed;
       signature = '';
     };
@@ -88,7 +99,7 @@ export function SelectionPopover({ documentId, layout, onPin }: {
       document.removeEventListener('scroll', scroll, true);
       window.removeEventListener('resize', close);
     };
-  }, [documentId, store]);
+  }, [documentId, store, annotations]);
 
   useLayoutEffect(() => {
     const card = root.current;
@@ -123,7 +134,9 @@ export function SelectionPopover({ documentId, layout, onPin }: {
   return <section className="selection-popover" ref={root} aria-label="Selected text translation"
     onMouseDown={(event) => event.preventDefault()}>
     <TranslationActions key={query} query={query} result={result} pending={pending} close={store.dismissPopover}
-      pin={() => { store.dismissPopover(); onPin(); }} />
+      pin={() => { store.dismissPopover(); onPin(); }}
+      leading={documentMeta && <SelectionAnnotationActions selection={activeSelection} document={documentMeta}
+        result={result} pending={pending} dismiss={store.dismissPopover} />} />
     <TranslationCard query={activeSelection.cleanedText} result={result} pending={pending} error={error} compact />
   </section>;
 }

@@ -6,9 +6,12 @@ import { decorateMatches, TEXT_OPTIONS } from '../../core/pdf/search';
 import type { IndexedMatch } from '../../core/pdf/search';
 import type { PageGeometry } from '../../core/pdf/document';
 import { normalizeRotation, rotateDimensions } from '../../core/pdf/zoom';
+import { AnnotationLayer } from './AnnotationLayer';
+import { GlossLayer } from './GlossLayer';
 
 interface PageProps {
   doc: PDFDocumentProxy;
+  documentId: string;
   number: number;
   geometry: PageGeometry;
   scale: number;
@@ -23,8 +26,9 @@ interface PageProps {
 const noMatches: IndexedMatch[] = [];
 
 export const PdfPage = memo(function PdfPage(props: PageProps) {
-  const { geometry, number, scale, rotation, active } = props;
+  const { documentId, geometry, number, scale, rotation, active } = props;
   const { width, height } = rotateDimensions(geometry, rotation);
+  const effectiveRotation = normalizeRotation(geometry.rotation + rotation);
   return (
     <div
       className="pdf-page"
@@ -32,7 +36,11 @@ export const PdfPage = memo(function PdfPage(props: PageProps) {
       aria-label={`Page ${number}`}
       style={{ width: width * scale, height: height * scale }}
     >
-      {active && <RenderedPage {...props} />}
+      {active && <>
+        <RenderedPage {...props} />
+        <AnnotationLayer documentId={documentId} pageNumber={number} rotation={effectiveRotation} />
+        <GlossLayer documentId={documentId} pageNumber={number} rotation={effectiveRotation} />
+      </>}
     </div>
   );
 });

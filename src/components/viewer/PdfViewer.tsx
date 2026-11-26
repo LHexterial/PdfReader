@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { groupMatches } from '../../core/pdf/search';
+import { denormalizeRect } from '../../core/pdf/annotationCoords';
 import { fitScale, PAGE_GAP, STAGE_INSET } from '../../core/pdf/zoom';
 import { useReaderStore } from '../../store/useReaderStore';
 import type { OpenDocument } from '../../store/readerState';
@@ -147,15 +148,22 @@ export function PdfViewer({ opened }: { opened: OpenDocument }) {
       return;
     }
     beginProgrammaticScroll();
+    const rect = jumped && navigation.rect
+      ? denormalizeRect(navigation.rect, opened.pages[point.page - 1].rotation + rotation)
+      : undefined;
+    const x = rect ? rect.x + rect.width / 2 : point.x;
+    const y = rect && page.height > node.clientHeight - 2 * STAGE_INSET
+      ? Math.max(0, (rect.y + rect.height / 2) * page.height - node.clientHeight * .35)
+      : page.height * point.y;
     const horizontal = page.left < stage.left || page.right > stage.right
-      ? page.left + page.width * point.x - (stage.left + stage.right) / 2
+      ? page.left + page.width * x - (stage.left + stage.right) / 2
       : 0;
     node.scrollTo({
-      top: node.scrollTop + page.top - stage.top - STAGE_INSET + page.height * point.y,
+      top: node.scrollTop + page.top - stage.top - STAGE_INSET + y,
       left: node.scrollLeft + horizontal,
       behavior,
     });
-  }, [navigation, currentPage, scale, rotation, viewMode, view, beginProgrammaticScroll, onMatchReady]);
+  }, [navigation, currentPage, scale, rotation, viewMode, view, opened.pages, beginProgrammaticScroll, onMatchReady]);
 
   useEffect(() => {
     const node = root.current!;
@@ -234,7 +242,7 @@ export function PdfViewer({ opened }: { opened: OpenDocument }) {
           <div className="page-row" style={{ gap: PAGE_GAP }} key={row[0].number}>
             {row.map(({ number, geometry }) => (
               <PdfPage
-                key={number} doc={opened.pdfDoc} geometry={geometry} number={number}
+                key={number} doc={opened.pdfDoc} documentId={opened.docMeta.id} geometry={geometry} number={number}
                 scale={scale} rotation={rotation} dpr={view.dpr} active={active.has(number)}
                 matches={matches.get(number)}
                 activeMatch={activeMatch?.pageNumber === number ? activeMatch.id : null}
