@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { FileText } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import type { OpenDocument } from '../../store/readerState';
 import { renderBitmap } from '../../core/pdf/render';
 import { normalizeRotation, rotateDimensions } from '../../core/pdf/zoom';
@@ -13,6 +14,7 @@ export function Thumbnails({ opened, currentPage, rotation, goToPage }: {
   rotation: number;
   goToPage: (page: number) => void;
 }) {
+  const { t } = useI18n();
   const grid = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState<Set<number>>(() => new Set());
 
@@ -35,7 +37,10 @@ export function Thumbnails({ opened, currentPage, rotation, goToPage }: {
   }, [opened]);
 
   useEffect(() => {
-    grid.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+    const timer = window.setTimeout(() => {
+      grid.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest' });
+    }, 180);
+    return () => window.clearTimeout(timer);
   }, [currentPage]);
 
   return <div className="thumbnail-grid" ref={grid}>
@@ -44,7 +49,7 @@ export function Thumbnails({ opened, currentPage, rotation, goToPage }: {
       const dimensions = rotateDimensions(page, rotation);
       const scale = Math.min(THUMB_WIDTH / dimensions.width, THUMB_HEIGHT / dimensions.height);
       return <button type="button" className="thumbnail" key={number} data-thumbnail={number}
-        aria-label={`Go to page ${number}`} aria-current={number === currentPage ? 'page' : undefined}
+        aria-label={t('nav.goToPageAria', { page: number })} aria-current={number === currentPage ? 'page' : undefined}
         onClick={() => goToPage(number)}>
         <span className="thumb-frame">
           <span className="thumb-paper" style={{ width: dimensions.width * scale, height: dimensions.height * scale }}>

@@ -1,3 +1,5 @@
+import { createTranslator, formatLocalizedMessage, messageFromError } from '../../i18n/message';
+import type { LocalizedMessage } from '../../i18n/message';
 import type { TranslationResult, TranslationSettings } from '../../types';
 import { cleanPdfText, isSingleWord, wordQuery } from '../text/cleanPdfText';
 import { getLemmaCandidates } from '../text/lemmatizer';
@@ -18,11 +20,13 @@ export interface TranslationRequest {
 export interface TranslationObserver {
   onResult: (result: TranslationResult) => void;
   onIssue?: (message: string) => void;
+  onLocalizedIssue?: (message: LocalizedMessage) => void;
   onStreamPreview?: (preview: string) => void;
 }
 
 const CACHE_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
 const MEMORY_LIMIT = 250;
+const english = createTranslator('en');
 
 function asCached(value: TranslationResult): TranslationResult {
   const cachedSource = value.source === 'cache' ? value.cachedSource : value.source;
@@ -131,11 +135,16 @@ export class TranslationRouter {
         await operation();
       } catch (error) {
         if (report && !signal.aborted) {
-          const detail = error instanceof Error ? error.message : 'Try the connection test in settings.';
-          observer.onIssue?.(`AI translation failed. ${detail}`);
+          reportAiIssue(messageFromError(error, { key: 'translate.aiConnectionHint' }));
         }
       }
     };
+
+    function reportAiIssue(detail: LocalizedMessage) {
+      const message: LocalizedMessage = { key: 'translate.aiFailed', params: { detail } };
+      if (observer.onLocalizedIssue) observer.onLocalizedIssue(message);
+      else observer.onIssue?.(formatLocalizedMessage(english, message));
+    }
 
     try {
       if (isWord && /^zh(?:-CN)?$/i.test(settings.targetLang)) {
@@ -167,7 +176,10 @@ export class TranslationRouter {
       const wantsAi = useAi || (settings.ai.enabled && (!isWord || Boolean(contextSentence)));
       const runAi = () => tolerate(async () => {
         if (!wantsAi) return;
-        if (!isAiConfigured(settings.ai)) throw new Error('Check the base URL, model, and API key in translation settings.');
+        if (!isAiConfigured(settings.ai)) {
+          if (useAi) reportAiIssue({ key: 'translate.aiConfigHint' });
+          return;
+        }
         const key = JSON.stringify(['ai-v1', settings.targetLang, aiEndpoint(settings.ai.baseUrl),
           settings.ai.model.trim(), cleanedText, contextSentence ?? '']);
         ai = await resolveTier(key, true, async () => ({

@@ -5,6 +5,10 @@ export interface PageGeometry extends Dimensions {
   rotation: number;
 }
 
+export function isPdfFile({ type, name }: File): boolean {
+  return type === 'application/pdf' || /\.pdf$/i.test(name);
+}
+
 export async function readPageGeometry(doc: PDFDocumentProxy, signal: AbortSignal) {
   const pages: PageGeometry[] = new Array(doc.numPages);
   let next = 1;

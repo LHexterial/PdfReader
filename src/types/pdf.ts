@@ -47,11 +47,14 @@ export interface PdfDocumentMeta {
 export interface ReaderPreferences {
   theme: ReadingTheme;
   viewMode: ViewMode;
+  doublePageCover?: boolean;
   fitMode: FitMode;
   scale: number;
   rotation: Rotation;
   darkPdfInvert: boolean;
   leftSidebarOpen: boolean;
   rightInspectorOpen: boolean;
+  leftSidebarWidth?: number;
+  rightInspectorWidth?: number;
   locale?: UiLocaleSetting;
 }

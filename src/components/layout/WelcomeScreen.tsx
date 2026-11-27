@@ -8,7 +8,7 @@ import { IconButton } from './controls';
 export function WelcomeScreen({ openPicker, openBackup, dragging }: {
   openPicker: () => void; openBackup?: () => void; dragging: boolean;
 }) {
-  const { recents, openRecent, openSample, removeRecent } = useReaderStore();
+  const { state, recents, openRecent, openSample, removeRecent, closeDesk } = useReaderStore();
   const { t } = useI18n();
 
   return (
@@ -19,6 +19,9 @@ export function WelcomeScreen({ openPicker, openBackup, dragging }: {
             <h1 id="welcome-title">{t('welcome.title')}<span>.</span></h1>
             <p>{t('welcome.subtitle')}</p>
             <div className="welcome-actions">
+              {state.deskOpen && state.opened && <button type="button" className="button secondary" onClick={closeDesk}>
+                <ArrowRight /> {t('welcome.resumeCurrent')}
+              </button>}
               <button type="button" className="button primary" onClick={openPicker}><FolderOpen /> {t('welcome.openLocal')}</button>
               <button type="button" className="button secondary" onClick={() => void openSample()}><BookOpen /> {t('welcome.openSample')}</button>
               {openBackup && <button type="button" className="button secondary" aria-haspopup="dialog" onClick={openBackup}>

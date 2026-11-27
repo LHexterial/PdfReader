@@ -1,37 +1,17 @@
 import { useCallback, useMemo } from 'react';
 import { useReaderStore } from '../store/useReaderStore';
 import type { AnnotationColor, AnnotationKind, ResolvedLocale, TranslationSource, UiLocaleSetting } from '../types';
-import { enMessages } from './en';
 import type { MessageKey } from './en';
-import { zhCNMessages } from './zh-CN';
+import { createTranslator, translate } from './message';
 
 export type { MessageKey };
-
-const catalogs: Record<ResolvedLocale, Record<MessageKey, string>> = {
-  en: enMessages,
-  'zh-CN': zhCNMessages,
-};
+export type { LocalizedMessage } from './message';
+export { createTranslator, formatLocalizedMessage, translate } from './message';
 
 export function resolveLocale(setting: UiLocaleSetting = 'auto', navigatorLang?: string): ResolvedLocale {
   if (setting === 'zh-CN' || setting === 'en') return setting;
   const raw = navigatorLang ?? (typeof navigator !== 'undefined' ? navigator.language : 'en');
   return /^zh\b/i.test(raw) ? 'zh-CN' : 'en';
-}
-
-export function translate(
-  locale: ResolvedLocale,
-  key: MessageKey,
-  params?: Record<string, string | number>,
-): string {
-  const template = catalogs[locale][key] ?? enMessages[key];
-  if (!params) return template;
-  return template.replace(/\{(\w+)\}/g, (_, token: string) =>
-    token in params ? String(params[token]) : `{${token}}`,
-  );
-}
-
-export function createTranslator(locale: ResolvedLocale) {
-  return (key: MessageKey, params?: Record<string, string | number>) => translate(locale, key, params);
 }
 
 const kindKeys: Record<AnnotationKind, MessageKey> = {

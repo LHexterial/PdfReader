@@ -4,6 +4,8 @@ import { translationStorage } from '../src/core/storage/db';
 import { TranslationRouter } from '../src/core/translation/router';
 import { customDictionary } from '../src/core/translation/customDict';
 import { defaultTranslationSettings } from '../src/core/translation/settings';
+import { createTranslator, formatLocalizedMessage } from '../src/i18n/message';
+import type { LocalizedMessage } from '../src/i18n/message';
 import type { TranslationResult } from '../src/types';
 
 const offline = { ...defaultTranslationSettings, enableOnlineFallback: false };
@@ -124,6 +126,19 @@ describe('layered translation router', () => {
     expect(await router.translate({ text: 'a viable solution', settings: { ...online, targetLang: 'fr' } }, { onResult }))
       .toMatchObject({ source: 'online-mt', summaryZh: 'solution viable' });
     expect(new URL(String(fetch.mock.calls[2][0])).searchParams.get('langpair')).toBe('en|fr');
+  });
+
+  it.each([
+    [() => new Response('', { status: 503 }), 'AI 翻译失败。服务提供方返回 HTTP 503 错误。'],
+    [() => new Response('data: {"error":{"message":"Provider quota exceeded"}}\n\n'), 'AI 翻译失败。Provider quota exceeded'],
+  ] as const)('formats AI failures in Chinese and preserves third-party detail', async (response, expected) => {
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(response()));
+    const onLocalizedIssue = vi.fn<(message: LocalizedMessage) => void>();
+    await new TranslationRouter().translate({
+      text: 'A phrase for translation.', settings: { ...contextual, enableOnlineFallback: false }, useAi: true,
+    }, { onResult: resultSpy(), onLocalizedIssue });
+    expect(onLocalizedIssue).toHaveBeenCalledOnce();
+    expect(formatLocalizedMessage(createTranslator('zh-CN'), onLocalizedIssue.mock.calls[0][0])).toBe(expected);
   });
 
   it('cancels an older request and ignores a late response even when fetch ignores cancellation', async () => {

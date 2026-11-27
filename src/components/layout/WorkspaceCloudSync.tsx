@@ -4,6 +4,7 @@ import { SyncError } from '../../core/sync/types';
 import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
 import type { SyncResult, SyncSettings } from '../../types';
+import { SecretInput } from './controls';
 
 interface Feedback {
   key: MessageKey;
@@ -125,11 +126,8 @@ export function WorkspaceCloudSync({ syncing, onSync }: {
           </label>
           {draft.backend === 'github-gist' && <>
             <p>{t('sync.gistHelp')}</p>
-            <label className="translation-field">
-              <span>{t('sync.gistToken')}</span>
-              <input type="password" autoComplete="off" value={draft.githubGist.token}
-                onChange={(event) => update({ githubGist: { ...draft.githubGist, token: event.target.value } })} />
-            </label>
+            <SecretInput className="translation-field" label={t('sync.gistToken')} value={draft.githubGist.token}
+              onChange={(event) => update({ githubGist: { ...draft.githubGist, token: event.target.value } })} />
             <div className="translation-field">
               <label htmlFor="sync-gist-id">{t('sync.gistId')}</label>
               <input id="sync-gist-id" autoComplete="off" spellCheck={false} value={draft.githubGist.gistId} aria-describedby="sync-gist-id-hint"
@@ -154,11 +152,8 @@ export function WorkspaceCloudSync({ syncing, onSync }: {
               <input autoComplete="off" value={draft.webdav.username}
                 onChange={(event) => update({ webdav: { ...draft.webdav, username: event.target.value } })} />
             </label>
-            <label className="translation-field">
-              <span>{t('sync.davPassword')}</span>
-              <input type="password" autoComplete="off" value={draft.webdav.password}
-                onChange={(event) => update({ webdav: { ...draft.webdav, password: event.target.value } })} />
-            </label>
+            <SecretInput className="translation-field" label={t('sync.davPassword')} value={draft.webdav.password}
+              onChange={(event) => update({ webdav: { ...draft.webdav, password: event.target.value } })} />
           </>}
           <label className="translation-setting-toggle">
             <span>{t('sync.auto')}</span>

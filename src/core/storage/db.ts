@@ -20,9 +20,9 @@ interface LexiDatabase extends DBSchema {
     indexes: { byLastOpened: number };
   };
   documentBlobs: { key: string; value: Uint8Array<ArrayBuffer> };
-  annotations: { key: string; value: AnnotationRecord };
-  vocab: { key: string; value: VocabEntry };
-  bookmarks: { key: string; value: BookmarkRecord };
+  annotations: { key: string; value: AnnotationRecord; indexes: { byDocumentId: string } };
+  vocab: { key: string; value: VocabEntry; indexes: { byNormalized: string } };
+  bookmarks: { key: string; value: BookmarkRecord; indexes: { byDocumentId: string } };
   translationCache: { key: string; value: TranslationResult };
   customDict: { key: string; value: DictEntry };
   settings: {
@@ -32,7 +32,7 @@ interface LexiDatabase extends DBSchema {
 }
 
 export const DB_NAME = 'lexipdf-db';
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
 export const MAX_CACHED_PDF_SIZE = 40 * 1024 * 1024;
 let connection: Promise<IDBPDatabase<LexiDatabase>> | undefined;
 
@@ -45,7 +45,7 @@ export const defaultSyncSettings: LocalSyncSettings = {
 
 export function getDatabase() {
   connection ??= openDB<LexiDatabase>(DB_NAME, DB_VERSION, {
-    upgrade(db, oldVersion) {
+    upgrade(db, oldVersion, _newVersion, tx) {
       if (oldVersion < 1) {
         db.createObjectStore('documents', { keyPath: 'id' })
           .createIndex('byLastOpened', 'lastOpenedAt');
@@ -57,6 +57,14 @@ export function getDatabase() {
       }
       if (oldVersion < 2) db.createObjectStore('customDict');
       if (oldVersion < 3) db.createObjectStore('bookmarks');
+      if (oldVersion < 4) {
+        const annotations = tx.objectStore('annotations');
+        const bookmarks = tx.objectStore('bookmarks');
+        const vocab = tx.objectStore('vocab');
+        if (!annotations.indexNames.contains('byDocumentId')) annotations.createIndex('byDocumentId', 'documentId');
+        if (!bookmarks.indexNames.contains('byDocumentId')) bookmarks.createIndex('byDocumentId', 'documentId');
+        if (!vocab.indexNames.contains('byNormalized')) vocab.createIndex('byNormalized', 'normalized');
+      }
     },
     blocking() {
       void connection?.then((db) => db.close());
@@ -209,12 +217,18 @@ export const readerStorage: StorageAdapter = {
     return bytes ? Uint8Array.from(bytes) : undefined;
   },
 
-  async saveDocument(meta, bytes) {
+  async saveDocument(meta, bytes, options) {
     const db = await getDatabase();
     const tx = db.transaction(['documents', 'documentBlobs'], 'readwrite');
+    const documents = tx.objectStore('documents');
     const blobs = tx.objectStore('documentBlobs');
+    const existing = options?.preserveNativeAnnotationMetadata ? await documents.get(meta.id) : undefined;
     await Promise.all([
-      tx.objectStore('documents').put(meta),
+      documents.put(existing ? {
+        ...meta,
+        importedPdfAnnotIds: existing.importedPdfAnnotIds,
+        pdfAnnotationsSuppressed: existing.pdfAnnotationsSuppressed,
+      } : meta),
       bytes.byteLength <= MAX_CACHED_PDF_SIZE ? blobs.put(bytes, meta.id) : blobs.delete(meta.id),
       tx.done,
     ]);
@@ -322,12 +336,53 @@ export const translationStorage = {
   async clearCache() {
     await (await getDatabase()).clear('translationCache');
   },
+  async pruneCache({ maxEntries = 2000, maxAgeMs = 30 * 24 * 60 * 60 * 1000, now = Date.now() }: {
+    maxEntries?: number; maxAgeMs?: number; now?: number;
+  } = {}): Promise<number> {
+    const tx = (await getDatabase()).transaction('translationCache', 'readwrite');
+    const survivors: { key: string; timestamp: number }[] = [];
+    let deleted = 0;
+    for (let cursor = await tx.store.openCursor(); cursor; cursor = await cursor.continue()) {
+      const value = cursor.value;
+      if (!value || !Number.isFinite(value.timestamp) || now - value.timestamp >= maxAgeMs) {
+        await cursor.delete();
+        deleted++;
+      } else {
+        survivors.push({ key: cursor.primaryKey, timestamp: value.timestamp });
+      }
+    }
+    const excess = survivors.length - Math.max(0, maxEntries);
+    if (excess > 0) {
+      survivors.sort((a, b) => a.timestamp - b.timestamp);
+      for (const { key } of survivors.slice(0, excess)) {
+        await tx.store.delete(key);
+        deleted++;
+      }
+    }
+    await tx.done;
+    return deleted;
+  },
 };
+
+type NativeAnnotationMetadata = {
+  documentId: string;
+  fallbackDocument?: PdfDocumentMeta;
+  importedPdfAnnotIds: string[] | undefined;
+  pdfAnnotationsSuppressed: boolean | undefined;
+};
+
+async function updateNativeAnnotationMetadata(
+  documents: { get(id: string): Promise<PdfDocumentMeta | undefined>; put(meta: PdfDocumentMeta): Promise<string> },
+  { documentId, fallbackDocument, ...patch }: NativeAnnotationMetadata,
+) {
+  const existing = await documents.get(documentId) ?? fallbackDocument;
+  if (existing) await documents.put({ ...existing, ...patch });
+}
 
 export const annotationStorage = {
   async list(documentId: string) {
-    const records = await (await getDatabase()).getAll('annotations');
-    return records.filter((record) => isAnnotationRecord(record) && record.documentId === documentId);
+    const records = await (await getDatabase()).getAllFromIndex('annotations', 'byDocumentId', documentId);
+    return records.filter(isAnnotationRecord);
   },
   async listAll() {
     const records = await (await getDatabase()).getAll('annotations');
@@ -338,23 +393,30 @@ export const annotationStorage = {
     return isAnnotationRecord(record) ? record : undefined;
   },
   async save(record: AnnotationRecord) {
-    await annotationStorage.saveMany([record]);
+    const [saved] = await annotationStorage.saveMany([record]);
+    return saved;
   },
-  async saveMany(records: readonly AnnotationRecord[]) {
+  async saveMany(records: readonly AnnotationRecord[], metadata?: NativeAnnotationMetadata) {
     const valid = records.filter(isAnnotationRecord);
-    const tx = (await getDatabase()).transaction(['annotations', 'settings'], 'readwrite');
+    const stores = metadata ? ['annotations', 'settings', 'documents'] as const : ['annotations', 'settings'] as const;
+    const tx = (await getDatabase()).transaction(stores, 'readwrite');
     const store = tx.objectStore('annotations');
     const writes: Promise<string>[] = [];
+    const saved: AnnotationRecord[] = [];
     await Promise.all([
+      metadata && updateNativeAnnotationMetadata(tx.objectStore('documents'), metadata),
       updateTombstones(tx.objectStore('settings'), 'annotations', (group) => {
         for (const record of valid) {
           const updatedAt = reviveRecord(group, record.id, record.updatedAt);
-          writes.push(store.put({ ...record, updatedAt }, record.id));
+          const updated = { ...record, updatedAt };
+          saved.push(updated);
+          writes.push(store.put(updated, record.id));
         }
         return group;
       }).then(() => Promise.all(writes)),
       tx.done,
     ]);
+    return saved;
   },
   async mergeMany(records: readonly AnnotationRecord[]) {
     const valid = records.filter(isAnnotationRecord);
@@ -396,13 +458,22 @@ export const annotationStorage = {
     return updated;
   },
   async remove(id: string) {
-    const tx = (await getDatabase()).transaction(['annotations', 'settings'], 'readwrite');
+    await annotationStorage.removeMany([id]);
+  },
+  async removeMany(ids: readonly string[], metadata?: NativeAnnotationMetadata) {
+    const stores = metadata ? ['annotations', 'settings', 'documents'] as const : ['annotations', 'settings'] as const;
+    const tx = (await getDatabase()).transaction(stores, 'readwrite');
     const store = tx.objectStore('annotations');
-    const record = await store.get(id);
+    const records = await Promise.all(ids.map((id) => store.get(id)));
     await Promise.all([
-      store.delete(id),
+      ...ids.map((id) => store.delete(id)),
+      metadata && updateNativeAnnotationMetadata(tx.objectStore('documents'), metadata),
       updateTombstones(tx.objectStore('settings'), 'annotations', (group, now) => ({
-        ...group, [id]: deletionTime(group, id, now, ...(record ? [record.updatedAt] : [])),
+        ...group,
+        ...Object.fromEntries(ids.map((id, index) => {
+          const record = records[index];
+          return [id, deletionTime(group, id, now, ...(record ? [record.updatedAt] : []))];
+        })),
       })),
       tx.done,
     ]);
@@ -430,8 +501,7 @@ export const vocabStorage = {
     if (!normalized) throw new Error('Enter a word to save.');
     const tx = (await getDatabase()).transaction(['vocab', 'settings'], 'readwrite');
     const store = tx.objectStore('vocab');
-    const records = (await store.getAll()).filter(isVocabEntryRecord);
-    const matches = records.filter((record) => normalizeVocabWord(record.word) === normalized);
+    const matches = (await store.index('byNormalized').getAll(normalized)).filter(isVocabEntryRecord);
     const existing = matches.find((record) => record.id === entry.id)
       ?? matches.reduce<VocabEntry | undefined>((latest, record) =>
         !latest || record.updatedAt > latest.updatedAt ? record : latest, undefined);
@@ -496,11 +566,10 @@ export const vocabStorage = {
   async remove(id: string, word?: string) {
     const tx = (await getDatabase()).transaction(['vocab', 'settings'], 'readwrite');
     const store = tx.objectStore('vocab');
-    const records = (await store.getAll()).filter(isVocabEntryRecord);
-    const entry = records.find((record) => record.id === id);
-    const normalized = normalizeVocabWord(entry?.word ?? word ?? '');
+    const entry = await store.get(id);
+    const normalized = normalizeVocabWord((isVocabEntryRecord(entry) ? entry.word : word) ?? '');
     if (normalized) {
-      const matches = records.filter((record) => normalizeVocabWord(record.word) === normalized);
+      const matches = (await store.index('byNormalized').getAll(normalized)).filter(isVocabEntryRecord);
       await Promise.all([
         ...matches.map((record) => store.delete(record.id)),
         updateTombstones(tx.objectStore('settings'), 'vocab', (group, now) => ({
@@ -514,13 +583,17 @@ export const vocabStorage = {
 
 export const bookmarkStorage = {
   async list(documentId: string) {
-    const records = await (await getDatabase()).getAll('bookmarks');
-    return records.filter((record) => isBookmarkRecord(record) && record.documentId === documentId)
+    const records = await (await getDatabase()).getAllFromIndex('bookmarks', 'byDocumentId', documentId);
+    return records.filter(isBookmarkRecord)
       .sort((a, b) => a.pageNumber - b.pageNumber || a.createdAt - b.createdAt);
   },
   async listAll() {
     const records = await (await getDatabase()).getAll('bookmarks');
     return records.filter(isBookmarkRecord);
+  },
+  async get(id: string) {
+    const record = await (await getDatabase()).get('bookmarks', id);
+    return isBookmarkRecord(record) ? record : undefined;
   },
   async save(record: BookmarkRecord) {
     const tx = (await getDatabase()).transaction(['bookmarks', 'settings'], 'readwrite');
@@ -533,6 +606,7 @@ export const bookmarkStorage = {
       }).then(() => store.put({ ...record, updatedAt }, record.id)),
       tx.done,
     ]);
+    return { ...record, updatedAt };
   },
   async updateTitle(id: string, title: string) {
     const tx = (await getDatabase()).transaction(['bookmarks', 'settings'], 'readwrite');

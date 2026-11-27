@@ -59,7 +59,7 @@ describe('Phase 9 platform runtime and canvas budget', () => {
   it('uses the desktop budget and leaves regular and installed web apps in the web runtime', () => {
     platform();
     expect(isTouchViewport()).toBe(false);
-    expect(getRenderBudget()).toEqual({ maxDpr: 3, preloadMarginPx: 800, maxActivePdfRuntimes: 3, compactTouchUi: false });
+    expect(getRenderBudget()).toEqual({ maxDpr: 2, preloadMarginPx: 800, maxActivePdfRuntimes: 3, compactTouchUi: false });
     expect(getPlatformKind()).toBe('web');
     expect(isStandalonePwa()).toBe(false);
     platform(['(display-mode: standalone)']);
@@ -87,7 +87,7 @@ describe('Phase 9 platform runtime and canvas budget', () => {
   });
 
   it.each([
-    ['desktop', [], 3],
+    ['desktop', [], 2],
     ['touch', ['(pointer: coarse)'], 2],
   ] as const)('caps the actual bitmap density on %s', (_kind, queries, dpr) => {
     platform([...queries]);

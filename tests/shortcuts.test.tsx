@@ -28,9 +28,66 @@ afterEach(() => {
 describe('reader shortcut keys', () => {
   it.each([
     ['[', 'previous'], [']', 'next'], ['+', 'zoom-in'], ['=', 'zoom-in'], ['-', 'zoom-out'],
-    ['0', 'reset-zoom'], ['g', 'gloss'], ['?', 'shortcuts'], ['Escape', 'escape'],
+    ['0', 'reset-zoom'], ['w', 'fit-width'], ['f', 'fit-page'], ['g', 'gloss'], ['r', 'rotate-cw'],
+    ['?', 'shortcuts'], ['Escape', 'escape'],
   ])('maps %s to %s', (pressed, command) => {
     expect(key(pressed)).toEqual({ command });
+  });
+
+  it.each([{ ctrlKey: true }, { metaKey: true }])('supports modified zoom shortcuts with %j', (modifier) => {
+    expect(key('+', { ...modifier, shiftKey: true, repeat: true })).toEqual({ command: 'zoom-in' });
+    expect(key('=', { ...modifier, shiftKey: true })).toEqual({ command: 'zoom-in' });
+    expect(key('-', { ...modifier, repeat: true })).toEqual({ command: 'zoom-out' });
+    expect(key('_', { ...modifier, shiftKey: true, repeat: true })).toEqual({ command: 'zoom-out' });
+    expect(key('0', modifier)).toEqual({ command: 'reset-zoom' });
+    expect(key('0', { ...modifier, repeat: true })).toBeUndefined();
+    expect(key('=', { ...modifier, altKey: true })).toBeUndefined();
+  });
+
+  it.each([{ ctrlKey: true }, { metaKey: true }])('supports undo and redo with %j', (modifier) => {
+    expect(key('z', modifier)).toEqual({ command: 'undo' });
+    expect(key('Z', { ...modifier, shiftKey: true })).toEqual({ command: 'redo' });
+    expect(key('z', { ...modifier, repeat: true })).toBeUndefined();
+    expect(key('Z', { ...modifier, shiftKey: true, repeat: true })).toBeUndefined();
+    expect(key('z', { ...modifier, altKey: true })).toBeUndefined();
+  });
+
+  it('supports Ctrl+Y with no other modifiers', () => {
+    expect(key('y', { ctrlKey: true })).toEqual({ command: 'redo' });
+    expect(key('y', { metaKey: true })).toBeUndefined();
+    for (const options of [{ metaKey: true }, { shiftKey: true }, { altKey: true }, { repeat: true }]) {
+      expect(key('y', { ctrlKey: true, ...options })).toBeUndefined();
+    }
+  });
+
+  it.each([{ ctrlKey: true }, { metaKey: true }])('supports page input and sidebar shortcuts with %j', (modifier) => {
+    expect(key('g', modifier)).toEqual({ command: 'focus-page-input' });
+    expect(key('\\', modifier)).toEqual({ command: 'toggle-left-sidebar' });
+    for (const options of [{ shiftKey: true }, { altKey: true }, { repeat: true }]) {
+      expect(key('g', { ...modifier, ...options })).toBeUndefined();
+      expect(key('\\', { ...modifier, ...options })).toBeUndefined();
+    }
+  });
+
+  it('only rotates on an unmodified, non-repeated R', () => {
+    for (const options of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { repeat: true }]) {
+      expect(key('r', options)).toBeUndefined();
+    }
+  });
+
+  it.each([{}, { ctrlKey: true }, { metaKey: true }])('supports numeric keypad zoom with %j', (modifier) => {
+    expect(key('Add', { ...modifier, code: 'NumpadAdd', repeat: true })).toEqual({ command: 'zoom-in' });
+    expect(key('Subtract', { ...modifier, code: 'NumpadSubtract', repeat: true })).toEqual({ command: 'zoom-out' });
+    expect(key('Insert', { ...modifier, code: 'Numpad0' })).toEqual({ command: 'reset-zoom' });
+  });
+
+  it('toggles focus with Shift+F and ignores repeated view shortcuts', () => {
+    expect(key('F', { shiftKey: true })).toEqual({ command: 'toggle-focus-mode' });
+    expect(key('F', { shiftKey: true, repeat: true })).toBeUndefined();
+    expect(key('F', { shiftKey: true, metaKey: true })).toBeUndefined();
+    expect(key('F', { shiftKey: true, altKey: true })).toBeUndefined();
+    expect(key('f', { repeat: true })).toBeUndefined();
+    expect(key('w', { repeat: true })).toBeUndefined();
   });
 
   it('supports shifted question and plus, Ctrl/Command chords, and only repeats navigation and zoom actions', () => {
@@ -40,7 +97,8 @@ describe('reader shortcut keys', () => {
     expect(key('f', { metaKey: true })).toEqual({ command: 'search' });
     expect(key(']', { repeat: true })).toEqual({ command: 'next' });
     for (const toggle of ['g', '?', '1']) expect(key(toggle, { repeat: true })).toBeUndefined();
-    expect(key('g', { ctrlKey: true })).toBeUndefined();
+    expect(key('g', { ctrlKey: true })).toEqual({ command: 'focus-page-input' });
+    expect(key('j', { ctrlKey: true })).toBeUndefined();
     expect(key('f', { ctrlKey: true, shiftKey: true })).toBeUndefined();
     expect(key(']', { altKey: true })).toBeUndefined();
     expect(key('[', { isComposing: true })).toBeUndefined();
@@ -62,7 +120,11 @@ describe('reader shortcut keys', () => {
     </>);
     for (const field of container.querySelectorAll('input, textarea, select, [contenteditable] > span:first-child')) {
       expect(key('g', {}, field)).toBeUndefined();
+      expect(key('r', {}, field)).toBeUndefined();
       expect(key('o', { ctrlKey: true }, field)).toBeUndefined();
+      expect(key('z', { ctrlKey: true }, field)).toBeUndefined();
+      expect(key('Z', { metaKey: true, shiftKey: true }, field)).toBeUndefined();
+      expect(key('y', { ctrlKey: true }, field)).toBeUndefined();
       expect(key('Escape', {}, field)).toEqual({ command: 'escape' });
     }
     expect(key('g', {}, screen.getByText('Read only'))).toEqual({ command: 'gloss' });
@@ -89,6 +151,20 @@ describe('Keyboard shortcuts dialog', () => {
     expect(dialog.getByRole('heading', { name: 'Translation & vocabulary' })).toBeVisible();
     expect(dialog.getByRole('heading', { name: 'Annotations' })).toBeVisible();
     expect(Array.from(modal.querySelectorAll('kbd'), (node) => node.textContent)).toContain('?');
+    const keysFor = (label: string) => Array.from(dialog.getByText(label).parentElement!.querySelectorAll('kbd'),
+      (node) => node.textContent);
+    expect(keysFor('Zoom in / out')).toEqual(['Ctrl / ⌘', '+ / −', '+ / −']);
+    expect(keysFor('Reset zoom to 100%')).toEqual(['Ctrl / ⌘', '0', '0']);
+    expect(keysFor('Fit width')).toEqual(['W']);
+    expect(keysFor('Fit page')).toEqual(['F']);
+    expect(keysFor('Rotate clockwise')).toEqual(['R']);
+    expect(keysFor('Focus the page number input')).toEqual(['Ctrl / ⌘', 'G']);
+    expect(keysFor('Toggle left navigation')).toEqual(['Ctrl / ⌘', '\\']);
+    expect(keysFor('Previous match from the search box')).toEqual(['Shift', 'Enter']);
+    expect(keysFor('Return focus to the PDF from search')).toEqual(['Esc']);
+    expect(keysFor('Toggle focus reading mode')).toEqual(['Shift', 'F']);
+    expect(keysFor('Undo')).toEqual(['Ctrl / ⌘', 'Z']);
+    expect(keysFor('Redo')).toEqual(['Ctrl / ⌘', 'Shift', 'Z']);
     expect(dialog.getByRole('list', { name: 'Highlight colors by key' })).toHaveTextContent(/1 Amber.*5 Violet/);
     fireEvent.click(dialog.getByRole('button', { name: 'Close keyboard shortcuts' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

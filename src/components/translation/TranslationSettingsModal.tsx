@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Languages, X } from 'lucide-react';
 import { isAiConfigured, testAiConnection } from '../../core/translation/aiProvider';
 import { providerPresets, targetLanguages } from '../../core/translation/settings';
-import { useI18n } from '../../i18n';
+import { formatLocalizedMessage, useI18n } from '../../i18n';
+import type { LocalizedMessage } from '../../i18n';
+import { messageFromError } from '../../i18n/message';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
 import type { AiProviderConfig } from '../../types';
-import { IconButton } from '../layout/controls';
+import { IconButton, onDialogBackdropClick, SecretInput } from '../layout/controls';
 
 export function TranslationSettingsModal() {
   const { settingsOpen, settingsReady } = useTranslationState();
@@ -17,7 +19,7 @@ function SettingsDialog() {
   const store = useTranslationActions();
   const { customCount, settings } = useTranslationState();
   const [draft, setDraft] = useState(settings);
-  const [connection, setConnection] = useState('');
+  const [connection, setConnection] = useState<LocalizedMessage>();
   const [testing, setTesting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
@@ -35,7 +37,7 @@ function SettingsDialog() {
   function editAi(patch: Partial<AiProviderConfig>) {
     connectionRequest.current?.abort();
     setTesting(false);
-    setConnection('');
+    setConnection(undefined);
     setSaveMessage('');
     setDraft((value) => ({ ...value, ai: { ...value.ai, ...patch } }));
   }
@@ -45,12 +47,12 @@ function SettingsDialog() {
     const request = new AbortController();
     connectionRequest.current = request;
     setTesting(true);
-    setConnection(t('settings.connecting'));
+    setConnection({ key: 'settings.connecting' });
     try {
       await testAiConnection(draft.ai, request.signal);
-      if (!request.signal.aborted) setConnection(t('settings.connectionOk'));
+      if (!request.signal.aborted) setConnection({ key: 'settings.connectionOk' });
     } catch (error) {
-      if (!request.signal.aborted) setConnection(error instanceof Error ? error.message : t('settings.connectionFailed'));
+      if (!request.signal.aborted) setConnection(messageFromError(error, { key: 'settings.connectionFailed' }));
     } finally {
       if (!request.signal.aborted) setTesting(false);
     }
@@ -69,6 +71,7 @@ function SettingsDialog() {
   }
 
   return <dialog className="password-dialog translation-settings" ref={dialog} aria-labelledby="translation-settings-title"
+    onClick={(event) => onDialogBackdropClick(event, store.closeSettings)}
     onCancel={(event) => { event.preventDefault(); store.closeSettings(); }}>
     <form onSubmit={async (event) => {
       event.preventDefault();
@@ -132,13 +135,13 @@ function SettingsDialog() {
             onChange={(event) => editAi({ model: event.target.value })} /></label>
           <label>{t('settings.visionModel')}<input value={draft.ai.visionModel ?? ''} spellCheck={false}
             placeholder={t('settings.visionModelPlaceholder')} onChange={(event) => editAi({ visionModel: event.target.value })} /></label>
-          <label>{t('settings.apiKey')}<input type="password" value={draft.ai.apiKey} autoComplete="off" placeholder={t('settings.apiKeyPlaceholder')}
-            onChange={(event) => editAi({ apiKey: event.target.value })} /></label>
+          <SecretInput label={t('settings.apiKey')} value={draft.ai.apiKey} placeholder={t('settings.apiKeyPlaceholder')}
+            onChange={(event) => editAi({ apiKey: event.target.value })} />
         </div>
         <div className="translation-setting-actions">
           <button type="button" className="button secondary" disabled={testing || !draft.ai.baseUrl || !draft.ai.model}
             onClick={() => void checkConnection()}>{t('settings.testConnection')}</button>
-          {connection && <span role="status">{connection}</span>}
+          {connection && <span role="status">{formatLocalizedMessage(t, connection)}</span>}
         </div>
       </section>
       <section className="translation-setting-section" aria-labelledby="dictionary-settings-heading">

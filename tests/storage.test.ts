@@ -17,7 +17,7 @@ describe('local reading history', () => {
   it('opens the versioned database with every object store and the recent index', async () => {
     const db = await getDatabase();
     expect(db.name).toBe(DB_NAME);
-    expect(db.version).toBe(3);
+    expect(db.version).toBe(4);
     expect(Array.from(db.objectStoreNames)).toEqual([
       'annotations', 'bookmarks', 'customDict', 'documentBlobs', 'documents', 'settings', 'translationCache', 'vocab',
     ]);

@@ -1,6 +1,7 @@
 import type {
   BackupImportMode, BackupImportSummary, ReaderPreferences, TranslationSettings, WorkspaceBackupV1,
 } from '../../types';
+import { clampSidebarWidth } from '../../store/readerState';
 import { defaultTranslationSettings } from '../translation/settings';
 import { normalizeVocabWord } from '../text/normalizeVocabWord';
 import {
@@ -127,12 +128,15 @@ function sanitizeReaderPreferences(raw: unknown): ReaderPreferences | undefined 
   return {
     theme,
     viewMode,
+    ...(typeof raw.doublePageCover === 'boolean' ? { doublePageCover: raw.doublePageCover } : {}),
     fitMode,
     scale: typeof raw.scale === 'number' && Number.isFinite(raw.scale) && raw.scale > 0 ? raw.scale : 1,
     rotation,
     darkPdfInvert: typeof raw.darkPdfInvert === 'boolean' ? raw.darkPdfInvert : true,
     leftSidebarOpen: typeof raw.leftSidebarOpen === 'boolean' ? raw.leftSidebarOpen : true,
     rightInspectorOpen: typeof raw.rightInspectorOpen === 'boolean' ? raw.rightInspectorOpen : true,
+    ...(typeof raw.leftSidebarWidth === 'number' ? { leftSidebarWidth: clampSidebarWidth('left', raw.leftSidebarWidth) } : {}),
+    ...(typeof raw.rightInspectorWidth === 'number' ? { rightInspectorWidth: clampSidebarWidth('right', raw.rightInspectorWidth) } : {}),
     ...(locale ? { locale } : {}),
   };
 }

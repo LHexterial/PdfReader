@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Bookmark, Languages, StickyNote, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { useReaderStore } from '../../store/useReaderStore';
@@ -8,7 +9,7 @@ import { AnnotationsPanel } from '../annotations/AnnotationsPanel';
 import { VocabPanel } from '../vocab/VocabPanel';
 import { IconButton, SegmentedTabs } from './controls';
 
-export function RightInspector({ opened }: { opened: OpenDocument }) {
+export function RightInspector({ opened, hidden, resizeHandle }: { opened: OpenDocument; hidden?: boolean; resizeHandle?: ReactNode }) {
   const { state, setRightTab, setPreferences } = useReaderStore();
   const { t } = useI18n();
   const { currentPage, rightTab } = state;
@@ -20,7 +21,7 @@ export function RightInspector({ opened }: { opened: OpenDocument }) {
   ] as const;
 
   return (
-    <aside className="reader-sidebar right-inspector" id="reader-inspector" aria-label={t('inspector.aria')}>
+    <aside className="reader-sidebar right-inspector" id="reader-inspector" aria-label={t('inspector.aria')} hidden={hidden}>
       <div className="sidebar-head">
         <div className="sidebar-title"><h2>{t('inspector.title')}</h2>
           <IconButton className="narrow-panel-close" label={t('inspector.close')}
@@ -45,6 +46,7 @@ export function RightInspector({ opened }: { opened: OpenDocument }) {
           </div>
         </section>
       </div>
+      {resizeHandle}
     </aside>
   );
 }

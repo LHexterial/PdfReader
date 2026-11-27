@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
 
+import { execFile } from 'node:child_process';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { promisify } from 'node:util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { consumeLaunchQueue, registerServiceWorker } from '../src/platform/pwa';
 import { getReaderShortcut } from '../src/utils/shortcuts';
@@ -10,6 +15,46 @@ afterEach(() => {
 });
 
 describe('Phase 6 PWA registration & File Handling API', () => {
+  it('builds a shell-only precache and emits the workers and heavy chunks for on-demand loading', async () => {
+    const outDir = await mkdtemp(join(tmpdir(), 'lexipdf-pwa-test-'));
+    try {
+      await promisify(execFile)(process.execPath, [
+        resolve('node_modules/vite/bin/vite.js'), 'build', '--outDir', outDir, '--emptyOutDir',
+      ], { timeout: 30_000, env: { ...process.env, NODE_ENV: 'production' } });
+      const [html, swSource, icons, assets, pdfAssets] = await Promise.all([
+        readFile(join(outDir, 'index.html'), 'utf8'),
+        readFile(join(outDir, 'sw.js'), 'utf8'),
+        readdir(join(outDir, 'icons')),
+        readdir(join(outDir, 'assets')),
+        readdir(join(outDir, 'pdf-assets')),
+      ]);
+      const shell = new DOMParser().parseFromString(html, 'text/html');
+      const entryAssets = [...shell.querySelectorAll('link[href], script[src]')]
+        .map((node) => (node.getAttribute('href') ?? node.getAttribute('src'))!);
+      const coreAssets: string[] = JSON.parse(swSource.match(/const CORE_ASSETS = (\[[\s\S]*?\]);/)![1]);
+      expect(coreAssets.toSorted()).toEqual([...new Set([
+        './', './index.html', ...icons.map((icon) => `./icons/${icon}`), ...entryAssets,
+      ])].sort());
+      expect(coreAssets).toEqual(expect.arrayContaining([
+        './manifest.webmanifest', './favicon.svg', './icons/icon-192.png',
+        expect.stringMatching(/^\.\/assets\/index-.*\.js$/), expect.stringMatching(/^\.\/assets\/index-.*\.css$/),
+      ]));
+      expect(shell.querySelectorAll('link[rel=modulepreload]').length).toBeGreaterThan(0);
+      for (const prefix of [
+        'pdf.worker', 'pdfInteropWorker', 'exportPdf', 'importPdfAnnotations', 'katex', 'syncEngine',
+        'samplePdf', 'WorkspaceBackupModal', 'TranslationSettingsModal', 'ShortcutsModal',
+      ]) {
+        expect(assets.some((asset) => asset.startsWith(prefix))).toBe(true);
+        expect(coreAssets.some((asset) => asset.startsWith(`./assets/${prefix}`))).toBe(false);
+      }
+      expect(pdfAssets.toSorted()).toEqual(['cmaps', 'iccs', 'standard_fonts', 'wasm']);
+      expect(coreAssets.some((asset) => /^\.\/(?:pdf-assets\/|assets\/KaTeX_)/.test(asset))).toBe(false);
+      expect(swSource).toMatch(/const CACHE_NAME = "lexipdf-shell-[a-f0-9]{12}"/);
+    } finally {
+      await rm(outDir, { recursive: true, force: true });
+    }
+  }, 40_000);
+
   it('notifies update handle for waiting service worker and posts SKIP_WAITING on applyUpdate', async () => {
     const postMessage = vi.fn();
     const listeners = new Map<string, Set<EventListener>>();

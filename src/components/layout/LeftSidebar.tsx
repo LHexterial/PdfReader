@@ -1,11 +1,13 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import {
-  Bookmark, BookmarkPlus, Check, ChevronDown, ChevronRight, ChevronUp, FileText,
+  Bookmark, BookmarkPlus, Check, ChevronDown, ChevronRight, ChevronUp, ChevronsDownUp, ChevronsUpDown, FileText,
   Grid2X2, ListTree, Pencil, Search, Trash2, X,
 } from 'lucide-react';
 import { groupMatches } from '../../core/pdf/search';
 import type { IndexedMatch } from '../../core/pdf/search';
-import { useI18n } from '../../i18n';
+import { formatLocalizedMessage, useI18n } from '../../i18n';
+import { isNarrowReaderViewport } from '../../platform/runtime';
 import { useBookmarkActions, useBookmarkStore } from '../../store/useBookmarkStore';
 import { useReaderStore } from '../../store/useReaderStore';
 import type { OpenDocument } from '../../store/readerState';
@@ -13,7 +15,7 @@ import type { BookmarkRecord, OutlineItem } from '../../types';
 import { Thumbnails } from '../viewer/Thumbnails';
 import { IconButton, SegmentedTabs } from './controls';
 
-export function LeftSidebar({ opened }: { opened: OpenDocument }) {
+export function LeftSidebar({ opened, hidden, resizeHandle }: { opened: OpenDocument; hidden?: boolean; resizeHandle?: ReactNode }) {
   const { state, setLeftTab, goToPage, setPreferences } = useReaderStore();
   const { t } = useI18n();
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
@@ -24,8 +26,13 @@ export function LeftSidebar({ opened }: { opened: OpenDocument }) {
     { id: 'search', label: t('nav.tabSearch'), icon: <Search /> },
   ] as const;
 
+  function jumpToPage(page: number) {
+    goToPage(page);
+    if (isNarrowReaderViewport()) setPreferences({ leftSidebarOpen: false });
+  }
+
   return (
-    <aside className="reader-sidebar left-sidebar" id="navigation-sidebar" aria-label={t('nav.aria')}>
+    <aside className="reader-sidebar left-sidebar" id="navigation-sidebar" aria-label={t('nav.aria')} hidden={hidden}>
       <div className="sidebar-head">
         <div className="sidebar-title"><h2>{t('nav.title')}</h2>
           <IconButton className="narrow-panel-close" label={t('nav.close')}
@@ -36,13 +43,9 @@ export function LeftSidebar({ opened }: { opened: OpenDocument }) {
       <div className="sidebar-content" role="tabpanel" id="navigation-panel"
         aria-labelledby={`navigation-tab-${state.leftTab}`} key={state.leftTab}>
         {state.leftTab === 'outline' && (opened.outline.length > 0
-          ? <OutlineTree items={opened.outline} current={state.currentPage} goToPage={goToPage}
-              collapsed={collapsed} toggle={(id) => setCollapsed((previous) => {
-                const next = new Set(previous);
-                if (next.has(id)) next.delete(id);
-                else next.add(id);
-                return next;
-              })} />
+          ? <OutlinePanel items={opened.outline} currentPage={state.currentPage} hidden={hidden || state.deskOpen}
+              navigationSequence={state.navigation.sequence} goToPage={jumpToPage}
+              collapsed={collapsed} setCollapsed={setCollapsed} />
           : <div className="panel-empty">
               <span className="panel-icon"><Bookmark /></span>
               <h3>{t('nav.noOutlineTitle')}</h3>
@@ -50,16 +53,17 @@ export function LeftSidebar({ opened }: { opened: OpenDocument }) {
               <button type="button" className="text-button" onClick={() => setLeftTab('thumbnails')}>{t('nav.browsePages')} <ChevronRight /></button>
             </div>)}
         {state.leftTab === 'thumbnails' && <Thumbnails key={opened.instance} opened={opened}
-          currentPage={state.currentPage} rotation={state.preferences.rotation} goToPage={goToPage} />}
-        {state.leftTab === 'bookmarks' && <BookmarksPanel opened={opened} />}
+          currentPage={state.currentPage} rotation={state.preferences.rotation} goToPage={jumpToPage} />}
+        {state.leftTab === 'bookmarks' && <BookmarksPanel opened={opened} goToPage={jumpToPage} />}
         {state.leftTab === 'search' && <SearchPanel />}
       </div>
+      {resizeHandle}
     </aside>
   );
 }
 
-function BookmarksPanel({ opened }: { opened: OpenDocument }) {
-  const { state, goToPage } = useReaderStore();
+function BookmarksPanel({ opened, goToPage }: { opened: OpenDocument; goToPage: (page: number) => void }) {
+  const { state } = useReaderStore();
   const { t } = useI18n();
   const { bookmarks, error } = useBookmarkStore();
   const actions = useBookmarkActions();
@@ -96,7 +100,7 @@ function BookmarksPanel({ opened }: { opened: OpenDocument }) {
           {pageBookmarked ? t('topbar.removeBookmark') : t('bookmarks.addCurrent', { page: state.currentPage })}
         </button>
       </div>
-      {error && <p className="panel-copy" role="alert">{error}</p>}
+      {error && <p className="panel-copy" role="alert">{formatLocalizedMessage(t, error)}</p>}
       {!bookmarks.length ? (
         <div className="panel-empty">
           <span className="panel-icon"><Bookmark /></span>
@@ -157,21 +161,112 @@ function BookmarksPanel({ opened }: { opened: OpenDocument }) {
   );
 }
 
-function OutlineTree({ items, current, goToPage, collapsed, toggle }: {
-  items: OutlineItem[]; current: number; goToPage: (page: number) => void;
+function indexOutline(items: OutlineItem[], ancestors: string[] = []): { item: OutlineItem; ancestors: string[] }[] {
+  return items.flatMap((item) => [{ item, ancestors }, ...indexOutline(item.items, [...ancestors, item.id])]);
+}
+
+function filterOutline(items: OutlineItem[], query: string): OutlineItem[] {
+  return items.flatMap((item) => {
+    const children = filterOutline(item.items, query);
+    return children.length || item.title.toLocaleLowerCase().includes(query) ? [{ ...item, items: children }] : [];
+  });
+}
+
+function OutlinePanel({ items, currentPage, hidden, navigationSequence, goToPage, collapsed, setCollapsed }: {
+  items: OutlineItem[]; currentPage: number; hidden?: boolean; goToPage: (page: number) => void;
+  navigationSequence: number;
+  collapsed: Set<string>; setCollapsed: Dispatch<SetStateAction<Set<string>>>;
+}) {
+  const { t } = useI18n();
+  const [filter, setFilter] = useState('');
+  const filterInput = useRef<HTMLInputElement>(null);
+  const tree = useRef<HTMLDivElement>(null);
+  const lastNavigation = useRef(navigationSequence);
+  const openingChapter = useRef<string | undefined>(undefined);
+  const entries = useMemo(() => indexOutline(items), [items]);
+  const parents = useMemo(() => entries.filter(({ item }) => item.items.length).map(({ item }) => item.id), [entries]);
+  const active = entries.findLast(({ item }) => item.pageNumber !== null && item.pageNumber <= currentPage);
+  const query = filter.trim().toLocaleLowerCase();
+  const visibleItems = useMemo(() => query ? filterOutline(items, query) : items, [items, query]);
+  const allExpanded = collapsed.size === 0;
+
+  useEffect(() => {
+    if (hidden || !active?.ancestors.length) return;
+    setCollapsed((previous) => active.ancestors.some((id) => previous.has(id))
+      ? new Set([...previous].filter((id) => !active.ancestors.includes(id)))
+      : previous);
+  }, [active, currentPage, hidden, setCollapsed]);
+
+  useEffect(() => {
+    if (navigationSequence !== lastNavigation.current) {
+      lastNavigation.current = navigationSequence;
+      openingChapter.current = active?.ancestors.some((id) => collapsed.has(id)) ? active.item.id : undefined;
+    }
+    if (hidden) return;
+    const scrollToCurrent = () => {
+      tree.current?.querySelector('.outline-row[data-current="true"]')?.scrollIntoView?.({ block: 'nearest' });
+    };
+    if (openingChapter.current && openingChapter.current === active?.item.id
+      && !active.ancestors.some((id) => collapsed.has(id))) {
+      // Reveal a chapter opened by an explicit jump as soon as its row appears.
+      openingChapter.current = undefined;
+      scrollToCurrent();
+      return;
+    }
+    const timer = window.setTimeout(scrollToCurrent, 180);
+    return () => window.clearTimeout(timer);
+  }, [active, currentPage, hidden, navigationSequence, collapsed, visibleItems]);
+
+  function toggle(id: string) {
+    setCollapsed((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  return <>
+    <div className="outline-toolbar">
+      <div className="search-field">
+        <Search aria-hidden="true" />
+        <input ref={filterInput} type="search" aria-label={t('nav.filterOutline')} placeholder={t('nav.filterOutlinePlaceholder')}
+          value={filter} onChange={(event) => setFilter(event.target.value)} />
+        {filter && <IconButton label={t('nav.clearOutlineFilter')} onClick={() => {
+          setFilter('');
+          filterInput.current?.focus();
+        }}><X /></IconButton>}
+      </div>
+      {parents.length > 0 && <IconButton label={t(allExpanded ? 'nav.collapseAll' : 'nav.expandAll')}
+        disabled={Boolean(query)} onClick={() => setCollapsed(new Set(allExpanded ? parents : []))}>
+        {allExpanded ? <ChevronsDownUp /> : <ChevronsUpDown />}
+      </IconButton>}
+    </div>
+    <div ref={tree} className="outline-panel">
+      {visibleItems.length > 0 ? <OutlineTree items={visibleItems} currentId={active?.item.id}
+        ancestors={active?.ancestors} goToPage={goToPage} collapsed={collapsed} toggle={toggle} filtering={Boolean(query)} />
+        : <p className="panel-copy outline-no-matches" role="status">{t('nav.noOutlineMatches')}</p>}
+    </div>
+  </>;
+}
+
+function OutlineTree({ items, currentId, ancestors, goToPage, collapsed, toggle, filtering }: {
+  items: OutlineItem[]; currentId?: string; ancestors?: string[]; goToPage: (page: number) => void;
   collapsed: Set<string>; toggle: (id: string) => void;
+  filtering: boolean;
 }) {
   const { t } = useI18n();
   return <ul className="outline-tree">
     {items.map((item) => {
-      const expanded = !collapsed.has(item.id);
+      const expanded = filtering || !collapsed.has(item.id);
       const hasChildren = item.items.length > 0;
-      const emphasized = current === item.pageNumber;
+      const emphasized = currentId === item.id;
       return <li key={item.id}>
-        <div className="outline-row" data-current={emphasized}>
+        <div className="outline-row" data-current={emphasized} data-ancestor={ancestors?.includes(item.id) || undefined}>
           {hasChildren
             ? <IconButton label={t(expanded ? 'nav.collapse' : 'nav.expand', { title: item.title })}
-                aria-expanded={expanded} onClick={() => toggle(item.id)}>{expanded ? <ChevronDown /> : <ChevronRight />}</IconButton>
+                aria-expanded={expanded} disabled={filtering}
+                onClick={() => toggle(item.id)}>{expanded ? <ChevronDown /> : <ChevronRight />}</IconButton>
             : <FileText className="outline-leaf" aria-hidden="true" />}
           {item.pageNumber === null
             ? <span className="outline-label muted" title={item.title}>{item.title}</span>
@@ -180,8 +275,8 @@ function OutlineTree({ items, current, goToPage, collapsed, toggle }: {
                 <span className="outline-label">{item.title}</span><span className="outline-page">{item.pageNumber}</span>
               </button>}
         </div>
-        {hasChildren && expanded && <OutlineTree items={item.items} current={current} goToPage={goToPage}
-          collapsed={collapsed} toggle={toggle} />}
+        {hasChildren && expanded && <OutlineTree items={item.items} currentId={currentId} ancestors={ancestors}
+          goToPage={goToPage} collapsed={collapsed} toggle={toggle} filtering={filtering} />}
       </li>;
     })}
   </ul>;
@@ -197,7 +292,18 @@ function SearchPanel() {
     <form className="search-field" role="search" onSubmit={(event) => { event.preventDefault(); submitSearch(); }}>
       <Search aria-hidden="true" />
       <input id="reader-search-query" type="search" value={searchQuery} placeholder={t('nav.searchPlaceholder')}
-        aria-label={t('nav.searchAria')} autoComplete="off" onChange={(event) => changeQuery(event.target.value)} />
+        aria-label={t('nav.searchAria')} autoComplete="off" onChange={(event) => changeQuery(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === 'Enter' && event.shiftKey) {
+            event.preventDefault();
+            moveMatch(-1);
+          } else if (event.key === 'Escape') {
+            event.preventDefault();
+            event.currentTarget.blur();
+            document.querySelector<HTMLElement>('.reader-scroll')?.focus({ preventScroll: true });
+          }
+        }} />
       {searchQuery && <IconButton label={t('nav.clearSearch')} onClick={() => {
         changeQuery('');
         document.getElementById('reader-search-query')?.focus();
@@ -212,11 +318,12 @@ function SearchPanel() {
         ) : searchQuery.trim() && !searchError ? t('nav.zeroMatches') : t('nav.findInDoc')}
       </span>
       <div>
-        <IconButton label={t('nav.prevMatch')} disabled={!searchMatches.length} onClick={() => moveMatch(-1)}><ChevronUp /></IconButton>
+        <IconButton label={t('nav.prevMatch')} shortcutHint="Shift+Enter" disabled={!searchMatches.length}
+          onClick={() => moveMatch(-1)}><ChevronUp /></IconButton>
         <IconButton label={t('nav.nextMatch')} disabled={!searchMatches.length} onClick={() => moveMatch(1)}><ChevronDown /></IconButton>
       </div>
     </div>
-    {searchError && <p className="panel-copy" role="alert">{searchError}</p>}
+    {searchError && <p className="panel-copy" role="alert">{formatLocalizedMessage(t, searchError)}</p>}
     {!isSearching && !searchError && !searchMatches.length && <p className="panel-copy">
       {searchQuery.trim() ? t('nav.noMatches') : t('nav.searchPrompt')}
     </p>}

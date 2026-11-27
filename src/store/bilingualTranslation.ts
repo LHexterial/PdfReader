@@ -23,6 +23,7 @@ export function createBilingualActions(
 ) {
   const extractedPages = new WeakMap<OpenDocument['pdfDoc'], Map<number, Promise<PageParagraph[]>>>();
   let pageRequest = 0;
+  let cacheRevision = 0;
   let documentId: string | undefined;
   let run: { controller: AbortController; queue: PageParagraph[]; active?: string; promise?: Promise<void> } | undefined;
 
@@ -48,6 +49,7 @@ export function createBilingualActions(
   }
 
   function resetTranslations() {
+    cacheRevision++;
     stopBilingual();
     patch({ paragraphTranslations: {} });
   }
@@ -111,11 +113,12 @@ export function createBilingualActions(
       patch({ inspectorMode });
     },
     async loadPageParagraphs(opened: OpenDocument, pageNumber: number) {
-      const pageKey = JSON.stringify([opened.docMeta.id, pageNumber]);
+      const id = opened.docMeta.id;
+      const pageKey = JSON.stringify([id, pageNumber]);
       if (getState().bilingualPageKey === pageKey && !getState().bilingualError) return;
       stopBilingual();
       const request = ++pageRequest;
-      documentId = opened.docMeta.id;
+      documentId = id;
       patch({ bilingualPageKey: pageKey, paragraphs: [], paragraphTranslations: {}, bilingualLoading: true,
         bilingualError: undefined });
       let pages = extractedPages.get(opened.pdfDoc);
@@ -129,8 +132,21 @@ export function createBilingualActions(
         .catch((error) => { pages.delete(pageNumber); throw error; });
       pages.set(pageNumber, extraction);
       try {
-        const paragraphs = await extraction;
-        if (request === pageRequest) patch({ paragraphs, bilingualLoading: false });
+        const [paragraphs, , { readCachedParagraphTranslation }] = await Promise.all([
+          extraction, loadSettings(), import('../core/translation/paragraphTranslation'),
+        ]);
+        if (request !== pageRequest) return;
+        const { settings } = getState();
+        const revision = cacheRevision;
+        const cached = await Promise.all(paragraphs.map((paragraph) => readCachedParagraphTranslation(paragraph, id, settings)));
+        if (request !== pageRequest) return;
+        const paragraphTranslations: BilingualState['paragraphTranslations'] = {};
+        if (revision === cacheRevision) {
+          for (const hit of cached) {
+            if (hit) paragraphTranslations[hit.paragraphId] = hit;
+          }
+        }
+        patch({ paragraphs, paragraphTranslations, bilingualLoading: false });
       } catch {
         if (request === pageRequest) patch({ bilingualLoading: false, bilingualError: true });
       }

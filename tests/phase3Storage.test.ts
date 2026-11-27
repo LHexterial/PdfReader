@@ -73,7 +73,7 @@ describe('annotation and vocabulary persistence', () => {
       const migrated = await import('../src/core/storage/db');
       const db = await migrated.getDatabase();
       try {
-        expect(db.version).toBe(3);
+        expect(db.version).toBe(4);
         expect(db.transaction('annotations').store.keyPath).toBeNull();
         expect(db.transaction('vocab').store.keyPath).toBeNull();
         expect(await migrated.annotationStorage.list('paper')).toEqual([]);

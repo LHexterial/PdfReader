@@ -1,24 +1,24 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Bookmark, MessageSquarePlus, Strikethrough, Underline } from 'lucide-react';
 import { annotationColorOptions } from '../../core/pdf/annotationStyles';
 import { wordQuery } from '../../core/text/cleanPdfText';
-import { annotationColorLabel, useI18n } from '../../i18n';
+import { annotationColorLabel, formatLocalizedMessage, useI18n } from '../../i18n';
+import type { LocalizedMessage } from '../../i18n';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
 import { useAnnotationEditor } from '../../store/useAnnotationEditor';
 import { useTranslationActions } from '../../store/useTranslationStore';
 import { useVocabActions, useVocabStore } from '../../store/useVocabStore';
 import type { AnnotationColor, AnnotationKind, PdfDocumentMeta, SelectionPayload, TranslationResult } from '../../types';
-import { pdfSelectionSignature, readPdfSelection } from '../../utils/selection';
-import { getReaderShortcut } from '../../utils/shortcuts';
 import { ColorDot } from '../annotations/ColorDot';
 import { IconButton } from '../layout/controls';
 
-export function SelectionAnnotationActions({ selection, document: documentMeta, result, pending, dismiss }: {
+export function SelectionAnnotationActions({ selection, document: documentMeta, result, pending, dismiss, canOpenInspector }: {
   selection: SelectionPayload;
   document: PdfDocumentMeta;
   result?: TranslationResult;
   pending: boolean;
   dismiss: () => void;
+  canOpenInspector: boolean;
 }) {
   const { locale, t } = useI18n();
   const annotations = useAnnotationActions();
@@ -28,8 +28,9 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
   const vocab = useVocabActions();
   const { ready: vocabReady, error: vocabError } = useVocabStore();
   const [busy, setBusy] = useState(false);
+  const [wordBusy, setWordBusy] = useState(false);
   const saving = useRef(false);
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState<LocalizedMessage>();
   const word = wordQuery(selection.cleanedText);
   const saved = selection.isSingleWord && vocab.isSaved(word);
   const canAnnotate = ready && selection.normalizedRects.length > 0 && !busy;
@@ -38,7 +39,7 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
     if (!canAnnotate || saving.current) return;
     saving.current = true;
     setBusy(true);
-    setFeedback('');
+    setFeedback(undefined);
     annotations.setColor(color);
     const note = await annotations.create({
       documentId: documentMeta.id, pageNumber: selection.pageNumber, kind, color,
@@ -47,7 +48,7 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
     saving.current = false;
     setBusy(false);
     if (!note) {
-      setFeedback(t('annot.createError'));
+      setFeedback({ key: 'annot.createError' });
       return;
     }
     if (annotations.getSnapshot().documentId !== documentMeta.id) return;
@@ -58,36 +59,19 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
     if (withComment) openEditor(note);
   }
 
-  const highlightFromKey = useEffectEvent((event: KeyboardEvent) => {
-    const shortcut = getReaderShortcut(event);
-    if (shortcut?.command !== 'highlight' || !canAnnotate || saving.current) return;
-    const { popoverOpen, activeSelection } = translations.getSnapshot();
-    if (!popoverOpen || activeSelection !== selection
-      || annotations.getSnapshot().activeTool !== 'select') return;
-    const current = readPdfSelection();
-    if (!current || pdfSelectionSignature(current) !== pdfSelectionSignature(selection)) return;
-    event.preventDefault();
-    void mark('highlight', shortcut.color);
-  });
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => highlightFromKey(event);
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, []);
-
   async function bookmark() {
-    setBusy(true);
-    setFeedback('');
+    setWordBusy(true);
+    setFeedback(undefined);
     await vocab.toggle({
       word, lemma: result?.lemma, phonetic: result?.phonetic, audioUrl: result?.audioUrl,
       summaryZh: result?.summaryZh ?? '', contextualNote: result?.contextualNote,
       contextSentence: selection.contextSentence, documentId: documentMeta.id, documentName: documentMeta.name,
       pageNumber: selection.pageNumber, rects: selection.normalizedRects,
     });
-    setBusy(false);
+    setWordBusy(false);
   }
 
+  const status = feedback ?? vocabError;
   return <div className="selection-note-tools" role="group" aria-label={t('annot.selectionGroup')}>
     <div className="selection-colors">
       {annotationColorOptions.map((color) => <ColorDot key={color} color={color}
@@ -100,14 +84,14 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
     <IconButton label={t('annot.strikethroughSelection')} disabled={!canAnnotate} onClick={() => void mark('strikethrough', activeColor)}>
       <Strikethrough />
     </IconButton>
-    <IconButton label={t('annot.addNoteSelection')} disabled={!canAnnotate} onClick={() => void mark('highlight', activeColor, true)}>
+    {canOpenInspector && <IconButton label={t('annot.addNoteSelection')} disabled={!canAnnotate} onClick={() => void mark('highlight', activeColor, true)}>
       <MessageSquarePlus />
-    </IconButton>
+    </IconButton>}
     <IconButton label={saved ? t('annot.removeWord') : t('annot.saveWord')} aria-pressed={saved}
-      disabled={!selection.isSingleWord || !vocabReady || busy || (!saved && pending && !result)}
+      disabled={!selection.isSingleWord || !vocabReady || wordBusy || (!saved && pending && !result)}
       onClick={() => void bookmark()}><Bookmark fill={saved ? 'currentColor' : 'none'} /></IconButton>
-    {(feedback || vocabError) && <span className="selection-note-feedback translation-feedback" role="status">
-      {feedback || vocabError}
+    {status && <span className="selection-note-feedback translation-feedback" role="status">
+      {formatLocalizedMessage(t, status)}
     </span>}
   </div>;
 }

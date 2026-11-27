@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Download, Search, Trash2, Volume2 } from 'lucide-react';
+import { ArrowUpRight, Check, Download, Pencil, Search, Trash2, Volume2, X } from 'lucide-react';
 import { exportVocabAnkiTsv, exportVocabCsv, exportVocabMarkdown } from '../../core/storage/exporters';
-import { useI18n } from '../../i18n';
+import { formatLocalizedMessage, useI18n } from '../../i18n';
+import type { LocalizedMessage } from '../../i18n';
 import { useReaderStore } from '../../store/useReaderStore';
 import { useVocabActions, useVocabStore } from '../../store/useVocabStore';
 import type { PdfDocumentMeta, VocabEntry } from '../../types';
@@ -15,20 +16,66 @@ const exportFormats = [
   { label: 'Markdown', extension: 'md', mime: 'text/markdown', format: exportVocabMarkdown },
 ];
 
+const sortOptions = ['recent', 'alpha', 'page'] as const;
+type VocabSort = typeof sortOptions[number];
+
+function VocabEditor({ entry, onClose }: { entry: VocabEntry; onClose: () => void }) {
+  const { t } = useI18n();
+  const actions = useVocabActions();
+  const [meaning, setMeaning] = useState(entry.summaryZh);
+  const [note, setNote] = useState(entry.contextualNote ?? '');
+  const [saving, setSaving] = useState(false);
+
+  return <form className="vocab-edit-form" onSubmit={async (event) => {
+    event.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    const summaryZh = meaning.trim();
+    const contextualNote = note.trim() || undefined;
+    const ok = await actions.update(entry, {
+      ...(summaryZh !== entry.summaryZh ? { summaryZh } : {}),
+      ...(contextualNote !== entry.contextualNote ? { contextualNote } : {}),
+    });
+    if (ok) onClose();
+    else setSaving(false);
+  }} onKeyDown={(event) => {
+    if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    if (!saving) onClose();
+  }}>
+    <label>{t('vocab.meaning')}<input value={meaning} dir="auto" autoFocus readOnly={saving}
+      onChange={(event) => setMeaning(event.target.value)} /></label>
+    <label>{t('vocab.contextNote')}<input value={note} dir="auto" readOnly={saving}
+      onChange={(event) => setNote(event.target.value)} /></label>
+    <div className="vocab-edit-actions">
+      <IconButton label={t('app.save')} type="submit" disabled={saving}><Check /></IconButton>
+      <IconButton label={t('app.cancel')} onClick={onClose} disabled={saving}><X /></IconButton>
+    </div>
+  </form>;
+}
+
 export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
   const { goToPage, recents, cachedRecentIds, openRecent } = useReaderStore();
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const { entries, ready, error, showInlineGloss, focusedEntryId, focusSequence } = useVocabStore();
   const actions = useVocabActions();
   const [scope, setScope] = useState<'document' | 'all'>('document');
   const [query, setQuery] = useState('');
-  const [feedback, setFeedback] = useState('');
+  const [sort, setSort] = useState<VocabSort>('recent');
+  const [editingId, setEditingId] = useState<string>();
+  const [feedback, setFeedback] = useState<LocalizedMessage>();
   const focusedCard = useRef<HTMLLIElement>(null);
   const needle = query.trim().toLowerCase();
   const scoped = entries.filter((entry) => scope === 'all' || entry.documentId === document.id);
   const filtered = scoped.filter((entry) => [
     entry.word, entry.lemma, entry.summaryZh, entry.contextSentence, entry.contextualNote, entry.documentName,
-  ].some((part) => part?.toLowerCase().includes(needle))).sort((a, b) => b.updatedAt - a.updatedAt);
+  ].some((part) => part?.toLowerCase().includes(needle))).sort((a, b) => {
+    if (sort === 'alpha') return a.word.localeCompare(b.word, locale, { sensitivity: 'base' });
+    if (sort === 'page' && a.pageNumber !== b.pageNumber) {
+      return (a.pageNumber ?? Infinity) - (b.pageNumber ?? Infinity);
+    }
+    return b.updatedAt - a.updatedAt;
+  });
   const cachedSources = new Map(recents.filter(({ id }) => cachedRecentIds.has(id)).map((meta) => [meta.id, meta]));
 
   useEffect(() => {
@@ -65,12 +112,15 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
     try {
       const name = scope === 'document' ? `${pdfStem(document.name)}-vocabulary` : 'lexipdf-vocabulary';
       const result = await shareOrDownloadFile(`${name}.${extension}`, format(filtered), `${mime};charset=utf-8`);
-      setFeedback(result === 'cancelled' ? '' : t(result === 'shared' ? 'vocab.shared' : 'vocab.downloaded', { format: label }));
+      setFeedback(result === 'cancelled' ? undefined : {
+        key: result === 'shared' ? 'vocab.shared' : 'vocab.downloaded', params: { format: label },
+      });
     } catch {
-      setFeedback(t('vocab.exportError'));
+      setFeedback({ key: 'vocab.exportError' });
     }
   }
 
+  const status = error ?? feedback;
   return <div className="study-panel">
     <div className="study-filters">
       <label className="gloss-setting">
@@ -86,14 +136,19 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
       </div>
       <label className="search-field"><Search /><input type="search" value={query}
         aria-label={t('vocab.searchAria')} placeholder={t('vocab.searchPlaceholder')} onChange={(event) => setQuery(event.target.value)} /></label>
-      <div className="study-exports">
-        <Popover className="vocab-export" label={t('vocab.exportAria')} trigger={<><Download /><span>{t('vocab.exportBtn')}</span></>}>
+      <div className="study-exports vocab-list-controls">
+        <select className="vocab-sort" aria-label={t('vocab.sort')} value={sort}
+          onChange={(event) => setSort(event.target.value as VocabSort)}>
+          {sortOptions.map((option) => <option key={option} value={option}>{t(`vocab.sort.${option}`)}</option>)}
+        </select>
+        <Popover className="vocab-export" align="start" label={t('vocab.exportAria')}
+          trigger={<><Download /><span>{t('vocab.exportBtn')}</span></>}>
           {(dismiss) => exportFormats.map((format) => <button key={format.extension} type="button"
             disabled={!filtered.length} onClick={() => { void exportWords(format); dismiss(); }}>{format.label}</button>)}
         </Popover>
       </div>
     </div>
-    {(error || feedback) && <p className="study-status" role="status">{error || feedback}</p>}
+    {status && <p className="study-status" role="status">{formatLocalizedMessage(t, status)}</p>}
     {ready && !filtered.length && <p className="study-status">
       {scoped.length ? t('vocab.emptyFiltered') : t('vocab.emptyInitial')}
     </p>}
@@ -103,13 +158,19 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
         <div className="study-card-head">
           <div className="vocab-word"><h3>{entry.word}</h3>{entry.phonetic && <span>{entry.phonetic}</span>}</div>
           <IconButton label={t('vocab.pronounce', { word: entry.word })} onClick={() => {
-            setFeedback('');
-            void pronounce(entry.lemma ?? entry.word, entry.audioUrl).catch((issue: Error) => setFeedback(issue.message));
+            setFeedback(undefined);
+            void pronounce(entry.lemma ?? entry.word, entry.audioUrl)
+              .catch(() => setFeedback({ key: 'translate.speechUnavailable' }));
           }}><Volume2 /></IconButton>
+          <IconButton label={t('vocab.edit', { word: entry.word })} aria-expanded={editingId === entry.id}
+            onClick={() => setEditingId(editingId === entry.id ? undefined : entry.id)}><Pencil /></IconButton>
           <IconButton label={t('vocab.delete', { word: entry.word })} onClick={() => void actions.remove(entry)}><Trash2 /></IconButton>
         </div>
-        {entry.summaryZh && <p className="vocab-meaning" dir="auto">{entry.summaryZh}</p>}
-        {entry.contextualNote && <p className="vocab-context" dir="auto">{entry.contextualNote}</p>}
+        {editingId === entry.id ? <VocabEditor entry={entry}
+          onClose={() => setEditingId((current) => current === entry.id ? undefined : current)} /> : <>
+          {entry.summaryZh && <p className="vocab-meaning" dir="auto">{entry.summaryZh}</p>}
+          {entry.contextualNote && <p className="vocab-context" dir="auto">{entry.contextualNote}</p>}
+        </>}
         {entry.contextSentence && <blockquote className="study-quote">{entry.contextSentence}</blockquote>}
         {sourceBadge(entry)}
       </li>)}

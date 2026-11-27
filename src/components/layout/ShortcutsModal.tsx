@@ -4,12 +4,12 @@ import { annotationColorOptions } from '../../core/pdf/annotationStyles';
 import { annotationColorLabel, useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
 import { shortcutsDialogId } from '../../utils/shortcuts';
-import { IconButton } from './controls';
+import { IconButton, onDialogBackdropClick } from './controls';
 
 const sections: readonly {
   id: 'nav' | 'translate' | 'annot';
   titleKey: MessageKey;
-  rows: readonly { labelKey: MessageKey; keys: readonly string[] }[];
+  rows: readonly { labelKey: MessageKey; keys: readonly string[]; alternative?: string }[];
 }[] = [
   {
     id: 'nav',
@@ -17,11 +17,19 @@ const sections: readonly {
     rows: [
       { labelKey: 'shortcuts.openPdf', keys: ['Ctrl / ⌘', 'O'] },
       { labelKey: 'shortcuts.findDoc', keys: ['Ctrl / ⌘', 'F'] },
+      { labelKey: 'shortcuts.previousMatch', keys: ['Shift', 'Enter'] },
+      { labelKey: 'shortcuts.focusReaderFromSearch', keys: ['Esc'] },
+      { labelKey: 'shortcuts.focusPageInput', keys: ['Ctrl / ⌘', 'G'] },
+      { labelKey: 'shortcuts.toggleNavigation', keys: ['Ctrl / ⌘', '\\'] },
       { labelKey: 'shortcuts.prevNextPage', keys: ['[', ']'] },
       { labelKey: 'shortcuts.historyBackForward', keys: ['Alt', '← / →'] },
       { labelKey: 'shortcuts.toggleBookmark', keys: ['B'] },
-      { labelKey: 'shortcuts.zoomInOut', keys: ['+ / =', '−'] },
-      { labelKey: 'shortcuts.resetZoom', keys: ['0'] },
+      { labelKey: 'shortcuts.zoomInOut', keys: ['Ctrl / ⌘', '+ / −'], alternative: '+ / −' },
+      { labelKey: 'shortcuts.resetZoom', keys: ['Ctrl / ⌘', '0'], alternative: '0' },
+      { labelKey: 'topbar.fitWidth', keys: ['W'] },
+      { labelKey: 'topbar.fitPage', keys: ['F'] },
+      { labelKey: 'topbar.rotateCw', keys: ['R'] },
+      { labelKey: 'shortcuts.focusMode', keys: ['Shift', 'F'] },
       { labelKey: 'shortcuts.switchTab', keys: ['Alt', '1–9'] },
       { labelKey: 'shortcuts.toggleShortcuts', keys: ['?'] },
     ],
@@ -37,6 +45,8 @@ const sections: readonly {
     id: 'annot',
     titleKey: 'shortcuts.sectionAnnot',
     rows: [
+      { labelKey: 'history.undo', keys: ['Ctrl / ⌘', 'Z'] },
+      { labelKey: 'history.redo', keys: ['Ctrl / ⌘', 'Shift', 'Z'] },
       { labelKey: 'shortcuts.highlightText', keys: ['1–5'] },
       { labelKey: 'shortcuts.exitOrDismiss', keys: ['Esc'] },
     ],
@@ -53,7 +63,8 @@ export function ShortcutsModal({ onClose }: { onClose: () => void }) {
   }, []);
 
   return <dialog ref={dialog} id={shortcutsDialogId} className="password-dialog shortcuts-dialog"
-    aria-labelledby="shortcuts-title" onCancel={(event) => { event.preventDefault(); onClose(); }}>
+    aria-labelledby="shortcuts-title" onClick={(event) => onDialogBackdropClick(event, onClose)}
+    onCancel={(event) => { event.preventDefault(); onClose(); }}>
     <header className="shortcuts-head">
       <span className="panel-icon" aria-hidden="true"><Keyboard /></span>
       <IconButton label={t('shortcuts.close')} onClick={onClose} autoFocus><X /></IconButton>
@@ -62,9 +73,11 @@ export function ShortcutsModal({ onClose }: { onClose: () => void }) {
     {sections.map(({ id, titleKey, rows }) => <section className="shortcut-section" key={id}>
       <h3>{t(titleKey)}</h3>
       <dl>
-        {rows.map(({ labelKey, keys }) => <div className="shortcut-row" key={labelKey}>
+        {rows.map(({ labelKey, keys, alternative }) => <div className="shortcut-row" key={labelKey}>
           <dt>{t(labelKey)}</dt>
-          <dd>{keys.map((key) => <kbd key={key}>{key}</kbd>)}</dd>
+          <dd>{keys.map((key) => <kbd key={key}>{key}</kbd>)}
+            {alternative && <><span>{t('shortcuts.or')}</span><kbd>{alternative}</kbd></>}
+          </dd>
         </div>)}
       </dl>
       {id === 'annot' && <ul className="shortcut-palette" aria-label={t('shortcuts.paletteAria')}>

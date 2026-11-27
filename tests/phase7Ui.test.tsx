@@ -263,10 +263,12 @@ describe('Phase 7 in the reading workspace', () => {
     const pageNumber = screen.getByRole('textbox', { name: 'Page number' });
     submit(pageNumber, '2');
     expect(await within(panel).findByText('Text on page two.')).toBeVisible();
+    expect(within(panel).queryByText('第一段的完整译文。')).not.toBeInTheDocument();
     submit(pageNumber, '1');
-    expect(await within(panel).findByText('2 paragraphs')).toBeVisible();
-    fireEvent.click(within(panel).getByRole('button', { name: 'Translate page' }));
+    expect(await within(panel).findByText('第一段的完整译文。')).toBeVisible();
     expect(await within(panel).findByText('第二段的完整译文。')).toBeVisible();
+    expect(within(panel).getAllByText('Cached')).toHaveLength(2);
+    expect(within(panel).getByRole('button', { name: 'Translate page' })).toBeDisabled();
     expect(fetcher).toHaveBeenCalledTimes(3);
     expect(pdf.getTextContent.mock.calls.filter(([num]) => num === 1)).toHaveLength(1);
     const scrolls = scroll.mock.calls.length;
@@ -315,7 +317,7 @@ describe('Phase 7 in the reading workspace', () => {
     expect(body.model).toBe('vision-only');
     expect(body.messages[1].content[1].image_url.url).toBe('data:image/png;base64,crop');
     await act(async () => formula.push('Formula:\n$$E=mc^2$$'));
-    expect(await screen.findByText('E=mc^2')).toBeVisible();
+    await waitFor(() => expect(screen.getByText('E=mc^2')).toBeVisible());
     await act(async () => { formula.push('\nEnergy and mass.'); formula.finish(); });
 
     fireEvent.click(await screen.findByRole('button', { name: 'Copy LaTeX' }));

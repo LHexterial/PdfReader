@@ -1,20 +1,22 @@
-import { FileText, Home, Plus, X } from 'lucide-react';
+import { FileText, Home, Minimize2, Plus, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { useReaderStore } from '../../store/useReaderStore';
 import { IconButton } from './controls';
 
-export function DocumentTabs({ openPicker }: { openPicker: () => void }) {
-  const { state, switchTab, closeTab, closeAllDocuments } = useReaderStore();
+export function DocumentTabs({ openPicker, focusMode, onExitFocusMode }: {
+  openPicker: () => void; focusMode?: boolean; onExitFocusMode?: () => void;
+}) {
+  const { state, switchTab, closeTab, openDesk, closeDesk } = useReaderStore();
   const { t } = useI18n();
-  const { tabs, activeTabId } = state;
+  const { tabs, activeTabId, deskOpen } = state;
 
-  if (tabs.length < 2) return null;
+  if (!tabs.length || (tabs.length < 2 && !deskOpen && !focusMode)) return null;
 
   return (
-    <nav className="document-tabs" aria-label={t('tabs.barLabel')}>
+    <nav className="document-tabs" aria-label={t('tabs.barLabel')} data-focus-mode={focusMode || undefined}>
       <div className="document-tabs-list" role="tablist" aria-label={t('tabs.barLabel')}>
         {tabs.map((tab) => {
-          const active = tab.tabId === activeTabId;
+          const active = !deskOpen && tab.tabId === activeTabId;
           return (
             <div
               key={tab.tabId}
@@ -54,7 +56,10 @@ export function DocumentTabs({ openPicker }: { openPicker: () => void }) {
       </div>
       <div className="document-tabs-actions">
         <IconButton label={t('tabs.newTab')} onClick={openPicker}><Plus /></IconButton>
-        <IconButton label={t('tabs.home')} onClick={closeAllDocuments}><Home /></IconButton>
+        {focusMode
+          ? <IconButton className="focus-restore-btn" label={t('tabs.exitFocusMode')} shortcutHint="Shift+F"
+              aria-keyshortcuts="Shift+F" onClick={onExitFocusMode}><Minimize2 />{t('tabs.exitFocusMode')}</IconButton>
+          : <IconButton label={t('tabs.home')} aria-pressed={deskOpen} onClick={deskOpen ? closeDesk : openDesk}><Home /></IconButton>}
       </div>
     </nav>
   );

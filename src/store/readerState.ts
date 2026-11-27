@@ -1,7 +1,8 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist';
+import type { LocalizedMessage } from '../i18n';
 import type { IndexedMatch } from '../core/pdf/search';
 import type { PageGeometry } from '../core/pdf/document';
-import type { NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences } from '../types';
+import type { FitMode, NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences, Rotation } from '../types';
 import { createHistory, pushHistory, stepHistory } from './navigationHistory';
 import type { NavigationHistory } from './navigationHistory';
 
@@ -22,15 +23,29 @@ export interface OpenDocument {
   outline: OutlineItem[];
 }
 
+export const SIDEBAR_WIDTHS = {
+  left: { min: 200, max: 420, defaultWidth: 260 },
+  right: { min: 280, max: 600, defaultWidth: 320 },
+} as const;
+
+export function clampSidebarWidth(side: keyof typeof SIDEBAR_WIDTHS, width?: number) {
+  const { min, max, defaultWidth } = SIDEBAR_WIDTHS[side];
+  return typeof width === 'number' && Number.isFinite(width)
+    ? Math.min(max, Math.max(min, Math.round(width))) : defaultWidth;
+}
+
 export const DEFAULT_PREFERENCES: ReaderPreferences = {
   theme: 'light',
   viewMode: 'single',
+  doublePageCover: false,
   fitMode: 'fit-page',
   scale: 1,
   rotation: 0,
   darkPdfInvert: true,
   leftSidebarOpen: true,
   rightInspectorOpen: true,
+  leftSidebarWidth: SIDEBAR_WIDTHS.left.defaultWidth,
+  rightInspectorWidth: SIDEBAR_WIDTHS.right.defaultWidth,
   locale: 'auto',
 };
 
@@ -39,7 +54,7 @@ const emptySearch = {
   searchMatches: [] as IndexedMatch[],
   activeMatchIndex: -1,
   isSearching: false,
-  searchError: null as string | null,
+  searchError: null as LocalizedMessage | null,
 };
 
 export type SearchState = typeof emptySearch;
@@ -50,6 +65,8 @@ export interface ReaderTab {
   docMeta: PdfDocumentMeta;
   currentPage: number;
   effectiveScale: number;
+  fitMode: FitMode;
+  rotation: Rotation;
   search: SearchState;
   history: NavigationHistory;
   runtime: OpenDocument | null;
@@ -60,17 +77,19 @@ export interface ReaderState extends SearchState {
   opened: OpenDocument | null;
   tabs: ReaderTab[];
   activeTabId: string | null;
+  deskOpen: boolean;
   history: NavigationHistory;
   preferences: ReaderPreferences;
+  viewDefaults: Pick<ReaderPreferences, 'fitMode' | 'rotation' | 'scale'>;
   preferencesReady: boolean;
   currentPage: number;
   effectiveScale: number;
-  navigation: { sequence: number; matchId: string | null; rect?: NormalizedRect; pulsePage?: number };
+  navigation: { sequence: number; matchId: string | null; rect?: NormalizedRect; pulsePage?: number; instant?: boolean };
   leftTab: LeftTab;
   rightTab: RightTab;
   inspectorOverlay?: boolean;
   loading: string | null;
-  error: string | null;
+  error: LocalizedMessage | null;
 }
 
 export function initialState(preferences = DEFAULT_PREFERENCES): ReaderState {
@@ -79,8 +98,10 @@ export function initialState(preferences = DEFAULT_PREFERENCES): ReaderState {
     opened: null,
     tabs: [],
     activeTabId: null,
+    deskOpen: false,
     history: createHistory(1),
     preferences,
+    viewDefaults: { fitMode: preferences.fitMode, rotation: preferences.rotation, scale: preferences.scale },
     preferencesReady: false,
     currentPage: 1,
     effectiveScale: preferences.scale,
@@ -93,10 +114,12 @@ export function initialState(preferences = DEFAULT_PREFERENCES): ReaderState {
 }
 
 type Action =
-  | { type: 'hydrate'; preferences?: Partial<ReaderPreferences> }
+  | { type: 'hydrate'; preferences?: Partial<ReaderPreferences>; preserveTabView?: boolean }
   | { type: 'preferences'; patch: Partial<ReaderPreferences> }
   | { type: 'opening'; name: string }
   | { type: 'opened'; document: OpenDocument; target?: PageTarget }
+  | { type: 'open-desk' }
+  | { type: 'close-desk' }
   | { type: 'switch-tab'; tabId: string; runtime?: OpenDocument; target?: PageTarget }
   | { type: 'close-tab'; tabId: string }
   | { type: 'evict-runtime'; tabIds: string[] }
@@ -104,15 +127,15 @@ type Action =
   | { type: 'sync-documents'; documents: PdfDocumentMeta[] }
   | { type: 'cancel' }
   | { type: 'closed'; all?: boolean }
-  | { type: 'error'; message: string | null }
-  | { type: 'go'; page: number; rect?: NormalizedRect; pulse?: boolean }
+  | { type: 'error'; message: LocalizedMessage | null }
+  | { type: 'go'; page: number; rect?: NormalizedRect; pulse?: boolean; instant?: boolean }
   | { type: 'history-step'; delta: -1 | 1 }
   | { type: 'visible'; page: number }
   | { type: 'scale'; scale: number }
   | { type: 'left-tab'; tab: LeftTab; exclusive?: boolean }
   | { type: 'right-tab'; tab: RightTab; open?: boolean; overlay?: boolean; exclusive?: boolean }
   | { type: 'query'; query: string }
-  | { type: 'results'; query: string; instance: number; matches: IndexedMatch[]; error?: string }
+  | { type: 'results'; query: string; instance: number; matches: IndexedMatch[]; error?: LocalizedMessage }
   | { type: 'match'; index: number };
 
 export function clampPage(page: number, count: number) {
@@ -137,6 +160,8 @@ function syncActiveTab(state: ReaderState, override?: Partial<ReaderTab>): Reade
       ...tab,
       currentPage: state.currentPage,
       effectiveScale: state.effectiveScale,
+      fitMode: state.preferences.fitMode,
+      rotation: state.preferences.rotation,
       search: snapshotSearch(state),
       history: state.history,
       runtime: state.opened,
@@ -164,7 +189,9 @@ function activateTab(state: ReaderState, tabs: ReaderTab[], targetTab: ReaderTab
     activeTabId: targetTab.tabId,
     opened: targetTab.runtime,
     history: nextHistory,
-    preferences: { ...state.preferences, scale: targetTab.effectiveScale },
+    preferences: {
+      ...state.preferences, scale: targetTab.effectiveScale, fitMode: targetTab.fitMode, rotation: targetTab.rotation,
+    },
     effectiveScale: targetTab.effectiveScale,
     currentPage: nextPage,
     navigation: {
@@ -180,19 +207,40 @@ function activateTab(state: ReaderState, tabs: ReaderTab[], targetTab: ReaderTab
 export function readerReducer(state: ReaderState, action: Action): ReaderState {
   switch (action.type) {
     case 'hydrate':
-      return {
+    case 'preferences': {
+      const patch = (action.type === 'hydrate' ? action.preferences : action.patch) ?? {};
+      const preferences = { ...state.preferences, ...patch };
+      preferences.leftSidebarWidth = clampSidebarWidth('left', preferences.leftSidebarWidth);
+      preferences.rightInspectorWidth = clampSidebarWidth('right', preferences.rightInspectorWidth);
+      if (action.type === 'hydrate' && action.preserveTabView && state.activeTabId) {
+        const { fitMode, rotation, scale } = state.preferences;
+        Object.assign(preferences, { fitMode, rotation, scale });
+      }
+      const nextState = {
         ...state,
-        preferences: { ...state.preferences, ...action.preferences },
-        preferencesReady: true,
+        preferences,
+        viewDefaults: {
+          fitMode: patch.fitMode ?? state.viewDefaults.fitMode,
+          rotation: patch.rotation ?? state.viewDefaults.rotation,
+          scale: patch.scale ?? state.viewDefaults.scale,
+        },
+        preferencesReady: action.type === 'hydrate' || state.preferencesReady,
+        effectiveScale: preferences.fitMode === 'manual'
+          && (preferences.fitMode !== state.preferences.fitMode || preferences.scale !== state.preferences.scale)
+          ? preferences.scale : state.effectiveScale,
+        ...(action.type === 'preferences' && patch.rightInspectorOpen === false ? { inspectorOverlay: false } : {}),
       };
-    case 'preferences':
-      return {
-        ...state,
-        preferences: { ...state.preferences, ...action.patch },
-        ...(action.patch.rightInspectorOpen === false ? { inspectorOverlay: false } : {}),
-      };
+      return preferences.fitMode !== state.preferences.fitMode || preferences.rotation !== state.preferences.rotation
+        || nextState.effectiveScale !== state.effectiveScale
+        ? { ...nextState, tabs: syncActiveTab(nextState) }
+        : nextState;
+    }
     case 'opening':
       return { ...state, loading: action.name, error: null };
+    case 'open-desk':
+      return { ...state, deskOpen: true };
+    case 'close-desk':
+      return { ...state, deskOpen: false };
     case 'opened': {
       const { docMeta } = action.document;
       const savedTabs = syncActiveTab(state);
@@ -206,12 +254,11 @@ export function readerReducer(state: ReaderState, action: Action): ReaderState {
           ...existing,
           docMeta,
           runtime: action.document,
-          effectiveScale: scale,
           currentPage: nextPage,
           search: emptySearch,
           lastActiveAt: Date.now(),
         };
-        return activateTab(state, savedTabs, refreshed, action.target);
+        return activateTab({ ...state, deskOpen: false }, savedTabs, refreshed, action.target);
       }
       const initialPage = clampPage(action.target?.page ?? docMeta.lastPage, docMeta.numPages);
       const newTab: ReaderTab = {
@@ -220,6 +267,8 @@ export function readerReducer(state: ReaderState, action: Action): ReaderState {
         docMeta,
         currentPage: initialPage,
         effectiveScale: scale,
+        fitMode: state.preferences.fitMode,
+        rotation: state.preferences.rotation,
         search: emptySearch,
         history: createHistory(initialPage),
         runtime: action.document,
@@ -230,6 +279,7 @@ export function readerReducer(state: ReaderState, action: Action): ReaderState {
         ...emptySearch,
         tabs: [...savedTabs, newTab],
         activeTabId: newTab.tabId,
+        deskOpen: false,
         opened: action.document,
         history: newTab.history,
         preferences: { ...state.preferences, scale },
@@ -245,28 +295,29 @@ export function readerReducer(state: ReaderState, action: Action): ReaderState {
       };
     }
     case 'switch-tab': {
+      if (state.deskOpen && state.opened && state.activeTabId === action.tabId && !action.runtime && !action.target) {
+        return { ...state, deskOpen: false, loading: null, error: null };
+      }
       const savedTabs = syncActiveTab(state);
       const targetTab = savedTabs.find((tab) => tab.tabId === action.tabId);
       if (!targetTab) return state;
       const hydrated: ReaderTab = action.runtime
         ? { ...targetTab, runtime: action.runtime, docMeta: action.runtime.docMeta }
         : targetTab;
-      return activateTab(state, savedTabs, hydrated, action.target);
+      return activateTab({ ...state, deskOpen: false }, savedTabs, hydrated, action.target);
     }
     case 'close-tab': {
       const savedTabs = syncActiveTab(state);
       const index = savedTabs.findIndex((tab) => tab.tabId === action.tabId);
       if (index < 0) return state;
       const remaining = savedTabs.filter((tab) => tab.tabId !== action.tabId);
-      if (state.activeTabId !== action.tabId) {
-        return { ...state, tabs: remaining };
-      }
       if (!remaining.length) {
         return {
           ...state,
           ...emptySearch,
           tabs: [],
           activeTabId: null,
+          deskOpen: false,
           opened: null,
           history: createHistory(1),
           currentPage: 1,
@@ -274,6 +325,7 @@ export function readerReducer(state: ReaderState, action: Action): ReaderState {
           error: null,
         };
       }
+      if (state.activeTabId !== action.tabId) return { ...state, tabs: remaining };
       const nextTab = remaining[Math.min(index, remaining.length - 1)];
       return activateTab(state, remaining, nextTab);
     }
@@ -313,7 +365,6 @@ export function readerReducer(state: ReaderState, action: Action): ReaderState {
           ...tab,
           docMeta,
           currentPage: active ? state.currentPage : docMeta.lastPage,
-          effectiveScale: active ? state.effectiveScale : docMeta.scale ?? tab.effectiveScale,
           runtime: runtime ? {
             ...runtime,
             docMeta: active ? { ...docMeta, pdfAnnotationsSuppressed: runtime.docMeta.pdfAnnotationsSuppressed } : docMeta,
@@ -332,6 +383,7 @@ export function readerReducer(state: ReaderState, action: Action): ReaderState {
           ...emptySearch,
           tabs: [],
           activeTabId: null,
+          deskOpen: false,
           opened: null,
           history: createHistory(1),
           currentPage: 1,
@@ -356,6 +408,7 @@ export function readerReducer(state: ReaderState, action: Action): ReaderState {
           matchId: null,
           ...(action.rect && { rect: action.rect }),
           ...(action.rect && action.pulse && { pulsePage: nextPage }),
+          ...(action.instant && { instant: action.instant }),
         },
       };
     }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { rasterSize } from '../src/core/pdf/render';
-import { clampScale, fitScale, normalizeRotation, rotateDimensions } from '../src/core/pdf/zoom';
+import { clampScale, fitScale, MAX_SCALE, MIN_SCALE, normalizeRotation, rotateDimensions, stepScale, ZOOM_PRESETS } from '../src/core/pdf/zoom';
 import { intersectionArea, mostVisiblePage } from '../src/components/viewer/geometry';
 
 const letter = { width: 600, height: 800 };
@@ -35,14 +35,39 @@ describe('reader scale', () => {
     expect(fitScale(pages, available, 'fit-width', 'double')).toBe(900 / 1320);
   });
 
+  it('fits the standalone cover and pairs the remaining pages in cover mode', () => {
+    const cover = { width: 760, height: 500 };
+    const pages = [cover, { width: 150, height: 1040 }, letter, { width: 300, height: 900 }, letter];
+    expect(fitScale(pages, available, 'fit-width', 'double', 0, 24, true)).toBe((900 - 24) / 900);
+    expect(fitScale(pages, available, 'fit-page', 'double', 0, 24, true)).toBe(630 / 1040);
+    expect(fitScale([cover, letter], available, 'fit-width', 'double', 0, 24, true)).toBe(900 / 760);
+    expect(fitScale([cover], available, 'fit-width', 'double', 0, 24, true)).toBe(900 / 760);
+    expect(fitScale(pages, available, 'fit-width', 'single', 0, 24, true)).toBe(900 / 760);
+  });
   it('clamps scale and handles missing viewport geometry', () => {
-    expect(clampScale(0.1)).toBe(0.5);
-    expect(clampScale(4)).toBe(3);
+    expect(MIN_SCALE).toBe(0.25);
+    expect(MAX_SCALE).toBe(5);
+    expect(clampScale(0.1)).toBe(MIN_SCALE);
+    expect(clampScale(6)).toBe(MAX_SCALE);
     expect(clampScale(Number.NaN)).toBe(1);
-    expect(fitScale([letter], { width: 100, height: 200 }, 'fit-width', 'single')).toBe(0.5);
-    expect(fitScale([letter], { width: 10_000, height: 10_000 }, 'fit-page', 'single')).toBe(3);
+    expect(fitScale([letter], { width: 100, height: 200 }, 'fit-width', 'single')).toBe(MIN_SCALE);
+    expect(fitScale([letter], { width: 10_000, height: 10_000 }, 'fit-page', 'single')).toBe(MAX_SCALE);
     expect(fitScale([], available, 'fit-width', 'single')).toBe(1);
     expect(fitScale([letter], { width: 0, height: 0 }, 'fit-width', 'single')).toBe(1);
+  });
+
+  it('steps through nonlinear presets and skips stops within the zoom tolerance', () => {
+    expect(ZOOM_PRESETS).toEqual([0.25, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5]);
+    ZOOM_PRESETS.forEach((scale, index) => {
+      expect(stepScale(scale, 1)).toBe(ZOOM_PRESETS[index + 1] ?? MAX_SCALE);
+      expect(stepScale(scale, -1)).toBe(ZOOM_PRESETS[index - 1] ?? MIN_SCALE);
+    });
+    expect(stepScale(0.6, 1)).toBe(0.67);
+    expect(stepScale(0.6, -1)).toBe(0.5);
+    expect(stepScale(0.746, 1)).toBe(0.8);
+    expect(stepScale(0.754, -1)).toBe(0.67);
+    expect(stepScale(0.1, -1)).toBe(MIN_SCALE);
+    expect(stepScale(6, 1)).toBe(MAX_SCALE);
   });
 });
 

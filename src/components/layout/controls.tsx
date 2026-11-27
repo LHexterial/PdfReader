@@ -1,55 +1,172 @@
-import { useEffect, useRef, useState } from 'react';
-import type { ButtonHTMLAttributes, KeyboardEvent, ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import type { ButtonHTMLAttributes, InputHTMLAttributes, KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { Eye, EyeOff } from 'lucide-react';
+import { useI18n } from '../../i18n';
 
 export function IconButton({
-  label, className = '', children, ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
-  return <button type="button" className={`icon-button ${className}`} title={label} aria-label={label}
+  label, shortcutHint, className = '', children, ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; shortcutHint?: string }) {
+  return <button type="button" className={`icon-button ${className}`}
+    title={shortcutHint ? `${label} (${shortcutHint})` : label} aria-label={label}
     {...props}>{children}</button>;
 }
 
-export function Popover({ label, trigger, children, className = '' }: {
+export function onDialogBackdropClick(event: MouseEvent<HTMLDialogElement>, close: () => void) {
+  if (event.target !== event.currentTarget) return;
+  const { top, right, bottom, left } = event.currentTarget.getBoundingClientRect();
+  if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) close();
+}
+
+export function SecretInput({ label, className = '', ...props }:
+  Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'id' | 'className'> & { label: string; className?: string }) {
+  const { t } = useI18n();
+  const id = useId();
+  const [visible, setVisible] = useState(false);
+  return <div className={`secret-field ${className}`}>
+    <label htmlFor={id}>{label}</label>
+    <div className="secret-input">
+      <input id={id} type={visible ? 'text' : 'password'} autoComplete="off" {...props} />
+      <IconButton label={t(visible ? 'app.hideSecret' : 'app.showSecret', { field: label })}
+        aria-controls={id} disabled={props.disabled} onClick={() => setVisible(!visible)}>
+        {visible ? <EyeOff /> : <Eye />}
+      </IconButton>
+    </div>
+  </div>;
+}
+
+const popoverControls = 'button:not(:disabled), input:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])';
+
+export function Popover({ label, trigger, children, className = '', align = 'end' }: {
   label: string;
   trigger: ReactNode;
   children: (dismiss: () => void) => ReactNode;
   className?: string;
+  align?: 'start' | 'end';
 }) {
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const id = useId();
   const [open, setOpen] = useState(false);
   function dismiss() {
     setOpen(false);
-    button.current?.focus();
+    button.current?.focus({ preventScroll: true });
   }
 
-  useEffect(() => {
-    if (!open) return;
+  function contains(target: EventTarget | null) {
+    return target instanceof Node && (root.current?.contains(target) || panelRef.current?.contains(target));
+  }
+
+  useLayoutEffect(() => {
+    const trigger = button.current;
+    const panel = panelRef.current;
+    if (!open || !trigger || !panel) return;
+    const viewport = window.visualViewport;
+    const scroller = trigger.closest('.top-bar-scroll, .sidebar-content');
+
+    const position = () => {
+      const anchor = trigger.getBoundingClientRect();
+      const track = scroller?.getBoundingClientRect();
+      const outsideTrack = track && (
+        (track.width > 0 && (anchor.right <= track.left || anchor.left >= track.right)) ||
+        (track.height > 0 && (anchor.bottom <= track.top || anchor.top >= track.bottom))
+      );
+      if (outsideTrack || trigger.closest('[hidden], [inert]') || trigger.checkVisibility?.() === false) {
+        setOpen(false);
+        return;
+      }
+
+      const width = viewport?.width ?? window.innerWidth;
+      const height = viewport?.height ?? window.innerHeight;
+      const originX = viewport?.offsetLeft ?? 0;
+      const originY = viewport?.offsetTop ?? 0;
+      const insetX = Math.min(8, width / 2);
+      const insetY = Math.min(8, height / 2);
+      const maxWidth = width - 2 * insetX;
+      const minX = originX + insetX;
+      const minY = originY + insetY;
+      const maxY = originY + height - insetY;
+
+      panel.style.setProperty('--popover-max-width', `${maxWidth}px`);
+      const rect = panel.getBoundingClientRect();
+      const panelWidth = Math.min(rect.width, maxWidth);
+      const panelHeight = Math.max(rect.height, panel.scrollHeight + panel.offsetHeight - panel.clientHeight);
+      const below = Math.max(minY, Math.min(maxY, anchor.bottom + 7));
+      const above = Math.max(minY, Math.min(maxY, anchor.top - 7));
+      const roomBelow = maxY - below;
+      const roomAbove = above - minY;
+      const placeAbove = panelHeight > roomBelow && roomAbove > roomBelow;
+      const left = align === 'start' ? anchor.left : anchor.right - panelWidth;
+
+      panel.style.left = `${Math.max(minX, Math.min(left, minX + maxWidth - panelWidth))}px`;
+      panel.style.top = `${placeAbove ? above - Math.min(panelHeight, roomAbove) : below}px`;
+      panel.style.maxHeight = `${placeAbove ? roomAbove : roomBelow}px`;
+    };
+
+    position();
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(position);
+    observer?.observe(trigger);
+    observer?.observe(panel);
+    if (scroller) observer?.observe(scroller);
+    window.addEventListener('resize', position);
+    viewport?.addEventListener('resize', position);
+    viewport?.addEventListener('scroll', position);
+    scroller?.addEventListener('scroll', position);
+
     const onPointer = (event: PointerEvent) => {
-      if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
+      if (event.target instanceof Node && !contains(event.target)) setOpen(false);
     };
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape' && !document.querySelector('dialog[open]')) {
         event.preventDefault();
-        setOpen(false);
-        button.current?.focus();
+        dismiss();
       }
     };
     document.addEventListener('pointerdown', onPointer);
-    document.addEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
     return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', position);
+      viewport?.removeEventListener('resize', position);
+      viewport?.removeEventListener('scroll', position);
+      scroller?.removeEventListener('scroll', position);
       document.removeEventListener('pointerdown', onPointer);
-      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey, true);
     };
-  }, [open]);
+  });
 
+  const panelClasses = className.split(/\s+/).filter(Boolean).map((name) => `${name}-panel`);
   return <div className={`popover ${className}`} ref={root} onBlur={(event) => {
-    if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+    if (!contains(event.relatedTarget)) setOpen(false);
   }}>
     <button className="icon-button popover-trigger" type="button" ref={button} title={label}
-      aria-label={label} aria-expanded={open} onClick={() => setOpen(!open)}>
+      aria-label={label} aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}
+      onKeyDown={(event) => {
+        if (!open || event.key !== 'Tab' || event.shiftKey) return;
+        const first = panelRef.current?.querySelector<HTMLElement>(popoverControls);
+        if (first) {
+          event.preventDefault();
+          first.focus();
+        }
+      }}>
       {trigger}
     </button>
-    {open && <div className="popover-panel" role="group" aria-label={label}>{children(dismiss)}</div>}
+    {open && createPortal(
+      <div className={['popover-panel', ...panelClasses].join(' ')} ref={panelRef} id={id} role="group" aria-label={label} tabIndex={-1}
+        onKeyDown={(event) => {
+          if (event.key !== 'Tab') return;
+          const controls = event.currentTarget.querySelectorAll<HTMLElement>(popoverControls);
+          if (event.shiftKey && (event.target === controls[0] || event.target === event.currentTarget)) {
+            event.preventDefault();
+            button.current?.focus({ preventScroll: true });
+          } else if (!event.shiftKey && event.target === controls[controls.length - 1]) {
+            // Continue the browser's tab order from the trigger's original position.
+            dismiss();
+          }
+        }}>{children(dismiss)}</div>,
+      root.current?.closest('.app-shell') ?? document.body,
+    )}
   </div>;
 }
 

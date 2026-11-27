@@ -221,6 +221,35 @@ describe('Phase 9 mobile reading workspace', () => {
     expect(screen.getByRole('complementary', { name: 'Document navigation' })).toBeVisible();
   });
 
+  it('keeps the buffer bar visible in mobile focus mode and restores the open drawer', async () => {
+    const { reader, page, shell } = await openReader();
+    const bar = await screen.findByRole('navigation', { name: 'Mobile reading controls' });
+    fireEvent.click(within(bar).getByRole('button', { name: 'Notes' }));
+    const inspector = screen.getByRole('complementary', { name: 'Reader inspector' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enter focus mode' }));
+    expect(shell).toHaveAttribute('data-focus-mode', 'true');
+    expect(bar).not.toBeInTheDocument();
+    expect(inspector).not.toBeVisible();
+    expect(reader).toBeVisible();
+    const buffers = within(screen.getByRole('navigation', { name: 'Open documents' }));
+    expect(buffers.getByRole('tab', { name: 'Mobile 1.pdf', selected: true })).toBeVisible();
+
+    selectPdfText(page);
+    const selection = await screen.findByRole('region', { name: 'Selected text tools and translation' });
+    expect(within(selection).queryByRole('button', { name: 'Pin translation to inspector' })).toBeNull();
+    expect(within(selection).queryByRole('button', { name: 'Add note to selection' })).toBeNull();
+    fireEvent.keyDown(reader, { key: 'Escape' });
+    expect(selection).not.toBeInTheDocument();
+    expect(shell).toHaveAttribute('data-focus-mode', 'true');
+
+    fireEvent.click(buffers.getByRole('button', { name: 'Exit focus mode' }));
+    expect(shell).not.toHaveAttribute('data-focus-mode');
+    expect(inspector).toBeVisible();
+    expect(within(inspector).getByRole('tab', { name: 'Notes', selected: true })).toBeVisible();
+    expect(await screen.findByRole('navigation', { name: 'Mobile reading controls' })).toBeVisible();
+  });
+
   it('hides and restores both bars on a center tap while preserving link, note and selection taps', async () => {
     await annotationStorage.save({
       id: 'sticky', documentId: await sha256(new Uint8Array([1])), pageNumber: 1, kind: 'note', color: 'amber',
@@ -236,6 +265,11 @@ describe('Phase 9 mobile reading workspace', () => {
     tap(note);
     await afterTap();
     expect(shell).not.toHaveAttribute('data-immersive');
+    fireEvent.click(note);
+    const annotations = screen.getByRole('region', { name: 'Annotation actions' });
+    expect(annotations).toHaveAttribute('data-sheet', 'true');
+    expect(within(annotations).getByRole('textbox', { name: 'Comment on sticky note' })).toHaveFocus();
+    fireEvent.click(within(annotations).getByRole('button', { name: 'Close annotation popover' }));
     tap(page, finger(1, 12));
     await afterTap();
     expect(shell).not.toHaveAttribute('data-immersive');

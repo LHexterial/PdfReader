@@ -167,7 +167,7 @@ describe('file sharing', () => {
       id: 'export-word', documentId, word: 'Example', normalized: 'example', summaryZh: '示例',
       createdAt: now, updatedAt: now,
     });
-    render(<App />);
+    const { container } = render(<App />);
     const file = new File([bytes], 'Example.pdf', { type: 'application/pdf' });
     Object.defineProperty(file, 'arrayBuffer', { value: async () => bytes.buffer });
     fireEvent.change(screen.getByLabelText('Select a PDF'), { target: { files: [file] } });
@@ -176,13 +176,15 @@ describe('file sharing', () => {
     const notes = within(screen.getByRole('complementary', { name: 'Reader inspector' }));
     expect(await notes.findByText('Example')).toBeVisible();
     fireEvent.click(notes.getByRole('button', { name: 'PDF' }));
-    expect(await screen.findByText('Annotated PDF shared.')).toBeVisible();
+    const status = await screen.findByText('Annotated PDF shared.');
+    expect(status).toBeVisible();
+    expect(status.parentElement).toBe(container.querySelector('.app-shell'));
     fireEvent.click(notes.getByRole('button', { name: 'Markdown' }));
     expect(await notes.findByText('Notes shared.')).toBeVisible();
     fireEvent.click(mobileActions.getByRole('button', { name: 'Vocabulary' }));
     const vocabulary = within(screen.getByRole('complementary', { name: 'Reader inspector' }));
     fireEvent.click(vocabulary.getByRole('button', { name: 'Export vocabulary' }));
-    fireEvent.click(vocabulary.getByRole('button', { name: 'Anki TSV' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Export vocabulary' })).getByRole('button', { name: 'Anki TSV' }));
     expect(await vocabulary.findByText('Anki TSV shared.')).toBeVisible();
 
     expect(share.mock.calls.map(([data]) => data.files?.[0].name)).toEqual([

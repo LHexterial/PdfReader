@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, relative } from 'node:path';
 import react from '@vitejs/plugin-react';
@@ -21,6 +21,19 @@ function walkFiles(dir: string, root: string): string[] {
     }
   }
   return results;
+}
+
+function findShellAssets(html: string, files: readonly string[]): string[] {
+  const builtFiles = new Set(files);
+  const assets = new Set(['./', './index.html', ...files.filter((file) => file.startsWith('./icons/'))]);
+  for (const [tag] of html.matchAll(/<(?:link|script)\b[^>]*>/gi)) {
+    for (const [, , url] of tag.matchAll(/\s(?:href|src)\s*=\s*(["'])(.*?)\1/gi)) {
+      if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(url)) continue;
+      const file = './' + url.replace(/^(?:\.\/|\/)/, '').split(/[?#]/, 1)[0];
+      if (builtFiles.has(file)) assets.add(file);
+    }
+  }
+  return [...assets];
 }
 
 function buildServiceWorkerSource(version: string, coreAssets: string[]): string {
@@ -97,13 +110,15 @@ function lexipdfPwaPlugin(): Plugin {
       const files = walkFiles(outDir, outDir)
         .filter((file) => file !== './sw.js')
         .sort();
-      // Precache app shell, JS/CSS chunks, fonts, manifest, and icons; pdf-assets cache lazily on first read.
-      const coreAssets = [
-        './',
-        ...files.filter((file) => !file.startsWith('./pdf-assets/')),
-      ];
-      const hash = createHash('sha256').update(files.join('\n')).digest('hex').slice(0, 12);
-      writeFileSync(join(outDir, 'sw.js'), buildServiceWorkerSource(hash, coreAssets), 'utf8');
+      const html = readFileSync(join(outDir, 'index.html'), 'utf8');
+      const coreAssets = findShellAssets(html, files);
+      const hash = createHash('sha256');
+      for (const file of files) {
+        const contentsHash = createHash('sha256').update(readFileSync(join(outDir, file))).digest();
+        hash.update(file).update('\0').update(contentsHash);
+      }
+      const version = hash.digest('hex').slice(0, 12);
+      writeFileSync(join(outDir, 'sw.js'), buildServiceWorkerSource(version, coreAssets), 'utf8');
     },
   };
 }
@@ -125,7 +140,8 @@ export default defineConfig({
     viteStaticCopy({
       targets: ['cmaps', 'standard_fonts', 'wasm', 'iccs'].map((directory) => ({
         src: join(pdfjs, directory).replaceAll('\\', '/'),
-        dest: 'pdf-assets',
+        dest: `pdf-assets/${directory}`,
+        rename: { stripBase: true },
       })),
     }),
     lexipdfPwaPlugin(),

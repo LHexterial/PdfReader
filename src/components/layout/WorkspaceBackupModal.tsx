@@ -5,9 +5,10 @@ import {
 } from '../../core/storage/backup';
 import type { WorkspaceStats } from '../../core/storage/backup';
 import { useI18n } from '../../i18n';
+import { useReaderStore } from '../../store/useReaderStore';
 import type { BackupImportMode, SyncResult, SyncSettings, WorkspaceBackupV1 } from '../../types';
 import { shareOrDownloadFile } from '../../utils/download';
-import { IconButton } from './controls';
+import { IconButton, onDialogBackdropClick } from './controls';
 import { WorkspaceCloudSync } from './WorkspaceCloudSync';
 
 const tabs = ['cloud', 'local'] as const;
@@ -24,6 +25,7 @@ export function WorkspaceBackupModal({
   syncing: boolean;
 }) {
   const { locale, t } = useI18n();
+  const { flushProgress } = useReaderStore();
   const dialog = useRef<HTMLDialogElement>(null);
   const [tab, setTab] = useState<typeof tabs[number]>('cloud');
   const [stats, setStats] = useState<WorkspaceStats>();
@@ -54,6 +56,7 @@ export function WorkspaceBackupModal({
     setBusy(true);
     setExportMessage('');
     try {
+      await flushProgress();
       const snapshot = await createWorkspaceBackup({ includeApiKey });
       const stamp = new Date(snapshot.exportedAt).toISOString().slice(0, 10);
       const result = await shareOrDownloadFile(
@@ -87,6 +90,7 @@ export function WorkspaceBackupModal({
     setImportMessage('');
     setImportError('');
     try {
+      await flushProgress();
       const summary = await restoreWorkspaceBackup(preview, mode);
       await onRestored();
       setStats(await getWorkspaceStats().catch(() => stats));
@@ -112,6 +116,7 @@ export function WorkspaceBackupModal({
       ref={dialog}
       className="password-dialog translation-settings backup-dialog"
       aria-labelledby="backup-dialog-title"
+      onClick={(event) => onDialogBackdropClick(event, onClose)}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
     >
       <div className="backup-dialog-body">

@@ -106,9 +106,9 @@ describe('workspace sync merge', () => {
 });
 
 describe('IndexedDB workspace snapshots', () => {
-  it('records deletes without a schema upgrade, tolerates same-millisecond writes, and clears tombstones on re-save', async () => {
+  it('records deletes, tolerates same-millisecond writes, and clears tombstones on re-save', async () => {
     const db = await getDatabase();
-    expect(db.version).toBe(3);
+    expect(db.version).toBe(4);
     await db.put('settings', { annotations: { expired: now - TOMBSTONE_TTL_MS - 1 }, vocab: {}, bookmarks: {} }, 'tombstones');
     await Promise.all([annotationStorage.save({ ...note, updatedAt: now }), vocabStorage.save(word), bookmarkStorage.save(bookmark)]);
     await Promise.all([annotationStorage.remove(note.id), vocabStorage.remove(word.id), bookmarkStorage.remove(bookmark.id)]);

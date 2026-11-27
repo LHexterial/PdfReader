@@ -1,30 +1,15 @@
 import {
-  PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFRef, PDFString,
+  PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRef, PDFString,
 } from 'pdf-lib';
 import type { PDFPage } from 'pdf-lib';
-import type { AnnotationRecord, NormalizedRect } from '../../types';
+import type { AnnotationRecord } from '../../types';
 import { nativeAnnotSignature, normalizedRectToPdfBox } from './annotationCoords';
 import type { PdfBox } from './annotationCoords';
 import { annotationColors } from './annotationStyles';
+import { SUPPORTED_NATIVE_SUBTYPES } from './nativeAnnotations';
+import { decodePdfString, readNumericArray, visiblePdfBox } from './pdfLibAnnotations';
 
-export const SUPPORTED_NATIVE_SUBTYPES = new Set([
-  'Highlight', 'Underline', 'StrikeOut', 'Square', 'Text',
-]);
-
-function orderedBox({ x, y, width, height }: NormalizedRect) {
-  return { x: x + Math.min(width, 0), y: y + Math.min(height, 0), width: Math.abs(width), height: Math.abs(height) };
-}
-
-export function visiblePdfBox(page: PDFPage): PdfBox {
-  const media = orderedBox(page.getMediaBox());
-  const crop = orderedBox(page.getCropBox());
-  // Match the intersection used by PDF.js for the selection viewport.
-  const x = Math.max(media.x, crop.x);
-  const y = Math.max(media.y, crop.y);
-  const width = Math.min(media.x + media.width, crop.x + crop.width) - x;
-  const height = Math.min(media.y + media.height, crop.y + crop.height) - y;
-  return width > 0 && height > 0 ? { x, y, width, height } : media;
-}
+export { SUPPORTED_NATIVE_SUBTYPES, visiblePdfBox };
 
 function pdfDate(timestamp: number) {
   const date = new Date(Number.isFinite(timestamp) ? timestamp : Date.now());
@@ -34,21 +19,6 @@ function pdfDate(timestamp: number) {
 
 function fmt(n: number) {
   return Number(n.toFixed(4));
-}
-
-function decodePdfString(value: unknown): string {
-  if (value instanceof PDFHexString || value instanceof PDFString) return value.decodeText();
-  return '';
-}
-
-function readNumericArray(array: PDFArray | undefined): number[] {
-  if (!array) return [];
-  const result: number[] = [];
-  for (let i = 0; i < array.size(); i++) {
-    const item = array.get(i);
-    if (item instanceof PDFNumber) result.push(item.asNumber());
-  }
-  return result;
 }
 
 function removeReplacedAnnots(page: PDFPage, pageNumber: number, replaceIds: ReadonlySet<string>) {

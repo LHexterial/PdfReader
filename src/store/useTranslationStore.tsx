@@ -8,6 +8,7 @@ import { customDictionary } from '../core/translation/customDict';
 import { TranslationRouter } from '../core/translation/router';
 import { defaultTranslationSettings } from '../core/translation/settings';
 import { cleanPdfText } from '../core/text/cleanPdfText';
+import type { LocalizedMessage } from '../i18n';
 import type {
   AreaVisionResult, NormalizedRect, SelectionPayload, StudyPromptPreset, StudyTurn,
   TranslationResult, TranslationSettings, VisionTaskMode,
@@ -32,7 +33,7 @@ interface TranslationState extends BilingualState {
   streamStopped?: boolean;
   query: string;
   result?: TranslationResult;
-  error?: string;
+  error?: LocalizedMessage;
   history: HistoryEntry[];
   settings: TranslationSettings;
   customCount?: number;
@@ -220,7 +221,7 @@ export function createTranslationStore() {
       if (id !== requestId) return;
       const settings = state.settings;
       if (state.popoverOpen !== shouldOpen()) patch({ popoverOpen: shouldOpen() });
-      const report = (error: string) => {
+      const report = (error: LocalizedMessage) => {
         if (id === requestId) patch({ error });
       };
       void router.translate({ ...request, settings, useAi, refresh }, {
@@ -234,7 +235,7 @@ export function createTranslationStore() {
             ...(result.source === 'ai' || result.cachedSource === 'ai' ? { streamPreview: undefined } : {}),
           });
         },
-        onIssue: report,
+        onLocalizedIssue: report,
         onStreamPreview(preview) {
           if (id === requestId) patch({ streamPreview: preview });
         },
@@ -242,13 +243,12 @@ export function createTranslationStore() {
         if (id !== requestId) return;
         const shown = result ?? state.result;
         if (!shown?.summaryZh && !state.error) {
-          report(shown?.meanings.length ? 'A translation is unavailable. English definitions are shown below.'
-            : settings.enableOnlineFallback ? 'No translation is available. Try again or check your connection.'
-              : 'No offline translation found. You can enable online fallback in settings.');
+          report({ key: shown?.meanings.length ? 'translate.englishOnlyFallback'
+            : settings.enableOnlineFallback ? 'translate.unavailableOnline' : 'translate.unavailableOffline' });
         }
         patch({ pending: false, streamPreview: undefined });
       }).catch(() => {
-        if (id === requestId) patch({ pending: false, streamPreview: undefined, error: 'Translation is temporarily unavailable.' });
+        if (id === requestId) patch({ pending: false, streamPreview: undefined, error: { key: 'translate.tempUnavailable' } });
       });
     };
     if (state.settingsReady) start();

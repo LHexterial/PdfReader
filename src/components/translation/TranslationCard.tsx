@@ -4,7 +4,8 @@ import { Copy, LoaderCircle, Pin, RotateCw, Sparkles, Volume2, X } from 'lucide-
 import type { TranslationResult } from '../../types';
 import { cleanPdfText, selectionMatches } from '../../core/text/cleanPdfText';
 import { isAiConfigured } from '../../core/translation/aiProvider';
-import { translationSourceLabel, useI18n } from '../../i18n';
+import { formatLocalizedMessage, translationSourceLabel, useI18n } from '../../i18n';
+import type { LocalizedMessage, MessageKey } from '../../i18n';
 import { useTranslationActions } from '../../store/useTranslationStore';
 import { copyToClipboard } from '../../utils/clipboard';
 import { pronounce } from '../../utils/speech';
@@ -21,37 +22,37 @@ export function TranslationActions({ query, result, pending, pin, close, closeLa
 }) {
   const { t } = useI18n();
   const store = useTranslationActions();
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState<MessageKey>();
   const canSpeak = Boolean(query.trim());
   const ai = () => {
     if (isAiConfigured(store.getSnapshot().settings.ai)) store.retry(true);
     else store.openSettings();
   };
 
-  return <div className="translation-tools">
+  return <div className="translation-tools" onMouseDown={close ? (event) => event.preventDefault() : undefined}>
     <div className="translation-tools-buttons">
       {leading}
       <div className="translation-action-group" role="group" aria-label={t('translate.actionsAria')}>
         <IconButton label={t('translate.pronounce')} disabled={!canSpeak} onClick={() => {
-          setFeedback('');
+          setFeedback(undefined);
           const spoken = result?.lemma ?? result?.cleanedText ?? cleanPdfText(query);
-          void pronounce(spoken, result?.audioUrl).catch((error: Error) => setFeedback(error.message));
+          void pronounce(spoken, result?.audioUrl).catch(() => setFeedback('translate.speechUnavailable'));
         }}><Volume2 /></IconButton>
         <IconButton label={t('translate.copy')} disabled={!result?.summaryZh} onClick={async () => {
           const copied = await copyToClipboard(result!.summaryZh);
-          setFeedback(t(copied ? 'app.copied' : 'app.clipboardUnavailable'));
+          setFeedback(copied ? 'app.copied' : 'app.clipboardUnavailable');
         }}><Copy /></IconButton>
         <IconButton label={t('translate.aiContext')} className="context-action" onClick={ai} disabled={!query.trim()}>
           <Sparkles />
         </IconButton>
         {close ? <>
-          <IconButton label={t('translate.pin')} onClick={pin}><Pin /></IconButton>
+          {pin && <IconButton label={t('translate.pin')} onClick={pin}><Pin /></IconButton>}
           <IconButton label={closeLabel ?? t('translate.closePopover')} onClick={close}><X /></IconButton>
         </> : <IconButton label={t('translate.retry')} disabled={!query.trim() || pending}
           onClick={() => store.retry()}><RotateCw /></IconButton>}
       </div>
     </div>
-    {feedback && <p className="translation-feedback" role="status">{feedback}</p>}
+    {feedback && <p className="translation-feedback" role="status">{t(feedback)}</p>}
   </div>;
 }
 
@@ -70,7 +71,7 @@ export function TranslationCard({ query, result, pending, error, streamPreview, 
   query: string;
   result?: TranslationResult;
   pending: boolean;
-  error?: string;
+  error?: LocalizedMessage;
   streamPreview?: string;
   streamStopped?: boolean;
   compact?: boolean;
@@ -108,7 +109,7 @@ export function TranslationCard({ query, result, pending, error, streamPreview, 
       <button type="button" className="button secondary" onClick={store.stop}>{t('phase7.stop')}</button>
     </div>}
     {streamStopped && <p className="translation-feedback" role="status">{t('phase7.stopped')}</p>}
-    {error && <p className="translation-feedback" role="status">{error}</p>}
+    {error && <p className="translation-feedback" role="status">{formatLocalizedMessage(t, error)}</p>}
     {result?.meanings.length ? (compact
       ? <details className="translation-detail"><summary>{t('translate.definitions')}</summary>{details}</details> : details) : null}
     {!compact && Boolean(result?.synonyms?.length) && <section className="translation-context">

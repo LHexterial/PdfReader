@@ -1,4 +1,5 @@
 import { audioAddress } from '../core/translation/providerHttp';
+import { LocalizedError } from '../i18n/message';
 
 let stopActive: (() => void) | undefined;
 
@@ -32,13 +33,13 @@ export async function pronounce(text: string, source?: string) {
         audio = undefined;
       }
       if (!synthesis || typeof SpeechSynthesisUtterance === 'undefined') {
-        finish(new Error('Pronunciation is unavailable in this browser.'));
+        finish(new LocalizedError({ key: 'translate.speechUnavailable' }));
         return;
       }
       utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = 'en-US';
       utterance.onend = () => finish();
-      utterance.onerror = () => finish(new Error('Pronunciation is unavailable in this browser.'));
+      utterance.onerror = () => finish(new LocalizedError({ key: 'translate.speechUnavailable' }));
       synthesis.cancel();
       synthesis.speak(utterance);
     };

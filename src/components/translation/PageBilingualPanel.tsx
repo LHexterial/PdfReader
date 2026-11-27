@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { translationSourceLabel, useI18n } from '../../i18n';
 import type { OpenDocument } from '../../store/readerState';
@@ -12,9 +12,17 @@ export function PageBilingualPanel({ opened, pageNumber }: { opened: OpenDocumen
   const { bilingualPageKey, paragraphs, paragraphTranslations, bilingualLoading, bilingualRunning, bilingualError } =
     useTranslationState();
   const isCurrentPage = bilingualPageKey === JSON.stringify([opened.docMeta.id, pageNumber]);
+  const previousPage = useRef<{ opened: OpenDocument; pageNumber: number } | undefined>(undefined);
 
   useEffect(() => {
-    void store.loadPageParagraphs(opened, pageNumber);
+    const previous = previousPage.current;
+    previousPage.current = { opened, pageNumber };
+    const load = () => { void store.loadPageParagraphs(opened, pageNumber); };
+    if (previous?.opened === opened && previous.pageNumber !== pageNumber) {
+      const timer = window.setTimeout(load, 180);
+      return () => window.clearTimeout(timer);
+    }
+    load();
   }, [opened, pageNumber, store]);
   useEffect(() => store.stopBilingual, [store]);
 

@@ -1,39 +1,14 @@
-import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFRef, PDFString } from 'pdf-lib';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
-import type { AnnotationKind, AnnotationRecord, NormalizedRect, PdfNativeAnnotationSummary } from '../../types';
+import type { AnnotationRecord, NormalizedRect, PdfNativeAnnotationSummary } from '../../types';
+import { createId } from '../../utils/id';
 import { cleanPdfText } from '../text/cleanPdfText';
 import {
   nativeAnnotSignature, pdfQuadPointsToNormalizedRects, pdfRectArrayToNormalizedRect,
 } from './annotationCoords';
 import { nearestAnnotationColor } from './annotationStyles';
-import { SUPPORTED_NATIVE_SUBTYPES, visiblePdfBox } from './exportPdf';
-import { createId } from '../../utils/id';
-
-function subtypeToKind(subtype: string): AnnotationKind | undefined {
-  switch (subtype) {
-    case 'Highlight': return 'highlight';
-    case 'Underline': return 'underline';
-    case 'StrikeOut': return 'strikethrough';
-    case 'Square': return 'area';
-    case 'Text': return 'note';
-    default: return undefined;
-  }
-}
-
-function decodeText(value: unknown): string {
-  if (value instanceof PDFHexString || value instanceof PDFString) return value.decodeText();
-  return '';
-}
-
-function readNumbers(array: PDFArray | undefined): number[] {
-  if (!array) return [];
-  const numbers: number[] = [];
-  for (let i = 0; i < array.size(); i++) {
-    const item = array.get(i);
-    if (item instanceof PDFNumber) numbers.push(item.asNumber());
-  }
-  return numbers;
-}
+import { nativeAnnotationKinds, SUPPORTED_NATIVE_SUBTYPES } from './nativeAnnotations';
+import type { NativeAnnotationDescriptor } from './nativeAnnotations';
+import { pdfInteropClient } from './pdfInteropClient';
 
 interface TextItemBox {
   str: string;
@@ -88,61 +63,80 @@ function pdfJsAnnotId(pageNumber: number, annot: Record<string, unknown>): strin
   return nativeAnnotSignature(pageNumber, subtype, rect);
 }
 
+function pdfJsQuadPoints(quadPoints: unknown): number[] {
+  if (quadPoints instanceof Float32Array) return Array.from(quadPoints);
+  if (!Array.isArray(quadPoints)) return [];
+  return (quadPoints as unknown[]).flat(2).flatMap((point) => {
+    if (point && typeof point === 'object' && 'x' in point && 'y' in point) {
+      return [Number(point.x), Number(point.y)];
+    }
+    return [Number(point)];
+  });
+}
+
 /**
- * Scan a PDF for supported native annotations (Highlight, Underline, StrikeOut, Square, Text).
- * Uses pdf-lib when unencrypted so /NM IDs match exportAnnotatedPdf identically; falls back to PDF.js.
+ * Look for supported annotations through PDF.js before loading canonical PDF IDs.
  */
 export async function scanNativeAnnotations(
   pdfDoc: PDFDocumentProxy,
   rawBytes?: Uint8Array,
   signal?: AbortSignal,
 ): Promise<PdfNativeAnnotationSummary> {
-  if (rawBytes) {
-    try {
-      const pdf = await PDFDocument.load(rawBytes, { updateMetadata: false });
-      signal?.throwIfAborted();
-      const annotIds: string[] = [];
-      const pages = pdf.getPages();
-      for (let index = 0; index < pages.length; index++) {
-        signal?.throwIfAborted();
-        const page = pages[index];
-        const annots = page.node.Annots();
-        if (!annots) continue;
-        for (let i = 0; i < annots.size(); i++) {
-          const raw = annots.get(i);
-          const dict = raw instanceof PDFRef ? pdf.context.lookupMaybe(raw, PDFDict) : (raw instanceof PDFDict ? raw : undefined);
-          if (!dict) continue;
-          const subtypeObj = dict.get(PDFName.of('Subtype'));
-          const subtype = subtypeObj instanceof PDFName ? subtypeObj.decodeText() : '';
-          if (!SUPPORTED_NATIVE_SUBTYPES.has(subtype)) continue;
-          const nm = decodeText(dict.get(PDFName.of('NM')));
-          const rect = readNumbers(dict.lookupMaybe(PDFName.of('Rect'), PDFArray));
-          annotIds.push(nm || nativeAnnotSignature(index + 1, subtype, rect));
-        }
-      }
-      return { totalCount: annotIds.length, annotIds };
-    } catch (error) {
-      if (signal?.aborted) throw error;
-      // Fall back to PDF.js (e.g. encrypted PDFs that pdf-lib cannot decrypt).
-    }
-  }
-
+  signal?.throwIfAborted();
   const annotIds: string[] = [];
   for (let pageNumber = 1; pageNumber <= pdfDoc.numPages; pageNumber++) {
-    signal?.throwIfAborted();
     const page = await pdfDoc.getPage(pageNumber);
+    signal?.throwIfAborted();
     const annots = await page.getAnnotations({ intent: 'display' }).catch(() => []);
+    signal?.throwIfAborted();
     for (const annot of annots as Record<string, unknown>[]) {
-      const subtype = String(annot.subtype ?? '');
-      if (!SUPPORTED_NATIVE_SUBTYPES.has(subtype)) continue;
-      annotIds.push(pdfJsAnnotId(pageNumber, annot));
+      if (SUPPORTED_NATIVE_SUBTYPES.has(String(annot.subtype ?? ''))) {
+        annotIds.push(pdfJsAnnotId(pageNumber, annot));
+      }
     }
   }
-  return { totalCount: annotIds.length, annotIds };
+  const summary = { totalCount: annotIds.length, annotIds };
+  if (!summary.totalCount || !rawBytes) return summary;
+  try {
+    return await pdfInteropClient.scan(rawBytes, signal);
+  } catch {
+    signal?.throwIfAborted();
+    // PDF.js can still report annotations from encrypted PDFs and parse failures.
+    return summary;
+  }
+}
+
+async function* extractPdfJsAnnotations(pdfDoc: PDFDocumentProxy): AsyncGenerator<NativeAnnotationDescriptor> {
+  for (let pageNumber = 1; pageNumber <= pdfDoc.numPages; pageNumber++) {
+    const page = await pdfDoc.getPage(pageNumber);
+    const viewport = page.getViewport({ scale: 1, rotation: 0 });
+    const x = viewport.viewBox[0] ?? 0;
+    const y = viewport.viewBox[1] ?? 0;
+    const visibleBox = {
+      x, y, width: (viewport.viewBox[2] ?? viewport.width) - x, height: (viewport.viewBox[3] ?? viewport.height) - y,
+    };
+    const annots = await page.getAnnotations({ intent: 'display' }).catch(() => []);
+    for (const annot of annots as Record<string, unknown>[]) {
+      const kind = nativeAnnotationKinds.get(String(annot.subtype ?? ''));
+      if (!kind) continue;
+      const color = annot.color instanceof Uint8ClampedArray || Array.isArray(annot.color)
+        ? Array.from(annot.color as ArrayLike<number>)
+        : undefined;
+      const contentsObj = annot.contentsObj as { str?: string } | undefined;
+      const comment = typeof contentsObj?.str === 'string'
+        ? contentsObj.str
+        : (typeof annot.contents === 'string' ? annot.contents : '');
+      yield {
+        nativeId: pdfJsAnnotId(pageNumber, annot), pageNumber, kind, visibleBox, color, comment,
+        rect: Array.isArray(annot.rect) ? annot.rect as number[] : [],
+        quadPoints: pdfJsQuadPoints(annot.quadPoints),
+      };
+    }
+  }
 }
 
 /**
- * Extract all supported native PDF annotations into LexiPDF AnnotationRecord entries.
+ * Extract supported native PDF annotations into LexiPDF AnnotationRecord entries.
  */
 export async function extractNativeAnnotations(
   rawBytes: Uint8Array,
@@ -154,135 +148,42 @@ export async function extractNativeAnnotations(
   const records: AnnotationRecord[] = [];
   const nativeIds: string[] = [];
   const textCache = new Map<number, TextItemBox[]>();
+  const descriptors = await pdfInteropClient.extract(rawBytes).catch(() => extractPdfJsAnnotations(pdfDoc));
 
-  async function getTextBoxes(pageNumber: number) {
-    let boxes = textCache.get(pageNumber);
-    if (!boxes) {
-      const page = await pdfDoc.getPage(pageNumber);
-      boxes = await readPageTextBoxes(page);
-      textCache.set(pageNumber, boxes);
+  for await (const { nativeId, pageNumber, kind, visibleBox, rect, quadPoints, color, comment } of descriptors) {
+    nativeIds.push(nativeId);
+    if (alreadyImportedIds?.has(nativeId)) continue;
+
+    const { width, height } = visibleBox;
+    const rects = pdfQuadPointsToNormalizedRects(quadPoints, width, height, visibleBox);
+    if (!rects.length) {
+      const single = pdfRectArrayToNormalizedRect(rect, width, height, visibleBox);
+      if (!single) continue;
+      rects.push(single);
     }
-    return boxes;
-  }
-
-  try {
-    const pdf = await PDFDocument.load(rawBytes, { updateMetadata: false });
-    const pages = pdf.getPages();
-    for (let index = 0; index < pages.length; index++) {
-      const pageNumber = index + 1;
-      const page = pages[index];
-      const annots = page.node.Annots();
-      if (!annots) continue;
-      const visible = visiblePdfBox(page);
-      for (let i = 0; i < annots.size(); i++) {
-        const raw = annots.get(i);
-        const dict = raw instanceof PDFRef ? pdf.context.lookupMaybe(raw, PDFDict) : (raw instanceof PDFDict ? raw : undefined);
-        if (!dict) continue;
-        const subtypeObj = dict.get(PDFName.of('Subtype'));
-        const subtype = subtypeObj instanceof PDFName ? subtypeObj.decodeText() : '';
-        const kind = subtypeToKind(subtype);
-        if (!kind) continue;
-        const rectArr = readNumbers(dict.lookupMaybe(PDFName.of('Rect'), PDFArray));
-        const nm = decodeText(dict.get(PDFName.of('NM')));
-        const nativeId = nm || nativeAnnotSignature(pageNumber, subtype, rectArr);
-        nativeIds.push(nativeId);
-        if (alreadyImportedIds?.has(nativeId)) continue;
-
-        const quadArr = readNumbers(dict.lookupMaybe(PDFName.of('QuadPoints'), PDFArray));
-        let rects = quadArr.length >= 8
-          ? pdfQuadPointsToNormalizedRects(quadArr, visible.width, visible.height, visible)
-          : [];
-        if (!rects.length) {
-          const single = pdfRectArrayToNormalizedRect(rectArr, visible.width, visible.height, visible);
-          if (single) rects = [single];
-        }
-        if (!rects.length) continue;
-
-        const rgb = readNumbers(dict.lookupMaybe(PDFName.of('C'), PDFArray));
-        const color = nearestAnnotationColor(rgb);
-        const comment = decodeText(dict.get(PDFName.of('Contents')));
-        let quote = '';
-        if (kind === 'highlight' || kind === 'underline' || kind === 'strikethrough') {
-          quote = extractQuoteFromBoxes(rects, await getTextBoxes(pageNumber));
-        }
-
-        records.push({
-          id: createId(),
-          documentId,
-          pageNumber,
-          kind,
-          color,
-          rects,
-          quote,
-          comment,
-          sourcePdfAnnotId: nativeId,
-          createdAt: now + records.length,
-          updatedAt: now + records.length,
-        });
+    let quote = '';
+    if (kind === 'highlight' || kind === 'underline' || kind === 'strikethrough') {
+      let boxes = textCache.get(pageNumber);
+      if (!boxes) {
+        boxes = await readPageTextBoxes(await pdfDoc.getPage(pageNumber));
+        textCache.set(pageNumber, boxes);
       }
+      quote = extractQuoteFromBoxes(rects, boxes);
     }
-    return { records, nativeIds };
-  } catch {
-    // Fallback for encrypted PDFs via PDF.js annotations.
-  }
 
-  for (let pageNumber = 1; pageNumber <= pdfDoc.numPages; pageNumber++) {
-    const page = await pdfDoc.getPage(pageNumber);
-    const viewport = page.getViewport({ scale: 1, rotation: 0 });
-    const originX = viewport.viewBox[0] ?? 0;
-    const originY = viewport.viewBox[1] ?? 0;
-    const pageWidth = (viewport.viewBox[2] ?? viewport.width) - originX;
-    const pageHeight = (viewport.viewBox[3] ?? viewport.height) - originY;
-    const annots = await page.getAnnotations({ intent: 'display' }).catch(() => []);
-    for (const annot of annots as Record<string, unknown>[]) {
-      const subtype = String(annot.subtype ?? '');
-      const kind = subtypeToKind(subtype);
-      if (!kind) continue;
-      const nativeId = pdfJsAnnotId(pageNumber, annot);
-      nativeIds.push(nativeId);
-      if (alreadyImportedIds?.has(nativeId)) continue;
-
-      const quadPoints = Array.isArray(annot.quadPoints)
-        ? (annot.quadPoints as unknown[]).flatMap((pt) =>
-          Array.isArray(pt) ? pt.flatMap((v) => (typeof v === 'object' && v && 'x' in v && 'y' in v ? [(v as { x: number; y: number }).x, (v as { x: number; y: number }).y] : [Number(v)]))
-          : [Number(pt)])
-        : [];
-      let rects = quadPoints.length >= 8
-        ? pdfQuadPointsToNormalizedRects(quadPoints, pageWidth, pageHeight, { x: originX, y: originY })
-        : [];
-      if (!rects.length && Array.isArray(annot.rect)) {
-        const single = pdfRectArrayToNormalizedRect(annot.rect as number[], pageWidth, pageHeight, { x: originX, y: originY });
-        if (single) rects = [single];
-      }
-      if (!rects.length) continue;
-
-      const colorArr = annot.color instanceof Uint8ClampedArray || Array.isArray(annot.color)
-        ? Array.from(annot.color as ArrayLike<number>)
-        : undefined;
-      const color = nearestAnnotationColor(colorArr);
-      const contentsObj = annot.contentsObj as { str?: string } | undefined;
-      const comment = typeof contentsObj?.str === 'string'
-        ? contentsObj.str
-        : (typeof annot.contents === 'string' ? annot.contents : '');
-      let quote = '';
-      if (kind === 'highlight' || kind === 'underline' || kind === 'strikethrough') {
-        quote = extractQuoteFromBoxes(rects, await getTextBoxes(pageNumber));
-      }
-
-      records.push({
-        id: createId(),
-        documentId,
-        pageNumber,
-        kind,
-        color,
-        rects,
-        quote,
-        comment,
-        sourcePdfAnnotId: nativeId,
-        createdAt: now + records.length,
-        updatedAt: now + records.length,
-      });
-    }
+    records.push({
+      id: createId(),
+      documentId,
+      pageNumber,
+      kind,
+      color: nearestAnnotationColor(color),
+      rects,
+      quote,
+      comment,
+      sourcePdfAnnotId: nativeId,
+      createdAt: now + records.length,
+      updatedAt: now + records.length,
+    });
   }
   return { records, nativeIds };
 }

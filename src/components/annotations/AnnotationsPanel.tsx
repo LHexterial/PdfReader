@@ -3,19 +3,21 @@ import { ArrowUpRight, Check, Copy, Download, FileDown, FileText, Search, Sparkl
 import { annotationColorOptions, annotationLabels } from '../../core/pdf/annotationStyles';
 import { exportAnnotationsMarkdown } from '../../core/storage/exporters';
 import type { MarkdownExportPreset } from '../../core/storage/exporters';
-import { annotationColorLabel, annotationKindLabel, useI18n } from '../../i18n';
+import { annotationColorLabel, annotationKindLabel, formatLocalizedMessage, useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
 import { useReaderStore } from '../../store/useReaderStore';
 import { useAreaRecognition } from '../../store/useAreaRecognition';
 import type { OpenDocument } from '../../store/readerState';
-import type { AnnotationColor, AnnotationRecord } from '../../types';
+import type { AnnotationColor, AnnotationKind, AnnotationRecord } from '../../types';
 import { copyToClipboard } from '../../utils/clipboard';
 import { pdfStem, shareOrDownloadFile } from '../../utils/download';
 import { IconButton, Popover } from '../layout/controls';
 import { ColorDot } from './ColorDot';
+import { NoteCommentField } from './NoteCommentField';
 
 const MD_PRESET_KEY = 'lexipdf:md-preset';
+const kinds = Object.keys(annotationLabels) as AnnotationKind[];
 
 const presets: readonly { id: MarkdownExportPreset; key: MessageKey }[] = [
   { id: 'standard', key: 'notes.presetStandard' },
@@ -41,15 +43,18 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
   const actions = useAnnotationActions();
   const recognizeArea = useAreaRecognition();
   const [color, setColor] = useState<AnnotationColor>();
+  const [kind, setKind] = useState<AnnotationKind>();
   const [query, setQuery] = useState('');
   const [feedback, setFeedback] = useState('');
   const [preset, setPreset] = useState<MarkdownExportPreset>(readSavedPreset);
   const editor = useRef<HTMLTextAreaElement>(null);
   const needle = query.trim().toLowerCase();
-  const filtered = annotations.filter((note) => note.id === editingId || (
+  const hasFilter = Boolean(color || kind || needle);
+  const matches = (note: AnnotationRecord) =>
     (!color || note.color === color) &&
-    `${note.quote}\n${note.comment}\n${annotationLabels[note.kind]}\n${annotationKindLabel(locale, note.kind)}`.toLowerCase().includes(needle)
-  )).sort((a, b) => a.createdAt - b.createdAt);
+    (!kind || note.kind === kind) &&
+    `${note.quote}\n${note.comment}\n${annotationLabels[note.kind]}\n${annotationKindLabel(locale, note.kind)}`.toLowerCase().includes(needle);
+  const filtered = annotations.filter((note) => note.id === editingId || matches(note)).sort((a, b) => a.createdAt - b.createdAt);
   const pages = new Map<number, AnnotationRecord[]>();
   for (const note of filtered) {
     const group = pages.get(note.pageNumber);
@@ -60,6 +65,7 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
   useLayoutEffect(() => {
     if (!editingId || !editor.current) return;
     setColor(undefined);
+    setKind(undefined);
     setQuery('');
     editor.current.focus();
     actions.edit();
@@ -72,24 +78,25 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
     } catch { /* ignore */ }
   }
 
-  async function buildMarkdown(selectedPreset: MarkdownExportPreset) {
+  async function buildMarkdown(selectedPreset: MarkdownExportPreset, filteredOnly = false) {
     const saved = await actions.listSaved(opened.docMeta.id);
-    return exportAnnotationsMarkdown(opened.docMeta.name, saved, selectedPreset);
+    return exportAnnotationsMarkdown(opened.docMeta.name, filteredOnly ? saved.filter(matches) : saved, selectedPreset);
   }
 
-  async function exportMarkdown(selectedPreset: MarkdownExportPreset) {
+  async function exportMarkdown(selectedPreset: MarkdownExportPreset, filteredOnly = false) {
     try {
-      const md = await buildMarkdown(selectedPreset);
-      const result = await shareOrDownloadFile(`${pdfStem(opened.docMeta.name)}-notes.md`, md, 'text/markdown;charset=utf-8');
+      const md = await buildMarkdown(selectedPreset, filteredOnly);
+      const suffix = filteredOnly ? '-notes-filtered.md' : '-notes.md';
+      const result = await shareOrDownloadFile(`${pdfStem(opened.docMeta.name)}${suffix}`, md, 'text/markdown;charset=utf-8');
       setFeedback(result === 'cancelled' ? '' : t(result === 'shared' ? 'notes.shared' : 'notes.downloaded'));
     } catch {
       setFeedback(t('notes.exportError'));
     }
   }
 
-  async function copyMarkdown(selectedPreset: MarkdownExportPreset) {
+  async function copyMarkdown(selectedPreset: MarkdownExportPreset, filteredOnly = false) {
     try {
-      const md = await buildMarkdown(selectedPreset);
+      const md = await buildMarkdown(selectedPreset, filteredOnly);
       const ok = await copyToClipboard(md);
       setFeedback(ok ? t('notes.copiedMd') : t('app.clipboardUnavailable'));
     } catch {
@@ -102,12 +109,18 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
     actions.focus(note.id);
   }
 
+  const status = error ?? importFeedback ?? feedback;
   return <div className="study-panel">
     <div className="study-filters">
       <div className="note-colors" role="group" aria-label={t('notes.filterColorAria')}>
         <button className="study-filter" type="button" aria-pressed={!color} onClick={() => setColor(undefined)}>{t('notes.filterAll')}</button>
         {annotationColorOptions.map((option) => <ColorDot key={option} color={option} aria-pressed={color === option}
           onClick={() => setColor(option)} />)}
+      </div>
+      <div className="note-types" role="group" aria-label={t('notes.filterTypeAria')}>
+        <button className="study-filter" type="button" aria-pressed={!kind} onClick={() => setKind(undefined)}>{t('notes.filterAll')}</button>
+        {kinds.map((option) => <button key={option} className="study-filter" type="button" aria-pressed={kind === option}
+          onClick={() => setKind(option)}>{annotationKindLabel(locale, option)}</button>)}
       </div>
       <label className="search-field"><Search /><input type="search" value={query}
         aria-label={t('notes.searchAria')} placeholder={t('notes.searchPlaceholder')} onChange={(event) => setQuery(event.target.value)} /></label>
@@ -133,6 +146,14 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
             <button type="button" disabled={!annotations.length} onClick={() => { void copyMarkdown(preset); dismiss(); }}>
               <Copy /> {t('notes.copyMd')}
             </button>
+            {hasFilter && <>
+              <button type="button" disabled={!filtered.length} onClick={() => { void exportMarkdown(preset, true); dismiss(); }}>
+                <FileDown /> {t('notes.downloadFilteredMd')}
+              </button>
+              <button type="button" disabled={!filtered.length} onClick={() => { void copyMarkdown(preset, true); dismiss(); }}>
+                <Copy /> {t('notes.copyFilteredMd')}
+              </button>
+            </>}
           </>}
         </Popover>
       </div>
@@ -147,7 +168,7 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
         </button>
       )}
     </div>
-    {(error || importFeedback || feedback) && <p className="study-status" role="status">{error || importFeedback || feedback}</p>}
+    {status && <p className="study-status" role="status">{formatLocalizedMessage(t, status)}</p>}
     {ready && !filtered.length && <p className="study-status">
       {annotations.length ? t('notes.emptyFiltered') : t('notes.emptyInitial')}
     </p>}
@@ -174,15 +195,16 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
               {note.kind === 'area' && note.rects.length > 0 && <IconButton label={t('phase7.recognizeArea')}
                 className="recognize-area" onClick={() => recognizeArea(note)}><Sparkles /></IconButton>}
               <IconButton label={t('notes.deleteAria', { kind: kindLower })}
-                onClick={() => void actions.remove(note)}><Trash2 /></IconButton>
+                onClick={() => {
+                  void actions.flushComments(note.documentId);
+                  void actions.remove(note);
+                }}><Trash2 /></IconButton>
             </div>
             {note.quote && <blockquote className="study-quote">
               <button type="button" onClick={() => jump(note)}>{note.quote}</button>
             </blockquote>}
-            <textarea ref={editingId === note.id ? editor : undefined}
-              aria-label={t('notes.commentAria', { kind: kindLower })} placeholder={t('notes.commentPlaceholder')}
-              rows={2} defaultValue={note.comment}
-              onChange={(event) => void actions.update(note, { comment: event.target.value })} />
+            <NoteCommentField note={note} inputRef={editingId === note.id ? editor : undefined}
+              label={t('notes.commentAria', { kind: kindLower })} placeholder={t('notes.commentPlaceholder')} />
           </li>;
         })}
       </ul>

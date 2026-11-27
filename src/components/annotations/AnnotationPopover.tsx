@@ -1,0 +1,148 @@
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { ArrowUpRight, Copy, Sparkles, Trash2, X } from 'lucide-react';
+import { annotationColorOptions } from '../../core/pdf/annotationStyles';
+import { annotationKindLabel, useI18n } from '../../i18n';
+import type { MessageKey } from '../../i18n';
+import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
+import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
+import type { AnnotationPopoverState } from '../../store/useAnnotationStore';
+import { useAnnotationEditor } from '../../store/useAnnotationEditor';
+import { useAreaRecognition } from '../../store/useAreaRecognition';
+import type { AnnotationRecord } from '../../types';
+import { copyToClipboard } from '../../utils/clipboard';
+import { positionPopover } from '../../utils/positioning';
+import { IconButton } from '../layout/controls';
+import { ColorDot } from './ColorDot';
+import { NoteCommentField } from './NoteCommentField';
+
+export function AnnotationPopover({ documentId, layout, focusMode }: {
+  documentId?: string;
+  layout: string;
+  focusMode: boolean;
+}) {
+  const actions = useAnnotationActions();
+  const { documentId: currentId, activePopover, annotations } = useAnnotationStore();
+  const previousLayout = useRef(layout);
+  useLayoutEffect(() => {
+    if (previousLayout.current !== layout) actions.closePopover();
+    previousLayout.current = layout;
+  }, [actions, layout]);
+
+  if (!documentId || currentId !== documentId || !activePopover) return null;
+  const note = annotations.find(({ id, pageNumber }) => id === activePopover.id && pageNumber === activePopover.pageNumber);
+  return note && <AnnotationCard key={note.id} note={note} popover={activePopover} focusMode={focusMode} />;
+}
+
+function AnnotationCard({ note, popover, focusMode }: {
+  note: AnnotationRecord;
+  popover: AnnotationPopoverState;
+  focusMode: boolean;
+}) {
+  const { locale, t } = useI18n();
+  const actions = useAnnotationActions();
+  const openEditor = useAnnotationEditor();
+  const recognizeArea = useAreaRecognition();
+  const { compactTouchUi } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
+  const root = useRef<HTMLElement>(null);
+  const comment = useRef<HTMLTextAreaElement>(null);
+  const [copyStatus, setCopyStatus] = useState<MessageKey>();
+  const kind = annotationKindLabel(locale, note.kind);
+  const labels = { kind: locale === 'en' ? kind.toLowerCase() : kind };
+  const hasQuote = Boolean(note.quote.trim());
+
+  useLayoutEffect(() => {
+    const card = root.current!;
+    if (compactTouchUi) return;
+    const viewport = window.visualViewport;
+    const position = () => {
+      const view = {
+        width: viewport?.width ?? window.innerWidth, height: viewport?.height ?? window.innerHeight,
+        left: viewport?.offsetLeft, top: viewport?.offsetTop,
+      };
+      card.style.maxWidth = `${Math.max(0, view.width - 16)}px`;
+      card.style.maxHeight = `${Math.max(0, view.height - 16)}px`;
+      const { top, left, placement } = positionPopover(popover.anchorRect, card.getBoundingClientRect(), view);
+      card.style.left = `${left}px`;
+      card.style.top = `${top}px`;
+      card.dataset.placement = placement;
+    };
+    position();
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(position);
+    observer?.observe(card);
+    viewport?.addEventListener('resize', position);
+    viewport?.addEventListener('scroll', position);
+    return () => {
+      observer?.disconnect();
+      viewport?.removeEventListener('resize', position);
+      viewport?.removeEventListener('scroll', position);
+      for (const property of ['left', 'top', 'max-width', 'max-height']) card.style.removeProperty(property);
+      delete card.dataset.placement;
+    };
+  }, [popover, compactTouchUi]);
+
+  useLayoutEffect(() => {
+    if (popover.focusComment) comment.current?.focus({ preventScroll: true });
+  }, [popover]);
+
+  useLayoutEffect(() => {
+    const card = root.current!;
+    const reader = document.querySelector('.reader-scroll');
+    const scrollLeft = reader?.scrollLeft ?? 0;
+    const scrollTop = reader?.scrollTop ?? 0;
+    const outside = (event: Event) => {
+      if (event.target instanceof Node && !card.contains(event.target)) actions.closePopover();
+    };
+    const click = (event: MouseEvent) => {
+      // Pointer clicks are handled on pointerdown, before a page hit can open the card.
+      if (event.detail === 0) outside(event);
+    };
+    const scroll = () => {
+      if (reader && Math.hypot(reader.scrollLeft - scrollLeft, reader.scrollTop - scrollTop) > 32) {
+        actions.closePopover();
+      }
+    };
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('click', click, true);
+    reader?.addEventListener('scroll', scroll);
+    window.addEventListener('resize', actions.closePopover);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('click', click, true);
+      reader?.removeEventListener('scroll', scroll);
+      window.removeEventListener('resize', actions.closePopover);
+    };
+  }, [actions, popover]);
+
+  return <section className="annotation-popover" ref={root} aria-label={t('annot.popoverAria')}
+    data-sheet={compactTouchUi || undefined} data-color={note.color}>
+    <div className="annotation-popover-tools">
+      <div className="annotation-popover-colors" role="group" aria-label={t('notes.colorSelectAria', labels)}>
+        {annotationColorOptions.map((color) => <ColorDot key={color} color={color} aria-pressed={note.color === color}
+          onClick={() => void actions.update(note, { color })} />)}
+      </div>
+      <div className="annotation-popover-actions">
+        {hasQuote && <IconButton label={t('annot.copyQuote')} onClick={async () => {
+          setCopyStatus(await copyToClipboard(note.quote) ? 'app.copied' : 'app.clipboardUnavailable');
+        }}><Copy /></IconButton>}
+        {!focusMode && note.kind === 'area' && note.rects.length > 0 &&
+          <IconButton label={t('phase7.recognizeArea')} onClick={() => {
+            actions.closePopover();
+            recognizeArea(note);
+          }}><Sparkles /></IconButton>}
+        {!focusMode && <IconButton label={t('annot.openInNotes')} onClick={() => {
+          actions.closePopover();
+          openEditor(note);
+        }}><ArrowUpRight /></IconButton>}
+        <IconButton label={t('notes.deleteAria', labels)} onClick={() => {
+          actions.closePopover();
+          void actions.remove(note);
+        }}><Trash2 /></IconButton>
+        <IconButton label={t('annot.closePopover')} onClick={actions.closePopover}><X /></IconButton>
+      </div>
+    </div>
+    {hasQuote && <blockquote>{note.quote}</blockquote>}
+    <NoteCommentField note={note} inputRef={comment} label={t('notes.commentAria', labels)}
+      placeholder={t('notes.commentPlaceholder')} />
+    {hasQuote && <span className="annotation-popover-status" role="status">{copyStatus && t(copyStatus)}</span>}
+  </section>;
+}

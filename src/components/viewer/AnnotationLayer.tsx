@@ -1,12 +1,13 @@
-import { useRef, useState } from 'react';
-import type { PointerEvent } from 'react';
+import { memo, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import { MessageSquare } from 'lucide-react';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
 import { useI18n } from '../../i18n';
+import { isNarrowReaderViewport } from '../../platform/runtime';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
 import { useAnnotationEditor } from '../../store/useAnnotationEditor';
 import { useAreaRecognition } from '../../store/useAreaRecognition';
-import type { AnnotationColor, NormalizedRect } from '../../types';
+import type { AnchorRect, AnnotationColor, AnnotationRecord, NormalizedRect } from '../../types';
 import { normalizeSelectionRect } from '../../utils/selection';
 import { IconButton } from '../layout/controls';
 import { rectStyle } from './overlayPosition';
@@ -17,18 +18,89 @@ interface LayerProps {
   rotation: number;
 }
 
-export function AnnotationLayer({ documentId, pageNumber, rotation }: LayerProps) {
+const HIT_PADDING = 4;
+const INTERACTIVE = '.reader-scroll[data-pan], .annotation-placement, .annotation-marker, .pdf-link-hotspot, .annotation-popover';
+
+function hitAnnotation(notes: AnnotationRecord[], bounds: DOMRect, rotation: number, x: number, y: number) {
+  let best: { note: AnnotationRecord; anchor: AnchorRect; area: number } | undefined;
+  for (const note of notes) {
+    let hit = false;
+    let area = 0;
+    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+    for (const rect of note.rects) {
+      const box = denormalizeRect(rect, rotation);
+      const width = box.width * bounds.width;
+      const height = box.height * bounds.height;
+      const rectLeft = bounds.left + box.x * bounds.width;
+      const rectTop = bounds.top + box.y * bounds.height;
+      const rectRight = rectLeft + width;
+      const rectBottom = rectTop + height;
+      hit ||= x >= rectLeft - HIT_PADDING && x <= rectRight + HIT_PADDING
+        && y >= rectTop - HIT_PADDING && y <= rectBottom + HIT_PADDING;
+      area += width * height;
+      left = Math.min(left, rectLeft);
+      top = Math.min(top, rectTop);
+      right = Math.max(right, rectRight);
+      bottom = Math.max(bottom, rectBottom);
+    }
+    if (hit && (!best || area < best.area || (area === best.area && note.createdAt > best.note.createdAt))) {
+      best = { note, area, anchor: { left, top, right, bottom, width: right - left, height: bottom - top } };
+    }
+  }
+  return best;
+}
+
+export const AnnotationLayer = memo(function AnnotationLayer({ documentId, pageNumber, rotation }: LayerProps) {
   const { t } = useI18n();
-  const { documentId: currentId, annotations, activeTool, ready, activeColor, focusedAnnotationId, focusSequence } =
+  const { documentId: currentId, annotations, activeTool, activePopover, ready, activeColor, focusedAnnotationId, focusSequence } =
     useAnnotationStore();
   const actions = useAnnotationActions();
   const edit = useAnnotationEditor();
   const recognizeArea = useAreaRecognition();
   const placementKind = activeTool === 'area-ai' ? 'area' : activeTool;
+  const layer = useRef<HTMLDivElement>(null);
+  const notes = useMemo(() => currentId === documentId ? annotations.filter((note) => note.pageNumber === pageNumber) : [],
+    [annotations, currentId, documentId, pageNumber]);
+  const canHit = activeTool === 'select' && notes.length > 0;
+  const openHit = useEffectEvent((event: PointerEvent, page: HTMLElement) => {
+    const bounds = page.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    const hit = hitAnnotation(notes, bounds, rotation, event.clientX, event.clientY);
+    if (hit) actions.openPopover(hit.note.id, pageNumber, hit.anchor, hit.note.kind === 'note');
+  });
+
+  useEffect(() => {
+    const page = layer.current?.closest<HTMLElement>('.pdf-page');
+    if (!canHit || !page) return;
+    let press: { pointerId: number; x: number; y: number } | undefined;
+    const blocked = (event: PointerEvent) => event.target instanceof Element && event.target.closest(INTERACTIVE);
+    const pointerDown = (event: PointerEvent) => {
+      press = undefined;
+      if (event.button !== 0 || blocked(event)) return;
+      press = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+    };
+    const pointerUp = (event: PointerEvent) => {
+      if (!press || press.pointerId !== event.pointerId) return;
+      const { x, y } = press;
+      press = undefined;
+      if (blocked(event) || Math.hypot(event.clientX - x, event.clientY - y) >= 4
+        || window.getSelection()?.isCollapsed === false) return;
+      openHit(event, page);
+    };
+    const pointerCancel = () => { press = undefined; };
+    page.addEventListener('pointerdown', pointerDown);
+    page.addEventListener('pointerup', pointerUp);
+    page.addEventListener('pointercancel', pointerCancel);
+    return () => {
+      page.removeEventListener('pointerdown', pointerDown);
+      page.removeEventListener('pointerup', pointerUp);
+      page.removeEventListener('pointercancel', pointerCancel);
+    };
+  }, [actions, canHit, documentId, pageNumber, rotation]);
+
   if (currentId !== documentId) return null;
-  const notes = annotations.filter((note) => note.pageNumber === pageNumber);
   return <>
-    <div className="annotation-layer" data-rotation={rotation} aria-hidden="true">
+    <div ref={layer} className="annotation-layer" data-rotation={rotation} aria-hidden="true">
       {notes.flatMap((note) => note.rects.map((rect, i) => {
         const box = denormalizeRect(rect, rotation);
         return <div className={`annotation-mark mark-${note.kind}`} data-color={note.color}
@@ -45,27 +117,36 @@ export function AnnotationLayer({ documentId, pageNumber, rotation }: LayerProps
           style={{ left: `clamp(10px, ${(x + width) * 100}%, calc(100% - 10px))`,
             top: `clamp(10px, ${y * 100}%, calc(100% - 10px))` }}
           label={note.kind === 'note' ? t('annot.editSticky') : t('annot.editComment')}
-          tabIndex={activeTool === 'select' ? undefined : -1} onClick={() => edit(note)}><MessageSquare /></IconButton>;
+          aria-expanded={activePopover?.id === note.id} tabIndex={activeTool === 'select' ? undefined : -1}
+          onClick={(event) => actions.openPopover(note.id, pageNumber, event.currentTarget.getBoundingClientRect(), true)}>
+          <MessageSquare />
+        </IconButton>;
       })}
     </div>
     {ready && placementKind !== 'select' && <PagePlacement key={activeTool} tool={placementKind} color={activeColor}
-      rotation={rotation} onPlace={(rect) => {
-        actions.setTool('select');
+      rotation={rotation} onPlace={(rect, anchor) => {
+        const { toolLocked } = actions.getSnapshot();
+        if (!toolLocked) actions.setTool('select');
         void actions.create({
           documentId, pageNumber, kind: placementKind, color: activeColor, rects: [rect], quote: '', comment: '',
         }).then((record) => {
-          if (!record) return;
+          const current = actions.getSnapshot();
+          if (!record || current.documentId !== documentId) return;
           if (activeTool === 'area-ai') {
-            if (actions.getSnapshot().documentId === documentId) recognizeArea(record);
+            recognizeArea(record);
+          } else if (toolLocked) {
+            if (current.activeTool === activeTool && current.toolLocked) {
+              actions.openPopover(record.id, pageNumber, anchor, !isNarrowReaderViewport());
+            }
           } else edit(record);
         });
       }} />}
   </>;
-}
+});
 
 interface Point { x: number; y: number }
 
-function pointerPosition(event: PointerEvent<HTMLElement>, bounds: DOMRect): Point {
+function pointerPosition(event: ReactPointerEvent<HTMLElement>, bounds: DOMRect): Point {
   return {
     x: Math.max(0, Math.min(event.clientX - bounds.left, bounds.width)),
     y: Math.max(0, Math.min(event.clientY - bounds.top, bounds.height)),
@@ -85,7 +166,7 @@ function PagePlacement({ tool, color, rotation, onPlace }: {
   tool: 'area' | 'note';
   color: AnnotationColor;
   rotation: number;
-  onPlace: (rect: NormalizedRect) => void;
+  onPlace: (rect: NormalizedRect, anchor: AnchorRect) => void;
 }) {
   const drag = useRef<{ start: Point; pointerId: number } | null>(null);
   const [preview, setPreview] = useState<NormalizedRect>();
@@ -120,10 +201,9 @@ function PagePlacement({ tool, color, rotation, onPlace }: {
       if (tool === 'area' && (area.right - area.left < 4 || area.bottom - area.top < 4)) return;
       if (tool === 'note' && Math.hypot(end.x - start.x, end.y - start.y) > 8) return;
       const local = tool === 'area' ? area : between(end, end);
-      onPlace(normalizeSelectionRect({
-        left: local.left + bounds.left, right: local.right + bounds.left,
-        top: local.top + bounds.top, bottom: local.bottom + bounds.top,
-      }, bounds, rotation));
+      const anchor = new DOMRect(local.left + bounds.left, local.top + bounds.top,
+        local.right - local.left, local.bottom - local.top);
+      onPlace(normalizeSelectionRect(anchor, bounds, rotation), anchor);
     }}
     onPointerCancel={cancel} onLostPointerCapture={cancel}>
     {preview && <div className="annotation-preview"

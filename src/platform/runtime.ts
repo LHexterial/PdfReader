@@ -13,9 +13,10 @@ interface NativeWindow extends Window {
 }
 
 const MOBILE_VIEWPORT = '(max-width: 760px)';
+const NARROW_READER_VIEWPORT = '(max-width: 950px)';
 const TOUCH_POINTER = '(pointer: coarse)';
 const desktopBudget: Readonly<RenderBudget> = {
-  maxDpr: 3, preloadMarginPx: 800, maxActivePdfRuntimes: 3, compactTouchUi: false,
+  maxDpr: 2, preloadMarginPx: 800, maxActivePdfRuntimes: 3, compactTouchUi: false,
 };
 const touchBudget: Readonly<RenderBudget> = {
   maxDpr: 2, preloadMarginPx: 320, maxActivePdfRuntimes: 1, compactTouchUi: true,
@@ -39,6 +40,10 @@ export function isTouchDevice(): boolean {
 
 export function isMobileViewport(): boolean {
   return mediaQuery(MOBILE_VIEWPORT)?.matches ?? (typeof window !== 'undefined' && window.innerWidth <= 760);
+}
+
+export function isNarrowReaderViewport(): boolean {
+  return mediaQuery(NARROW_READER_VIEWPORT)?.matches ?? (typeof window !== 'undefined' && window.innerWidth <= 950);
 }
 
 export function isTouchViewport(): boolean {

@@ -130,21 +130,48 @@ describe('PDF DOM selection', () => {
     </TranslationProvider>);
     const layer = result.container.querySelector('.textLayer')!;
     const page = result.container.querySelector('.pdf-page')!;
+    const reader = page.closest('.reader-scroll')!;
+    reader.scrollTop = 50;
     const text = layer.querySelector('span')!.firstChild!;
     vi.spyOn(page, 'getBoundingClientRect').mockReturnValue(rect(100, 10, 400, 500));
     const select = () => {
       fireEvent.pointerDown(text.parentElement!);
-      setBrowserSelection(text, 4, text, 16, [rect(200, 60, 60, 20)]);
+      const selection = setBrowserSelection(text, 4, text, 16, [rect(200, 60, 60, 20)]);
+      const readRects = vi.spyOn(selection.getRangeAt(0), 'getClientRects');
+      fireEvent.scroll(page.closest('.reader-scroll')!);
       fireEvent.pointerUp(text.parentElement!);
+      fireEvent.scroll(page.closest('.reader-scroll')!);
+      expect(readRects).not.toHaveBeenCalled();
     };
     select();
     const popover = await screen.findByRole('region', { name: 'Selected text translation' });
-    expect(await within(popover).findByText('架构；建筑学')).toBeVisible();
+    const summary = await within(popover).findByText('架构；建筑学');
+    expect(summary).toBeVisible();
     expect(document.querySelector('.translation-context mark')).toHaveTextContent('architecture');
-    fireEvent.pointerDown(within(popover).getByText('Definitions'));
-    expect(popover).toBeVisible();
-    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(fireEvent.mouseDown(within(popover).getByRole('button', { name: 'Play English pronunciation' }))).toBe(false);
+    fireEvent.pointerDown(summary);
+    expect(fireEvent.mouseDown(summary)).toBe(true);
+    const summaryText = summary.firstChild!;
+    const selectedTranslation = setBrowserSelection(summaryText, 0, summaryText, 2, []);
+    fireEvent.pointerUp(summary);
+    fireEvent(document, new Event('selectionchange'));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 180)); });
+    expect(selectedTranslation.toString()).toBe('架构');
+    for (const scrollTop of [51, 81]) {
+      reader.scrollTop = scrollTop;
+      fireEvent.scroll(reader);
+      expect(popover).toBeVisible();
+    }
+    reader.scrollTop = 82;
+    fireEvent.scroll(reader);
     expect(popover).not.toBeInTheDocument();
+
+    select();
+    const reopened = await screen.findByRole('region', { name: 'Selected text translation' });
+    fireEvent.pointerDown(await within(reopened).findByText('Definitions'));
+    expect(reopened).toBeVisible();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(reopened).not.toBeInTheDocument();
     select();
     const pinnedPopover = await screen.findByRole('region', { name: 'Selected text translation' });
     fireEvent.click(within(pinnedPopover).getByRole('button', { name: 'Pin translation to inspector' }));

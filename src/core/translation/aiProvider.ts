@@ -1,3 +1,4 @@
+import { LocalizedError } from '../../i18n/message';
 import type { AiProviderConfig, StudyTurn, TranslationMeaning, VisionTaskMode } from '../../types';
 import { list, nonempty, object, strings, withTimeout } from './providerHttp';
 import { targetLanguageName } from './settings';
@@ -12,9 +13,14 @@ export interface AiTranslation {
 }
 
 export function aiEndpoint(baseUrl: string) {
-  const url = new URL(baseUrl.trim());
+  let url: URL;
+  try {
+    url = new URL(baseUrl.trim());
+  } catch {
+    throw new LocalizedError({ key: 'translate.aiInvalidUrl' });
+  }
   if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.username || url.password || url.search || url.hash) {
-    throw new Error('Enter an HTTP or HTTPS base URL without credentials, a query, or a fragment.');
+    throw new LocalizedError({ key: 'translate.aiInvalidUrl' });
   }
   url.pathname = url.pathname.replace(/\/+$/, '');
   if (!url.pathname.endsWith('/chat/completions')) {
@@ -37,9 +43,15 @@ export function isAiConfigured(config: AiProviderConfig) {
 
 export function parseAiResponse(content: string): AiTranslation {
   const json = content.trim().replace(/^\x60{3}(?:json)?\s*([\s\S]*?)\s*\x60{3}$/i, '$1');
-  const result = object(JSON.parse(json));
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    throw new LocalizedError({ key: 'translate.aiMissingTranslation' });
+  }
+  const result = object(parsed);
   const summaryZh = nonempty(result.summaryZh);
-  if (!summaryZh) throw new Error('The AI response did not contain a translation.');
+  if (!summaryZh) throw new LocalizedError({ key: 'translate.aiMissingTranslation' });
   const meanings = list(result.meanings).flatMap((value) => {
     const meaning = object(value);
     const zh = nonempty(meaning.zh);
@@ -160,7 +172,7 @@ export async function streamChatCompletion(
   } = {},
 ) {
   const model = modelOverride?.trim() || config.model.trim();
-  if (!model) throw new Error('Enter a model name.');
+  if (!model) throw new LocalizedError({ key: 'translate.aiMissingModel' });
   const headers = new Headers({ 'Content-Type': 'application/json' });
   if (config.apiKey.trim()) headers.set('Authorization', `Bearer ${config.apiKey.trim()}`);
   const endpoint = aiEndpoint(config.baseUrl);
@@ -180,7 +192,7 @@ export async function streamChatCompletion(
         response = await request(false);
       }
     }
-    if (!response.ok) throw new Error(`The provider returned HTTP ${response.status}.`);
+    if (!response.ok) throw new LocalizedError({ key: 'translate.aiHttpError', params: { status: response.status } });
     let accumulated = '';
     const append = (delta: string) => {
       requestSignal.throwIfAborted();
@@ -188,7 +200,7 @@ export async function streamChatCompletion(
       onDelta?.(delta, accumulated);
     };
     const content = await readSseDeltaStream(response, append, requestSignal);
-    if (!content.trim()) throw new Error('The provider returned an empty response.');
+    if (!content.trim()) throw new LocalizedError({ key: 'translate.aiEmptyResponse' });
     return content.trim();
   });
 }

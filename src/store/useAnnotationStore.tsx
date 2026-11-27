@@ -1,37 +1,50 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { annotationStorage, readerStorage } from '../core/storage/db';
-import type { AnnotationColor, AnnotationRecord, AnnotationTool, PdfDocumentMeta } from '../types';
+import type { AnchorRect, AnnotationColor, AnnotationRecord, AnnotationTool, PdfDocumentMeta } from '../types';
 import { pdfStem, shareOrDownloadFile } from '../utils/download';
-import type { MessageKey } from '../i18n/en';
+import type { LocalizedMessage, MessageKey } from '../i18n';
 import { createExternalState } from './externalState';
 import type { OpenDocument } from './readerState';
+import { useOptionalHistoryActions } from './useHistoryStore';
+import type { HistoryActions, HistoryCommand } from './useHistoryStore';
 import { createId } from '../utils/id';
+
+export interface AnnotationPopoverState {
+  id: string;
+  pageNumber: number;
+  anchorRect: AnchorRect;
+  focusComment?: boolean;
+}
 
 interface AnnotationState {
   documentId?: string;
   annotations: AnnotationRecord[];
   activeTool: AnnotationTool;
+  toolLocked: boolean;
   activeColor: AnnotationColor;
   focusedAnnotationId?: string;
   focusSequence: number;
   editingId?: string;
+  activePopover?: AnnotationPopoverState;
   ready: boolean;
-  error?: string;
+  error?: LocalizedMessage;
   exporting: boolean;
   exportFeedback?: MessageKey;
   nativeAnnotCount: number;
   nativeAnnotIds: string[];
   nativeBannerDismissed: boolean;
   importingNative: boolean;
-  importFeedback?: string;
+  importFeedback?: LocalizedMessage;
 }
 
 type NewAnnotation = Omit<AnnotationRecord, 'id' | 'createdAt' | 'updatedAt'>;
+type AnnotationChange = Partial<Pick<AnnotationRecord, 'comment' | 'color'>>;
+type NativeMetadata = Pick<PdfDocumentMeta, 'importedPdfAnnotIds' | 'pdfAnnotationsSuppressed'>;
 
-export function createAnnotationStore() {
+export function createAnnotationStore(history?: HistoryActions) {
   const external = createExternalState<AnnotationState>({
-    annotations: [], activeTool: 'select', activeColor: 'amber', focusSequence: 0, ready: false, exporting: false,
+    annotations: [], activeTool: 'select', toolLocked: false, activeColor: 'amber', focusSequence: 0, ready: false, exporting: false,
     nativeAnnotCount: 0, nativeAnnotIds: [], nativeBannerDismissed: false, importingNative: false,
   });
   const { getSnapshot, patch, enqueue } = external;
@@ -40,7 +53,23 @@ export function createAnnotationStore() {
   let focusTimer: ReturnType<typeof setTimeout> | undefined;
   let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
   let importTimer: ReturnType<typeof setTimeout> | undefined;
-  const listSaved = (documentId: string) => enqueue(() => annotationStorage.list(documentId));
+  let scannedNativeIds: string[] = [];
+  const commentEditors = new Map<string, Set<() => void>>();
+  const listRecords = (documentId: string) => enqueue(() => annotationStorage.list(documentId));
+  function flushComments(documentId: string) {
+    commentEditors.get(documentId)?.forEach((commit) => commit());
+    return enqueue(async () => {});
+  }
+  function closePopover() {
+    const { documentId, activePopover } = getSnapshot();
+    if (!activePopover) return;
+    if (documentId) void flushComments(documentId);
+    patch({ activePopover: undefined });
+  }
+  function listSaved(documentId: string) {
+    void flushComments(documentId);
+    return listRecords(documentId);
+  }
 
   async function write(documentId: string, job: () => Promise<void>) {
     try {
@@ -49,35 +78,105 @@ export function createAnnotationStore() {
       if (current === documentId && ready && error) patch({ error: undefined });
       return true;
     } catch {
-      if (getSnapshot().documentId === documentId) patch({ error: 'Could not save changes to notes.' });
+      if (getSnapshot().documentId === documentId) patch({ error: { key: 'annot.saveError' } });
       return false;
     }
+  }
+
+  function upsertRecord(record: AnnotationRecord) {
+    const { annotations, documentId } = getSnapshot();
+    if (documentId !== record.documentId) return;
+    patch({ annotations: annotations.some(({ id }) => id === record.id)
+      ? annotations.map((item) => item.id === record.id ? record : item)
+      : [...annotations, record] });
+  }
+
+  async function restoreRecord(record: AnnotationRecord) {
+    const restored = await annotationStorage.save({ ...record, updatedAt: Math.max(Date.now(), record.updatedAt + 1) });
+    if (restored) upsertRecord(restored);
+  }
+
+  async function removeById(id: string, documentId: string) {
+    await annotationStorage.removeMany([id]);
+    const { annotations, editingId, activePopover, documentId: current } = getSnapshot();
+    if (current === documentId) {
+      patch({
+        annotations: annotations.filter((item) => item.id !== id),
+        editingId: editingId === id ? undefined : editingId,
+        activePopover: activePopover?.id === id ? undefined : activePopover,
+      });
+    }
+  }
+
+  function editCommand(id: string, undo: AnnotationChange, redo: AnnotationChange): HistoryCommand {
+    const apply = (change: AnnotationChange) => enqueue(async () => {
+      const updated = await annotationStorage.update(id, change);
+      if (!updated) throw new Error('Annotation is missing.');
+      upsertRecord(updated);
+    });
+    return {
+      labelKey: undo.comment === undefined ? 'history.actionChangeColor' : 'history.actionEditNote',
+      undo: () => apply(undo),
+      redo: () => apply(redo),
+    };
+  }
+
+  function pendingNativeAnnotations(importedIds?: string[]) {
+    const imported = new Set(importedIds);
+    const nativeAnnotIds = scannedNativeIds.filter((id) => !imported.has(id));
+    return { nativeAnnotIds, nativeAnnotCount: nativeAnnotIds.length };
   }
 
   return {
     subscribe: external.subscribe,
     getSnapshot,
     listSaved,
+    flushComments,
+    openPopover(id: string, pageNumber: number, anchorRect: AnchorRect, focusComment?: boolean) {
+      const { activeTool, toolLocked, annotations, activePopover, documentId } = getSnapshot();
+      const note = annotations.find((note) => note.id === id && note.pageNumber === pageNumber);
+      if (!note || (activeTool !== 'select' && (!toolLocked || activeTool !== note.kind))) return;
+      if (documentId && activePopover && activePopover.id !== id) void flushComments(documentId);
+      patch({ activePopover: { id, pageNumber, anchorRect, focusComment } });
+    },
+    closePopover,
+    registerCommentEditor(documentId: string, commit: () => void) {
+      const editors = commentEditors.get(documentId) ?? new Set();
+      commentEditors.set(documentId, editors);
+      editors.add(commit);
+      return () => {
+        editors.delete(commit);
+        if (!editors.size) commentEditors.delete(documentId);
+      };
+    },
     async openDocument(documentId?: string, opened?: OpenDocument) {
-      if (documentId === getSnapshot().documentId) return;
+      if (documentId === getSnapshot().documentId) {
+        if (getSnapshot().toolLocked) {
+          closePopover();
+          patch({ activeTool: 'select', toolLocked: false });
+        }
+        return;
+      }
+      closePopover();
       const request = ++revision;
       scanController?.abort();
       scanController = null;
+      scannedNativeIds = [];
       clearTimeout(focusTimer);
       clearTimeout(feedbackTimer);
       clearTimeout(importTimer);
       patch({
-        documentId, annotations: [], activeTool: 'select', editingId: undefined,
+        documentId, annotations: [], activeTool: 'select', toolLocked: false, editingId: undefined,
         focusedAnnotationId: undefined, ready: false, error: undefined, exporting: false, exportFeedback: undefined,
         nativeAnnotCount: 0, nativeAnnotIds: [], nativeBannerDismissed: false, importingNative: false,
         importFeedback: undefined,
       });
       if (!documentId) return;
       try {
-        const annotations = await listSaved(documentId);
+        const annotations = await listRecords(documentId);
         if (request === revision) patch({ annotations, ready: true });
       } catch {
-        if (request === revision) patch({ error: 'Could not load notes.' });
+        if (request === revision) patch({ error: { key: 'annot.loadError' } });
       }
       if (!opened || request !== revision) return;
       const controller = new AbortController();
@@ -85,13 +184,11 @@ export function createAnnotationStore() {
       try {
         const { scanNativeAnnotations } = await import('../core/pdf/importPdfAnnotations');
         const summary = await scanNativeAnnotations(opened.pdfDoc, opened.rawBytes, controller.signal);
-        const meta = await readerStorage.getDocument(documentId).catch(() => undefined);
-        if (request !== revision || controller.signal.aborted) return;
-        const already = new Set(meta?.importedPdfAnnotIds ?? opened.docMeta.importedPdfAnnotIds ?? []);
-        const pendingIds = summary.annotIds.filter((id) => !already.has(id));
-        patch({
-          nativeAnnotCount: pendingIds.length,
-          nativeAnnotIds: pendingIds,
+        await enqueue(async () => {
+          const meta = await readerStorage.getDocument(documentId).catch(() => undefined);
+          if (request !== revision || controller.signal.aborted) return;
+          scannedNativeIds = summary.annotIds;
+          patch(pendingNativeAnnotations((meta ?? opened.docMeta).importedPdfAnnotIds));
         });
       } catch {
         // Ignore scan errors or cancellations.
@@ -102,17 +199,22 @@ export function createAnnotationStore() {
       if (!documentId) return;
       const request = revision;
       try {
-        const [annotations, meta] = await Promise.all([
-          listSaved(documentId),
-          readerStorage.getDocument(documentId).catch(() => undefined),
-        ]);
-        if (request === revision) {
-          const importedIds = new Set(meta?.importedPdfAnnotIds);
-          const nativeAnnotIds = getSnapshot().nativeAnnotIds.filter((id) => !importedIds.has(id));
-          patch({ annotations, ready: true, error: undefined, nativeAnnotIds, nativeAnnotCount: nativeAnnotIds.length });
-        }
+        await enqueue(async () => {
+          const [annotations, meta] = await Promise.all([
+            annotationStorage.list(documentId),
+            readerStorage.getDocument(documentId).catch(() => undefined),
+          ]);
+          if (request === revision) {
+            const { activePopover } = getSnapshot();
+            patch({
+              annotations, ready: true, error: undefined, ...pendingNativeAnnotations(meta?.importedPdfAnnotIds),
+              activePopover: activePopover && annotations.some(({ id }) => id === activePopover.id)
+                ? activePopover : undefined,
+            });
+          }
+        });
       } catch {
-        if (request === revision) patch({ error: 'Could not load notes.' });
+        if (request === revision) patch({ error: { key: 'annot.loadError' } });
       }
     },
     dismissNativeBanner() {
@@ -122,50 +224,87 @@ export function createAnnotationStore() {
       opened: OpenDocument,
       updateDocMeta: (
         id: string,
-        metaPatch: Partial<Pick<PdfDocumentMeta, 'importedPdfAnnotIds' | 'pdfAnnotationsSuppressed'>>,
+        metaPatch: NativeMetadata,
+        options: { persisted: true },
       ) => void,
     ) {
       const request = revision;
-      if (getSnapshot().importingNative || opened.docMeta.id !== getSnapshot().documentId) return 0;
+      const documentId = opened.docMeta.id;
+      if (getSnapshot().importingNative || documentId !== getSnapshot().documentId) return 0;
+      const recordHistory = history?.captureRecord(documentId);
       clearTimeout(importTimer);
       patch({ importingNative: true, importFeedback: undefined });
       try {
-        const already = new Set(opened.docMeta.importedPdfAnnotIds ?? []);
         const { extractNativeAnnotations } = await import('../core/pdf/importPdfAnnotations');
-        const { records, nativeIds } = await extractNativeAnnotations(
-          opened.rawBytes, opened.pdfDoc, opened.docMeta.id, already,
+        const { records: extracted, nativeIds } = await extractNativeAnnotations(
+          opened.rawBytes, opened.pdfDoc, documentId,
         );
-        if (request !== revision) return 0;
-        if (records.length) {
-          await enqueue(() => annotationStorage.saveMany(records));
-        }
-        const mergedIds = Array.from(new Set([...already, ...nativeIds]));
-        updateDocMeta(opened.docMeta.id, {
-          importedPdfAnnotIds: mergedIds,
-          pdfAnnotationsSuppressed: true,
+        return await enqueue(async () => {
+          if (request !== revision) return 0;
+          const meta = await readerStorage.getDocument(documentId) ?? opened.docMeta;
+          if (request !== revision) return 0;
+          const previous = {
+            importedPdfAnnotIds: meta.importedPdfAnnotIds,
+            pdfAnnotationsSuppressed: meta.pdfAnnotationsSuppressed,
+          };
+          const already = new Set(previous.importedPdfAnnotIds);
+          const records = extracted.filter(({ sourcePdfAnnotId }) => !sourcePdfAnnotId || !already.has(sourcePdfAnnotId));
+          const next = {
+            importedPdfAnnotIds: Array.from(new Set([...already, ...nativeIds])),
+            pdfAnnotationsSuppressed: true,
+          };
+          const ids = new Set(records.map(({ id }) => id));
+          const wasDismissed = getSnapshot().nativeBannerDismissed;
+          async function applyImport(imported: boolean) {
+            const metadata = imported ? next : previous;
+            const storageMetadata = { documentId, fallbackDocument: meta, ...metadata };
+            const saved = imported ? await annotationStorage.saveMany(records, storageMetadata) : [];
+            if (!imported) await annotationStorage.removeMany([...ids], storageMetadata);
+            updateDocMeta(documentId, metadata, { persisted: true });
+            const { documentId: current, annotations, editingId, activePopover } = getSnapshot();
+            if (current !== documentId) return;
+            clearTimeout(importTimer);
+            patch({
+              annotations: [...annotations.filter(({ id }) => !ids.has(id)), ...saved],
+              ...pendingNativeAnnotations(metadata.importedPdfAnnotIds),
+              nativeBannerDismissed: imported || wasDismissed,
+              importFeedback: undefined,
+              editingId: !imported && editingId && ids.has(editingId) ? undefined : editingId,
+              activePopover: !imported && activePopover && ids.has(activePopover.id) ? undefined : activePopover,
+            });
+          }
+          await applyImport(true);
+          if (next.importedPdfAnnotIds.length !== already.size || !previous.pdfAnnotationsSuppressed) {
+            recordHistory?.({
+              labelKey: 'history.actionImportAnnotations',
+              undo: () => enqueue(() => applyImport(false)),
+              redo: () => enqueue(() => applyImport(true)),
+            });
+          }
+          if (request === revision) {
+            patch({ importingNative: false, importFeedback: { key: 'notes.nativeImported', params: { count: records.length } } });
+            importTimer = setTimeout(() => patch({ importFeedback: undefined }), 5000);
+          }
+          return records.length;
         });
-        const refreshed = await listSaved(opened.docMeta.id);
-        if (request !== revision) return 0;
-        patch({
-          annotations: refreshed,
-          nativeAnnotCount: 0,
-          nativeAnnotIds: [],
-          nativeBannerDismissed: true,
-          importingNative: false,
-          importFeedback: `Imported ${records.length} annotations from PDF.`,
-        });
-        importTimer = setTimeout(() => patch({ importFeedback: undefined }), 5000);
-        return records.length;
       } catch {
         if (request === revision) {
-          patch({ importingNative: false, importFeedback: 'Could not import annotations from this PDF.' });
+          patch({ importingNative: false, importFeedback: { key: 'notes.nativeImportError' } });
           importTimer = setTimeout(() => patch({ importFeedback: undefined }), 5000);
         }
         return 0;
       }
     },
     setTool(activeTool: AnnotationTool) {
-      if (activeTool !== getSnapshot().activeTool) patch({ activeTool });
+      const { activeTool: previousTool, toolLocked } = getSnapshot();
+      if (activeTool !== 'select' || previousTool !== 'select') closePopover();
+      if (activeTool !== previousTool || (activeTool === 'select' && toolLocked)) {
+        patch({ activeTool, toolLocked: activeTool !== 'select' && toolLocked });
+      }
+    },
+    setToolLocked(locked: boolean) {
+      const { toolLocked, activeTool } = getSnapshot();
+      if (activeTool !== 'select' && locked !== toolLocked) patch({ toolLocked: locked });
     },
     setColor(activeColor: AnnotationColor) {
       if (activeColor !== getSnapshot().activeColor) patch({ activeColor });
@@ -185,49 +324,86 @@ export function createAnnotationStore() {
       patch({ editingId: id });
     },
     async create(draft: NewAnnotation) {
+      const recordHistory = history?.captureRecord(draft.documentId);
       const now = Date.now();
       const record = { ...draft, id: createId(), createdAt: now, updatedAt: now };
-      const saved = await write(draft.documentId, async () => {
-        await annotationStorage.save(record);
-        if (getSnapshot().documentId === draft.documentId) {
-          patch({ annotations: [...getSnapshot().annotations, record] });
-        }
+      let saved: AnnotationRecord | undefined;
+      const ok = await write(draft.documentId, async () => {
+        saved = await annotationStorage.save(record);
+        if (!saved) return;
+        upsertRecord(saved);
+        recordHistory?.({
+          labelKey: 'history.actionCreateAnnotation',
+          undo: () => enqueue(() => removeById(record.id, record.documentId)),
+          redo: () => enqueue(() => restoreRecord(record)),
+        });
       });
-      return saved ? record : undefined;
+      return ok ? saved : undefined;
     },
-    update(record: AnnotationRecord, change: Partial<Pick<AnnotationRecord, 'comment' | 'color'>>) {
+    update(record: AnnotationRecord, change: AnnotationChange, options?: {
+      previous?: Pick<AnnotationRecord, 'comment' | 'color'>;
+      skipHistory?: boolean;
+    }) {
+      const recordHistory = options?.skipHistory ? undefined : history?.captureRecord(record.documentId);
       return write(record.documentId, async () => {
-        const next = await annotationStorage.update(record.id, change);
-        if (next && getSnapshot().documentId === record.documentId) {
-          patch({ annotations: getSnapshot().annotations.map((item) => item.id === next.id ? next : item) });
-        }
+        const undo: AnnotationChange = {};
+        const redo: AnnotationChange = {};
+        const next = await annotationStorage.update(record.id, (current) => {
+          const before = options?.previous ?? current;
+          const updates: AnnotationChange = {};
+          if (change.comment !== undefined) {
+            if (change.comment !== current.comment) updates.comment = change.comment;
+            if (change.comment !== before.comment) {
+              undo.comment = before.comment;
+              redo.comment = change.comment;
+            }
+          }
+          if (change.color !== undefined) {
+            if (change.color !== current.color) updates.color = change.color;
+            if (change.color !== before.color) {
+              undo.color = before.color;
+              redo.color = change.color;
+            }
+          }
+          if (updates.comment !== undefined || updates.color !== undefined) return updates;
+        });
+        if (next) upsertRecord(next);
+        if (redo.comment !== undefined || redo.color !== undefined) recordHistory?.(editCommand(record.id, undo, redo));
       });
     },
     async appendComment(id: string, documentId: string, content: string) {
+      const recordHistory = history?.captureRecord(documentId);
       let found = false;
       const saved = await write(documentId, async () => {
+        let previous = '';
         const next = await annotationStorage.update(id, (record) => {
           if (record.documentId !== documentId || record.kind !== 'area') return;
           found = true;
           const comment = record.comment.trimEnd();
           if (comment === content || comment.endsWith('\n\n' + content)) return;
+          previous = record.comment;
           return { comment: comment ? comment + '\n\n' + content : content };
         });
-        if (next && getSnapshot().documentId === documentId) {
-          patch({ annotations: getSnapshot().annotations.map((item) => item.id === id ? next : item) });
+        if (next) {
+          upsertRecord(next);
+          recordHistory?.(editCommand(id, { comment: previous }, { comment: next.comment }));
         }
       });
       return saved && found;
     },
     remove(record: AnnotationRecord) {
+      const { activePopover, documentId } = getSnapshot();
+      if (documentId === record.documentId && activePopover?.id === record.id) void flushComments(documentId);
+      const recordHistory = history?.captureRecord(record.documentId);
       return write(record.documentId, async () => {
-        await annotationStorage.remove(record.id);
-        if (getSnapshot().documentId === record.documentId) {
-          patch({
-            annotations: getSnapshot().annotations.filter(({ id }) => id !== record.id),
-            editingId: getSnapshot().editingId === record.id ? undefined : getSnapshot().editingId,
-          });
-        }
+        const saved = await annotationStorage.get(record.id);
+        if (!saved) return;
+        await removeById(saved.id, saved.documentId);
+        recordHistory?.({
+          labelKey: 'history.actionDeleteAnnotation',
+          undo: () => enqueue(() => restoreRecord(saved)),
+          redo: () => enqueue(() => removeById(saved.id, saved.documentId)),
+        }, { toast: { key: 'history.deletedAnnotation', undoable: true } });
       });
     },
     async exportPdf(opened: OpenDocument) {
@@ -238,11 +414,11 @@ export function createAnnotationStore() {
       try {
         // Snapshot after pending edits and keep the original source bytes intact.
         const annotations = await listSaved(opened.docMeta.id);
-        const { exportAnnotatedPdf } = await import('../core/pdf/exportPdf');
+        const { pdfInteropClient } = await import('../core/pdf/pdfInteropClient');
         const replaceIds = opened.docMeta.importedPdfAnnotIds?.length
           ? new Set(opened.docMeta.importedPdfAnnotIds)
           : undefined;
-        const bytes = await exportAnnotatedPdf(opened.rawBytes, annotations, {
+        const bytes = await pdfInteropClient.export(opened.rawBytes, annotations, {
           replaceNativeAnnotIds: replaceIds,
         });
         if (request !== revision) return;
@@ -267,7 +443,8 @@ export function createAnnotationStore() {
 const AnnotationContext = createContext(createAnnotationStore());
 
 export function AnnotationProvider({ children }: { children: ReactNode }) {
-  const [store] = useState(createAnnotationStore);
+  const history = useOptionalHistoryActions();
+  const [store] = useState(() => createAnnotationStore(history));
   useEffect(() => store.dispose, [store]);
   return <AnnotationContext.Provider value={store}>{children}</AnnotationContext.Provider>;
 }

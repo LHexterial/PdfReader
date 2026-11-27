@@ -1,12 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { MAX_CACHED_PDF_SIZE, readerStorage } from '../core/storage/db';
-import { readPageGeometry } from '../core/pdf/document';
+import { isPdfFile, readPageGeometry } from '../core/pdf/document';
 import type { loadPdf } from '../core/pdf/loadPdf';
 import { readOutline } from '../core/pdf/outline';
 import { SAMPLE_TITLE } from '../core/pdf/sampleTitle';
 import { nextMatchIndex, searchDocument } from '../core/pdf/search';
-import { getRenderBudget, isMobileViewport, subscribeRuntimeViewport } from '../platform/runtime';
+import type { LocalizedMessage } from '../i18n';
+import { getRenderBudget, isMobileViewport, isNarrowReaderViewport, subscribeRuntimeViewport } from '../platform/runtime';
 import type { NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences } from '../types';
 import { canGoBack, canGoForward } from './navigationHistory';
 import { clampPage, DEFAULT_PREFERENCES, initialState, readerReducer } from './readerState';
@@ -24,11 +25,12 @@ function destroyTask(task?: PdfTask) {
   void task?.destroy().catch(() => undefined);
 }
 
-function describeError(error: unknown) {
+function describeError(error: unknown): LocalizedMessage {
+  if (error instanceof MissingCachedPdf) return { key: 'error.missingCached' };
   if (error instanceof Error && error.name === 'InvalidPDFException') {
-    return 'This file could not be read as a PDF. Try a different copy.';
+    return { key: 'error.invalidPdf' };
   }
-  return 'LexiPDF could not open this document. Try opening the original file again.';
+  return { key: 'error.openFailed' };
 }
 
 function useReaderController() {
@@ -46,17 +48,34 @@ function useReaderController() {
   const preferenceBaseline = useRef(DEFAULT_PREFERENCES);
   const deferredPreferences = useRef<{ preferences: ReaderPreferences; instance: number } | undefined>(undefined);
   const pending = useRef<{ controller: AbortController; task?: PdfTask; tabId?: string } | null>(null);
+  const fileBatch = useRef<AbortController | null>(null);
   const activeTasks = useRef<Map<string, PdfTask>>(new Map());
   const largeFiles = useRef<Map<string, File>>(new Map());
   const instance = useRef(0);
   const writes = useRef<Promise<unknown>>(Promise.resolve());
+  const pendingProgress = useRef<{ docId: string; lastPage: number; scale: number } | null>(null);
+  const progressTimer = useRef<number | undefined>(undefined);
 
   const queueWrite = useCallback((work: () => Promise<unknown>) => {
     writes.current = writes.current.then(work).catch(() => setStorageStatus(true));
     return writes.current;
   }, []);
 
+  const flushProgress = useCallback(() => {
+    window.clearTimeout(progressTimer.current);
+    progressTimer.current = undefined;
+    const progress = pendingProgress.current;
+    if (!progress) return writes.current;
+    pendingProgress.current = null;
+    const { docId, lastPage, scale } = progress;
+    const viewedAt = Date.now();
+    setRecents((entries) => entries.map((entry) => entry.id === docId ? { ...entry, lastPage, scale } : entry));
+    return queueWrite(() => readerStorage.updateProgress(docId, lastPage, scale, viewedAt));
+  }, [queueWrite]);
+
   const cancel = useCallback(() => {
+    fileBatch.current?.abort();
+    fileBatch.current = null;
     const previous = pending.current;
     pending.current = null;
     previous?.controller.abort();
@@ -87,7 +106,7 @@ function useReaderController() {
 
   useEffect(() => {
     let live = true;
-    const narrow = isMobileViewport() || window.matchMedia?.('(max-width: 950px)').matches;
+    const narrow = isNarrowReaderViewport();
     void readerStorage.readPreferences().then((saved) => {
       if (!live) return;
       const preferences = {
@@ -121,6 +140,8 @@ function useReaderController() {
     });
     return () => {
       live = false;
+      fileBatch.current?.abort();
+      fileBatch.current = null;
       const request = pending.current;
       pending.current = null;
       request?.controller.abort();
@@ -133,18 +154,20 @@ function useReaderController() {
 
   useEffect(() => {
     if (!state.preferencesReady) return;
+    // Activating a tab restores its view without changing the saved defaults.
+    const current = { ...state.preferences, ...state.viewDefaults };
     const previous = preferenceBaseline.current;
-    preferenceBaseline.current = state.preferences;
-    const keys = Object.keys(state.preferences) as (keyof ReaderPreferences)[];
-    const changed = keys.filter((key) => previous[key] !== state.preferences[key]);
+    preferenceBaseline.current = current;
+    const keys = Object.keys(current) as (keyof ReaderPreferences)[];
+    const changed = keys.filter((key) => previous[key] !== current[key]);
     if (!changed.length) return;
     const deferred = deferredPreferences.current;
     const preferences = deferred
-      ? { ...deferred.preferences, ...Object.fromEntries(changed.map((key) => [key, state.preferences[key]])) }
-      : state.preferences;
+      ? { ...deferred.preferences, ...Object.fromEntries(changed.map((key) => [key, current[key]])) }
+      : current;
     if (deferred) deferred.preferences = preferences;
     void queueWrite(() => readerStorage.writePreferences(preferences));
-  }, [state.preferences, state.preferencesReady, queueWrite]);
+  }, [state.preferences, state.viewDefaults, state.preferencesReady, queueWrite]);
 
   useEffect(() => {
     const deferred = deferredPreferences.current;
@@ -155,18 +178,30 @@ function useReaderController() {
       ...(mobile && deferred.preferences.leftSidebarOpen ? { rightInspectorOpen: false } : {}),
     };
     preferenceBaseline.current = preferences;
-    dispatch({ type: 'hydrate', preferences });
+    dispatch({ type: 'hydrate', preferences, preserveTabView: true });
   }, [state.opened?.instance, mobile]);
 
   const docId = state.opened?.docMeta.id;
+  useEffect(() => () => { void flushProgress(); }, [docId, flushProgress]);
+
   useEffect(() => {
     if (!docId) return;
-    const lastPage = state.currentPage;
-    const scale = state.effectiveScale;
-    setRecents((entries) => entries.map((entry) => entry.id === docId ? { ...entry, lastPage, scale } : entry));
-    const viewedAt = Date.now();
-    void queueWrite(() => readerStorage.updateProgress(docId, lastPage, scale, viewedAt));
-  }, [docId, state.currentPage, state.effectiveScale, queueWrite]);
+    pendingProgress.current = { docId, lastPage: state.currentPage, scale: state.effectiveScale };
+    window.clearTimeout(progressTimer.current);
+    progressTimer.current = window.setTimeout(flushProgress, 400);
+  }, [docId, state.currentPage, state.effectiveScale, flushProgress]);
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') void flushProgress();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', flushProgress);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', flushProgress);
+    };
+  }, [flushProgress]);
 
   useEffect(() => {
     enforceLruBudget(state.opened?.docMeta.id);
@@ -175,14 +210,16 @@ function useReaderController() {
   const startOpen = useCallback(async (
     name: string,
     getBytes: () => Promise<Uint8Array<ArrayBuffer>>,
-    { readFallback, target, existingTabId, sourceFile }: {
+    { readFallback, target, existingTabId, sourceFile, batchSignal }: {
       readFallback?: () => Promise<OutlineItem[]>;
       target?: PageTarget;
       existingTabId?: string;
       sourceFile?: File;
+      batchSignal?: AbortSignal;
     } = {},
   ) => {
-    cancel();
+    if (batchSignal?.aborted) return false;
+    if (!batchSignal) cancel();
     const request: NonNullable<typeof pending.current> = { controller: new AbortController(), tabId: existingTabId };
     const { signal } = request.controller;
     pending.current = request;
@@ -199,6 +236,7 @@ function useReaderController() {
       const existingLive = stateRef.current.tabs.find((tab) => tab.documentId === id && tab.runtime !== null);
       if (existingLive && !existingTabId) {
         pending.current = null;
+        void flushProgress();
         dispatch({ type: 'switch-tab', tabId: existingLive.tabId, target });
         return true;
       }
@@ -231,8 +269,9 @@ function useReaderController() {
         ...(previous?.pdfAnnotationsSuppressed ? { pdfAnnotationsSuppressed: previous.pdfAnnotationsSuppressed } : {}),
       };
 
+      void flushProgress();
       void queueWrite(async () => {
-        await readerStorage.saveDocument(docMeta, bytes);
+        await readerStorage.saveDocument(docMeta, bytes, { preserveNativeAnnotationMetadata: true });
         if (bytes.byteLength <= MAX_CACHED_PDF_SIZE) {
           setCachedRecentIds((ids) => ids.has(id) ? ids : new Set(ids).add(id));
         }
@@ -256,18 +295,28 @@ function useReaderController() {
       pending.current = null;
       destroyTask(request.task);
       setPasswordPrompt(null);
-      dispatch({ type: 'error', message: error instanceof MissingCachedPdf ? error.message : describeError(error) });
+      dispatch({ type: 'error', message: describeError(error) });
       return false;
     }
-  }, [cancel, queueWrite]);
+  }, [cancel, flushProgress, queueWrite]);
 
-  const openFile = useCallback((file: File) => {
-    if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) {
-      cancel();
-      dispatch({ type: 'error', message: 'Choose a PDF file to open it in LexiPDF.' });
+  const openFiles = useCallback(async (files: readonly File[]) => {
+    if (!files.length) return;
+    cancel();
+    const pdfs = files.filter(isPdfFile);
+    if (!pdfs.length) {
+      dispatch({ type: 'error', message: { key: 'error.choosePdf' } });
       return;
     }
-    void startOpen(file.name, async () => new Uint8Array(await file.arrayBuffer()), { sourceFile: file });
+    const batch = new AbortController();
+    fileBatch.current = batch;
+    for (const file of pdfs) {
+      if (batch.signal.aborted) break;
+      await startOpen(file.name, async () => new Uint8Array(await file.arrayBuffer()), {
+        sourceFile: file, batchSignal: batch.signal,
+      });
+    }
+    if (fileBatch.current === batch) fileBatch.current = null;
   }, [cancel, startOpen]);
 
   const openSample = useCallback(() => {
@@ -289,9 +338,10 @@ function useReaderController() {
   }, []);
 
   const openRecent = useCallback((meta: PdfDocumentMeta, target?: PageTarget) => {
+    void flushProgress();
     const existingLive = stateRef.current.tabs.find((tab) => tab.documentId === meta.id && tab.runtime !== null);
     if (existingLive) {
-      if (pending.current) cancel();
+      if (pending.current || fileBatch.current) cancel();
       dispatch({ type: 'switch-tab', tabId: existingLive.tabId, target });
       return Promise.resolve(true);
     }
@@ -300,17 +350,18 @@ function useReaderController() {
       const bytes = await readerStorage.getDocumentBytes(meta.id);
       if (!bytes) {
         forgetCachedId(meta.id);
-        throw new MissingCachedPdf('This PDF needs its original file. Open it again to resume reading.');
+        throw new MissingCachedPdf();
       }
       return bytes;
     }, { target });
-  }, [cancel, forgetCachedId, startOpen]);
+  }, [cancel, flushProgress, forgetCachedId, startOpen]);
 
   const switchTab = useCallback((tabId: string) => {
+    void flushProgress();
     const tab: ReaderTab | undefined = stateRef.current.tabs.find((item) => item.tabId === tabId);
     if (!tab) return Promise.resolve(false);
     if (tab.runtime) {
-      if (pending.current) cancel();
+      if (pending.current || fileBatch.current) cancel();
       dispatch({ type: 'switch-tab', tabId });
       return Promise.resolve(true);
     }
@@ -322,15 +373,16 @@ function useReaderController() {
       const bytes = await readerStorage.getDocumentBytes(tab.documentId);
       if (!bytes) {
         forgetCachedId(tab.documentId);
-        throw new MissingCachedPdf('This PDF needs its original file. Open it again to resume reading.');
+        throw new MissingCachedPdf();
       }
       return bytes;
     }, { existingTabId: tab.tabId, target: { page: tab.currentPage } });
-  }, [cancel, forgetCachedId, startOpen]);
+  }, [cancel, flushProgress, forgetCachedId, startOpen]);
 
   const closeTab = useCallback((tabId: string) => {
+    void flushProgress();
     if (pending.current?.tabId === tabId) cancel();
-    const { tabs, activeTabId } = stateRef.current;
+    const { tabs, activeTabId, deskOpen } = stateRef.current;
     const index = tabs.findIndex((item) => item.tabId === tabId);
     if (index >= 0) {
       const tab = tabs[index];
@@ -341,16 +393,27 @@ function useReaderController() {
     }
     dispatch({ type: 'close-tab', tabId });
     const neighbor = tabs[index + 1] ?? tabs[index - 1];
-    if (tabId === activeTabId && neighbor && !neighbor.runtime) void switchTab(neighbor.tabId);
-  }, [cancel, switchTab]);
+    if (!deskOpen && tabId === activeTabId && neighbor && !neighbor.runtime) void switchTab(neighbor.tabId);
+  }, [cancel, flushProgress, switchTab]);
+
+  const openDesk = useCallback(() => {
+    void flushProgress();
+    dispatch({ type: 'open-desk' });
+  }, [flushProgress]);
+  const closeDesk = useCallback(() => {
+    const { activeTabId, opened } = stateRef.current;
+    if (activeTabId && !opened) void switchTab(activeTabId);
+    else dispatch({ type: 'close-desk' });
+  }, [switchTab]);
 
   const closeAllDocuments = useCallback(() => {
+    void flushProgress();
     cancel();
     for (const task of activeTasks.current.values()) destroyTask(task);
     activeTasks.current.clear();
     largeFiles.current.clear();
     dispatch({ type: 'closed', all: true });
-  }, [cancel]);
+  }, [cancel, flushProgress]);
 
   const removeRecent = useCallback((id: string) => {
     setRecents((entries) => entries.filter((entry) => entry.id !== id));
@@ -372,7 +435,7 @@ function useReaderController() {
         if (!controller.signal.aborted) {
           dispatch({
             type: 'results', query: searchQuery, instance: openedInstance, matches: [],
-            error: 'Search could not read the text in this document. Try again.',
+            error: { key: 'error.searchFailed' },
           });
         }
       });
@@ -396,8 +459,8 @@ function useReaderController() {
       setPreferences({ rightInspectorOpen: false });
     }
   }, [mobile, state.preferences.leftSidebarOpen, state.preferences.rightInspectorOpen, setPreferences]);
-  const goToPage = useCallback((page: number, rect?: NormalizedRect, pulse?: boolean) =>
-    dispatch({ type: 'go', page, rect, pulse }), []);
+  const goToPage = useCallback((page: number, rect?: NormalizedRect, pulse?: boolean, instant?: boolean) =>
+    dispatch({ type: 'go', page, rect, pulse, instant }), []);
   const goBack = useCallback(() => dispatch({ type: 'history-step', delta: -1 }), []);
   const goForward = useCallback(() => dispatch({ type: 'history-step', delta: 1 }), []);
   const setVisiblePage = useCallback((page: number) => dispatch({ type: 'visible', page }), []);
@@ -416,20 +479,28 @@ function useReaderController() {
   const updateOpenedDocMeta = useCallback((
     id: string,
     patch: Partial<Pick<PdfDocumentMeta, 'importedPdfAnnotIds' | 'pdfAnnotationsSuppressed'>>,
+    options?: { persisted: true },
   ) => {
-    dispatch({ type: 'doc-meta', id, patch });
-    setRecents((entries) => entries.map((entry) => {
-      if (entry.id !== id) return entry;
-      const mergedIds = patch.importedPdfAnnotIds !== undefined
-        ? Array.from(new Set([...(entry.importedPdfAnnotIds ?? []), ...patch.importedPdfAnnotIds]))
-        : entry.importedPdfAnnotIds;
-      return { ...entry, ...patch, ...(mergedIds ? { importedPdfAnnotIds: mergedIds } : {}) };
-    }));
-    void queueWrite(() => readerStorage.updateDocumentMeta(id, patch));
+    function apply(meta: typeof patch) {
+      dispatch({ type: 'doc-meta', id, patch: meta });
+      setRecents((entries) => entries.map((entry) => entry.id === id ? { ...entry, ...meta } : entry));
+    }
+    if (options?.persisted) {
+      // Native annotation import and replay persist this patch with their record changes.
+      apply(patch);
+    } else {
+      void queueWrite(async () => {
+        const saved = await readerStorage.updateDocumentMeta(id, patch);
+        if (saved) apply({
+          importedPdfAnnotIds: saved.importedPdfAnnotIds,
+          pdfAnnotationsSuppressed: saved.pdfAnnotationsSuppressed,
+        });
+      });
+    }
   }, [queueWrite]);
 
   const reloadFromStorage = useCallback(async (source: 'backup' | 'sync' = 'backup') => {
-    await writes.current;
+    await flushProgress();
     const [savedPrefs, entries, ids] = await Promise.all([
       readerStorage.readPreferences().catch(() => undefined),
       readerStorage.listDocuments().catch(() => [] as PdfDocumentMeta[]),
@@ -445,12 +516,12 @@ function useReaderController() {
         deferredPreferences.current = { preferences: stored, instance: opened.instance };
         preferences = {
           ...stored,
-          fitMode: active.fitMode,
           viewMode: active.viewMode,
-          scale: active.scale,
-          rotation: active.rotation,
+          doublePageCover: active.doublePageCover,
           leftSidebarOpen: active.leftSidebarOpen,
           rightInspectorOpen: active.rightInspectorOpen,
+          leftSidebarWidth: active.leftSidebarWidth,
+          rightInspectorWidth: active.rightInspectorWidth,
         };
       } else {
         deferredPreferences.current = undefined;
@@ -459,21 +530,21 @@ function useReaderController() {
         }
       }
       preferenceBaseline.current = preferences;
-      dispatch({ type: 'hydrate', preferences });
+      dispatch({ type: 'hydrate', preferences, preserveTabView: source === 'sync' });
     }
     if (source === 'sync') dispatch({ type: 'sync-documents', documents: entries });
     setRecents(entries);
     setCachedRecentIds(new Set(ids));
-  }, []);
+  }, [flushProgress]);
 
   return {
-    state, recents, cachedRecentIds, storageStatus, passwordPrompt, openFile, openSample, openRecent, removeRecent,
+    state, recents, cachedRecentIds, storageStatus, passwordPrompt, openFiles, openSample, openRecent, removeRecent,
     cancel, setPreferences, goToPage, goBack, goForward,
     canGoBack: canGoBack(state.history),
     canGoForward: canGoForward(state.history),
-    switchTab, closeTab, closeAllDocuments,
+    switchTab, closeTab, closeAllDocuments, openDesk, closeDesk,
     setVisiblePage, setEffectiveScale, setLeftTab, setRightTab,
-    changeQuery, selectMatch, updateOpenedDocMeta, reloadFromStorage, getOpenedDocument,
+    changeQuery, selectMatch, updateOpenedDocMeta, reloadFromStorage, getOpenedDocument, flushProgress,
     submitSearch: () => {
       if (state.isSearching || state.searchError) {
         dispatch({ type: 'query', query: state.searchQuery });
@@ -487,6 +558,7 @@ function useReaderController() {
     },
     dismissError: () => dispatch({ type: 'error', message: null }),
     closeDocument: () => {
+      void flushProgress();
       cancel();
       const activeId = stateRef.current.activeTabId;
       if (activeId) closeTab(activeId);

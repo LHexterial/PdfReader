@@ -6,22 +6,45 @@ import { fetchMachineTranslation } from './onlineProviders';
 
 const CACHE_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
 
+async function paragraphCacheKey(paragraph: PageParagraph, documentId: string, settings: TranslationSettings) {
+  const { ai, targetLang } = settings;
+  const useAi = ai.enabled && isAiConfigured(ai);
+  const source = useAi ? 'ai' : 'online-mt';
+  const model = useAi ? [aiEndpoint(ai.baseUrl), ai.model.trim()] : ['mymemory'];
+  const key = JSON.stringify([
+    'paragraph-v1', documentId, paragraph.pageNumber, await paragraphHash(paragraph.text), targetLang, model,
+  ]);
+  return { key, source } as const;
+}
+
+async function readParagraphCache(
+  paragraphId: string, { key, source }: Awaited<ReturnType<typeof paragraphCacheKey>>,
+): Promise<ParagraphTranslation | undefined> {
+  const cached = await translationStorage.readCache(key).catch(() => undefined);
+  if (cached?.summaryZh && cached.source === source && Date.now() - cached.timestamp < CACHE_MAX_AGE) {
+    return { paragraphId, translatedText: cached.summaryZh, source: 'cache' };
+  }
+}
+
+export async function readCachedParagraphTranslation(
+  paragraph: PageParagraph, documentId: string, settings: TranslationSettings,
+): Promise<ParagraphTranslation | undefined> {
+  return readParagraphCache(paragraph.id, await paragraphCacheKey(paragraph, documentId, settings));
+}
+
 export async function translatePageParagraph(
   paragraph: PageParagraph, documentId: string, settings: TranslationSettings,
   onDelta: (translatedText: string) => void, signal: AbortSignal,
 ): Promise<ParagraphTranslation> {
-  const { id: paragraphId, pageNumber, text } = paragraph;
+  const { id: paragraphId, text } = paragraph;
   const { ai, targetLang, enableOnlineFallback } = settings;
-  const useAi = ai.enabled && isAiConfigured(ai);
-  const source = useAi ? 'ai' : 'online-mt';
-  const model = useAi ? [aiEndpoint(ai.baseUrl), ai.model.trim()] : ['mymemory'];
-  const key = JSON.stringify(['paragraph-v1', documentId, pageNumber, await paragraphHash(text), targetLang, model]);
+  const cache = await paragraphCacheKey(paragraph, documentId, settings);
+  const { key, source } = cache;
   signal.throwIfAborted();
-  const cached = await translationStorage.readCache(key).catch(() => undefined);
+  const cached = await readParagraphCache(paragraphId, cache);
   signal.throwIfAborted();
-  if (cached?.summaryZh && cached.source === source && Date.now() - cached.timestamp < CACHE_MAX_AGE) {
-    return { paragraphId, translatedText: cached.summaryZh, source: 'cache' };
-  }
+  if (cached) return cached;
+  const useAi = source === 'ai';
   if (!useAi && !enableOnlineFallback) {
     return { paragraphId, translatedText: '', source, error: 'unavailable' };
   }

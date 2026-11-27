@@ -5,7 +5,11 @@ export interface StorageAdapter {
   listCachedDocumentIds(): Promise<string[]>;
   getDocument(id: string): Promise<PdfDocumentMeta | undefined>;
   getDocumentBytes(id: string): Promise<Uint8Array<ArrayBuffer> | undefined>;
-  saveDocument(meta: PdfDocumentMeta, bytes: Uint8Array<ArrayBuffer>): Promise<void>;
+  saveDocument(
+    meta: PdfDocumentMeta,
+    bytes: Uint8Array<ArrayBuffer>,
+    options?: { preserveNativeAnnotationMetadata: boolean },
+  ): Promise<void>;
   updateProgress(id: string, lastPage: number, scale: number, updatedAt?: number): Promise<void>;
   updateDocumentMeta(
     id: string,
