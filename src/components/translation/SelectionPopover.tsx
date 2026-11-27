@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useI18n } from '../../i18n';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
 import type { PdfDocumentMeta } from '../../types';
@@ -13,10 +14,11 @@ export function SelectionPopover({ documentId, documentMeta, layout, onPin }: {
   layout: string;
   onPin: () => void;
 }) {
+  const { t } = useI18n();
   const store = useTranslationActions();
   const annotations = useAnnotationActions();
   const { activeTool } = useAnnotationStore();
-  const { activeSelection, popoverOpen, query, result, error, pending } = useTranslationState();
+  const { activeSelection, popoverOpen, query, result, error, pending, streamPreview, streamStopped } = useTranslationState();
   const root = useRef<HTMLElement>(null);
   const anchor = activeSelection?.anchorRect;
 
@@ -131,12 +133,13 @@ export function SelectionPopover({ documentId, documentMeta, layout, onPin }: {
   }, [anchor, popoverOpen]);
 
   if (!activeSelection || !popoverOpen) return null;
-  return <section className="selection-popover" ref={root} aria-label="Selected text translation"
+  return <section className="selection-popover" ref={root} aria-label={t('translate.selectedAria')}
     onMouseDown={(event) => event.preventDefault()}>
     <TranslationActions key={query} query={query} result={result} pending={pending} close={store.dismissPopover}
       pin={() => { store.dismissPopover(); onPin(); }}
       leading={documentMeta && <SelectionAnnotationActions selection={activeSelection} document={documentMeta}
         result={result} pending={pending} dismiss={store.dismissPopover} />} />
-    <TranslationCard query={activeSelection.cleanedText} result={result} pending={pending} error={error} compact />
+    <TranslationCard query={activeSelection.cleanedText} result={result} pending={pending} error={error}
+      streamPreview={streamPreview} streamStopped={streamStopped} compact />
   </section>;
 }

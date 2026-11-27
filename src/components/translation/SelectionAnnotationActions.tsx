@@ -1,7 +1,8 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Bookmark, MessageSquarePlus, Strikethrough, Underline } from 'lucide-react';
-import { annotationColorOptions, annotationColors } from '../../core/pdf/annotationStyles';
+import { annotationColorOptions } from '../../core/pdf/annotationStyles';
 import { wordQuery } from '../../core/text/cleanPdfText';
+import { annotationColorLabel, useI18n } from '../../i18n';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
 import { useAnnotationEditor } from '../../store/useAnnotationEditor';
 import { useTranslationActions } from '../../store/useTranslationStore';
@@ -19,6 +20,7 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
   pending: boolean;
   dismiss: () => void;
 }) {
+  const { locale, t } = useI18n();
   const annotations = useAnnotationActions();
   const { ready, activeColor } = useAnnotationStore();
   const openEditor = useAnnotationEditor();
@@ -45,7 +47,7 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
     saving.current = false;
     setBusy(false);
     if (!note) {
-      setFeedback('Could not save the annotation.');
+      setFeedback(t('annot.createError'));
       return;
     }
     if (annotations.getSnapshot().documentId !== documentMeta.id) return;
@@ -86,21 +88,22 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
     setBusy(false);
   }
 
-  return <div className="selection-note-tools" role="group" aria-label="Annotation and vocabulary actions">
+  return <div className="selection-note-tools" role="group" aria-label={t('annot.selectionGroup')}>
     <div className="selection-colors">
       {annotationColorOptions.map((color) => <ColorDot key={color} color={color}
-        label={`Highlight ${annotationColors[color].label}`} disabled={!canAnnotate} onClick={() => void mark('highlight', color)} />)}
+        label={t('annot.highlightColor', { color: annotationColorLabel(locale, color) })}
+        disabled={!canAnnotate} onClick={() => void mark('highlight', color)} />)}
     </div>
-    <IconButton label="Underline selection" disabled={!canAnnotate} onClick={() => void mark('underline', activeColor)}>
+    <IconButton label={t('annot.underlineSelection')} disabled={!canAnnotate} onClick={() => void mark('underline', activeColor)}>
       <Underline />
     </IconButton>
-    <IconButton label="Strikethrough selection" disabled={!canAnnotate} onClick={() => void mark('strikethrough', activeColor)}>
+    <IconButton label={t('annot.strikethroughSelection')} disabled={!canAnnotate} onClick={() => void mark('strikethrough', activeColor)}>
       <Strikethrough />
     </IconButton>
-    <IconButton label="Add note to selection" disabled={!canAnnotate} onClick={() => void mark('highlight', activeColor, true)}>
+    <IconButton label={t('annot.addNoteSelection')} disabled={!canAnnotate} onClick={() => void mark('highlight', activeColor, true)}>
       <MessageSquarePlus />
     </IconButton>
-    <IconButton label={saved ? 'Remove saved word' : 'Save word'} aria-pressed={saved}
+    <IconButton label={saved ? t('annot.removeWord') : t('annot.saveWord')} aria-pressed={saved}
       disabled={!selection.isSingleWord || !vocabReady || busy || (!saved && pending && !result)}
       onClick={() => void bookmark()}><Bookmark fill={saved ? 'currentColor' : 'none'} /></IconButton>
     {(feedback || vocabError) && <span className="selection-note-feedback translation-feedback" role="status">

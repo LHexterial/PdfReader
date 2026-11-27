@@ -17,3 +17,30 @@ export const annotationLabels: Record<AnnotationKind, string> = {
   area: 'Area',
   note: 'Sticky note',
 };
+
+/**
+ * Map an arbitrary RGB triplet (either [0..1] PDF components or [0..255] bytes)
+ * to the nearest LexiPDF annotation color.
+ */
+export function nearestAnnotationColor(rgb?: readonly number[]): AnnotationColor {
+  if (!rgb || rgb.length < 3 || !rgb.slice(0, 3).every(Number.isFinite)) return 'amber';
+  const scale = rgb[0] > 1 || rgb[1] > 1 || rgb[2] > 1 ? 255 : 1;
+  const r = Math.max(0, Math.min(1, rgb[0] / scale));
+  const g = Math.max(0, Math.min(1, rgb[1] / scale));
+  const b = Math.max(0, Math.min(1, rgb[2] / scale));
+  let best: AnnotationColor = 'amber';
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const option of annotationColorOptions) {
+    const [pr, pg, pb] = annotationColors[option].rgb;
+    const dr = r - pr;
+    const dg = g - pg;
+    const db = b - pb;
+    // Perceptual redmean-like weighting.
+    const distance = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = option;
+    }
+  }
+  return best;
+}

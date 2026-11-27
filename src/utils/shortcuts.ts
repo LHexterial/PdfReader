@@ -4,9 +4,12 @@ import type { AnnotationColor } from '../types';
 export const shortcutsDialogId = 'reader-shortcuts';
 
 type Command = 'open' | 'search' | 'previous' | 'next' | 'zoom-in' | 'zoom-out'
-  | 'reset-zoom' | 'gloss' | 'escape' | 'shortcuts';
+  | 'reset-zoom' | 'gloss' | 'bookmark' | 'history-back' | 'history-forward' | 'escape' | 'shortcuts';
 
-export type ReaderShortcut = { command: Command } | { command: 'highlight'; color: AnnotationColor };
+export type ReaderShortcut =
+  | { command: Command }
+  | { command: 'highlight'; color: AnnotationColor }
+  | { command: 'switch-tab'; index: number };
 
 function isEditable(target: EventTarget | null) {
   if (!(target instanceof Element)) return false;
@@ -25,7 +28,16 @@ export function getReaderShortcut(event: KeyboardEvent): ReaderShortcut | undefi
     if (!dialog) return { command: 'escape' };
     return;
   }
-  if (event.altKey || isEditable(event.composedPath()[0] ?? event.target) || isEditable(document.activeElement)) return;
+  if (isEditable(event.composedPath()[0] ?? event.target) || isEditable(document.activeElement)) return;
+
+  if (event.altKey) {
+    if (dialog || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat) return;
+    if (event.key === 'ArrowLeft') return { command: 'history-back' };
+    if (event.key === 'ArrowRight') return { command: 'history-forward' };
+    if (/^[1-9]$/.test(event.key)) return { command: 'switch-tab', index: Number(event.key) - 1 };
+    return;
+  }
+
   const key = event.key === '/' && event.shiftKey ? '?' : event.key.toLowerCase();
   if (!event.ctrlKey && !event.metaKey && key === '?' && !event.repeat
     && (!dialog || dialog.id === shortcutsDialogId)) return { command: 'shortcuts' };
@@ -45,6 +57,7 @@ export function getReaderShortcut(event: KeyboardEvent): ReaderShortcut | undefi
     case '-': return { command: 'zoom-out' };
     case '0': return { command: 'reset-zoom' };
     case 'g': return event.repeat ? undefined : { command: 'gloss' };
+    case 'b': return event.repeat ? undefined : { command: 'bookmark' };
   }
   if (!event.repeat && /^[1-5]$/.test(key)) {
     return { command: 'highlight', color: annotationColorOptions[Number(key) - 1] };

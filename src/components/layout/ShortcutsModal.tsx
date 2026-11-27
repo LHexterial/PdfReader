@@ -1,37 +1,50 @@
 import { useLayoutEffect, useRef } from 'react';
 import { Keyboard, X } from 'lucide-react';
-import { annotationColorOptions, annotationColors } from '../../core/pdf/annotationStyles';
+import { annotationColorOptions } from '../../core/pdf/annotationStyles';
+import { annotationColorLabel, useI18n } from '../../i18n';
+import type { MessageKey } from '../../i18n';
 import { shortcutsDialogId } from '../../utils/shortcuts';
 import { IconButton } from './controls';
 
-const sections = [
+const sections: readonly {
+  id: 'nav' | 'translate' | 'annot';
+  titleKey: MessageKey;
+  rows: readonly { labelKey: MessageKey; keys: readonly string[] }[];
+}[] = [
   {
-    title: 'Navigation & view',
+    id: 'nav',
+    titleKey: 'shortcuts.sectionNav',
     rows: [
-      { label: 'Open a local PDF', keys: ['Ctrl / ⌘', 'O'] },
-      { label: 'Find in document', keys: ['Ctrl / ⌘', 'F'] },
-      { label: 'Previous / next page', keys: ['[', ']'] },
-      { label: 'Zoom in / out', keys: ['+ / =', '−'] },
-      { label: 'Reset zoom to 100%', keys: ['0'] },
-      { label: 'Toggle keyboard shortcuts', keys: ['?'] },
+      { labelKey: 'shortcuts.openPdf', keys: ['Ctrl / ⌘', 'O'] },
+      { labelKey: 'shortcuts.findDoc', keys: ['Ctrl / ⌘', 'F'] },
+      { labelKey: 'shortcuts.prevNextPage', keys: ['[', ']'] },
+      { labelKey: 'shortcuts.historyBackForward', keys: ['Alt', '← / →'] },
+      { labelKey: 'shortcuts.toggleBookmark', keys: ['B'] },
+      { labelKey: 'shortcuts.zoomInOut', keys: ['+ / =', '−'] },
+      { labelKey: 'shortcuts.resetZoom', keys: ['0'] },
+      { labelKey: 'shortcuts.switchTab', keys: ['Alt', '1–9'] },
+      { labelKey: 'shortcuts.toggleShortcuts', keys: ['?'] },
     ],
   },
   {
-    title: 'Translation & vocabulary',
+    id: 'translate',
+    titleKey: 'shortcuts.sectionTranslate',
     rows: [
-      { label: 'Toggle inline word gloss', keys: ['G'] },
+      { labelKey: 'shortcuts.toggleGloss', keys: ['G'] },
     ],
   },
   {
-    title: 'Annotations',
+    id: 'annot',
+    titleKey: 'shortcuts.sectionAnnot',
     rows: [
-      { label: 'Highlight selected text', keys: ['1–5'] },
-      { label: 'Exit placement or dismiss', keys: ['Esc'] },
+      { labelKey: 'shortcuts.highlightText', keys: ['1–5'] },
+      { labelKey: 'shortcuts.exitOrDismiss', keys: ['Esc'] },
     ],
   },
 ];
 
 export function ShortcutsModal({ onClose }: { onClose: () => void }) {
+  const { locale, t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const node = dialog.current!;
@@ -43,20 +56,20 @@ export function ShortcutsModal({ onClose }: { onClose: () => void }) {
     aria-labelledby="shortcuts-title" onCancel={(event) => { event.preventDefault(); onClose(); }}>
     <header className="shortcuts-head">
       <span className="panel-icon" aria-hidden="true"><Keyboard /></span>
-      <IconButton label="Close keyboard shortcuts" onClick={onClose} autoFocus><X /></IconButton>
-      <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+      <IconButton label={t('shortcuts.close')} onClick={onClose} autoFocus><X /></IconButton>
+      <h2 id="shortcuts-title">{t('shortcuts.title')}</h2>
     </header>
-    {sections.map(({ title, rows }) => <section className="shortcut-section" key={title}>
-      <h3>{title}</h3>
+    {sections.map(({ id, titleKey, rows }) => <section className="shortcut-section" key={id}>
+      <h3>{t(titleKey)}</h3>
       <dl>
-        {rows.map(({ label, keys }) => <div className="shortcut-row" key={label}>
-          <dt>{label}</dt>
+        {rows.map(({ labelKey, keys }) => <div className="shortcut-row" key={labelKey}>
+          <dt>{t(labelKey)}</dt>
           <dd>{keys.map((key) => <kbd key={key}>{key}</kbd>)}</dd>
         </div>)}
       </dl>
-      {title === 'Annotations' && <ul className="shortcut-palette" aria-label="Highlight colors by key">
+      {id === 'annot' && <ul className="shortcut-palette" aria-label={t('shortcuts.paletteAria')}>
         {annotationColorOptions.map((color, index) => <li key={color} data-color={color}>
-          <kbd>{index + 1}</kbd> {annotationColors[color].label}
+          <kbd>{index + 1}</kbd> {annotationColorLabel(locale, color)}
         </li>)}
       </ul>}
     </section>)}

@@ -1,21 +1,13 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Copy, LoaderCircle, Pin, RotateCw, Sparkles, Volume2, X } from 'lucide-react';
-import type { TranslationResult, TranslationSource } from '../../types';
+import type { TranslationResult } from '../../types';
 import { cleanPdfText, selectionMatches } from '../../core/text/cleanPdfText';
 import { isAiConfigured } from '../../core/translation/aiProvider';
+import { translationSourceLabel, useI18n } from '../../i18n';
 import { useTranslationActions } from '../../store/useTranslationStore';
 import { pronounce } from '../../utils/speech';
 import { IconButton } from '../layout/controls';
-
-const sourceNames: Record<TranslationSource, string> = {
-  cache: 'Cached',
-  'custom-dict': 'Custom dictionary',
-  offline: 'Offline lexicon',
-  'online-dict': 'Online dictionary',
-  'online-mt': 'Online translation',
-  ai: 'AI context',
-};
 
 export function TranslationActions({ query, result, pending, pin, close, leading }: {
   query: string;
@@ -25,6 +17,7 @@ export function TranslationActions({ query, result, pending, pin, close, leading
   close?: () => void;
   leading?: ReactNode;
 }) {
+  const { t } = useI18n();
   const store = useTranslationActions();
   const [feedback, setFeedback] = useState('');
   const canSpeak = Boolean(query.trim());
@@ -36,27 +29,27 @@ export function TranslationActions({ query, result, pending, pin, close, leading
   return <div className="translation-tools">
     <div className="translation-tools-buttons">
       {leading}
-      <div className="translation-action-group" role="group" aria-label="Translation actions">
-        <IconButton label="Play English pronunciation" disabled={!canSpeak} onClick={() => {
+      <div className="translation-action-group" role="group" aria-label={t('translate.actionsAria')}>
+        <IconButton label={t('translate.pronounce')} disabled={!canSpeak} onClick={() => {
           setFeedback('');
           const spoken = result?.lemma ?? result?.cleanedText ?? cleanPdfText(query);
           void pronounce(spoken, result?.audioUrl).catch((error: Error) => setFeedback(error.message));
         }}><Volume2 /></IconButton>
-        <IconButton label="Copy translation" disabled={!result?.summaryZh} onClick={async () => {
+        <IconButton label={t('translate.copy')} disabled={!result?.summaryZh} onClick={async () => {
           try {
             await navigator.clipboard.writeText(result!.summaryZh);
-            setFeedback('Copied');
+            setFeedback(t('app.copied'));
           } catch {
-            setFeedback('Clipboard unavailable.');
+            setFeedback(t('app.clipboardUnavailable'));
           }
         }}><Copy /></IconButton>
-        <IconButton label="Translate with AI context" className="context-action" onClick={ai} disabled={!query.trim()}>
+        <IconButton label={t('translate.aiContext')} className="context-action" onClick={ai} disabled={!query.trim()}>
           <Sparkles />
         </IconButton>
         {close ? <>
-          <IconButton label="Pin translation to inspector" onClick={pin}><Pin /></IconButton>
-          <IconButton label="Close translation popover" onClick={close}><X /></IconButton>
-        </> : <IconButton label="Retry translation" disabled={!query.trim() || pending}
+          <IconButton label={t('translate.pin')} onClick={pin}><Pin /></IconButton>
+          <IconButton label={t('translate.closePopover')} onClick={close}><X /></IconButton>
+        </> : <IconButton label={t('translate.retry')} disabled={!query.trim() || pending}
           onClick={() => store.retry()}><RotateCw /></IconButton>}
       </div>
     </div>
@@ -75,13 +68,17 @@ function HighlightedContext({ text, query }: { text: string; query: string }) {
   return <>{pieces}{text.slice(last)}</>;
 }
 
-export function TranslationCard({ query, result, pending, error, compact = false }: {
+export function TranslationCard({ query, result, pending, error, streamPreview, streamStopped, compact = false }: {
   query: string;
   result?: TranslationResult;
   pending: boolean;
   error?: string;
+  streamPreview?: string;
+  streamStopped?: boolean;
   compact?: boolean;
 }) {
+  const { locale, t } = useI18n();
+  const store = useTranslationActions();
   const origin = result?.cachedSource ?? result?.source;
   const displayQuery = result?.cleanedText ?? query;
   const details = result && <ol className="translation-meanings">
@@ -99,31 +96,35 @@ export function TranslationCard({ query, result, pending, error, compact = false
       <h3 className={result?.isWord || !/\s/.test(displayQuery.trim()) ? 'headword' : 'headphrase'}>{displayQuery}</h3>
       <div className="translation-meta">
         {result?.phonetic && <span>{result.phonetic}</span>}
-        {result?.lemma && result.lemma !== displayQuery.toLowerCase() && <span title="Dictionary form">← {result.lemma}</span>}
-        {origin && <span className="translation-source" title={result?.source === 'cache' ? 'From cache' : undefined}>
-          {sourceNames[origin]}
+        {result?.lemma && result.lemma !== displayQuery.toLowerCase() && <span title={t('translate.dictForm')}>← {result.lemma}</span>}
+        {origin && <span className="translation-source" title={result?.source === 'cache' ? t('translate.fromCache') : undefined}>
+          {translationSourceLabel(locale, origin)}
         </span>}
       </div>
     </div>
-    {result?.summaryZh && <p className="translation-summary" dir="auto">{result.summaryZh}</p>}
-    {pending && <p className="translation-pending" role="status"><LoaderCircle className="spinner" />
-      {result ? 'Checking for more detail…' : 'Translating…'}
-    </p>}
+    {(streamPreview || result?.summaryZh) && <p className="translation-summary" dir="auto">{streamPreview || result?.summaryZh}</p>}
+    {pending && <div className="translation-progress">
+      <p className="translation-pending" role="status"><LoaderCircle className="spinner" />
+        {result ? t('translate.checkingDetail') : t('translate.translating')}
+      </p>
+      <button type="button" className="button secondary" onClick={store.stop}>{t('phase7.stop')}</button>
+    </div>}
+    {streamStopped && <p className="translation-feedback" role="status">{t('phase7.stopped')}</p>}
     {error && <p className="translation-feedback" role="status">{error}</p>}
     {result?.meanings.length ? (compact
-      ? <details className="translation-detail"><summary>Definitions</summary>{details}</details> : details) : null}
+      ? <details className="translation-detail"><summary>{t('translate.definitions')}</summary>{details}</details> : details) : null}
     {!compact && Boolean(result?.synonyms?.length) && <section className="translation-context">
-      <h4>Synonyms</h4><p>{result!.synonyms!.join(', ')}</p>
+      <h4>{t('translate.synonyms')}</h4><p>{result!.synonyms!.join(', ')}</p>
     </section>}
     {!compact && result?.contextSentence && <section className="translation-context">
-      <h4>In the PDF</h4>
+      <h4>{t('translate.inPdf')}</h4>
       <blockquote><HighlightedContext text={result.contextSentence} query={result.cleanedText} /></blockquote>
     </section>}
     {result?.contextualNote && <section className="translation-context">
-      <h4>Context note</h4><p dir="auto">{result.contextualNote}</p>
+      <h4>{t('translate.contextNote')}</h4><p dir="auto">{result.contextualNote}</p>
     </section>}
     {result?.sentenceTranslation && <section className="translation-context">
-      <h4>Sentence translation</h4><p dir="auto">{result.sentenceTranslation}</p>
+      <h4>{t('translate.sentenceTranslation')}</h4><p dir="auto">{result.sentenceTranslation}</p>
     </section>}
   </div>;
 }

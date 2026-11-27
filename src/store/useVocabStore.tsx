@@ -75,6 +75,10 @@ export function createVocabStore() {
     subscribe: external.subscribe,
     getSnapshot,
     load,
+    reload() {
+      loading = undefined;
+      return load();
+    },
     isSaved(word: string) {
       return normalizedWords.has(normalizeVocabWord(word));
     },

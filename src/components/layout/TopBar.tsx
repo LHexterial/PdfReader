@@ -1,31 +1,45 @@
 import { useState } from 'react';
 import {
-  BookOpen, BookOpenText, Check, ChevronDown, ChevronLeft, ChevronRight, Ellipsis,
+  ArrowLeft, ArrowRight, Bookmark, BookOpen, BookOpenText, Check, ChevronDown, ChevronLeft, ChevronRight, DatabaseBackup, Ellipsis,
   File, FolderOpen, Keyboard, Minus, Moon, MoveHorizontal, PanelLeft, PanelRight, Plus, RotateCw, Scan, Search, Settings2, Sun, X,
 } from 'lucide-react';
 import { MAX_SCALE, MIN_SCALE, normalizeRotation, stepScale } from '../../core/pdf/zoom';
+import { useI18n } from '../../i18n';
+import { useBookmarkActions, useBookmarkStore } from '../../store/useBookmarkStore';
 import { useReaderStore } from '../../store/useReaderStore';
 import { useTranslationActions } from '../../store/useTranslationStore';
-import type { ReadingTheme, Rotation } from '../../types';
+import type { ReadingTheme, Rotation, UiLocaleSetting } from '../../types';
 import { IconButton, Popover } from './controls';
 import { AnnotationTools } from '../annotations/AnnotationTools';
 
 const themes = [
-  { id: 'light', label: 'Paper', Icon: Sun },
-  { id: 'sepia', label: 'Sepia', Icon: BookOpen },
-  { id: 'dark', label: 'Dark', Icon: Moon },
+  { id: 'light', key: 'topbar.themeLight', Icon: Sun },
+  { id: 'sepia', key: 'topbar.themeSepia', Icon: BookOpen },
+  { id: 'dark', key: 'topbar.themeDark', Icon: Moon },
 ] as const;
+
+const localeOptions: readonly { id: UiLocaleSetting; key: 'topbar.langAuto' | 'topbar.langZh' | 'topbar.langEn' }[] = [
+  { id: 'auto', key: 'topbar.langAuto' },
+  { id: 'zh-CN', key: 'topbar.langZh' },
+  { id: 'en', key: 'topbar.langEn' },
+];
 
 export function BrandMark() {
   return <span className="brand-mark" aria-hidden="true"><BookOpen size={16} /></span>;
 }
 
-export function TopBar({ openPicker, openSearch, openShortcuts }: {
-  openPicker: () => void; openSearch: () => void; openShortcuts: () => void;
+export function TopBar({ openPicker, openSearch, openShortcuts, openBackup }: {
+  openPicker: () => void; openSearch: () => void; openShortcuts: () => void; openBackup: () => void;
 }) {
-  const { state, setPreferences, goToPage, closeDocument, setLeftTab } = useReaderStore();
+  const {
+    state, setPreferences, goToPage, goBack, goForward, canGoBack, canGoForward, closeDocument, closeAllDocuments, setLeftTab,
+  } = useReaderStore();
+  const { localeSetting, setLocale, t } = useI18n();
   const translations = useTranslationActions();
-  const { preferences, currentPage, effectiveScale, opened } = state;
+  const bookmarkActions = useBookmarkActions();
+  const { bookmarks } = useBookmarkStore();
+  const { preferences, currentPage, effectiveScale, opened, tabs } = state;
+  const pageBookmarked = Boolean(opened && bookmarks.some((b) => b.pageNumber === currentPage));
   const { leftSidebarOpen, rightInspectorOpen, theme, fitMode, viewMode, rotation, darkPdfInvert } = preferences;
   const count = opened?.docMeta.numPages ?? 1;
   const activeTheme = themes.find(({ id }) => id === theme) ?? themes[0];
@@ -41,94 +55,120 @@ export function TopBar({ openPicker, openSearch, openShortcuts }: {
   return (
     <header className="top-bar">
       <div className="toolbar-left">
-        {opened && <IconButton label={leftSidebarOpen ? 'Hide navigation' : 'Show navigation'}
+        {opened && <IconButton label={leftSidebarOpen ? t('topbar.hideNav') : t('topbar.showNav')}
           aria-controls="navigation-sidebar" aria-expanded={leftSidebarOpen}
           onClick={() => setPreferences({ leftSidebarOpen: !leftSidebarOpen })}><PanelLeft /></IconButton>}
         {opened
-          ? <button className="wordmark" type="button" title="Back to reading desk" onClick={closeDocument}>
+          ? <button className="wordmark" type="button" title={t('topbar.backToDesk')} onClick={closeAllDocuments}>
               <BrandMark /><span>LexiPDF</span>
             </button>
           : <div className="wordmark"><BrandMark /><span>LexiPDF</span></div>}
-        {opened && <>
+        {opened && tabs.length < 2 && <>
           <span className="toolbar-divider document-divider" />
           <span className="document-chip" title={opened.docMeta.name}>
             <File /><span>{opened.docMeta.name}</span>
-            <IconButton label="Close document" className="close-document" onClick={closeDocument}><X /></IconButton>
+            <IconButton label={t('topbar.closeDoc')} className="close-document" onClick={closeDocument}><X /></IconButton>
           </span>
         </>}
-        <IconButton label="Open local PDF" onClick={openPicker}><FolderOpen /></IconButton>
+        <IconButton label={t('topbar.openLocal')} onClick={openPicker}><FolderOpen /></IconButton>
       </div>
 
-      {opened && <div className="toolbar-center" role="group" aria-label="Page and zoom controls">
+      {opened && <div className="toolbar-center" role="group" aria-label={t('topbar.pageZoomGroup')}>
+        <div className="history-controls">
+          <IconButton label={t('topbar.historyBack')} disabled={!canGoBack} onClick={goBack}><ArrowLeft /></IconButton>
+          <IconButton label={t('topbar.historyForward')} disabled={!canGoForward} onClick={goForward}><ArrowRight /></IconButton>
+        </div>
         <div className="page-navigation">
-          <IconButton label="Previous page" className="page-arrow" disabled={currentPage <= 1}
+          <IconButton label={t('topbar.prevPage')} className="page-arrow" disabled={currentPage <= 1}
             onClick={() => goToPage(currentPage - 1)}><ChevronLeft /></IconButton>
           <PageNumber current={currentPage} count={count} go={goToPage} />
-          <IconButton label="Next page" className="page-arrow" disabled={currentPage >= count}
+          <IconButton label={t('topbar.nextPage')} className="page-arrow" disabled={currentPage >= count}
             onClick={() => goToPage(currentPage + 1)}><ChevronRight /></IconButton>
+          <IconButton
+            label={pageBookmarked ? t('topbar.removeBookmark') : t('topbar.bookmarkPage')}
+            aria-pressed={pageBookmarked}
+            onClick={() => void bookmarkActions.togglePage(
+              opened.docMeta.id,
+              currentPage,
+              t('bookmarks.defaultTitle', { page: currentPage }),
+            )}
+          >
+            <Bookmark fill={pageBookmarked ? 'currentColor' : 'none'} />
+          </IconButton>
         </div>
         <span className="toolbar-divider" />
         <div className="zoom-controls">
-          <IconButton label="Zoom out" disabled={effectiveScale <= MIN_SCALE} onClick={() => zoom(-1)}><Minus /></IconButton>
-          <button type="button" className="zoom-label" title="Reset zoom to 100%" onClick={() => setPreferences({
+          <IconButton label={t('topbar.zoomOut')} disabled={effectiveScale <= MIN_SCALE} onClick={() => zoom(-1)}><Minus /></IconButton>
+          <button type="button" className="zoom-label" title={t('topbar.resetZoom')} onClick={() => setPreferences({
             fitMode: 'manual', scale: 1,
           })}>{Math.round(effectiveScale * 100)}%</button>
-          <IconButton label="Zoom in" disabled={effectiveScale >= MAX_SCALE} onClick={() => zoom(1)}><Plus /></IconButton>
+          <IconButton label={t('topbar.zoomIn')} disabled={effectiveScale >= MAX_SCALE} onClick={() => zoom(1)}><Plus /></IconButton>
         </div>
         <div className="wide-view-controls">
-          <IconButton label="Fit width" aria-pressed={fitMode === 'fit-width'} onClick={() => setPreferences({ fitMode: 'fit-width' })}>
+          <IconButton label={t('topbar.fitWidth')} aria-pressed={fitMode === 'fit-width'} onClick={() => setPreferences({ fitMode: 'fit-width' })}>
             <MoveHorizontal />
           </IconButton>
-          <IconButton label="Fit page" aria-pressed={fitMode === 'fit-page'} onClick={() => setPreferences({ fitMode: 'fit-page' })}>
+          <IconButton label={t('topbar.fitPage')} aria-pressed={fitMode === 'fit-page'} onClick={() => setPreferences({ fitMode: 'fit-page' })}>
             <Scan />
           </IconButton>
           <span className="toolbar-divider" />
-          <IconButton label="Two-page view" aria-pressed={viewMode === 'double'} onClick={toggleSpread}><BookOpenText /></IconButton>
-          <IconButton label="Rotate clockwise" onClick={turn}><RotateCw /></IconButton>
+          <IconButton label={t('topbar.twoPage')} aria-pressed={viewMode === 'double'} onClick={toggleSpread}><BookOpenText /></IconButton>
+          <IconButton label={t('topbar.rotateCw')} onClick={turn}><RotateCw /></IconButton>
         </div>
-        <Popover className="compact-view-controls" label="View options" trigger={<Ellipsis />}>
+        <Popover className="compact-view-controls" label={t('topbar.viewOptions')} trigger={<Ellipsis />}>
           {(dismiss) => <>
             <button type="button" aria-pressed={fitMode === 'fit-width'} onClick={() => {
               setPreferences({ fitMode: 'fit-width' }); dismiss();
-            }}><MoveHorizontal /> Fit width</button>
+            }}><MoveHorizontal /> {t('topbar.fitWidth')}</button>
             <button type="button" aria-pressed={fitMode === 'fit-page'} onClick={() => {
               setPreferences({ fitMode: 'fit-page' }); dismiss();
-            }}><Scan /> Fit page</button>
+            }}><Scan /> {t('topbar.fitPage')}</button>
             <button type="button" aria-pressed={viewMode === 'double'} onClick={() => {
               toggleSpread(); dismiss();
-            }}><BookOpenText /> Two-page view</button>
-            <button type="button" onClick={() => { turn(); dismiss(); }}><RotateCw /> Rotate clockwise</button>
+            }}><BookOpenText /> {t('topbar.twoPage')}</button>
+            <button type="button" onClick={() => { turn(); dismiss(); }}><RotateCw /> {t('topbar.rotateCw')}</button>
           </>}
         </Popover>
       </div>}
 
       <div className="toolbar-right">
         {opened && <AnnotationTools opened={opened} />}
-        <IconButton label="Translation settings" onClick={translations.openSettings}><Settings2 /></IconButton>
-        {opened && <IconButton label="Find in document" aria-pressed={searchOpen}
+        <IconButton label={t('topbar.translationSettings')} onClick={translations.openSettings}><Settings2 /></IconButton>
+        <IconButton label={t('topbar.backupRestore')} aria-haspopup="dialog" onClick={openBackup}><DatabaseBackup /></IconButton>
+        {opened && <IconButton label={t('topbar.findInDoc')} aria-pressed={searchOpen}
           onClick={searchOpen ? () => setLeftTab('outline') : openSearch}><Search /></IconButton>}
-        <Popover label="Reading theme" trigger={<><ThemeIcon /><span className="theme-label">{activeTheme.label}</span>
+        <Popover label={t('topbar.readingTheme')} trigger={<><ThemeIcon /><span className="theme-label">{t(activeTheme.key)}</span>
           <ChevronDown className="theme-chevron" /></>}>
           {() => <>
-            <div className="popover-heading">Reading theme</div>
-            {themes.map(({ id, label }) => (
+            <div className="popover-heading">{t('topbar.readingTheme')}</div>
+            {themes.map(({ id, key }) => (
               <button key={id} type="button" aria-pressed={theme === id} onClick={() => setTheme(id)}>
-                <span className={`theme-swatch ${id}`} aria-hidden="true" />{label}
+                <span className={`theme-swatch ${id}`} aria-hidden="true" />{t(key)}
                 {theme === id && <Check className="theme-check" />}
               </button>
             ))}
             {theme === 'dark' && <label className="invert-setting">
-              <span>Invert PDF colors</span>
+              <span>{t('topbar.invertPdf')}</span>
               <input type="checkbox" checked={darkPdfInvert}
                 onChange={(event) => setPreferences({ darkPdfInvert: event.target.checked })} />
             </label>}
+            <div className="locale-setting">
+              <div className="popover-heading">{t('topbar.interfaceLanguage')}</div>
+              <div className="locale-segments" role="group" aria-label={t('topbar.interfaceLanguage')}>
+                {localeOptions.map(({ id, key }) => (
+                  <button key={id} type="button" aria-pressed={localeSetting === id} onClick={() => setLocale(id)}>
+                    {t(key)}
+                  </button>
+                ))}
+              </div>
+            </div>
           </>}
         </Popover>
-        <IconButton label="Keyboard shortcuts" aria-haspopup="dialog" aria-keyshortcuts="?"
+        <IconButton label={t('topbar.shortcuts')} aria-haspopup="dialog" aria-keyshortcuts="?"
           onClick={openShortcuts}><Keyboard /></IconButton>
         {opened && <>
           <span className="toolbar-divider right-divider" />
-          <IconButton label={rightInspectorOpen ? 'Hide inspector' : 'Show inspector'}
+          <IconButton label={rightInspectorOpen ? t('topbar.hideInspector') : t('topbar.showInspector')}
             aria-controls="reader-inspector" aria-expanded={rightInspectorOpen}
             onClick={() => setPreferences({ rightInspectorOpen: !rightInspectorOpen })}><PanelRight /></IconButton>
         </>}
@@ -138,6 +178,7 @@ export function TopBar({ openPicker, openSearch, openShortcuts }: {
 }
 
 function PageNumber({ current, count, go }: { current: number; count: number; go: (page: number) => void }) {
+  const { t } = useI18n();
   const [draft, setDraft] = useState<string | null>(null);
   return <form className="page-field" onSubmit={(event) => {
     event.preventDefault();
@@ -145,7 +186,7 @@ function PageNumber({ current, count, go }: { current: number; count: number; go
     setDraft(null);
     event.currentTarget.querySelector('input')?.blur();
   }}>
-    <input aria-label="Page number" type="text" inputMode="numeric" autoComplete="off"
+    <input aria-label={t('topbar.pageNumber')} type="text" inputMode="numeric" autoComplete="off"
       style={{ width: `${Math.max(2, String(count).length)}ch` }} value={draft ?? current}
       onFocus={(event) => event.currentTarget.select()}
       onChange={(event) => setDraft(event.target.value.replace(/[^0-9]/g, ''))}
@@ -153,6 +194,6 @@ function PageNumber({ current, count, go }: { current: number; count: number; go
       onKeyDown={(event) => {
         if (event.key === 'Escape') event.currentTarget.blur();
       }} />
-    <span aria-label={`of ${count} pages`}>/ {count}</span>
+    <span aria-label={t('topbar.ofPages', { count })}>/ {count}</span>
   </form>;
 }

@@ -1,48 +1,68 @@
 import { useState } from 'react';
 import { ArrowRight, Settings2 } from 'lucide-react';
+import { useI18n } from '../../i18n';
+import type { OpenDocument } from '../../store/readerState';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
-import { IconButton } from '../layout/controls';
+import { IconButton, SegmentedTabs } from '../layout/controls';
+import { AreaVisionCard } from './AreaVisionCard';
+import { PageBilingualPanel } from './PageBilingualPanel';
+import { StudyThread } from './StudyThread';
 import { TranslationActions, TranslationCard } from './TranslationCard';
 
-export function TranslatePanel() {
+export function TranslatePanel({ opened, pageNumber }: { opened?: OpenDocument; pageNumber?: number } = {}) {
+  const { t } = useI18n();
   const store = useTranslationActions();
-  const { history, query, result, pending, error } = useTranslationState();
+  const { history, query, result, pending, error, streamPreview, streamStopped, inspectorMode, visionResult } = useTranslationState();
   const [input, setInput] = useState('');
 
   return <section className="translate-panel">
-    <div className="translate-search-head">
-      <label htmlFor="manual-translation">Look up or translate</label>
-      <IconButton label="Translation settings" onClick={store.openSettings}><Settings2 /></IconButton>
-    </div>
-    <form className="translate-search" onSubmit={(event) => {
-      event.preventDefault();
-      store.lookup(input);
-    }}>
-      <textarea id="manual-translation" rows={2} value={input} placeholder="Enter a word or passage"
-        onChange={(event) => setInput(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            event.currentTarget.form?.requestSubmit();
-          }
-        }} />
-      <button type="submit" className="icon-button" title="Translate text" aria-label="Translate text" disabled={!input.trim()}>
-        <ArrowRight />
-      </button>
-    </form>
-    {query && <div className="inspector-translation">
-      <TranslationActions key={query} query={query} result={result} pending={pending} />
-      <TranslationCard query={query} result={result} pending={pending} error={error} />
+    {opened && <div className="translation-modes">
+      <SegmentedTabs name="translation-mode" ariaLabel={t('phase7.modeLabel')} tabs={[
+        { id: 'lookup', label: t('phase7.lookupTab'), icon: null },
+        { id: 'bilingual', label: t('phase7.pageTab'), icon: null },
+      ]} active={inspectorMode} setTab={store.setInspectorMode} />
     </div>}
-    {history.length > 0 && <section className="translation-history" aria-labelledby="translation-history-heading">
-      <h3 id="translation-history-heading">Lookup history</h3>
-      <ol>{history.map((entry) => <li key={entry.id}>
-        <button type="button" aria-current={result === entry.result ? 'true' : undefined}
-          onClick={() => store.showHistory(entry)}>
-          <strong>{entry.result.cleanedText}</strong>
-          {entry.result.summaryZh && <span dir="auto">{entry.result.summaryZh}</span>}
-        </button>
-      </li>)}</ol>
-    </section>}
+    <div id="translation-mode-panel" role={opened ? 'tabpanel' : undefined}
+      aria-labelledby={opened ? `translation-mode-tab-${inspectorMode}` : undefined}>
+      {opened && pageNumber && inspectorMode === 'bilingual' ? <PageBilingualPanel opened={opened} pageNumber={pageNumber} /> : <>
+        {visionResult && <AreaVisionCard result={visionResult} />}
+        <div className="translate-search-head">
+          <label htmlFor="manual-translation">{t('translate.heading')}</label>
+          <IconButton label={t('topbar.translationSettings')} onClick={store.openSettings}><Settings2 /></IconButton>
+        </div>
+        <form className="translate-search" onSubmit={(event) => {
+          event.preventDefault();
+          store.lookup(input);
+        }}>
+          <textarea id="manual-translation" rows={2} value={input} placeholder={t('translate.placeholder')}
+            onChange={(event) => setInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                event.currentTarget.form?.requestSubmit();
+              }
+            }} />
+          <button type="submit" className="icon-button" title={t('translate.submit')} aria-label={t('translate.submit')} disabled={!input.trim()}>
+            <ArrowRight />
+          </button>
+        </form>
+        {query && <div className="inspector-translation">
+          <TranslationActions key={`actions:${query}`} query={query} result={result} pending={pending} />
+          <TranslationCard query={query} result={result} pending={pending} error={error}
+            streamPreview={streamPreview} streamStopped={streamStopped} />
+          <StudyThread key={`study:${query}`} documentId={opened?.docMeta.id} pageNumber={pageNumber} />
+        </div>}
+        {history.length > 0 && <section className="translation-history" aria-labelledby="translation-history-heading">
+          <h3 id="translation-history-heading">{t('translate.historyHeading')}</h3>
+          <ol>{history.map((entry) => <li key={entry.id}>
+            <button type="button" aria-current={result === entry.result ? 'true' : undefined}
+              onClick={() => store.showHistory(entry)}>
+              <strong>{entry.result.cleanedText}</strong>
+              {entry.result.summaryZh && <span dir="auto">{entry.result.summaryZh}</span>}
+            </button>
+          </li>)}</ol>
+        </section>}
+      </>}
+    </div>
   </section>;
 }

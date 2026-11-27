@@ -77,28 +77,29 @@ describe('reader shortcut keys', () => {
 });
 
 describe('Keyboard shortcuts dialog', () => {
-  it('opens from the top bar, lists the shortcuts and colors, and closes via button, question mark, or native cancel', () => {
+  it('opens from the top bar, lists the shortcuts and colors, and closes via button, question mark, or native cancel', async () => {
     render(<App />);
     const trigger = screen.getByRole('button', { name: 'Keyboard shortcuts' });
     expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
     fireEvent.click(trigger);
-    const modal = () => screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
-    let dialog = within(modal());
+    const findModal = () => screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+    const modal = await findModal();
+    let dialog = within(modal);
     expect(dialog.getByRole('heading', { name: 'Navigation & view' })).toBeVisible();
     expect(dialog.getByRole('heading', { name: 'Translation & vocabulary' })).toBeVisible();
     expect(dialog.getByRole('heading', { name: 'Annotations' })).toBeVisible();
-    expect(Array.from(modal().querySelectorAll('kbd'), (node) => node.textContent)).toContain('?');
+    expect(Array.from(modal.querySelectorAll('kbd'), (node) => node.textContent)).toContain('?');
     expect(dialog.getByRole('list', { name: 'Highlight colors by key' })).toHaveTextContent(/1 Amber.*5 Violet/);
     fireEvent.click(dialog.getByRole('button', { name: 'Close keyboard shortcuts' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: '?', shiftKey: true });
-    dialog = within(modal());
+    dialog = within(await findModal());
     fireEvent.keyDown(dialog.getByRole('button', { name: 'Close keyboard shortcuts' }), { key: '?' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: '/', shiftKey: true });
-    fireEvent(modal(), new Event('cancel', { cancelable: true }));
+    fireEvent(await findModal(), new Event('cancel', { cancelable: true }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

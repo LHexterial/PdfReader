@@ -1,15 +1,77 @@
-import type { AnnotationRecord, VocabEntry } from '../../types';
+import type { AnnotationColor, AnnotationRecord, VocabEntry } from '../../types';
 import { annotationColors, annotationLabels } from '../pdf/annotationStyles';
+
+export type MarkdownExportPreset = 'standard' | 'obsidian' | 'outline';
 
 const lines = (text: string) => text.split(/\r\n?|\n/);
 const inline = (text: string) => lines(text).join(' ').replace(/[\\`*_{}\[\]<>#!|~]/g, '\\$&');
 const quote = (text: string) => lines(text).map((line) => line ? `> ${inline(line)}` : '>').join('\n');
 const finish = (sections: string[]) => sections.join('\n\n') + '\n';
 
-export function exportAnnotationsMarkdown(docName: string, annotations: readonly AnnotationRecord[]): string {
+const obsidianCalloutByColor: Record<AnnotationColor, string> = {
+  amber: 'quote',
+  mint: 'tip',
+  sky: 'info',
+  rose: 'important',
+  violet: 'abstract',
+};
+
+function yamlString(value: string) {
+  return JSON.stringify(lines(value).join(' '));
+}
+
+export function exportAnnotationsMarkdown(
+  docName: string,
+  annotations: readonly AnnotationRecord[],
+  preset: MarkdownExportPreset = 'standard',
+): string {
+  const ordered = [...annotations].sort((a, b) => a.pageNumber - b.pageNumber || a.createdAt - b.createdAt);
+
+  if (preset === 'obsidian') {
+    const sections = [
+      [
+        '---',
+        `title: ${yamlString(docName)}`,
+        'source: LexiPDF',
+        `exported_at: ${new Date().toISOString()}`,
+        `annotations: ${ordered.length}`,
+        'tags:',
+        '  - pdf-notes',
+        '---',
+      ].join('\n'),
+      `# ${inline(docName)}`,
+    ];
+    for (const note of ordered) {
+      const callout = obsidianCalloutByColor[note.color];
+      const title = `Page ${note.pageNumber} · ${annotationLabels[note.kind]} (${annotationColors[note.color].label})`;
+      const body: string[] = [`> [!${callout}] ${title}`];
+      if (note.quote.trim()) {
+        for (const line of lines(note.quote.trim())) body.push(line ? `> ${inline(line)}` : '>');
+      }
+      if (note.comment.trim()) {
+        if (note.quote.trim()) body.push('>');
+        for (const line of lines(note.comment.trim())) body.push(line ? `> ${line}` : '>');
+      }
+      body.push(`> #p${note.pageNumber}`);
+      sections.push(body.join('\n'));
+    }
+    return finish(sections);
+  }
+
+  if (preset === 'outline') {
+    const sections = [`# ${inline(docName)}`];
+    const items = ordered.map((note) => {
+      const parts: string[] = [`**p.${note.pageNumber}** (${annotationLabels[note.kind]})`];
+      if (note.quote.trim()) parts.push(`"${inline(note.quote.trim())}"`);
+      if (note.comment.trim()) parts.push(`— ${lines(note.comment.trim()).join(' ')}`);
+      return `- ${parts.join(' ')}`;
+    });
+    if (items.length) sections.push(items.join('\n'));
+    return finish(sections);
+  }
+
   const sections = [`# Notes for ${inline(docName)}`];
   let pageNumber = 0;
-  const ordered = [...annotations].sort((a, b) => a.pageNumber - b.pageNumber || a.createdAt - b.createdAt);
   for (const note of ordered) {
     if (note.pageNumber !== pageNumber) {
       pageNumber = note.pageNumber;

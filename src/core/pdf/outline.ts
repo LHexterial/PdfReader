@@ -3,9 +3,11 @@ import type { OutlineItem } from '../../types';
 
 type PdfOutlineEntry = NonNullable<Awaited<ReturnType<PDFDocumentProxy['getOutline']>>>[number];
 
-async function resolveDestination(doc: PDFDocumentProxy, dest: PdfOutlineEntry['dest']) {
+export async function resolveDestination(doc: PDFDocumentProxy, dest: unknown): Promise<number | null> {
   try {
-    const explicit = typeof dest === 'string' ? await doc.getDestination(dest) : dest;
+    const explicit = typeof dest === 'string'
+      ? await doc.getDestination(dest)
+      : (Array.isArray(dest) ? dest : null);
     const target: unknown = explicit?.[0];
     let index: number;
     if (typeof target === 'number') {

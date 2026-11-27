@@ -1,9 +1,8 @@
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import {
-  decodePDFRawStream, degrees, PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream,
+  degrees, PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream,
 } from 'pdf-lib';
-import type { PDFPage } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { describe, expect, it } from 'vitest';
 import { denormalizeRect, normalizedRectToPdfBox } from '../src/core/pdf/annotationCoords';
@@ -50,14 +49,6 @@ describe('annotation coordinates', () => {
   });
 });
 
-function content(page: PDFPage) {
-  const contents = page.node.Contents();
-  if (!(contents instanceof PDFArray)) throw new Error('Expected PDF content streams');
-  return contents.asArray().map((ref) => page.doc.context.lookup(ref))
-    .filter((object): object is PDFRawStream => object instanceof PDFRawStream)
-    .map((stream) => new TextDecoder().decode(decodePDFRawStream(stream).decode())).join('\n');
-}
-
 function note(pageNumber: number, kind: AnnotationRecord['kind'], color: AnnotationRecord['color'],
   rect: NormalizedRect, comment = ''): AnnotationRecord {
   return { id: `${pageNumber}-${kind}`, documentId: 'fixture', pageNumber, kind, color, rects: [rect],
@@ -100,16 +91,24 @@ describe('annotated PDF export', () => {
     const reopened = await PDFDocument.load(exported, { updateMetadata: false });
     expect(reopened.getTitle()).toBe('Original title');
     expect(reopened.getPageCount()).toBe(4);
-    const operators = content(reopened.getPage(0));
-    expect(operators).toContain('1 0 0 1 60 180 cm'); // Highlight lower-left.
-    expect(operators).toContain('80 40 l'); // Highlight width and height.
-    expect(operators).toContain('60 180 m\n140 180 l'); // Underline.
-    expect(operators).toContain('60 200 m\n140 200 l'); // Strikethrough.
-    expect(operators).toContain('1.5 w');
-    expect(operators).toContain('1 0 0 1 100 220 cm'); // Area.
-    expect(operators).toContain('1 0 0 1 180 124 cm'); // Printed sticky marker.
     expect(reopened.getPage(0).node.Annots()?.asArray().map((ref) => reopened.context.lookup(ref, PDFDict)
-      .lookup(PDFName.of('Subtype'), PDFName).asString())).toEqual(['/Link', '/Text', '/Text', '/Text']);
+      .lookup(PDFName.of('Subtype'), PDFName).asString())).toEqual([
+      '/Link', '/Highlight', '/Text', '/Underline', '/StrikeOut', '/Square',
+    ]);
+
+    const page0Annots = reopened.getPage(0).node.Annots()!.asArray()
+      .map((ref) => reopened.context.lookup(ref, PDFDict));
+    const page0Highlight = page0Annots.find((dict) =>
+      dict.lookupMaybe(PDFName.of('NM'), PDFHexString)?.decodeText() === '1-highlight')!;
+    expect(page0Highlight.lookup(PDFName.of('Rect'), PDFArray).asRectangle()).toEqual({
+      x: 60, y: 180, width: 80, height: 40,
+    });
+    expect(page0Highlight.lookup(PDFName.of('AP'), PDFDict).lookup(PDFName.of('N'))).toBeInstanceOf(PDFRawStream);
+    const page0Area = page0Annots.find((dict) =>
+      dict.lookupMaybe(PDFName.of('NM'), PDFHexString)?.decodeText() === '1-area')!;
+    expect(page0Area.lookup(PDFName.of('Rect'), PDFArray).asRectangle()).toEqual({
+      x: 100, y: 220, width: 80, height: 40,
+    });
 
     const packageDirectory = dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'));
     const task = getDocument({ data: exported.slice(), standardFontDataUrl: join(packageDirectory, 'standard_fonts') + '/' });
@@ -133,8 +132,8 @@ describe('annotated PDF export', () => {
           expect.objectContaining({ subtype: 'Text', titleObj: expect.objectContaining({ str: 'LexiPDF' }),
             contentsObj: expect.objectContaining({ str: `便签 ${index + 1} 📝` }) }),
           ...(index === 0 ? [expect.objectContaining({ subtype: 'Link', dest: expect.any(Array) }),
-            expect.objectContaining({ contentsObj: expect.objectContaining({ str: '高亮评论' }) }),
-            expect.objectContaining({ contentsObj: expect.objectContaining({ str: '框选说明' }) })] : []),
+            expect.objectContaining({ subtype: 'Highlight', contentsObj: expect.objectContaining({ str: '高亮评论' }) }),
+            expect.objectContaining({ subtype: 'Square', contentsObj: expect.objectContaining({ str: '框选说明' }) })] : []),
         ]));
 
         // Compare the highlight and note anchors against the real viewer transform, including
@@ -142,7 +141,11 @@ describe('annotated PDF export', () => {
         const [left, bottom, right, top] = page.view;
         const x = left + (right - left) * canonical.x;
         const y = top - (top - bottom) * (canonical.y + canonical.height);
-        expect(content(parsed)).toContain(`1 0 0 1 ${x} ${y} cm`);
+        const highlightAnnot = annotations.asArray().map((ref) => reopened.context.lookup(ref, PDFDict)).find((dict) =>
+          dict.lookupMaybe(PDFName.of('NM'), PDFHexString)?.decodeText() === `${index + 1}-highlight`)!;
+        const hlRect = highlightAnnot.lookup(PDFName.of('Rect'), PDFArray).asRectangle();
+        expect(hlRect.x).toBeCloseTo(x, 4);
+        expect(hlRect.y).toBeCloseTo(y, 4);
         const viewport = page.getViewport({ scale: 1.25, rotation: rotation + 90 });
         const point = viewport.convertToViewportPoint(coords.x, coords.y + coords.height);
         const shown = denormalizeRect(anchor, rotation + 90);

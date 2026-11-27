@@ -21,7 +21,7 @@ export const defaultTranslationSettings: TranslationSettings = {
   targetLang: 'zh-CN',
   autoPopupOnSelect: true,
   enableOnlineFallback: true,
-  ai: { enabled: false, baseUrl: '', apiKey: '', model: '' },
+  ai: { enabled: false, baseUrl: '', apiKey: '', model: '', visionModel: '', streaming: true },
 };
 
 export function targetLanguageName(code: string) {

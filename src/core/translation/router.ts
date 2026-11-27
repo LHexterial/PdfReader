@@ -15,9 +15,10 @@ export interface TranslationRequest {
   refresh?: boolean;
 }
 
-interface TranslationObserver {
+export interface TranslationObserver {
   onResult: (result: TranslationResult) => void;
   onIssue?: (message: string) => void;
+  onStreamPreview?: (preview: string) => void;
 }
 
 const CACHE_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
@@ -170,7 +171,8 @@ export class TranslationRouter {
         const key = JSON.stringify(['ai-v1', settings.targetLang, aiEndpoint(settings.ai.baseUrl),
           settings.ai.model.trim(), cleanedText, contextSentence ?? '']);
         ai = await resolveTier(key, true, async () => ({
-          ...common, ...await translateWithAi(settings.ai, cleanedText, contextSentence ?? '', settings.targetLang, signal),
+          ...common, ...await translateWithAi(settings.ai, cleanedText, contextSentence ?? '', settings.targetLang, signal,
+            observer.onStreamPreview),
           source: 'ai',
         }));
         if (ai) publish();

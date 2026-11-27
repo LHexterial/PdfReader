@@ -29,6 +29,53 @@ export interface AiProviderConfig {
   baseUrl: string;
   apiKey: string;
   model: string;
+  /** Dedicated model for area recognition. Defaults to the primary model. */
+  visionModel?: string;
+  /** Defaults to true for settings saved before streaming was introduced. */
+  streaming?: boolean;
+}
+
+export type StudyPromptPreset = 'grammar' | 'explain' | 'expressions';
+
+export interface StudyTurn {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  preset?: StudyPromptPreset;
+  pending?: boolean;
+  error?: string;
+}
+
+export interface PageParagraph {
+  id: string;
+  pageNumber: number;
+  index: number;
+  text: string;
+  rect: NormalizedRect;
+}
+
+export interface ParagraphTranslation {
+  paragraphId: string;
+  translatedText: string;
+  source: 'ai' | 'online-mt' | 'cache';
+  pending?: boolean;
+  error?: string;
+}
+
+export type VisionTaskMode = 'auto' | 'formula' | 'ocr-chart';
+
+export interface AreaVisionResult {
+  id: string;
+  documentId: string;
+  pageNumber: number;
+  rect: NormalizedRect;
+  mode: VisionTaskMode;
+  imageDataUrl: string;
+  content: string;
+  latex?: string;
+  annotationId?: string;
+  pending: boolean;
+  error?: string;
 }
 
 export interface TranslationSettings {

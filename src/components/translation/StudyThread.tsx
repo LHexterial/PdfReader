@@ -1,0 +1,72 @@
+import { useState } from 'react';
+import { ArrowRight } from 'lucide-react';
+import { useI18n } from '../../i18n';
+import { useAnnotationActions } from '../../store/useAnnotationStore';
+import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
+import type { StudyPromptPreset } from '../../types';
+import { StudyResponse, StudyResultActions } from './StudyResult';
+
+const studyPrompts: Record<StudyPromptPreset, string> = {
+  grammar: 'Break down the sentence grammar: identify the main clause, subordinate clauses, and how modifiers attach. Use the context sentence if the selected text is only a fragment.',
+  explain: 'Explain the meaning of the selected text in its PDF context, including relevant technical terms, figures of speech, or background when supported by the excerpt.',
+  expressions: 'Identify idiomatic alternatives, academic collocations, and reusable sentence patterns for the selected text. Give concise examples.',
+};
+
+export function StudyThread({ documentId, pageNumber }: { documentId?: string; pageNumber?: number }) {
+  const { t } = useI18n();
+  const store = useTranslationActions();
+  const { studyTurns, studyPending, query, activeSelection } = useTranslationState();
+  const annotations = useAnnotationActions();
+  const [input, setInput] = useState('');
+
+  return <section className="study-thread" aria-labelledby="study-thread-title">
+    <header className="study-section-head">
+      <h3 id="study-thread-title">{t('phase7.studyHeading')}</h3>
+      {studyTurns.length > 0 && <button className="button secondary" type="button" onClick={store.clearStudyThread}>
+        {t('phase7.clearStudy')}
+      </button>}
+    </header>
+    <div className="study-chips" role="group" aria-label={t('phase7.studyPresets')}>
+      {(Object.keys(studyPrompts) as StudyPromptPreset[]).map((preset) =>
+        <button className="study-chip" type="button" key={preset} disabled={studyPending}
+          onClick={() => void store.askFollowUp(studyPrompts[preset], preset)}>
+          {t(`phase7.${preset}`)}
+        </button>)}
+    </div>
+    {studyTurns.length > 0 && <ol className="study-turns">
+      {studyTurns.map((turn) => <li key={turn.id} data-role={turn.role}>
+        <span className="study-turn-role">{t(turn.role === 'user' ? 'phase7.question' : 'phase7.answer')}</span>
+        {turn.content && <StudyResponse content={turn.preset ? t(`phase7.${turn.preset}`) : turn.content} />}
+        {turn.pending && <p className="translation-pending" role="status">{t('phase7.generating')}</p>}
+        {turn.error && <p className="translation-feedback" role="status">{t(turn.error === 'stopped'
+          ? 'phase7.stopped' : turn.error === 'configuration' ? 'phase7.configureAi' : 'phase7.studyFailed')}</p>}
+        {turn.role === 'assistant' && !turn.pending && turn.content && <StudyResultActions content={turn.content}
+          saveLabel="phase7.savePageNote" save={documentId && pageNumber ? async () => {
+            const selectedRect = activeSelection?.pageNumber === pageNumber ? activeSelection.normalizedRects[0] : undefined;
+            const { x, y } = selectedRect ?? { x: .12, y: .12 };
+            return Boolean(await annotations.create({
+              documentId, pageNumber, kind: 'note', color: annotations.getSnapshot().activeColor,
+              rects: [{ x, y, width: 0, height: 0 }], quote: query, comment: turn.content,
+            }));
+          } : undefined} />}
+      </li>)}
+    </ol>}
+    <form className="translate-search follow-up-input" onSubmit={(event) => {
+      event.preventDefault();
+      if (!input.trim() || studyPending) return;
+      void store.askFollowUp(input);
+      setInput('');
+    }}>
+      <textarea rows={2} aria-label={t('phase7.followUp')} placeholder={t('phase7.followUpPlaceholder')}
+        value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => {
+          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            event.currentTarget.form?.requestSubmit();
+          }
+        }} />
+      <button type="submit" className="icon-button" aria-label={t('phase7.sendFollowUp')}
+        title={t('phase7.sendFollowUp')} disabled={studyPending || !input.trim()}><ArrowRight /></button>
+    </form>
+    {studyPending && <button className="button secondary" type="button" onClick={store.stop}>{t('phase7.stop')}</button>}
+  </section>;
+}

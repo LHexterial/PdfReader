@@ -90,8 +90,9 @@ describe('version 1 migration', () => {
       legacy.close();
       const migrated = await import('../src/core/storage/db');
       const db = await migrated.getDatabase();
-      expect(db.version).toBe(2);
+      expect(db.version).toBe(3);
       expect(db.objectStoreNames.contains('customDict')).toBe(true);
+      expect(db.objectStoreNames.contains('bookmarks')).toBe(true);
       expect(await migrated.readerStorage.getDocumentBytes('paper')).toEqual(Uint8Array.of(1, 2, 3));
       expect(await migrated.readerStorage.listDocuments()).toMatchObject([{ id: 'paper', lastPage: 7 }]);
       expect(await db.get('annotations', 'note')).toEqual({ page: 7 });

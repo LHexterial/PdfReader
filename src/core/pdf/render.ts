@@ -1,5 +1,8 @@
 import type { PDFPageProxy } from 'pdfjs-dist';
 
+// Matches PDF.js AnnotationMode.ENABLE_FORMS without requiring runtime enum import in mocked tests.
+const ANNOTATION_MODE_ENABLE_FORMS = 2;
+
 export function rasterSize(width: number, height: number, dpr: number) {
   // Guard Canvas limits for unusually large PDFs while retaining native DPR for normal pages.
   const density = Math.min(dpr, 16_384 / Math.max(width, height), Math.sqrt(33_554_432 / (width * height)));
@@ -13,6 +16,7 @@ export function renderBitmap(
   canvas: HTMLCanvasElement,
   viewport: ReturnType<PDFPageProxy['getViewport']>,
   dpr: number,
+  suppressMarkupAnnotations = false,
 ) {
   const { pixelWidth, pixelHeight, scaleX, scaleY } = rasterSize(viewport.width, viewport.height, dpr);
   canvas.width = pixelWidth;
@@ -22,6 +26,7 @@ export function renderBitmap(
     viewport,
     transform: [scaleX, 0, 0, scaleY, 0, 0],
     background: '#ffffff',
+    ...(suppressMarkupAnnotations ? { annotationMode: ANNOTATION_MODE_ENABLE_FORMS } : {}),
   });
 }
 

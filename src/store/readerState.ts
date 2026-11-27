@@ -2,8 +2,10 @@ import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { IndexedMatch } from '../core/pdf/search';
 import type { PageGeometry } from '../core/pdf/document';
 import type { NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences } from '../types';
+import { createHistory, pushHistory, stepHistory } from './navigationHistory';
+import type { NavigationHistory } from './navigationHistory';
 
-export type LeftTab = 'outline' | 'thumbnails' | 'search';
+export type LeftTab = 'outline' | 'thumbnails' | 'bookmarks' | 'search';
 export type RightTab = 'translate' | 'annotations' | 'vocab';
 
 export interface PageTarget {
@@ -29,6 +31,7 @@ export const DEFAULT_PREFERENCES: ReaderPreferences = {
   darkPdfInvert: true,
   leftSidebarOpen: true,
   rightInspectorOpen: true,
+  locale: 'auto',
 };
 
 const emptySearch = {
@@ -39,17 +42,33 @@ const emptySearch = {
   searchError: null as string | null,
 };
 
-type SearchState = typeof emptySearch;
+export type SearchState = typeof emptySearch;
+
+export interface ReaderTab {
+  tabId: string;
+  documentId: string;
+  docMeta: PdfDocumentMeta;
+  currentPage: number;
+  effectiveScale: number;
+  search: SearchState;
+  history: NavigationHistory;
+  runtime: OpenDocument | null;
+  lastActiveAt: number;
+}
 
 export interface ReaderState extends SearchState {
   opened: OpenDocument | null;
+  tabs: ReaderTab[];
+  activeTabId: string | null;
+  history: NavigationHistory;
   preferences: ReaderPreferences;
   preferencesReady: boolean;
   currentPage: number;
   effectiveScale: number;
-  navigation: { sequence: number; matchId: string | null; rect?: NormalizedRect };
+  navigation: { sequence: number; matchId: string | null; rect?: NormalizedRect; pulsePage?: number };
   leftTab: LeftTab;
   rightTab: RightTab;
+  inspectorOverlay?: boolean;
   loading: string | null;
   error: string | null;
 }
@@ -58,6 +77,9 @@ export function initialState(preferences = DEFAULT_PREFERENCES): ReaderState {
   return {
     ...emptySearch,
     opened: null,
+    tabs: [],
+    activeTabId: null,
+    history: createHistory(1),
     preferences,
     preferencesReady: false,
     currentPage: 1,
@@ -75,20 +97,83 @@ type Action =
   | { type: 'preferences'; patch: Partial<ReaderPreferences> }
   | { type: 'opening'; name: string }
   | { type: 'opened'; document: OpenDocument; target?: PageTarget }
+  | { type: 'switch-tab'; tabId: string; runtime?: OpenDocument; target?: PageTarget }
+  | { type: 'close-tab'; tabId: string }
+  | { type: 'evict-runtime'; tabIds: string[] }
+  | { type: 'doc-meta'; id: string; patch: Partial<PdfDocumentMeta> }
   | { type: 'cancel' }
-  | { type: 'closed' }
+  | { type: 'closed'; all?: boolean }
   | { type: 'error'; message: string | null }
-  | { type: 'go'; page: number; rect?: NormalizedRect }
+  | { type: 'go'; page: number; rect?: NormalizedRect; pulse?: boolean }
+  | { type: 'history-step'; delta: -1 | 1 }
   | { type: 'visible'; page: number }
   | { type: 'scale'; scale: number }
   | { type: 'left-tab'; tab: LeftTab }
-  | { type: 'right-tab'; tab: RightTab; open?: boolean }
+  | { type: 'right-tab'; tab: RightTab; open?: boolean; overlay?: boolean }
   | { type: 'query'; query: string }
   | { type: 'results'; query: string; instance: number; matches: IndexedMatch[]; error?: string }
   | { type: 'match'; index: number };
 
 export function clampPage(page: number, count: number) {
   return Number.isFinite(page) ? Math.min(Math.max(1, Math.trunc(page)), Math.max(1, count)) : 1;
+}
+
+function snapshotSearch(state: ReaderState): SearchState {
+  return {
+    searchQuery: state.searchQuery,
+    searchMatches: state.searchMatches,
+    activeMatchIndex: state.activeMatchIndex,
+    isSearching: state.isSearching,
+    searchError: state.searchError,
+  };
+}
+
+function syncActiveTab(state: ReaderState, override?: Partial<ReaderTab>): ReaderTab[] {
+  if (!state.activeTabId) return state.tabs;
+  return state.tabs.map((tab) => {
+    if (tab.tabId !== state.activeTabId) return tab;
+    return {
+      ...tab,
+      currentPage: state.currentPage,
+      effectiveScale: state.effectiveScale,
+      search: snapshotSearch(state),
+      history: state.history,
+      runtime: state.opened,
+      ...override,
+    };
+  });
+}
+
+function activateTab(state: ReaderState, tabs: ReaderTab[], targetTab: ReaderTab, target?: PageTarget): ReaderState {
+  const numPages = targetTab.docMeta.numPages;
+  const nextPage = target ? clampPage(target.page, numPages) : clampPage(targetTab.currentPage, numPages);
+  const nextHistory = target
+    ? pushHistory(targetTab.history, targetTab.currentPage, nextPage, target.rect)
+    : targetTab.history;
+  const now = Date.now();
+  const updatedTabs = tabs.map((tab) =>
+    tab.tabId === targetTab.tabId
+      ? { ...targetTab, currentPage: nextPage, history: nextHistory, lastActiveAt: now }
+      : tab,
+  );
+  return {
+    ...state,
+    ...targetTab.search,
+    tabs: updatedTabs,
+    activeTabId: targetTab.tabId,
+    opened: targetTab.runtime,
+    history: nextHistory,
+    preferences: { ...state.preferences, scale: targetTab.effectiveScale },
+    effectiveScale: targetTab.effectiveScale,
+    currentPage: nextPage,
+    navigation: {
+      sequence: state.navigation.sequence + 1,
+      matchId: null,
+      ...(target?.rect ? { rect: target.rect } : {}),
+    },
+    loading: null,
+    error: null,
+  };
 }
 
 export function readerReducer(state: ReaderState, action: Action): ReaderState {
@@ -100,41 +185,190 @@ export function readerReducer(state: ReaderState, action: Action): ReaderState {
         preferencesReady: true,
       };
     case 'preferences':
-      return { ...state, preferences: { ...state.preferences, ...action.patch } };
+      return {
+        ...state,
+        preferences: { ...state.preferences, ...action.patch },
+        ...(action.patch.rightInspectorOpen === false ? { inspectorOverlay: false } : {}),
+      };
     case 'opening':
       return { ...state, loading: action.name, error: null };
     case 'opened': {
       const { docMeta } = action.document;
+      const savedTabs = syncActiveTab(state);
+      const existing = savedTabs.find((tab) => tab.documentId === docMeta.id);
+      const scale = docMeta.scale ?? state.preferences.scale;
+      if (existing) {
+        const nextPage = action.target
+          ? clampPage(action.target.page, docMeta.numPages)
+          : clampPage(existing.currentPage, docMeta.numPages);
+        const refreshed: ReaderTab = {
+          ...existing,
+          docMeta,
+          runtime: action.document,
+          effectiveScale: scale,
+          currentPage: nextPage,
+          search: emptySearch,
+          lastActiveAt: Date.now(),
+        };
+        return activateTab(state, savedTabs, refreshed, action.target);
+      }
+      const initialPage = clampPage(action.target?.page ?? docMeta.lastPage, docMeta.numPages);
+      const newTab: ReaderTab = {
+        tabId: `tab-${docMeta.id}`,
+        documentId: docMeta.id,
+        docMeta,
+        currentPage: initialPage,
+        effectiveScale: scale,
+        search: emptySearch,
+        history: createHistory(initialPage),
+        runtime: action.document,
+        lastActiveAt: Date.now(),
+      };
       return {
         ...state,
         ...emptySearch,
+        tabs: [...savedTabs, newTab],
+        activeTabId: newTab.tabId,
         opened: action.document,
-        preferences: { ...state.preferences, scale: docMeta.scale ?? state.preferences.scale },
-        effectiveScale: docMeta.scale ?? state.preferences.scale,
-        currentPage: clampPage(action.target?.page ?? docMeta.lastPage, docMeta.numPages),
-        navigation: { sequence: state.navigation.sequence + 1, matchId: null,
-          ...(action.target?.rect && { rect: action.target.rect }) },
+        history: newTab.history,
+        preferences: { ...state.preferences, scale },
+        effectiveScale: scale,
+        currentPage: initialPage,
+        navigation: {
+          sequence: state.navigation.sequence + 1,
+          matchId: null,
+          ...(action.target?.rect && { rect: action.target.rect }),
+        },
         loading: null,
         error: null,
       };
     }
-    case 'cancel':
-      return { ...state, loading: null };
-    case 'closed':
-      return { ...state, ...emptySearch, opened: null, currentPage: 1, loading: null, error: null };
-    case 'error':
-      return { ...state, error: action.message, loading: null };
-    case 'go':
+    case 'switch-tab': {
+      const savedTabs = syncActiveTab(state);
+      const targetTab = savedTabs.find((tab) => tab.tabId === action.tabId);
+      if (!targetTab) return state;
+      const hydrated: ReaderTab = action.runtime
+        ? { ...targetTab, runtime: action.runtime, docMeta: action.runtime.docMeta }
+        : targetTab;
+      return activateTab(state, savedTabs, hydrated, action.target);
+    }
+    case 'close-tab': {
+      const savedTabs = syncActiveTab(state);
+      const index = savedTabs.findIndex((tab) => tab.tabId === action.tabId);
+      if (index < 0) return state;
+      const remaining = savedTabs.filter((tab) => tab.tabId !== action.tabId);
+      if (state.activeTabId !== action.tabId) {
+        return { ...state, tabs: remaining };
+      }
+      if (!remaining.length) {
+        return {
+          ...state,
+          ...emptySearch,
+          tabs: [],
+          activeTabId: null,
+          opened: null,
+          history: createHistory(1),
+          currentPage: 1,
+          loading: null,
+          error: null,
+        };
+      }
+      const nextTab = remaining[Math.min(index, remaining.length - 1)];
+      return activateTab(state, remaining, nextTab);
+    }
+    case 'evict-runtime': {
+      if (!action.tabIds.length) return state;
+      const evicted = new Set(action.tabIds);
       return {
         ...state,
-        currentPage: clampPage(action.page, state.opened?.docMeta.numPages ?? 1),
-        navigation: { sequence: state.navigation.sequence + 1, matchId: null,
-          ...(action.rect && { rect: action.rect }) },
+        tabs: state.tabs.map((tab) => (evicted.has(tab.tabId) && tab.tabId !== state.activeTabId
+          ? { ...tab, runtime: null }
+          : tab)),
       };
-    case 'visible':
-      return action.page === state.currentPage ? state : { ...state, currentPage: action.page };
-    case 'scale':
-      return action.scale === state.effectiveScale ? state : { ...state, effectiveScale: action.scale };
+    }
+    case 'doc-meta': {
+      const tabs = state.tabs.map((tab) => {
+        if (tab.documentId !== action.id) return tab;
+        const nextMeta = { ...tab.docMeta, ...action.patch };
+        return {
+          ...tab,
+          docMeta: nextMeta,
+          runtime: tab.runtime ? { ...tab.runtime, docMeta: nextMeta } : null,
+        };
+      });
+      const opened = state.opened && state.opened.docMeta.id === action.id
+        ? { ...state.opened, docMeta: { ...state.opened.docMeta, ...action.patch } }
+        : state.opened;
+      return { ...state, tabs, opened };
+    }
+    case 'cancel':
+      return { ...state, loading: null };
+    case 'closed': {
+      if (action.all || !state.activeTabId) {
+        return {
+          ...state,
+          ...emptySearch,
+          tabs: [],
+          activeTabId: null,
+          opened: null,
+          history: createHistory(1),
+          currentPage: 1,
+          loading: null,
+          error: null,
+        };
+      }
+      return readerReducer(state, { type: 'close-tab', tabId: state.activeTabId });
+    }
+    case 'error':
+      return { ...state, error: action.message, loading: null };
+    case 'go': {
+      const nextPage = clampPage(action.page, state.opened?.docMeta.numPages ?? 1);
+      const nextHistory = pushHistory(state.history, state.currentPage, nextPage, action.rect);
+      return {
+        ...state,
+        currentPage: nextPage,
+        history: nextHistory,
+        tabs: syncActiveTab(state, { currentPage: nextPage, history: nextHistory }),
+        navigation: {
+          sequence: state.navigation.sequence + 1,
+          matchId: null,
+          ...(action.rect && { rect: action.rect }),
+          ...(action.rect && action.pulse && { pulsePage: nextPage }),
+        },
+      };
+    }
+    case 'history-step': {
+      const stepped = stepHistory(state.history, action.delta);
+      if (!stepped) return state;
+      const nextPage = clampPage(stepped.entry.page, state.opened?.docMeta.numPages ?? 1);
+      return {
+        ...state,
+        currentPage: nextPage,
+        history: stepped.history,
+        tabs: syncActiveTab(state, { currentPage: nextPage, history: stepped.history }),
+        navigation: {
+          sequence: state.navigation.sequence + 1,
+          matchId: null,
+          ...(stepped.entry.rect ? { rect: stepped.entry.rect } : {}),
+        },
+      };
+    }
+    case 'visible': {
+      if (action.page === state.currentPage) return state;
+      return {
+        ...state,
+        currentPage: action.page,
+        tabs: syncActiveTab(state, { currentPage: action.page }),
+      };
+    }
+    case 'scale': {
+      if (action.scale === state.effectiveScale) return state;
+      return {
+        ...state,
+        effectiveScale: action.scale,
+        tabs: syncActiveTab(state, { effectiveScale: action.scale }),
+      };
+    }
     case 'left-tab':
       return {
         ...state,
@@ -148,6 +382,7 @@ export function readerReducer(state: ReaderState, action: Action): ReaderState {
       return {
         ...state,
         rightTab: action.tab,
+        ...(action.open && !state.preferences.rightInspectorOpen ? { inspectorOverlay: action.overlay } : {}),
         preferences: action.open && !state.preferences.rightInspectorOpen
           ? { ...state.preferences, rightInspectorOpen: true }
           : state.preferences,
@@ -163,10 +398,13 @@ export function readerReducer(state: ReaderState, action: Action): ReaderState {
     case 'match': {
       const match = state.searchMatches[action.index];
       if (!match) return state;
+      const nextHistory = pushHistory(state.history, state.currentPage, match.pageNumber);
       return {
         ...state,
         activeMatchIndex: action.index,
         currentPage: match.pageNumber,
+        history: nextHistory,
+        tabs: syncActiveTab(state, { currentPage: match.pageNumber, history: nextHistory }),
         navigation: { sequence: state.navigation.sequence + 1, matchId: match.id },
       };
     }

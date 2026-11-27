@@ -1,11 +1,13 @@
 import type { ButtonHTMLAttributes } from 'react';
-import { annotationColors } from '../../core/pdf/annotationStyles';
+import { annotationColorLabel, useI18n } from '../../i18n';
 import type { AnnotationColor } from '../../types';
 import { IconButton } from '../layout/controls';
 
-export function ColorDot({ color, label = annotationColors[color].label, ...props }:
+export function ColorDot({ color, label, ...props }:
   ButtonHTMLAttributes<HTMLButtonElement> & { color: AnnotationColor; label?: string }) {
-  return <IconButton className="annotation-color-button" label={label} data-color={color} {...props}>
+  const { locale } = useI18n();
+  return <IconButton className="annotation-color-button" label={label ?? annotationColorLabel(locale, color)}
+    data-color={color} {...props}>
     <span className="annotation-color-dot" aria-hidden="true" />
   </IconButton>;
 }

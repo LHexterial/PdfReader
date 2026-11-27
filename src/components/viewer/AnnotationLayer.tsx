@@ -2,8 +2,10 @@ import { useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import { MessageSquare } from 'lucide-react';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
+import { useI18n } from '../../i18n';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
 import { useAnnotationEditor } from '../../store/useAnnotationEditor';
+import { useAreaRecognition } from '../../store/useAreaRecognition';
 import type { AnnotationColor, NormalizedRect } from '../../types';
 import { normalizeSelectionRect } from '../../utils/selection';
 import { IconButton } from '../layout/controls';
@@ -16,10 +18,13 @@ interface LayerProps {
 }
 
 export function AnnotationLayer({ documentId, pageNumber, rotation }: LayerProps) {
+  const { t } = useI18n();
   const { documentId: currentId, annotations, activeTool, ready, activeColor, focusedAnnotationId, focusSequence } =
     useAnnotationStore();
   const actions = useAnnotationActions();
   const edit = useAnnotationEditor();
+  const recognizeArea = useAreaRecognition();
+  const placementKind = activeTool === 'area-ai' ? 'area' : activeTool;
   if (currentId !== documentId) return null;
   const notes = annotations.filter((note) => note.pageNumber === pageNumber);
   return <>
@@ -39,16 +44,21 @@ export function AnnotationLayer({ documentId, pageNumber, rotation }: LayerProps
         return <IconButton key={note.id} className="annotation-marker" data-color={note.color}
           style={{ left: `clamp(10px, ${(x + width) * 100}%, calc(100% - 10px))`,
             top: `clamp(10px, ${y * 100}%, calc(100% - 10px))` }}
-          label={note.kind === 'note' ? 'Edit sticky note' : 'Edit annotation comment'}
+          label={note.kind === 'note' ? t('annot.editSticky') : t('annot.editComment')}
           tabIndex={activeTool === 'select' ? undefined : -1} onClick={() => edit(note)}><MessageSquare /></IconButton>;
       })}
     </div>
-    {ready && activeTool !== 'select' && <PagePlacement key={activeTool} tool={activeTool} color={activeColor}
+    {ready && placementKind !== 'select' && <PagePlacement key={activeTool} tool={placementKind} color={activeColor}
       rotation={rotation} onPlace={(rect) => {
         actions.setTool('select');
         void actions.create({
-          documentId, pageNumber, kind: activeTool, color: activeColor, rects: [rect], quote: '', comment: '',
-        }).then((record) => { if (record) edit(record); });
+          documentId, pageNumber, kind: placementKind, color: activeColor, rects: [rect], quote: '', comment: '',
+        }).then((record) => {
+          if (!record) return;
+          if (activeTool === 'area-ai') {
+            if (actions.getSnapshot().documentId === documentId) recognizeArea(record);
+          } else edit(record);
+        });
       }} />}
   </>;
 }

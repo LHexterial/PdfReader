@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Languages, X } from 'lucide-react';
 import { isAiConfigured, testAiConnection } from '../../core/translation/aiProvider';
 import { providerPresets, targetLanguages } from '../../core/translation/settings';
+import { useI18n } from '../../i18n';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
 import type { AiProviderConfig } from '../../types';
 import { IconButton } from '../layout/controls';
@@ -12,6 +13,7 @@ export function TranslationSettingsModal() {
 }
 
 function SettingsDialog() {
+  const { t } = useI18n();
   const store = useTranslationActions();
   const { customCount, settings } = useTranslationState();
   const [draft, setDraft] = useState(settings);
@@ -43,12 +45,12 @@ function SettingsDialog() {
     const request = new AbortController();
     connectionRequest.current = request;
     setTesting(true);
-    setConnection('Connecting…');
+    setConnection(t('settings.connecting'));
     try {
       await testAiConnection(draft.ai, request.signal);
-      if (!request.signal.aborted) setConnection('Connection successful.');
+      if (!request.signal.aborted) setConnection(t('settings.connectionOk'));
     } catch (error) {
-      if (!request.signal.aborted) setConnection(error instanceof Error ? error.message : 'Connection failed.');
+      if (!request.signal.aborted) setConnection(error instanceof Error ? error.message : t('settings.connectionFailed'));
     } finally {
       if (!request.signal.aborted) setTesting(false);
     }
@@ -60,7 +62,7 @@ function SettingsDialog() {
     try {
       setDictionaryMessage(await action());
     } catch (error) {
-      setDictionaryMessage(error instanceof Error ? error.message : 'Local storage is unavailable.');
+      setDictionaryMessage(error instanceof Error ? error.message : t('settings.storageUnavailable'));
     } finally {
       setBusy(false);
     }
@@ -71,7 +73,7 @@ function SettingsDialog() {
     <form onSubmit={async (event) => {
       event.preventDefault();
       if (draft.ai.enabled && !isAiConfigured(draft.ai)) {
-        setSaveMessage('Enter a valid base URL, model, and API key if your provider requires one.');
+        setSaveMessage(t('settings.aiInvalid'));
         return;
       }
       setBusy(true);
@@ -80,62 +82,69 @@ function SettingsDialog() {
         await store.saveSettings(draft);
         store.closeSettings();
       } catch {
-        setSaveMessage('Settings are active for this session. Local storage could not save them.');
+        setSaveMessage(t('settings.storageSaveError'));
       } finally {
         setBusy(false);
       }
     }}>
       <header className="translation-settings-head">
         <span className="panel-icon" aria-hidden="true"><Languages /></span>
-        <IconButton label="Close translation settings" onClick={store.closeSettings}><X /></IconButton>
-        <h2 id="translation-settings-title">Translation settings</h2>
+        <IconButton label={t('settings.close')} onClick={store.closeSettings}><X /></IconButton>
+        <h2 id="translation-settings-title">{t('settings.title')}</h2>
       </header>
       <section className="translation-setting-section">
         <label className="translation-setting-toggle">
-          <span>Show popover when selecting PDF text</span>
+          <span>{t('settings.autoPopup')}</span>
           <input type="checkbox" checked={draft.autoPopupOnSelect}
             onChange={(event) => setDraft({ ...draft, autoPopupOnSelect: event.target.checked })} />
         </label>
         <label className="translation-setting-toggle">
-          <span>Use online dictionary and translation fallback</span>
+          <span>{t('settings.onlineFallback')}</span>
           <input type="checkbox" checked={draft.enableOnlineFallback}
             onChange={(event) => setDraft({ ...draft, enableOnlineFallback: event.target.checked })} />
         </label>
-        <label className="translation-language">Target language
+        <label className="translation-language">{t('settings.targetLang')}
           <select value={draft.targetLang} onChange={(event) => setDraft({ ...draft, targetLang: event.target.value })}>
             {Object.entries(targetLanguages).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
           </select>
         </label>
       </section>
       <section className="translation-setting-section" aria-labelledby="ai-settings-heading">
-        <h3 id="ai-settings-heading">AI context translation</h3>
+        <h3 id="ai-settings-heading">{t('settings.aiHeading')}</h3>
         <label className="translation-setting-toggle">
-          <span>Use AI for PDF context and passage translation</span>
+          <span>{t('settings.aiToggle')}</span>
           <input type="checkbox" checked={draft.ai.enabled} onChange={(event) => editAi({ enabled: event.target.checked })} />
         </label>
-        <p>The provider receives the selected text and its surrounding sentence when AI translation runs.</p>
+        <p>{t('settings.aiNotice')}</p>
+        <label className="translation-setting-toggle">
+          <span>{t('settings.streaming')}</span>
+          <input type="checkbox" checked={draft.ai.streaming !== false}
+            onChange={(event) => editAi({ streaming: event.target.checked })} />
+        </label>
         <div className="provider-presets">
           {Object.entries(providerPresets).map(([name, preset]) => <button type="button" key={name}
             onClick={() => editAi({ ...preset, apiKey: draft.ai.baseUrl === preset.baseUrl ? draft.ai.apiKey : '' })}>{name}</button>)}
         </div>
         <div className="provider-fields">
-          <label>Base URL<input type="url" value={draft.ai.baseUrl} spellCheck={false} placeholder="https://provider.example/v1"
+          <label>{t('settings.baseUrl')}<input type="url" value={draft.ai.baseUrl} spellCheck={false} placeholder="https://provider.example/v1"
             onChange={(event) => editAi({ baseUrl: event.target.value })} /></label>
-          <label>Model<input value={draft.ai.model} spellCheck={false} placeholder="Model identifier"
+          <label>{t('settings.model')}<input value={draft.ai.model} spellCheck={false} placeholder={t('settings.modelPlaceholder')}
             onChange={(event) => editAi({ model: event.target.value })} /></label>
-          <label>API key<input type="password" value={draft.ai.apiKey} autoComplete="off" placeholder="Provider key"
+          <label>{t('settings.visionModel')}<input value={draft.ai.visionModel ?? ''} spellCheck={false}
+            placeholder={t('settings.visionModelPlaceholder')} onChange={(event) => editAi({ visionModel: event.target.value })} /></label>
+          <label>{t('settings.apiKey')}<input type="password" value={draft.ai.apiKey} autoComplete="off" placeholder={t('settings.apiKeyPlaceholder')}
             onChange={(event) => editAi({ apiKey: event.target.value })} /></label>
         </div>
         <div className="translation-setting-actions">
           <button type="button" className="button secondary" disabled={testing || !draft.ai.baseUrl || !draft.ai.model}
-            onClick={() => void checkConnection()}>Test connection</button>
+            onClick={() => void checkConnection()}>{t('settings.testConnection')}</button>
           {connection && <span role="status">{connection}</span>}
         </div>
       </section>
       <section className="translation-setting-section" aria-labelledby="dictionary-settings-heading">
-        <h3 id="dictionary-settings-heading">Custom offline dictionary</h3>
-        <p>{customCount === undefined ? 'Checking local dictionary…' : `${customCount.toLocaleString()} imported entries`}</p>
-        <label className="translation-file">Import JSON, CSV, or ECDICT
+        <h3 id="dictionary-settings-heading">{t('settings.customDictHeading')}</h3>
+        <p>{customCount === undefined ? t('settings.checkingDict') : t('settings.importedEntries', { count: customCount.toLocaleString() })}</p>
+        <label className="translation-file">{t('settings.importDictLabel')}
           <input type="file" accept=".json,.csv,application/json,text/csv" disabled={busy}
             onChange={(event) => {
               const file = event.currentTarget.files?.[0];
@@ -143,26 +152,26 @@ function SettingsDialog() {
               if (!file) return;
               void storageAction(async () => {
                 const imported = await store.importDictionary(await file.text(), /\.json$/i.test(file.name) ? 'json' : 'csv');
-                return `Imported ${imported.toLocaleString()} entries.`;
+                return t('settings.importedSuccess', { count: imported.toLocaleString() });
               });
             }} />
         </label>
         <div className="translation-setting-actions">
           <button type="button" className="button secondary" disabled={busy || !customCount} onClick={() => void storageAction(async () => {
             await store.clearDictionary();
-            return 'Custom dictionary cleared.';
-          })}>Clear dictionary</button>
+            return t('settings.dictCleared');
+          })}>{t('settings.clearDict')}</button>
           <button type="button" className="button secondary" disabled={busy} onClick={() => void storageAction(async () => {
             await store.clearCache();
-            return 'Translation cache cleared.';
-          })}>Clear cache</button>
+            return t('settings.cacheCleared');
+          })}>{t('settings.clearCache')}</button>
         </div>
         {dictionaryMessage && <p role="status">{dictionaryMessage}</p>}
       </section>
       {saveMessage && <p role="alert">{saveMessage}</p>}
       <div className="dialog-actions">
-        <button type="button" className="button secondary" onClick={store.closeSettings}>Cancel</button>
-        <button type="submit" className="button primary" disabled={busy}>Save settings</button>
+        <button type="button" className="button secondary" onClick={store.closeSettings}>{t('app.cancel')}</button>
+        <button type="submit" className="button primary" disabled={busy}>{t('settings.save')}</button>
       </div>
     </form>
   </dialog>;

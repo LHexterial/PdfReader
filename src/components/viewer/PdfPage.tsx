@@ -1,13 +1,18 @@
 import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { TextLayer } from 'pdfjs-dist';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { denormalizeRect } from '../../core/pdf/annotationCoords';
 import { isCancelled, renderBitmap } from '../../core/pdf/render';
 import { decorateMatches, TEXT_OPTIONS } from '../../core/pdf/search';
 import type { IndexedMatch } from '../../core/pdf/search';
 import type { PageGeometry } from '../../core/pdf/document';
 import { normalizeRotation, rotateDimensions } from '../../core/pdf/zoom';
+import { useI18n } from '../../i18n';
+import type { NormalizedRect } from '../../types';
 import { AnnotationLayer } from './AnnotationLayer';
 import { GlossLayer } from './GlossLayer';
+import { LinkLayer } from './LinkLayer';
+import { rectStyle } from './overlayPosition';
 
 interface PageProps {
   doc: PDFDocumentProxy;
@@ -18,9 +23,12 @@ interface PageProps {
   rotation: number;
   dpr: number;
   active: boolean;
+  suppressMarkupAnnotations?: boolean;
   matches?: IndexedMatch[];
   activeMatch: string | null;
   onMatchReady: (id: string, mark: HTMLElement) => void;
+  pulseRect?: NormalizedRect;
+  pulseSequence?: number;
 }
 
 const noMatches: IndexedMatch[] = [];
@@ -38,16 +46,20 @@ export const PdfPage = memo(function PdfPage(props: PageProps) {
     >
       {active && <>
         <RenderedPage {...props} />
+        <LinkLayer doc={props.doc} pageNumber={number} rotation={effectiveRotation} />
         <AnnotationLayer documentId={documentId} pageNumber={number} rotation={effectiveRotation} />
         <GlossLayer documentId={documentId} pageNumber={number} rotation={effectiveRotation} />
       </>}
+      {props.pulseRect && <div className="paragraph-pulse" aria-hidden="true" key={props.pulseSequence}
+        style={rectStyle(denormalizeRect(props.pulseRect, effectiveRotation))} />}
     </div>
   );
 });
 
 function RenderedPage({
-  doc, number, scale, rotation, dpr, matches = noMatches, activeMatch, onMatchReady,
+  doc, number, scale, rotation, dpr, suppressMarkupAnnotations = false, matches = noMatches, activeMatch, onMatchReady,
 }: PageProps) {
+  const { t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
   const [readyLayer, setReadyLayer] = useState<TextLayer | null>(null);
@@ -65,7 +77,7 @@ function RenderedPage({
     void doc.getPage(number).then(async (page) => {
       if (!live) return;
       const viewport = page.getViewport({ scale, rotation: normalizeRotation(page.rotate + rotation) });
-      task = renderBitmap(page, canvas, viewport, dpr);
+      task = renderBitmap(page, canvas, viewport, dpr, suppressMarkupAnnotations);
 
       const renderText = async () => {
         text.style.setProperty('--scale-factor', String(viewport.scale));
@@ -104,7 +116,7 @@ function RenderedPage({
       text.replaceChildren();
       text.removeAttribute('data-main-rotation');
     };
-  }, [doc, number, scale, rotation, dpr]);
+  }, [doc, number, scale, rotation, dpr, suppressMarkupAnnotations]);
 
   useLayoutEffect(() => {
     if (!readyLayer || !matches.length) return;
@@ -131,7 +143,7 @@ function RenderedPage({
         onPointerLeave={(event) => event.currentTarget.classList.remove('selecting')}
         onPointerCancel={(event) => event.currentTarget.classList.remove('selecting')}
       />
-      {failed && <div className="page-error" role="status">Page {number} could not be rendered.</div>}
+      {failed && <div className="page-error" role="status">{t('error.pageRenderFailed', { page: number })}</div>}
     </>
   );
 }

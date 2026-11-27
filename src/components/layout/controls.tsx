@@ -53,8 +53,9 @@ export function Popover({ label, trigger, children, className = '' }: {
   </div>;
 }
 
-export function SegmentedTabs<T extends string>({ name, tabs, active, setTab }: {
+export function SegmentedTabs<T extends string>({ name, ariaLabel, tabs, active, setTab }: {
   name: string;
+  ariaLabel?: string;
   tabs: readonly { id: T; label: string; icon: ReactNode }[];
   active: T;
   setTab: (id: T) => void;
@@ -73,7 +74,7 @@ export function SegmentedTabs<T extends string>({ name, tabs, active, setTab }: 
     setTab(id);
     document.getElementById(`${name}-tab-${id}`)?.focus();
   };
-  return <div className="segments" role="tablist" aria-label={name === 'navigation' ? 'Navigation' : 'Inspector'}>
+  return <div className="segments" role="tablist" aria-label={ariaLabel ?? (name === 'navigation' ? 'Navigation' : 'Inspector')}>
     {tabs.map(({ id, label, icon }, index) => (
       <button key={id} type="button" role="tab" id={`${name}-tab-${id}`}
         aria-selected={id === active} aria-controls={id === active ? `${name}-panel` : undefined}

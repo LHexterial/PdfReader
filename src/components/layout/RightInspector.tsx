@@ -1,4 +1,5 @@
 import { Bookmark, Languages, StickyNote, X } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { useReaderStore } from '../../store/useReaderStore';
 import type { OpenDocument } from '../../store/readerState';
 import { formatBytes } from '../../utils/format';
@@ -7,39 +8,40 @@ import { AnnotationsPanel } from '../annotations/AnnotationsPanel';
 import { VocabPanel } from '../vocab/VocabPanel';
 import { IconButton, SegmentedTabs } from './controls';
 
-const tabs = [
-  { id: 'translate', label: 'Translate', icon: <Languages /> },
-  { id: 'annotations', label: 'Notes', icon: <StickyNote /> },
-  { id: 'vocab', label: 'Vocabulary', icon: <Bookmark /> },
-] as const;
-
 export function RightInspector({ opened }: { opened: OpenDocument }) {
   const { state, setRightTab, setPreferences } = useReaderStore();
+  const { t } = useI18n();
   const { currentPage, rightTab } = state;
   const { name, numPages, size } = opened.docMeta;
+  const tabs = [
+    { id: 'translate', label: t('inspector.tabTranslate'), icon: <Languages /> },
+    { id: 'annotations', label: t('inspector.tabNotes'), icon: <StickyNote /> },
+    { id: 'vocab', label: t('inspector.tabVocab'), icon: <Bookmark /> },
+  ] as const;
+
   return (
-    <aside className="reader-sidebar right-inspector" id="reader-inspector" aria-label="Reader inspector">
+    <aside className="reader-sidebar right-inspector" id="reader-inspector" aria-label={t('inspector.aria')}>
       <div className="sidebar-head">
-        <div className="sidebar-title"><h2>Inspector</h2>
-          <IconButton className="narrow-panel-close" label="Close inspector"
+        <div className="sidebar-title"><h2>{t('inspector.title')}</h2>
+          <IconButton className="narrow-panel-close" label={t('inspector.close')}
             onClick={() => setPreferences({ rightInspectorOpen: false })}><X /></IconButton>
         </div>
-        <SegmentedTabs name="inspector" tabs={tabs} active={rightTab} setTab={setRightTab} />
+        <SegmentedTabs name="inspector" ariaLabel={t('inspector.title')} tabs={tabs} active={rightTab} setTab={setRightTab} />
       </div>
       <div className="inspector-body sidebar-content">
         <div id="inspector-panel" role="tabpanel" aria-labelledby={`inspector-tab-${rightTab}`}
           className="inspector-translate" key={rightTab}>
-          {rightTab === 'translate' && <TranslatePanel />}
+          {rightTab === 'translate' && <TranslatePanel opened={opened} pageNumber={currentPage} />}
           {rightTab === 'annotations' && <AnnotationsPanel opened={opened} />}
           {rightTab === 'vocab' && <VocabPanel document={opened.docMeta} />}
         </div>
         <section className="document-details" aria-labelledby="document-details-title">
-          <h3 id="document-details-title">Document details</h3>
+          <h3 id="document-details-title">{t('inspector.detailsTitle')}</h3>
           <p className="details-name" title={name}>{name}</p>
-          <dl><dt>Pages</dt><dd>{numPages}</dd><dt>File size</dt><dd>{formatBytes(size)}</dd></dl>
+          <dl><dt>{t('inspector.pages')}</dt><dd>{numPages}</dd><dt>{t('inspector.fileSize')}</dt><dd>{formatBytes(size)}</dd></dl>
           <div className="reading-progress">
-            <span>Reading progress</span><span>{currentPage} / {numPages}</span>
-            <progress aria-label="Reading progress" max={numPages} value={currentPage} />
+            <span>{t('inspector.progress')}</span><span>{currentPage} / {numPages}</span>
+            <progress aria-label={t('inspector.progress')} max={numPages} value={currentPage} />
           </div>
         </section>
       </div>

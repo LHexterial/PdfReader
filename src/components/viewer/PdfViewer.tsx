@@ -244,9 +244,12 @@ export function PdfViewer({ opened }: { opened: OpenDocument }) {
               <PdfPage
                 key={number} doc={opened.pdfDoc} documentId={opened.docMeta.id} geometry={geometry} number={number}
                 scale={scale} rotation={rotation} dpr={view.dpr} active={active.has(number)}
+                suppressMarkupAnnotations={Boolean(opened.docMeta.pdfAnnotationsSuppressed)}
                 matches={matches.get(number)}
                 activeMatch={activeMatch?.pageNumber === number ? activeMatch.id : null}
                 onMatchReady={onMatchReady}
+                pulseRect={navigation.pulsePage === number ? navigation.rect : undefined}
+                pulseSequence={navigation.pulsePage === number ? navigation.sequence : undefined}
               />
             ))}
           </div>

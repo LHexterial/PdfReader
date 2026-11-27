@@ -7,6 +7,12 @@ export interface StorageAdapter {
   getDocumentBytes(id: string): Promise<Uint8Array<ArrayBuffer> | undefined>;
   saveDocument(meta: PdfDocumentMeta, bytes: Uint8Array<ArrayBuffer>): Promise<void>;
   updateProgress(id: string, lastPage: number, scale: number): Promise<void>;
+  updateDocumentMeta(
+    id: string,
+    patch: Partial<Pick<PdfDocumentMeta, 'importedPdfAnnotIds' | 'pdfAnnotationsSuppressed'>>,
+  ): Promise<PdfDocumentMeta | undefined>;
+  mergeDocuments(metas: readonly PdfDocumentMeta[]): Promise<number>;
+  replaceDocuments(metas: readonly PdfDocumentMeta[]): Promise<number>;
   removeDocument(id: string): Promise<void>;
   readPreferences(): Promise<ReaderPreferences | undefined>;
   writePreferences(preferences: ReaderPreferences): Promise<void>;
