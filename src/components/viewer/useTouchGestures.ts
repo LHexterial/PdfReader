@@ -1,0 +1,191 @@
+import { useEffect, useEffectEvent } from 'react';
+import type { RefObject } from 'react';
+import { clampScale } from '../../core/pdf/zoom';
+import type { FitMode } from '../../types';
+
+interface Point { x: number; y: number }
+export type GestureZoom = { fitMode: 'manual'; scale: number } | { fitMode: 'fit-width' };
+
+const TAP_INTERVAL = 280;
+const TAP_DISTANCE = 16;
+const INTERACTIVE = 'a, button, input, select, textarea, [role="button"], [contenteditable], .annotation-placement, .annotation-marker, .pdf-link-hotspot';
+
+function point(touch: Touch): Point {
+  return { x: touch.clientX, y: touch.clientY };
+}
+
+function distance(first: Point, second: Point) {
+  return Math.hypot(first.x - second.x, first.y - second.y);
+}
+
+function midpoint(first: Point, second: Point): Point {
+  return { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
+}
+
+function findTouch(touches: TouchList, identifier: number): Touch | undefined {
+  for (let index = 0; index < touches.length; index++) {
+    if (touches[index].identifier === identifier) return touches[index];
+  }
+}
+
+export function pinchScale(scale: number, initialDistance: number, currentDistance: number): number {
+  return clampScale(initialDistance > 0 ? scale * currentDistance / initialDistance : scale);
+}
+
+export function zoomScrollOffset(scroll: Point, contentPoint: Point, viewportPoint: Point): Point {
+  return { x: scroll.x + contentPoint.x - viewportPoint.x, y: scroll.y + contentPoint.y - viewportPoint.y };
+}
+
+interface GestureOptions {
+  root: RefObject<HTMLDivElement | null>;
+  stack: RefObject<HTMLDivElement | null>;
+  enabled: boolean;
+  scale: number;
+  fitMode: FitMode;
+  onZoom: (zoom: GestureZoom, from: Point, to: Point) => void;
+  onImmersiveTap?: () => void;
+  canTap: () => boolean;
+}
+
+function isCentralTap(node: HTMLElement, where: Point) {
+  const { left, top, width, height } = node.getBoundingClientRect();
+  return where.x > left + width * .15 && where.x < left + width * .85
+    && where.y > top + height * .15 && where.y < top + height * .85;
+}
+
+export function useTouchGestures({ root, stack, enabled, scale, fitMode, onZoom, onImmersiveTap, canTap }: GestureOptions) {
+  const readScale = useEffectEvent(() => scale);
+  const tapAllowed = useEffectEvent(() => canTap());
+  const zoom = useEffectEvent(onZoom);
+  const doubleTap = useEffectEvent((where: Point) => {
+    onZoom(fitMode === 'manual' ? { fitMode: 'fit-width' }
+      : { fitMode: 'manual', scale: clampScale(scale * 1.65) }, where, where);
+  });
+  const singleTap = useEffectEvent((where: Point) => {
+    if (tapAllowed() && root.current && isCentralTap(root.current, where)) onImmersiveTap?.();
+  });
+
+  useEffect(() => {
+    const node = root.current;
+    const stackElement = stack.current;
+    if (!enabled || !node || !stackElement) return;
+    const pages = stackElement;
+    let frame = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let tapStart: { where: Point; time: number } | undefined;
+    let lastTap: typeof tapStart;
+    let pinch: {
+      firstId: number; secondId: number; scale: number; distance: number; origin: Point; center: Point; nextScale: number;
+    } | undefined;
+    let multitouch = false;
+
+    function cancelTap() {
+      clearTimeout(timer);
+      lastTap = undefined;
+      tapStart = undefined;
+    }
+
+    function clearPreview() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      pages.style.removeProperty('will-change');
+      pages.style.removeProperty('transform');
+      pages.style.removeProperty('transform-origin');
+    }
+
+    function start(event: TouchEvent) {
+      const target = event.target;
+      if (event.touches.length >= 2) {
+        cancelTap();
+        multitouch = true;
+        if (event.cancelable) event.preventDefault();
+        if (pinch) return;
+        const first = point(event.touches[0]);
+        const second = point(event.touches[1]);
+        const origin = midpoint(first, second);
+        const scale = readScale();
+        const bounds = pages.getBoundingClientRect();
+        pinch = {
+          firstId: event.touches[0].identifier, secondId: event.touches[1].identifier,
+          scale, distance: distance(first, second), origin, center: origin, nextScale: scale,
+        };
+        pages.style.transformOrigin = `${origin.x - bounds.left}px ${origin.y - bounds.top}px`;
+        pages.style.willChange = 'transform';
+      } else if (!multitouch && event.touches.length === 1 && target instanceof Element && target.closest('.pdf-page')
+        && !target.closest(INTERACTIVE) && tapAllowed()) {
+        tapStart = { where: point(event.touches[0]), time: event.timeStamp };
+      } else {
+        cancelTap();
+      }
+    }
+
+    function move(event: TouchEvent) {
+      if (pinch && event.touches.length >= 2) {
+        if (event.cancelable) event.preventDefault();
+        const firstTouch = findTouch(event.touches, pinch.firstId);
+        const secondTouch = findTouch(event.touches, pinch.secondId);
+        if (!firstTouch || !secondTouch) return;
+        const first = point(firstTouch);
+        const second = point(secondTouch);
+        pinch.center = midpoint(first, second);
+        pinch.nextScale = pinchScale(pinch.scale, pinch.distance, distance(first, second));
+        if (!frame) frame = requestAnimationFrame(() => {
+          frame = 0;
+          if (!pinch) return;
+          const { center, origin, nextScale, scale } = pinch;
+          pages.style.transform = `translate(${center.x - origin.x}px, ${center.y - origin.y}px) scale(${nextScale / scale})`;
+        });
+      } else if (tapStart && event.touches.length && distance(tapStart.where, point(event.touches[0])) >= TAP_DISTANCE) {
+        cancelTap();
+      }
+    }
+
+    function end(event: TouchEvent) {
+      if (multitouch) {
+        if (pinch && (!findTouch(event.touches, pinch.firstId) || !findTouch(event.touches, pinch.secondId))) {
+          const { origin, center, nextScale, scale } = pinch;
+          pinch = undefined;
+          clearPreview();
+          if (nextScale !== scale) zoom({ fitMode: 'manual', scale: nextScale }, origin, center);
+        }
+        if (!event.touches.length) multitouch = false;
+        return;
+      }
+      const initial = tapStart;
+      tapStart = undefined;
+      if (!initial || !event.changedTouches.length || event.timeStamp - initial.time >= TAP_INTERVAL || !tapAllowed()) return;
+      const where = point(event.changedTouches[0]);
+      if (distance(where, initial.where) >= TAP_DISTANCE) return;
+      if (lastTap && event.timeStamp - lastTap.time < TAP_INTERVAL && distance(lastTap.where, where) < TAP_DISTANCE) {
+        cancelTap();
+        doubleTap(where);
+        return;
+      }
+      clearTimeout(timer);
+      lastTap = { where, time: event.timeStamp };
+      timer = setTimeout(() => {
+        lastTap = undefined;
+        singleTap(where);
+      }, TAP_INTERVAL);
+    }
+
+    function cancel() {
+      pinch = undefined;
+      multitouch = false;
+      clearPreview();
+      cancelTap();
+    }
+
+    node.addEventListener('touchstart', start, { passive: false });
+    node.addEventListener('touchmove', move, { passive: false });
+    node.addEventListener('touchend', end);
+    node.addEventListener('touchcancel', cancel);
+    return () => {
+      cancel();
+      node.removeEventListener('touchstart', start);
+      node.removeEventListener('touchmove', move);
+      node.removeEventListener('touchend', end);
+      node.removeEventListener('touchcancel', cancel);
+    };
+  }, [enabled, root, stack]);
+}

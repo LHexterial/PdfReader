@@ -6,15 +6,17 @@ import { cleanPdfText, selectionMatches } from '../../core/text/cleanPdfText';
 import { isAiConfigured } from '../../core/translation/aiProvider';
 import { translationSourceLabel, useI18n } from '../../i18n';
 import { useTranslationActions } from '../../store/useTranslationStore';
+import { copyToClipboard } from '../../utils/clipboard';
 import { pronounce } from '../../utils/speech';
 import { IconButton } from '../layout/controls';
 
-export function TranslationActions({ query, result, pending, pin, close, leading }: {
+export function TranslationActions({ query, result, pending, pin, close, closeLabel, leading }: {
   query: string;
   result?: TranslationResult;
   pending: boolean;
   pin?: () => void;
   close?: () => void;
+  closeLabel?: string;
   leading?: ReactNode;
 }) {
   const { t } = useI18n();
@@ -36,19 +38,15 @@ export function TranslationActions({ query, result, pending, pin, close, leading
           void pronounce(spoken, result?.audioUrl).catch((error: Error) => setFeedback(error.message));
         }}><Volume2 /></IconButton>
         <IconButton label={t('translate.copy')} disabled={!result?.summaryZh} onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(result!.summaryZh);
-            setFeedback(t('app.copied'));
-          } catch {
-            setFeedback(t('app.clipboardUnavailable'));
-          }
+          const copied = await copyToClipboard(result!.summaryZh);
+          setFeedback(t(copied ? 'app.copied' : 'app.clipboardUnavailable'));
         }}><Copy /></IconButton>
         <IconButton label={t('translate.aiContext')} className="context-action" onClick={ai} disabled={!query.trim()}>
           <Sparkles />
         </IconButton>
         {close ? <>
           <IconButton label={t('translate.pin')} onClick={pin}><Pin /></IconButton>
-          <IconButton label={t('translate.closePopover')} onClick={close}><X /></IconButton>
+          <IconButton label={closeLabel ?? t('translate.closePopover')} onClick={close}><X /></IconButton>
         </> : <IconButton label={t('translate.retry')} disabled={!query.trim() || pending}
           onClick={() => store.retry()}><RotateCw /></IconButton>}
       </div>

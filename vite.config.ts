@@ -49,7 +49,7 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  if (request.method !== 'GET') return;
+  if (request.method !== 'GET' || request.cache === 'no-store' || request.headers.has('Authorization')) return;
   const url = new URL(request.url);
   // Never intercept cross-origin translation, dictionary, or AI provider requests.
   if (url.origin !== self.location.origin) return;
@@ -110,6 +110,15 @@ function lexipdfPwaPlugin(): Plugin {
 
 export default defineConfig({
   base: './',
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [{ name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ }],
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),

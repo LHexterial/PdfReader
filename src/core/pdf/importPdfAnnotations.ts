@@ -7,6 +7,7 @@ import {
 } from './annotationCoords';
 import { nearestAnnotationColor } from './annotationStyles';
 import { SUPPORTED_NATIVE_SUBTYPES, visiblePdfBox } from './exportPdf';
+import { createId } from '../../utils/id';
 
 function subtypeToKind(subtype: string): AnnotationKind | undefined {
   switch (subtype) {
@@ -206,7 +207,7 @@ export async function extractNativeAnnotations(
         }
 
         records.push({
-          id: crypto.randomUUID(),
+          id: createId(),
           documentId,
           pageNumber,
           kind,
@@ -269,7 +270,7 @@ export async function extractNativeAnnotations(
       }
 
       records.push({
-        id: crypto.randomUUID(),
+        id: createId(),
         documentId,
         pageNumber,
         kind,

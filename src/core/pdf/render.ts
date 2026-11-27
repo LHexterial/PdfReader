@@ -1,4 +1,5 @@
 import type { PDFPageProxy } from 'pdfjs-dist';
+import { getRenderBudget } from '../../platform/runtime';
 
 // Matches PDF.js AnnotationMode.ENABLE_FORMS without requiring runtime enum import in mocked tests.
 const ANNOTATION_MODE_ENABLE_FORMS = 2;
@@ -18,7 +19,9 @@ export function renderBitmap(
   dpr: number,
   suppressMarkupAnnotations = false,
 ) {
-  const { pixelWidth, pixelHeight, scaleX, scaleY } = rasterSize(viewport.width, viewport.height, dpr);
+  const { pixelWidth, pixelHeight, scaleX, scaleY } = rasterSize(
+    viewport.width, viewport.height, Math.min(dpr, getRenderBudget().maxDpr),
+  );
   canvas.width = pixelWidth;
   canvas.height = pixelHeight;
   return page.render({

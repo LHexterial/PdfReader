@@ -5,7 +5,7 @@ import { useI18n } from '../../i18n';
 import { useReaderStore } from '../../store/useReaderStore';
 import { useVocabActions, useVocabStore } from '../../store/useVocabStore';
 import type { PdfDocumentMeta, VocabEntry } from '../../types';
-import { downloadFile, pdfStem } from '../../utils/download';
+import { pdfStem, shareOrDownloadFile } from '../../utils/download';
 import { pronounce } from '../../utils/speech';
 import { IconButton, Popover } from '../layout/controls';
 
@@ -61,11 +61,11 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
     return label && <p className="vocab-source">{label}</p>;
   }
 
-  function exportWords({ label, extension, mime, format }: typeof exportFormats[number]) {
+  async function exportWords({ label, extension, mime, format }: typeof exportFormats[number]) {
     try {
       const name = scope === 'document' ? `${pdfStem(document.name)}-vocabulary` : 'lexipdf-vocabulary';
-      downloadFile(`${name}.${extension}`, format(filtered), `${mime};charset=utf-8`);
-      setFeedback(t('vocab.downloaded', { format: label }));
+      const result = await shareOrDownloadFile(`${name}.${extension}`, format(filtered), `${mime};charset=utf-8`);
+      setFeedback(result === 'cancelled' ? '' : t(result === 'shared' ? 'vocab.shared' : 'vocab.downloaded', { format: label }));
     } catch {
       setFeedback(t('vocab.exportError'));
     }
@@ -89,7 +89,7 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
       <div className="study-exports">
         <Popover className="vocab-export" label={t('vocab.exportAria')} trigger={<><Download /><span>{t('vocab.exportBtn')}</span></>}>
           {(dismiss) => exportFormats.map((format) => <button key={format.extension} type="button"
-            disabled={!filtered.length} onClick={() => { exportWords(format); dismiss(); }}>{format.label}</button>)}
+            disabled={!filtered.length} onClick={() => { void exportWords(format); dismiss(); }}>{format.label}</button>)}
         </Popover>
       </div>
     </div>

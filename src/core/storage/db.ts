@@ -2,11 +2,16 @@ import { openDB } from 'idb';
 import type { DBSchema, IDBPDatabase } from 'idb';
 import type {
   AnnotationRecord, BookmarkRecord, DictEntry, NormalizedRect, PdfDocumentMeta,
-  ReaderPreferences, TranslationResult, TranslationSettings, VocabEntry,
+  ReaderPreferences, SyncSettings, SyncTombstones, TranslationResult, TranslationSettings, VocabEntry,
 } from '../../types';
 import type { StorageAdapter } from '../../platform/storage';
 import { annotationColors, annotationLabels } from '../pdf/annotationStyles';
 import { normalizeVocabWord } from '../text/normalizeVocabWord';
+import { pruneTombstones } from './tombstones';
+
+export interface LocalSyncSettings extends SyncSettings {
+  workspaceSettingsUpdatedAt?: number;
+}
 
 interface LexiDatabase extends DBSchema {
   documents: {
@@ -20,13 +25,23 @@ interface LexiDatabase extends DBSchema {
   bookmarks: { key: string; value: BookmarkRecord };
   translationCache: { key: string; value: TranslationResult };
   customDict: { key: string; value: DictEntry };
-  settings: { key: 'reader' | 'translation'; value: ReaderPreferences | TranslationSettings };
+  settings: {
+    key: 'reader' | 'translation' | 'sync' | 'tombstones';
+    value: ReaderPreferences | TranslationSettings | LocalSyncSettings | SyncTombstones;
+  };
 }
 
 export const DB_NAME = 'lexipdf-db';
 export const DB_VERSION = 3;
 export const MAX_CACHED_PDF_SIZE = 40 * 1024 * 1024;
 let connection: Promise<IDBPDatabase<LexiDatabase>> | undefined;
+
+export const defaultSyncSettings: LocalSyncSettings = {
+  backend: 'none',
+  autoSyncOnLaunch: false,
+  githubGist: { token: '', gistId: '', filename: 'lexipdf-sync.json' },
+  webdav: { url: '', username: '', password: '' },
+};
 
 export function getDatabase() {
   connection ??= openDB<LexiDatabase>(DB_NAME, DB_VERSION, {
@@ -55,6 +70,75 @@ export function getDatabase() {
     throw error;
   });
   return connection;
+}
+
+export const syncStorage = {
+  async readSettings(): Promise<SyncSettings> {
+    const settings = await (await getDatabase()).get('settings', 'sync') as LocalSyncSettings | undefined;
+    const { workspaceSettingsUpdatedAt: _, ...config } = settings ?? defaultSyncSettings;
+    return structuredClone(config);
+  },
+  async updateSettings(update: (settings: SyncSettings) => SyncSettings) {
+    const tx = (await getDatabase()).transaction('settings', 'readwrite');
+    const existing = await tx.store.get('sync') as LocalSyncSettings | undefined;
+    const { workspaceSettingsUpdatedAt, ...config } = existing ?? defaultSyncSettings;
+    const next = update(structuredClone(config));
+    await Promise.all([tx.store.put({ ...next, workspaceSettingsUpdatedAt }, 'sync'), tx.done]);
+    return next;
+  },
+  writeSettings(settings: SyncSettings) {
+    return syncStorage.updateSettings(() => settings);
+  },
+  async readTombstones() {
+    const tx = (await getDatabase()).transaction('settings', 'readwrite');
+    const existing = await tx.store.get('tombstones');
+    const pruned = pruneTombstones(existing);
+    if (existing && JSON.stringify(existing) !== JSON.stringify(pruned)) await tx.store.put(pruned, 'tombstones');
+    await tx.done;
+    return pruned;
+  },
+};
+
+async function writeWorkspaceSetting(key: 'reader' | 'translation', value: ReaderPreferences | TranslationSettings) {
+  const tx = (await getDatabase()).transaction('settings', 'readwrite');
+  const [current, sync] = await Promise.all([tx.store.get(key), tx.store.get('sync')]);
+  if (JSON.stringify(current) !== JSON.stringify(value)) {
+    const config = sync as LocalSyncSettings | undefined;
+    await Promise.all([
+      tx.store.put(value, key),
+      tx.store.put({
+        ...(config ?? defaultSyncSettings),
+        workspaceSettingsUpdatedAt: Math.max(Date.now(), (config?.workspaceSettingsUpdatedAt ?? 0) + 1),
+      }, 'sync'),
+    ]);
+  }
+  await tx.done;
+}
+
+async function updateTombstones(
+  settings: {
+    get(key: 'tombstones'): Promise<unknown>;
+    put(value: SyncTombstones, key: 'tombstones'): Promise<unknown>;
+  },
+  kind: keyof SyncTombstones,
+  update: (group: Record<string, number>, now: number) => Record<string, number>,
+) {
+  const now = Date.now();
+  const existing = await settings.get('tombstones');
+  const next = pruneTombstones(existing, now);
+  next[kind] = update(next[kind], now);
+  if (JSON.stringify(existing) !== JSON.stringify(next)) await settings.put(next, 'tombstones');
+}
+
+function deletionTime(group: Record<string, number>, key: string, now: number, ...updatedAt: number[]) {
+  const previous = Object.hasOwn(group, key) ? group[key] : now;
+  return updatedAt.reduce((at, updated) => Math.max(at, updated + 1), Math.max(now, previous));
+}
+
+function reviveRecord(group: Record<string, number>, key: string, updatedAt: number) {
+  const timestamp = Object.hasOwn(group, key) ? Math.max(updatedAt, group[key]) : updatedAt;
+  delete group[key];
+  return timestamp;
 }
 
 function validRects(rects: NormalizedRect[]) {
@@ -136,11 +220,15 @@ export const readerStorage: StorageAdapter = {
     ]);
   },
 
-  async updateProgress(id, lastPage, scale) {
+  async updateProgress(id, lastPage, scale, updatedAt) {
     const db = await getDatabase();
     const tx = db.transaction('documents', 'readwrite');
     const meta = await tx.store.get(id);
-    if (meta) await tx.store.put({ ...meta, lastPage, scale });
+    if (meta && (meta.lastPage !== lastPage || meta.scale !== scale)) {
+      await tx.store.put({ ...meta, lastPage, scale,
+        lastOpenedAt: updatedAt === undefined ? meta.lastOpenedAt : Math.max(updatedAt, meta.lastOpenedAt),
+      });
+    }
     await tx.done;
   },
 
@@ -214,7 +302,7 @@ export const readerStorage: StorageAdapter = {
   },
 
   async writePreferences(preferences) {
-    await (await getDatabase()).put('settings', preferences, 'reader');
+    await writeWorkspaceSetting('reader', preferences);
   },
 };
 
@@ -223,7 +311,7 @@ export const translationStorage = {
     return await (await getDatabase()).get('settings', 'translation') as TranslationSettings | undefined;
   },
   async writeSettings(settings: TranslationSettings) {
-    await (await getDatabase()).put('settings', settings, 'translation');
+    await writeWorkspaceSetting('translation', settings);
   },
   async readCache(key: string) {
     return (await getDatabase()).get('translationCache', key);
@@ -250,12 +338,23 @@ export const annotationStorage = {
     return isAnnotationRecord(record) ? record : undefined;
   },
   async save(record: AnnotationRecord) {
-    await (await getDatabase()).put('annotations', record, record.id);
+    await annotationStorage.saveMany([record]);
   },
   async saveMany(records: readonly AnnotationRecord[]) {
     const valid = records.filter(isAnnotationRecord);
-    const tx = (await getDatabase()).transaction('annotations', 'readwrite');
-    await Promise.all([...valid.map((record) => tx.store.put(record, record.id)), tx.done]);
+    const tx = (await getDatabase()).transaction(['annotations', 'settings'], 'readwrite');
+    const store = tx.objectStore('annotations');
+    const writes: Promise<string>[] = [];
+    await Promise.all([
+      updateTombstones(tx.objectStore('settings'), 'annotations', (group) => {
+        for (const record of valid) {
+          const updatedAt = reviveRecord(group, record.id, record.updatedAt);
+          writes.push(store.put({ ...record, updatedAt }, record.id));
+        }
+        return group;
+      }).then(() => Promise.all(writes)),
+      tx.done,
+    ]);
   },
   async mergeMany(records: readonly AnnotationRecord[]) {
     const valid = records.filter(isAnnotationRecord);
@@ -281,16 +380,32 @@ export const annotationStorage = {
   },
   async update(id: string, patch: Partial<Pick<AnnotationRecord, 'comment' | 'color'>>
     | ((record: AnnotationRecord) => Partial<Pick<AnnotationRecord, 'comment' | 'color'>> | undefined)) {
-    const tx = (await getDatabase()).transaction('annotations', 'readwrite');
-    const record = await tx.store.get(id);
+    const tx = (await getDatabase()).transaction(['annotations', 'settings'], 'readwrite');
+    const store = tx.objectStore('annotations');
+    const record = await store.get(id);
     const change = isAnnotationRecord(record) ? (typeof patch === 'function' ? patch(record) : patch) : undefined;
-    const updated = record && change ? { ...record, ...change, updatedAt: Date.now() } : undefined;
-    if (updated) await Promise.all([tx.store.put(updated, id), tx.done]);
+    const updated = record && change ? { ...record, ...change, updatedAt: Math.max(Date.now(), record.updatedAt + 1) } : undefined;
+    if (updated) await Promise.all([
+      updateTombstones(tx.objectStore('settings'), 'annotations', (group) => {
+        updated.updatedAt = reviveRecord(group, id, updated.updatedAt);
+        return group;
+      }).then(() => store.put(updated, id)),
+      tx.done,
+    ]);
     else await tx.done;
     return updated;
   },
   async remove(id: string) {
-    await (await getDatabase()).delete('annotations', id);
+    const tx = (await getDatabase()).transaction(['annotations', 'settings'], 'readwrite');
+    const store = tx.objectStore('annotations');
+    const record = await store.get(id);
+    await Promise.all([
+      store.delete(id),
+      updateTombstones(tx.objectStore('settings'), 'annotations', (group, now) => ({
+        ...group, [id]: deletionTime(group, id, now, ...(record ? [record.updatedAt] : [])),
+      })),
+      tx.done,
+    ]);
   },
 };
 
@@ -313,8 +428,9 @@ export const vocabStorage = {
   async save(entry: VocabEntry) {
     const normalized = normalizeVocabWord(entry.word);
     if (!normalized) throw new Error('Enter a word to save.');
-    const tx = (await getDatabase()).transaction('vocab', 'readwrite');
-    const records = (await tx.store.getAll()).filter(isVocabEntryRecord);
+    const tx = (await getDatabase()).transaction(['vocab', 'settings'], 'readwrite');
+    const store = tx.objectStore('vocab');
+    const records = (await store.getAll()).filter(isVocabEntryRecord);
     const matches = records.filter((record) => normalizeVocabWord(record.word) === normalized);
     const existing = matches.find((record) => record.id === entry.id)
       ?? matches.reduce<VocabEntry | undefined>((latest, record) =>
@@ -322,8 +438,11 @@ export const vocabStorage = {
     const updated = { ...existing, ...entry, normalized, id: existing?.id ?? entry.id,
       createdAt: existing?.createdAt ?? entry.createdAt };
     await Promise.all([
-      ...matches.filter((record) => record.id !== updated.id).map((record) => tx.store.delete(record.id)),
-      tx.store.put(updated, updated.id),
+      ...matches.filter((record) => record.id !== updated.id).map((record) => store.delete(record.id)),
+      updateTombstones(tx.objectStore('settings'), 'vocab', (group) => {
+        updated.updatedAt = reviveRecord(group, normalized, updated.updatedAt);
+        return group;
+      }).then(() => store.put(updated, updated.id)),
       tx.done,
     ]);
     return updated;
@@ -374,15 +493,19 @@ export const vocabStorage = {
     await tx.done;
     return unique.size;
   },
-  async remove(id: string) {
-    const tx = (await getDatabase()).transaction('vocab', 'readwrite');
-    const records = (await tx.store.getAll()).filter(isVocabEntryRecord);
+  async remove(id: string, word?: string) {
+    const tx = (await getDatabase()).transaction(['vocab', 'settings'], 'readwrite');
+    const store = tx.objectStore('vocab');
+    const records = (await store.getAll()).filter(isVocabEntryRecord);
     const entry = records.find((record) => record.id === id);
-    if (entry) {
-      const normalized = normalizeVocabWord(entry.word);
+    const normalized = normalizeVocabWord(entry?.word ?? word ?? '');
+    if (normalized) {
+      const matches = records.filter((record) => normalizeVocabWord(record.word) === normalized);
       await Promise.all([
-        ...records.filter((record) => normalizeVocabWord(record.word) === normalized)
-          .map((record) => tx.store.delete(record.id)),
+        ...matches.map((record) => store.delete(record.id)),
+        updateTombstones(tx.objectStore('settings'), 'vocab', (group, now) => ({
+          ...group, [normalized]: deletionTime(group, normalized, now, ...matches.map((record) => record.updatedAt)),
+        })),
         tx.done,
       ]);
     } else await tx.done;
@@ -400,18 +523,45 @@ export const bookmarkStorage = {
     return records.filter(isBookmarkRecord);
   },
   async save(record: BookmarkRecord) {
-    await (await getDatabase()).put('bookmarks', record, record.id);
+    const tx = (await getDatabase()).transaction(['bookmarks', 'settings'], 'readwrite');
+    const store = tx.objectStore('bookmarks');
+    let updatedAt = record.updatedAt;
+    await Promise.all([
+      updateTombstones(tx.objectStore('settings'), 'bookmarks', (group) => {
+        updatedAt = reviveRecord(group, record.id, updatedAt);
+        return group;
+      }).then(() => store.put({ ...record, updatedAt }, record.id)),
+      tx.done,
+    ]);
   },
   async updateTitle(id: string, title: string) {
-    const tx = (await getDatabase()).transaction('bookmarks', 'readwrite');
-    const record = await tx.store.get(id);
-    const updated = isBookmarkRecord(record) ? { ...record, title: title.trim() || record.title, updatedAt: Date.now() } : undefined;
-    if (updated) await Promise.all([tx.store.put(updated, id), tx.done]);
+    const tx = (await getDatabase()).transaction(['bookmarks', 'settings'], 'readwrite');
+    const store = tx.objectStore('bookmarks');
+    const record = await store.get(id);
+    const updated = isBookmarkRecord(record) ? {
+      ...record, title: title.trim() || record.title, updatedAt: Math.max(Date.now(), record.updatedAt + 1),
+    } : undefined;
+    if (updated) await Promise.all([
+      updateTombstones(tx.objectStore('settings'), 'bookmarks', (group) => {
+        updated.updatedAt = reviveRecord(group, id, updated.updatedAt);
+        return group;
+      }).then(() => store.put(updated, id)),
+      tx.done,
+    ]);
     else await tx.done;
     return updated;
   },
   async remove(id: string) {
-    await (await getDatabase()).delete('bookmarks', id);
+    const tx = (await getDatabase()).transaction(['bookmarks', 'settings'], 'readwrite');
+    const store = tx.objectStore('bookmarks');
+    const record = await store.get(id);
+    await Promise.all([
+      store.delete(id),
+      updateTombstones(tx.objectStore('settings'), 'bookmarks', (group, now) => ({
+        ...group, [id]: deletionTime(group, id, now, ...(record ? [record.updatedAt] : [])),
+      })),
+      tx.done,
+    ]);
   },
   async mergeMany(records: readonly BookmarkRecord[]) {
     const valid = records.filter(isBookmarkRecord);

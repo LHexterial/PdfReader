@@ -28,8 +28,8 @@ export function BrandMark() {
   return <span className="brand-mark" aria-hidden="true"><BookOpen size={16} /></span>;
 }
 
-export function TopBar({ openPicker, openSearch, openShortcuts, openBackup }: {
-  openPicker: () => void; openSearch: () => void; openShortcuts: () => void; openBackup: () => void;
+export function TopBar({ openPicker, openSearch, openShortcuts, openBackup, syncing }: {
+  openPicker: () => void; openSearch: () => void; openShortcuts: () => void; openBackup: () => void; syncing?: boolean;
 }) {
   const {
     state, setPreferences, goToPage, goBack, goForward, canGoBack, canGoForward, closeDocument, closeAllDocuments, setLeftTab,
@@ -134,7 +134,9 @@ export function TopBar({ openPicker, openSearch, openShortcuts, openBackup }: {
       <div className="toolbar-right">
         {opened && <AnnotationTools opened={opened} />}
         <IconButton label={t('topbar.translationSettings')} onClick={translations.openSettings}><Settings2 /></IconButton>
-        <IconButton label={t('topbar.backupRestore')} aria-haspopup="dialog" onClick={openBackup}><DatabaseBackup /></IconButton>
+        <IconButton label={t('topbar.backupRestore')} aria-haspopup="dialog" aria-busy={syncing} onClick={openBackup}>
+          <DatabaseBackup className={syncing ? 'sync-active' : undefined} />
+        </IconButton>
         {opened && <IconButton label={t('topbar.findInDoc')} aria-pressed={searchOpen}
           onClick={searchOpen ? () => setLeftTab('outline') : openSearch}><Search /></IconButton>}
         <Popover label={t('topbar.readingTheme')} trigger={<><ThemeIcon /><span className="theme-label">{t(activeTheme.key)}</span>

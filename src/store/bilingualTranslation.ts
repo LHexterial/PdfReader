@@ -1,6 +1,4 @@
-import { extractPageParagraphs } from '../core/pdf/extractParagraphs';
 import { isAiConfigured } from '../core/translation/aiProvider';
-import { translatePageParagraph } from '../core/translation/paragraphTranslation';
 import type { PageParagraph, ParagraphTranslation, TranslationSettings } from '../types';
 import type { OpenDocument } from './readerState';
 
@@ -82,6 +80,8 @@ export function createBilingualActions(
         const pending: ParagraphTranslation = { paragraphId: paragraph.id, source, translatedText: '', pending: true };
         setTranslation(pending);
         try {
+          const { translatePageParagraph } = await import('../core/translation/paragraphTranslation');
+          if (signal.aborted) break;
           const translation = await translatePageParagraph(paragraph, id, settings, (translatedText) => {
             if (!signal.aborted) setTranslation({ ...pending, translatedText });
           }, signal);
@@ -123,8 +123,9 @@ export function createBilingualActions(
         pages = new Map();
         extractedPages.set(opened.pdfDoc, pages);
       }
-      const extraction = pages.get(pageNumber) ?? opened.pdfDoc.getPage(pageNumber)
-        .then((page) => extractPageParagraphs(page, pageNumber))
+      const extraction = pages.get(pageNumber) ?? Promise.all([
+        opened.pdfDoc.getPage(pageNumber), import('../core/pdf/extractParagraphs'),
+      ]).then(([page, { extractPageParagraphs }]) => extractPageParagraphs(page, pageNumber))
         .catch((error) => { pages.delete(pageNumber); throw error; });
       pages.set(pageNumber, extraction);
       try {

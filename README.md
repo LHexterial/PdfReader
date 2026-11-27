@@ -2,6 +2,11 @@
 
 LexiPDF is a browser-based PDF reading desk for close reading and vocabulary study, with full **English and Simplified Chinese (简体中文)** UI support and offline PWA installation. Open a local PDF, drop one onto the desk, or try the built-in four-page sample.
 
+## New in v0.4
+
+- **Sync across devices.** Use a GitHub secret Gist or a WebDAV file to sync reading progress, notes, bookmarks, vocabulary, and preferences. Open **Backup & sync** to connect a provider or export a local snapshot.
+- **Share exports from a phone or tablet.** On supported mobile browsers, annotated PDFs, Markdown notes, vocabulary exports, and workspace snapshots open the system share sheet. Desktop browsers and browsers without file-sharing support download the file.
+
 ## New in v0.3
 
 - **Stream AI translations and study replies.** See translations as they arrive and use **Stop** to cancel generation. In **Translate → Lookup**, try Grammar, Explain, or Expressions, ask follow-up questions about the selected passage, and copy replies or save them to the current page.
@@ -35,6 +40,53 @@ npm run test       # Vitest
 npm run build      # Production files + native Service Worker in dist/
 ```
 
+## Use LexiPDF on Android and iOS
+
+- **Android.** Open the HTTPS site in Chrome, Edge, or Firefox. Open the browser menu and choose its **Install app** or **Add to Home screen** option, then launch LexiPDF from the home screen. [Chrome installation](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=en) · [Firefox installation](https://support.mozilla.org/en-US/kb/use-web-apps-firefox-android)
+- **iPhone and iPad.** Open the HTTPS site in Safari, tap **Share → Add to Home Screen**, enable **Open as Web App** if shown, and tap **Add**. [Apple installation guide](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios)
+- **Touch controls.** Pinch to zoom, double-tap to switch between fit width and zoom, and tap the center of the page to toggle the reading controls on a phone. The bottom bar opens Outline, Translate, Notes, and Vocabulary. Long-press PDF text to look it up or annotate it from the bottom sheet.
+- **Offline reading.** Open the installed app online once to cache the app. Open your intended PDF while online first so any assets it needs can also be cached. Cached recent PDFs, notes, and vocabulary remain local to that installation. Online and AI translations require a connection.
+
+### Deploy over HTTPS
+
+Run `npm ci` and `npm run build` with a supported Node.js version. Publish the entire `dist/` directory together, including `sw.js`, `manifest.webmanifest`, `icons/`, `assets/`, and `pdf-assets/`.
+
+| Host | Build and publish settings |
+| --- | --- |
+| Cloudflare Pages | Connect the repository to a Pages project. Set the build command to `npm run build` and the output directory to `dist`. Open the assigned `https://…pages.dev` URL. [Pages build settings](https://developers.cloudflare.com/pages/configuration/build-configuration/) |
+| Vercel | Import the repository with the Vite preset. Use `npm run build` and `dist` for any build and output overrides. Open the assigned `https://…vercel.app` URL. [Vercel Vite guide](https://vercel.com/docs/frameworks/frontend/vite) |
+| GitHub Pages | In **Settings → Pages**, select **GitHub Actions** as the source. In the workflow, install with `npm ci`, run `npm run build`, upload `dist/` as the Pages artifact, and deploy it. The repository's relative Vite base supports project URLs such as `https://<user>.github.io/<repo>/`. [Vite Pages workflow](https://vite.dev/guide/static-deploy.html#github-pages) |
+
+### Test on a phone over your local network
+
+Connect your phone and development computer to the same network, run the command below, and open the network URL printed by Vite on your phone, for example `http://192.168.1.20:5173`.
+
+```sh
+npm run dev -- --host 0.0.0.0
+```
+
+PDF hashing and ID generation work over LAN HTTP, so you can open documents and save annotations while testing touch behavior. Test installation and offline caching with a production build served over HTTPS, since the service worker needs a secure context.
+
+## Sync between desktop, Android, and iOS
+
+On each device, open **Backup & sync → Cloud Sync**. Use the same Gist ID and filename or the same WebDAV file URL. Select **Test connection**, then **Sync now**. Enable **Auto-sync on launch** and select **Save sync settings** to have LexiPDF sync quietly when opened online.
+
+The snapshot contains reading progress, notes, vocabulary, bookmarks, preferences, and deletion timestamps for up to 30 days. Keep a copy of each original PDF on every device where you read it. Opening the same PDF file restores its synced progress and overlays. PDF files, custom dictionaries, and translation caches stay on the device. Your AI API key and sync credentials also stay on the device.
+
+### GitHub private Gist
+
+1. In GitHub, open **Settings → Developer settings → Personal access tokens → Tokens (classic)**. Generate a classic token, choose an expiration, and select the `gist` scope. Copy the token when GitHub displays it. [GitHub token setup](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-personal-access-token-classic)
+2. In LexiPDF, choose **GitHub private Gist** and paste the token. On the first device, leave **Gist ID** blank and run **Sync now**. LexiPDF creates a secret Gist and fills in its ID. To use an existing secret Gist, enter the ID from the end of its URL.
+3. On other devices, configure a token from the Gist owner’s account and enter the same ID and filename, which defaults to `lexipdf-sync.json`. GitHub's REST API handles browser CORS directly. Anyone holding the secret Gist URL can view its contents, so keep it private. [GitHub Gist visibility](https://docs.github.com/en/get-started/writing-on-github/editing-and-sharing-content-with-gists/creating-gists) · [GitHub API CORS](https://docs.github.com/en/rest/using-the-rest-api/using-cors-and-jsonp-to-make-cross-origin-requests)
+
+### WebDAV
+
+1. Choose **WebDAV** and enter the full HTTPS path to a file in an existing writable folder, such as `https://dav.example.com/reading/lexipdf-sync.json`. Use your WebDAV username and password or an app password.
+2. If LexiPDF and WebDAV use different origins, configure your WebDAV server or reverse proxy to allow the LexiPDF origin, the `GET`, `PUT`, and `OPTIONS` methods, and the `Authorization` and `Content-Type` request headers. Allow the browser's unauthenticated OPTIONS preflight to reach the CORS handler. Use the final URL served by WebDAV, since redirects are rejected.
+3. Test the connection, then sync to create the file if it is missing. If the connection fails, check the URL, origin and CORS headers. If uploading fails, check the account's write permission on the folder and file.
+
+The **Local Backup** tab continues to export and restore `.lexipdf.json` snapshots, including v1 backups from earlier versions.
+
 ## Keyboard shortcuts
 
 Press **?** or use the keyboard button in the top bar for the full reference:
@@ -58,6 +110,7 @@ Press **?** or use the keyboard button in the top bar for the full reference:
 | `src/core/pdf/` | PDF.js loading/rendering, text search, internal/external links, annotation geometry, standard PDF annotation export & native import |
 | `src/core/translation/` and `src/core/text/` | Translation providers, dictionaries, and PDF text processing |
 | `src/core/storage/` and `src/store/` | IndexedDB v3 persistence, workspace backup/restore, Markdown/CSV/Anki exports, multi-tab & study stores |
+| `src/core/sync/` | GitHub Gist and WebDAV providers and workspace sync engine |
 | `src/i18n/` | Zero-dependency typed `en` / `zh-CN` localization engine |
 | `src/platform/` | Storage adapter contract and native PWA / File Handling integration |
 | `src/styles/` | Theme tokens, CJK-aware editorial typography, layout, and viewer overlays |

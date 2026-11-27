@@ -6,7 +6,7 @@ export interface StorageAdapter {
   getDocument(id: string): Promise<PdfDocumentMeta | undefined>;
   getDocumentBytes(id: string): Promise<Uint8Array<ArrayBuffer> | undefined>;
   saveDocument(meta: PdfDocumentMeta, bytes: Uint8Array<ArrayBuffer>): Promise<void>;
-  updateProgress(id: string, lastPage: number, scale: number): Promise<void>;
+  updateProgress(id: string, lastPage: number, scale: number, updatedAt?: number): Promise<void>;
   updateDocumentMeta(
     id: string,
     patch: Partial<Pick<PdfDocumentMeta, 'importedPdfAnnotIds' | 'pdfAnnotationsSuppressed'>>,

@@ -5,19 +5,27 @@ import {
 } from '../../core/storage/backup';
 import type { WorkspaceStats } from '../../core/storage/backup';
 import { useI18n } from '../../i18n';
-import type { BackupImportMode, WorkspaceBackupV1 } from '../../types';
-import { downloadFile } from '../../utils/download';
+import type { BackupImportMode, SyncResult, SyncSettings, WorkspaceBackupV1 } from '../../types';
+import { shareOrDownloadFile } from '../../utils/download';
 import { IconButton } from './controls';
+import { WorkspaceCloudSync } from './WorkspaceCloudSync';
+
+const tabs = ['cloud', 'local'] as const;
 
 export function WorkspaceBackupModal({
   onClose,
   onRestored,
+  onSync,
+  syncing,
 }: {
   onClose: () => void;
   onRestored: () => Promise<void>;
+  onSync: (settings: SyncSettings) => Promise<SyncResult>;
+  syncing: boolean;
 }) {
   const { locale, t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
+  const [tab, setTab] = useState<typeof tabs[number]>('cloud');
   const [stats, setStats] = useState<WorkspaceStats>();
   const [includeApiKey, setIncludeApiKey] = useState(false);
   const [exportMessage, setExportMessage] = useState('');
@@ -34,12 +42,13 @@ export function WorkspaceBackupModal({
   }, []);
 
   useEffect(() => {
+    if (tab !== 'local' || syncing) return;
     let live = true;
     void getWorkspaceStats().then((result) => {
       if (live) setStats(result);
     }).catch(() => undefined);
     return () => { live = false; };
-  }, []);
+  }, [tab, syncing]);
 
   async function handleExport() {
     setBusy(true);
@@ -47,12 +56,12 @@ export function WorkspaceBackupModal({
     try {
       const snapshot = await createWorkspaceBackup({ includeApiKey });
       const stamp = new Date(snapshot.exportedAt).toISOString().slice(0, 10);
-      downloadFile(
+      const result = await shareOrDownloadFile(
         `lexipdf-backup-${stamp}.lexipdf.json`,
         JSON.stringify(snapshot, null, 2) + '\n',
         'application/json;charset=utf-8',
       );
-      setExportMessage(t('backup.exportDone'));
+      if (result !== 'cancelled') setExportMessage(t(result === 'shared' ? 'backup.shared' : 'backup.exportDone'));
     } catch {
       setExportMessage(t('backup.exportFailed'));
     } finally {
@@ -111,107 +120,127 @@ export function WorkspaceBackupModal({
           <IconButton label={t('backup.close')} onClick={onClose}><X /></IconButton>
           <h2 id="backup-dialog-title">{t('backup.title')}</h2>
         </header>
-
-        <section className="translation-setting-section" aria-labelledby="backup-export-heading">
-          <h3 id="backup-export-heading">{t('backup.exportHeading')}</h3>
-          <p>{t('backup.exportDesc')}</p>
-          <p className="backup-stats">
-            {stats
-              ? t('backup.statsSummary', {
-                docs: stats.documents,
-                notes: stats.annotations,
-                vocab: stats.vocab,
-                bookmarks: stats.bookmarks,
-              })
-              : t('backup.statsLoading')}
-          </p>
-          <label className="translation-setting-toggle">
-            <span>{t('backup.includeApiKey')}</span>
-            <input
-              type="checkbox"
-              checked={includeApiKey}
-              onChange={(event) => setIncludeApiKey(event.target.checked)}
-            />
-          </label>
-          <div className="translation-setting-actions">
-            <button type="button" className="button primary" disabled={busy} onClick={() => void handleExport()}>
-              <Download /> {t('backup.exportBtn')}
-            </button>
-            {exportMessage && <span role="status">{exportMessage}</span>}
-          </div>
-        </section>
-
-        <section className="translation-setting-section" aria-labelledby="backup-import-heading">
-          <h3 id="backup-import-heading">{t('backup.importHeading')}</h3>
-          <label className="translation-file">
-            <Upload /> {t('backup.chooseFile')}
-            <input
-              type="file"
-              accept=".json,.lexipdf.json,application/json"
-              disabled={busy}
-              onChange={(event) => {
-                const file = event.currentTarget.files?.[0];
-                event.currentTarget.value = '';
-                if (file) void handleSelectFile(file);
-              }}
-            />
-          </label>
-
-          {preview && (
-            <div className="backup-preview">
-              <strong>{t('backup.previewTitle', { date: previewDate })}</strong>
-              <p>
-                {t('backup.previewStats', {
-                  docs: preview.data.documents.length,
-                  notes: preview.data.annotations.length,
-                  vocab: preview.data.vocab.length,
-                  bookmarks: preview.data.bookmarks?.length ?? 0,
-                })}
-              </p>
-              <div className="backup-modes" role="radiogroup" aria-label={t('backup.importHeading')}>
-                <label className="backup-mode-option">
-                  <input
-                    type="radio"
-                    name="backup-mode"
-                    value="merge"
-                    checked={mode === 'merge'}
-                    onChange={() => setMode('merge')}
-                  />
-                  <span>
-                    <strong>{t('backup.modeMerge')}</strong>
-                    <small>{t('backup.modeMergeDesc')}</small>
-                  </span>
-                </label>
-                <label className="backup-mode-option">
-                  <input
-                    type="radio"
-                    name="backup-mode"
-                    value="replace"
-                    checked={mode === 'replace'}
-                    onChange={() => setMode('replace')}
-                  />
-                  <span>
-                    <strong>{t('backup.modeReplace')}</strong>
-                    <small>{t('backup.modeReplaceDesc')}</small>
-                  </span>
-                </label>
-              </div>
-              {mode === 'replace' && (
-                <p className="backup-warning" role="alert">
-                  <TriangleAlert /> {t('backup.replaceWarning')}
-                </p>
-              )}
-              <div className="translation-setting-actions">
-                <button type="button" className="button primary" disabled={busy} onClick={() => void handleRestore()}>
-                  {busy ? t('backup.restoring') : t('backup.restoreBtn')}
-                </button>
-              </div>
+        <div className="backup-tabs" role="tablist" aria-label={t('sync.tabs')}>
+          {tabs.map((value) => <button type="button" role="tab" key={value} id={`backup-tab-${value}`}
+            aria-selected={tab === value} aria-controls={`backup-panel-${value}`} tabIndex={tab === value ? 0 : -1}
+            disabled={busy}
+            onClick={() => setTab(value)}
+            onKeyDown={(event) => {
+              if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+              event.preventDefault();
+              const next = event.key === 'Home' ? 'cloud' : event.key === 'End' ? 'local'
+                : value === 'cloud' ? 'local' : 'cloud';
+              setTab(next);
+              dialog.current?.querySelector<HTMLButtonElement>(`#backup-tab-${next}`)?.focus();
+            }}>
+            {t(value === 'cloud' ? 'sync.cloudTab' : 'sync.localTab')}
+          </button>)}
+        </div>
+        <div role="tabpanel" id="backup-panel-cloud" aria-labelledby="backup-tab-cloud" hidden={tab !== 'cloud'}>
+          <WorkspaceCloudSync syncing={syncing} onSync={onSync} />
+        </div>
+        <div role="tabpanel" id="backup-panel-local" aria-labelledby="backup-tab-local" hidden={tab !== 'local'}>
+          <section className="translation-setting-section" aria-labelledby="backup-export-heading">
+            <h3 id="backup-export-heading">{t('backup.exportHeading')}</h3>
+            <p>{t('backup.exportDesc')}</p>
+            <p className="backup-stats">
+              {stats
+                ? t('backup.statsSummary', {
+                  docs: stats.documents,
+                  notes: stats.annotations,
+                  vocab: stats.vocab,
+                  bookmarks: stats.bookmarks,
+                })
+                : t('backup.statsLoading')}
+            </p>
+            <label className="translation-setting-toggle">
+              <span>{t('backup.includeApiKey')}</span>
+              <input
+                type="checkbox"
+                checked={includeApiKey}
+                onChange={(event) => setIncludeApiKey(event.target.checked)}
+              />
+            </label>
+            <div className="translation-setting-actions">
+              <button type="button" className="button primary" disabled={busy || syncing} onClick={() => void handleExport()}>
+                <Download /> {t('backup.exportBtn')}
+              </button>
+              {exportMessage && <span role="status">{exportMessage}</span>}
             </div>
-          )}
+          </section>
 
-          {importError && <p className="password-error" role="alert">{importError}</p>}
-          {importMessage && <p role="status">{importMessage}</p>}
-        </section>
+          <section className="translation-setting-section" aria-labelledby="backup-import-heading">
+            <h3 id="backup-import-heading">{t('backup.importHeading')}</h3>
+            <label className="translation-file">
+              <Upload /> {t('backup.chooseFile')}
+              <input
+                type="file"
+                accept=".json,.lexipdf.json,application/json"
+                disabled={busy || syncing}
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = '';
+                  if (file) void handleSelectFile(file);
+                }}
+              />
+            </label>
+
+            {preview && (
+              <div className="backup-preview">
+                <strong>{t('backup.previewTitle', { date: previewDate })}</strong>
+                <p>
+                  {t('backup.previewStats', {
+                    docs: preview.data.documents.length,
+                    notes: preview.data.annotations.length,
+                    vocab: preview.data.vocab.length,
+                    bookmarks: preview.data.bookmarks?.length ?? 0,
+                  })}
+                </p>
+                <div className="backup-modes" role="radiogroup" aria-label={t('backup.importHeading')}>
+                  <label className="backup-mode-option">
+                    <input
+                      type="radio"
+                      name="backup-mode"
+                      value="merge"
+                      checked={mode === 'merge'}
+                      onChange={() => setMode('merge')}
+                    />
+                    <span>
+                      <strong>{t('backup.modeMerge')}</strong>
+                      <small>{t('backup.modeMergeDesc')}</small>
+                    </span>
+                  </label>
+                  <label className="backup-mode-option">
+                    <input
+                      type="radio"
+                      name="backup-mode"
+                      value="replace"
+                      checked={mode === 'replace'}
+                      onChange={() => setMode('replace')}
+                    />
+                    <span>
+                      <strong>{t('backup.modeReplace')}</strong>
+                      <small>{t('backup.modeReplaceDesc')}</small>
+                    </span>
+                  </label>
+                </div>
+                {mode === 'replace' && (
+                  <p className="backup-warning" role="alert">
+                    <TriangleAlert /> {t('backup.replaceWarning')}
+                  </p>
+                )}
+                <div className="translation-setting-actions">
+                  <button type="button" className="button primary" disabled={busy || syncing} onClick={() => void handleRestore()}>
+                    {busy ? t('backup.restoring') : t('backup.restoreBtn')}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {importError && <p className="password-error" role="alert">{importError}</p>}
+            {importMessage && <p role="status">{importMessage}</p>}
+          </section>
+        </div>
 
         <div className="dialog-actions">
           <button type="button" className="button secondary" onClick={onClose}>{t('app.close')}</button>

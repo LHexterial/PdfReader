@@ -101,6 +101,7 @@ type Action =
   | { type: 'close-tab'; tabId: string }
   | { type: 'evict-runtime'; tabIds: string[] }
   | { type: 'doc-meta'; id: string; patch: Partial<PdfDocumentMeta> }
+  | { type: 'sync-documents'; documents: PdfDocumentMeta[] }
   | { type: 'cancel' }
   | { type: 'closed'; all?: boolean }
   | { type: 'error'; message: string | null }
@@ -108,8 +109,8 @@ type Action =
   | { type: 'history-step'; delta: -1 | 1 }
   | { type: 'visible'; page: number }
   | { type: 'scale'; scale: number }
-  | { type: 'left-tab'; tab: LeftTab }
-  | { type: 'right-tab'; tab: RightTab; open?: boolean; overlay?: boolean }
+  | { type: 'left-tab'; tab: LeftTab; exclusive?: boolean }
+  | { type: 'right-tab'; tab: RightTab; open?: boolean; overlay?: boolean; exclusive?: boolean }
   | { type: 'query'; query: string }
   | { type: 'results'; query: string; instance: number; matches: IndexedMatch[]; error?: string }
   | { type: 'match'; index: number };
@@ -301,6 +302,27 @@ export function readerReducer(state: ReaderState, action: Action): ReaderState {
         : state.opened;
       return { ...state, tabs, opened };
     }
+    case 'sync-documents': {
+      const documents = new Map(action.documents.map((doc) => [doc.id, doc]));
+      const tabs = state.tabs.map((tab) => {
+        const docMeta = documents.get(tab.documentId);
+        if (!docMeta) return tab;
+        const active = tab.tabId === state.activeTabId;
+        const runtime = active ? state.opened : tab.runtime;
+        return {
+          ...tab,
+          docMeta,
+          currentPage: active ? state.currentPage : docMeta.lastPage,
+          effectiveScale: active ? state.effectiveScale : docMeta.scale ?? tab.effectiveScale,
+          runtime: runtime ? {
+            ...runtime,
+            docMeta: active ? { ...docMeta, pdfAnnotationsSuppressed: runtime.docMeta.pdfAnnotationsSuppressed } : docMeta,
+          } : null,
+        };
+      });
+      const opened = tabs.find((tab) => tab.tabId === state.activeTabId)?.runtime ?? state.opened;
+      return { ...state, tabs, opened };
+    }
     case 'cancel':
       return { ...state, loading: null };
     case 'closed': {
@@ -373,18 +395,22 @@ export function readerReducer(state: ReaderState, action: Action): ReaderState {
       return {
         ...state,
         leftTab: action.tab,
+        ...(action.exclusive ? { inspectorOverlay: false } : {}),
         preferences: state.preferences.leftSidebarOpen
+          && !(action.exclusive && state.preferences.rightInspectorOpen)
           ? state.preferences
-          : { ...state.preferences, leftSidebarOpen: true },
+          : { ...state.preferences, leftSidebarOpen: true, ...(action.exclusive ? { rightInspectorOpen: false } : {}) },
       };
     case 'right-tab':
-      if (state.rightTab === action.tab && (!action.open || state.preferences.rightInspectorOpen)) return state;
+      if (state.rightTab === action.tab && (!action.open || (state.preferences.rightInspectorOpen
+        && !(action.exclusive && state.preferences.leftSidebarOpen)))) return state;
       return {
         ...state,
         rightTab: action.tab,
         ...(action.open && !state.preferences.rightInspectorOpen ? { inspectorOverlay: action.overlay } : {}),
-        preferences: action.open && !state.preferences.rightInspectorOpen
-          ? { ...state.preferences, rightInspectorOpen: true }
+        preferences: action.open && (!state.preferences.rightInspectorOpen
+          || (action.exclusive && state.preferences.leftSidebarOpen))
+          ? { ...state.preferences, rightInspectorOpen: true, ...(action.exclusive ? { leftSidebarOpen: false } : {}) }
           : state.preferences,
       };
     case 'query':

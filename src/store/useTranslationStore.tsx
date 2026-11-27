@@ -14,6 +14,7 @@ import type {
 } from '../types';
 import { createBilingualActions, initialBilingualState } from './bilingualTranslation';
 import type { BilingualState } from './bilingualTranslation';
+import { createId } from '../utils/id';
 
 interface HistoryEntry {
   id: number;
@@ -121,7 +122,7 @@ export function createTranslationStore() {
     const history = state.studyTurns;
     const completed = history.filter((turn, index, turns) => turn.role === 'assistant'
       ? !turn.error : !turns[index + 1]?.error);
-    const id = crypto.randomUUID();
+    const id = createId();
     const assistant: StudyTurn = { id: `${id}:reply`, role: 'assistant', content: '', pending: true };
     const turns: StudyTurn[] = [...history, { id, role: 'user', content: text, preset }, assistant];
     const publish = (change: Partial<StudyTurn>, studyPending: boolean) => {
@@ -155,7 +156,7 @@ export function createTranslationStore() {
     const { signal } = controller;
     const { documentId, pageNumber, rect, mode, annotationId } = area;
     const result: AreaVisionResult = {
-      id: crypto.randomUUID(), documentId, pageNumber, rect, mode, annotationId, imageDataUrl, content: '', pending: true,
+      id: createId(), documentId, pageNumber, rect, mode, annotationId, imageDataUrl, content: '', pending: true,
     };
     const publish = (change: Partial<AreaVisionResult>) => {
       if (!signal.aborted) patch({ visionResult: { ...state.visionResult!, ...change } });

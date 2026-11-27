@@ -1,10 +1,12 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
-import { annotationStorage } from '../core/storage/db';
+import { annotationStorage, readerStorage } from '../core/storage/db';
 import type { AnnotationColor, AnnotationRecord, AnnotationTool, PdfDocumentMeta } from '../types';
-import { downloadFile, pdfStem } from '../utils/download';
+import { pdfStem, shareOrDownloadFile } from '../utils/download';
+import type { MessageKey } from '../i18n/en';
 import { createExternalState } from './externalState';
 import type { OpenDocument } from './readerState';
+import { createId } from '../utils/id';
 
 interface AnnotationState {
   documentId?: string;
@@ -17,7 +19,7 @@ interface AnnotationState {
   ready: boolean;
   error?: string;
   exporting: boolean;
-  exportFeedback?: string;
+  exportFeedback?: MessageKey;
   nativeAnnotCount: number;
   nativeAnnotIds: string[];
   nativeBannerDismissed: boolean;
@@ -83,8 +85,9 @@ export function createAnnotationStore() {
       try {
         const { scanNativeAnnotations } = await import('../core/pdf/importPdfAnnotations');
         const summary = await scanNativeAnnotations(opened.pdfDoc, opened.rawBytes, controller.signal);
+        const meta = await readerStorage.getDocument(documentId).catch(() => undefined);
         if (request !== revision || controller.signal.aborted) return;
-        const already = new Set(opened.docMeta.importedPdfAnnotIds ?? []);
+        const already = new Set(meta?.importedPdfAnnotIds ?? opened.docMeta.importedPdfAnnotIds ?? []);
         const pendingIds = summary.annotIds.filter((id) => !already.has(id));
         patch({
           nativeAnnotCount: pendingIds.length,
@@ -99,8 +102,15 @@ export function createAnnotationStore() {
       if (!documentId) return;
       const request = revision;
       try {
-        const annotations = await listSaved(documentId);
-        if (request === revision) patch({ annotations, ready: true, error: undefined });
+        const [annotations, meta] = await Promise.all([
+          listSaved(documentId),
+          readerStorage.getDocument(documentId).catch(() => undefined),
+        ]);
+        if (request === revision) {
+          const importedIds = new Set(meta?.importedPdfAnnotIds);
+          const nativeAnnotIds = getSnapshot().nativeAnnotIds.filter((id) => !importedIds.has(id));
+          patch({ annotations, ready: true, error: undefined, nativeAnnotIds, nativeAnnotCount: nativeAnnotIds.length });
+        }
       } catch {
         if (request === revision) patch({ error: 'Could not load notes.' });
       }
@@ -176,7 +186,7 @@ export function createAnnotationStore() {
     },
     async create(draft: NewAnnotation) {
       const now = Date.now();
-      const record = { ...draft, id: crypto.randomUUID(), createdAt: now, updatedAt: now };
+      const record = { ...draft, id: createId(), createdAt: now, updatedAt: now };
       const saved = await write(draft.documentId, async () => {
         await annotationStorage.save(record);
         if (getSnapshot().documentId === draft.documentId) {
@@ -236,12 +246,14 @@ export function createAnnotationStore() {
           replaceNativeAnnotIds: replaceIds,
         });
         if (request !== revision) return;
-        downloadFile(`${pdfStem(opened.docMeta.name)}-annotated.pdf`, bytes, 'application/pdf');
-        patch({ exportFeedback: 'Annotated PDF downloaded.' });
+        const result = await shareOrDownloadFile(`${pdfStem(opened.docMeta.name)}-annotated.pdf`, bytes, 'application/pdf');
+        if (request === revision && result !== 'cancelled') {
+          patch({ exportFeedback: result === 'shared' ? 'annot.exportPdfShared' : 'annot.exportPdfDone' });
+        }
       } catch (error) {
         if (request !== revision) return;
         patch({ exportFeedback: error instanceof Error && /encrypted/i.test(error.message)
-          ? 'PDF export is unavailable for encrypted files.' : 'Could not export the annotated PDF.' });
+          ? 'annot.exportPdfEncrypted' : 'annot.exportPdfError' });
       } finally {
         if (request === revision) {
           patch({ exporting: false });

@@ -4,6 +4,7 @@ import { vocabStorage } from '../core/storage/db';
 import { normalizeVocabWord } from '../core/text/normalizeVocabWord';
 import type { VocabEntry } from '../types';
 import { createExternalState } from './externalState';
+import { createId } from '../utils/id';
 
 const glossKey = 'lexipdf-inline-gloss';
 
@@ -61,14 +62,14 @@ export function createVocabStore() {
     const normalized = normalizeVocabWord(draft.word);
     if (!normalized) return;
     const now = Date.now();
-    const entry = await vocabStorage.save({ ...draft, id: crypto.randomUUID(), normalized, createdAt: now, updatedAt: now });
+    const entry = await vocabStorage.save({ ...draft, id: createId(), normalized, createdAt: now, updatedAt: now });
     setEntries([entry, ...getSnapshot().entries.filter((item) =>
       item.id !== entry.id && item.normalized !== normalized)]);
   }
 
   async function remove(entry: VocabEntry) {
-    await vocabStorage.remove(entry.id);
-    setEntries(getSnapshot().entries.filter(({ id }) => id !== entry.id));
+    await vocabStorage.remove(entry.id, entry.normalized);
+    setEntries(getSnapshot().entries.filter(({ normalized }) => normalized !== entry.normalized));
   }
 
   return {

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { bookmarkStorage } from '../core/storage/db';
 import type { BookmarkRecord } from '../types';
 import { createExternalState } from './externalState';
+import { createId } from '../utils/id';
 
 interface BookmarkState {
   documentId?: string;
@@ -80,7 +81,7 @@ export function createBookmarkStore() {
       }
       const now = Date.now();
       const record: BookmarkRecord = {
-        id: crypto.randomUUID(),
+        id: createId(),
         documentId,
         pageNumber,
         title: defaultTitle.trim() || `Page ${pageNumber}`,

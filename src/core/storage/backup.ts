@@ -2,12 +2,65 @@ import type {
   BackupImportMode, BackupImportSummary, ReaderPreferences, TranslationSettings, WorkspaceBackupV1,
 } from '../../types';
 import { defaultTranslationSettings } from '../translation/settings';
+import { normalizeVocabWord } from '../text/normalizeVocabWord';
 import {
-  annotationStorage, bookmarkStorage, isAnnotationRecord, isBookmarkRecord, isDocumentMeta,
-  isVocabEntryRecord, readerStorage, translationStorage, vocabStorage,
+  annotationStorage, bookmarkStorage, defaultSyncSettings, getDatabase, isAnnotationRecord, isBookmarkRecord,
+  isDocumentMeta, isVocabEntryRecord, readerStorage, translationStorage, vocabStorage,
 } from './db';
+import type { LocalSyncSettings } from './db';
+import { mergeWorkspaceSnapshots, redactTranslation, stableJson } from './syncMerge';
+import { pruneTombstones } from './tombstones';
 
-const APP_VERSION = '0.3.0';
+const APP_VERSION = '0.4.0';
+const workspaceStores = ['documents', 'annotations', 'vocab', 'bookmarks', 'settings'] as const;
+
+async function readWorkspace(now: number, sync: boolean) {
+  const tx = (await getDatabase()).transaction(workspaceStores, 'readwrite');
+  const settings = tx.objectStore('settings');
+  const [documents, annotations, vocab, bookmarks, reader, translation, tombstones, config] = await Promise.all([
+    tx.objectStore('documents').getAll(),
+    tx.objectStore('annotations').getAll(),
+    tx.objectStore('vocab').getAll(),
+    tx.objectStore('bookmarks').getAll(),
+    settings.get('reader') as Promise<ReaderPreferences | undefined>,
+    settings.get('translation') as Promise<TranslationSettings | undefined>,
+    settings.get('tombstones'),
+    settings.get('sync') as Promise<LocalSyncSettings | undefined>,
+  ]);
+  const snapshot: WorkspaceBackupV1 = {
+    format: 'lexipdf-workspace-backup',
+    version: 1,
+    exportedAt: sync ? config?.workspaceSettingsUpdatedAt ?? 0 : now,
+    appVersion: APP_VERSION,
+    includesApiKey: Boolean(translation?.ai.apiKey),
+    data: {
+      documents: documents.filter(isDocumentMeta),
+      annotations: annotations.filter(isAnnotationRecord),
+      vocab: vocab.filter(isVocabEntryRecord).flatMap((entry) => {
+        const normalized = normalizeVocabWord(entry.word);
+        return normalized ? [{ ...entry, normalized }] : [];
+      }),
+      bookmarks: bookmarks.filter(isBookmarkRecord),
+      ...(reader ? { readerPreferences: reader } : {}),
+      ...(translation ? { translationSettings: translation } : {}),
+      tombstones: pruneTombstones(tombstones, now),
+    },
+  };
+  return { tx, snapshot, config, tombstones };
+}
+
+function withApiKey(settings: WorkspaceBackupV1['data']['translationSettings'], apiKey: string): TranslationSettings | undefined {
+  if (!settings) return undefined;
+  return {
+    ...defaultTranslationSettings,
+    ...settings,
+    ai: { ...defaultTranslationSettings.ai, ...settings.ai, apiKey },
+  };
+}
+
+function sortedById<T extends { id: string }>(records: readonly T[]) {
+  return [...records].sort((a, b) => a.id < b.id ? -1 : a.id === b.id ? 0 : 1);
+}
 
 export interface WorkspaceStats {
   documents: number;
@@ -35,40 +88,26 @@ export async function createWorkspaceBackup(
   options: { includeApiKey?: boolean } = {},
 ): Promise<WorkspaceBackupV1> {
   const includeApiKey = Boolean(options.includeApiKey);
-  const [documents, annotations, vocab, bookmarks, readerPreferences, rawTranslation] = await Promise.all([
-    readerStorage.listDocuments(),
-    annotationStorage.listAll(),
-    vocabStorage.list(),
-    bookmarkStorage.listAll(),
-    readerStorage.readPreferences(),
-    translationStorage.readSettings(),
-  ]);
-
-  const translationSettings: TranslationSettings | undefined = rawTranslation
-    ? {
-      ...defaultTranslationSettings,
-      ...rawTranslation,
-      ai: {
-        ...defaultTranslationSettings.ai,
-        ...rawTranslation.ai,
-        apiKey: includeApiKey ? rawTranslation.ai.apiKey : '',
-      },
-    }
-    : undefined;
-
+  const { tx, snapshot, tombstones } = await readWorkspace(Date.now(), false);
+  const { data } = snapshot;
+  if (tombstones && stableJson(tombstones) !== stableJson(data.tombstones)) {
+    await Promise.all([tx.objectStore('settings').put(data.tombstones!, 'tombstones'), tx.done]);
+  } else await tx.done;
+  const uniqueVocab = new Map<string, typeof data.vocab[number]>();
+  for (const entry of data.vocab) {
+    const previous = uniqueVocab.get(entry.normalized);
+    if (!previous || entry.updatedAt > previous.updatedAt) uniqueVocab.set(entry.normalized, entry);
+  }
   return {
-    format: 'lexipdf-workspace-backup',
-    version: 1,
-    exportedAt: Date.now(),
-    appVersion: APP_VERSION,
+    ...snapshot,
     includesApiKey: includeApiKey,
     data: {
-      documents,
-      annotations,
-      vocab,
-      bookmarks,
-      ...(readerPreferences ? { readerPreferences } : {}),
-      ...(translationSettings ? { translationSettings } : {}),
+      ...data,
+      documents: [...data.documents].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt),
+      vocab: [...uniqueVocab.values()],
+      ...(data.translationSettings ? {
+        translationSettings: withApiKey(data.translationSettings, includeApiKey ? data.translationSettings.ai.apiKey ?? '' : ''),
+      } : {}),
     },
   };
 }
@@ -136,6 +175,7 @@ export function parseWorkspaceBackup(rawText: string): WorkspaceBackupV1 {
   const bookmarks = Array.isArray(data.bookmarks) ? data.bookmarks.filter(isBookmarkRecord) : [];
   const readerPreferences = sanitizeReaderPreferences(data.readerPreferences);
   const translationSettings = sanitizeTranslationSettings(data.translationSettings);
+  const tombstones = isObject(data.tombstones) ? pruneTombstones(data.tombstones, -Infinity) : undefined;
 
   return {
     format: 'lexipdf-workspace-backup',
@@ -148,10 +188,59 @@ export function parseWorkspaceBackup(rawText: string): WorkspaceBackupV1 {
       annotations,
       vocab,
       bookmarks,
+      ...(tombstones ? { tombstones } : {}),
       ...(readerPreferences ? { readerPreferences } : {}),
       ...(translationSettings ? { translationSettings } : {}),
     },
   };
+}
+
+// Sync reads and applies the merge in the same transaction so edits made during
+// the remote pull are included. PDF bytes and locally stored credentials stay put.
+export async function applyWorkspaceSync(remote: WorkspaceBackupV1 | null, now: number, signal?: AbortSignal) {
+  const { tx, snapshot: local, config, tombstones } = await readWorkspace(now, true);
+  const settings = tx.objectStore('settings');
+  try {
+    signal?.throwIfAborted();
+    const snapshot = mergeWorkspaceSnapshots(local, remote ?? local, now);
+    const before = local.data;
+    const after = snapshot.data;
+    const documents = tx.objectStore('documents');
+    const annotations = tx.objectStore('annotations');
+    const vocab = tx.objectStore('vocab');
+    const bookmarks = tx.objectStore('bookmarks');
+    const writes: Promise<unknown>[] = [];
+    if (stableJson(sortedById(before.documents)) !== stableJson(sortedById(after.documents))) {
+      writes.push(documents.clear(), ...after.documents.map((doc) => documents.put(doc)));
+    }
+    if (stableJson(sortedById(before.annotations)) !== stableJson(sortedById(after.annotations))) {
+      writes.push(annotations.clear(), ...after.annotations.map((note) => annotations.put(note, note.id)));
+    }
+    if (stableJson(sortedById(before.vocab)) !== stableJson(sortedById(after.vocab))) {
+      writes.push(vocab.clear(), ...after.vocab.map((entry) => vocab.put(entry, entry.id)));
+    }
+    if (stableJson(sortedById(before.bookmarks ?? [])) !== stableJson(sortedById(after.bookmarks ?? []))) {
+      writes.push(bookmarks.clear(), ...(after.bookmarks ?? []).map((mark) => bookmarks.put(mark, mark.id)));
+    }
+    if (after.readerPreferences && stableJson(before.readerPreferences) !== stableJson(after.readerPreferences)) {
+      writes.push(settings.put(after.readerPreferences, 'reader'));
+    }
+    if (after.translationSettings
+      && stableJson(redactTranslation(before.translationSettings)) !== stableJson(after.translationSettings)) {
+      writes.push(settings.put(withApiKey(after.translationSettings, before.translationSettings?.ai.apiKey ?? '')!, 'translation'));
+    }
+    const localChanged = writes.length > 0;
+    if (stableJson(tombstones) !== stableJson(after.tombstones)) writes.push(settings.put(after.tombstones!, 'tombstones'));
+    if (snapshot.exportedAt !== local.exportedAt) {
+      writes.push(settings.put({ ...(config ?? defaultSyncSettings), workspaceSettingsUpdatedAt: snapshot.exportedAt }, 'sync'));
+    }
+    await Promise.all([...writes, tx.done]);
+    return { snapshot, localChanged };
+  } catch (error) {
+    try { tx.abort(); } catch { /* Transaction already finished. */ }
+    await tx.done.catch(() => undefined);
+    throw error;
+  }
 }
 
 export async function restoreWorkspaceBackup(
@@ -181,14 +270,17 @@ export async function restoreWorkspaceBackup(
   }
   if (translationSettings) {
     const existing = await translationStorage.readSettings();
-    const preservedApiKey = !backup.includesApiKey && !translationSettings.ai.apiKey
-      ? (existing?.ai.apiKey ?? '')
-      : translationSettings.ai.apiKey;
-    await translationStorage.writeSettings({
-      ...translationSettings,
-      ai: { ...translationSettings.ai, apiKey: preservedApiKey },
-    });
+    const apiKey = backup.includesApiKey ? translationSettings.ai.apiKey ?? '' : existing?.ai.apiKey ?? '';
+    await translationStorage.writeSettings(withApiKey(translationSettings, apiKey)!);
     settingsApplied = true;
+  }
+
+  if (backup.data.tombstones) {
+    await applyWorkspaceSync({
+      ...backup,
+      exportedAt: 0,
+      data: { documents: [], annotations: [], vocab: [], tombstones: backup.data.tombstones },
+    }, Date.now());
   }
 
   return {

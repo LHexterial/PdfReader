@@ -23,7 +23,7 @@ export function AnnotationTools({ opened }: { opened: OpenDocument }) {
   const toggleGloss = () => vocab.setInlineGloss(!showInlineGloss);
   const exportPdf = () => void annotations.exportPdf(opened);
   const ExportIcon = exporting ? LoaderCircle : Download;
-  const status = exporting ? t('annot.exportingPdf') : exportFeedback ?? error;
+  const status = exporting ? t('annot.exportingPdf') : exportFeedback ? t(exportFeedback) : error;
 
   return <div className="top-annotation-tools">
     <div className="wide-annotation-tools" role="group" aria-label={t('annot.toolsGroup')}>

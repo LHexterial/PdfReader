@@ -1,21 +1,31 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { groupMatches } from '../../core/pdf/search';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
 import { fitScale, PAGE_GAP, STAGE_INSET } from '../../core/pdf/zoom';
+import { useI18n } from '../../i18n';
+import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
+import { useAnnotationActions } from '../../store/useAnnotationStore';
 import { useReaderStore } from '../../store/useReaderStore';
+import { useOptionalTranslationActions } from '../../store/useTranslationStore';
 import type { OpenDocument } from '../../store/readerState';
 import { mostVisiblePage, viewportBounds } from './geometry';
 import { PdfPage } from './PdfPage';
+import { useTouchGestures, zoomScrollOffset } from './useTouchGestures';
+import type { GestureZoom } from './useTouchGestures';
 
 function scrollBehavior(): ScrollBehavior {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
 }
 
-export function PdfViewer({ opened }: { opened: OpenDocument }) {
+export function PdfViewer({ opened, onImmersiveTap }: { opened: OpenDocument; onImmersiveTap?: () => void }) {
   const {
     state: { preferences, navigation, currentPage, activeMatchIndex, searchMatches },
-    setVisiblePage, setEffectiveScale,
+    setVisiblePage, setEffectiveScale, setPreferences,
   } = useReaderStore();
+  const { t } = useI18n();
+  const annotations = useAnnotationActions();
+  const translations = useOptionalTranslationActions();
+  const { compactTouchUi, maxDpr, preloadMarginPx } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
   const { fitMode, rotation, viewMode } = preferences;
   const root = useRef<HTMLDivElement>(null);
   const stack = useRef<HTMLDivElement>(null);
@@ -30,6 +40,7 @@ export function PdfViewer({ opened }: { opened: OpenDocument }) {
   const guardTimer = useRef<number | undefined>(undefined);
   const pendingMatch = useRef<{ id: string; behavior: ScrollBehavior } | null>(null);
   const anchor = useRef({ page: currentPage, y: 0, x: 0.5 });
+  const zoomAnchor = useRef<{ element: HTMLElement; x: number; y: number; clientX: number; clientY: number } | null>(null);
   const reportedPage = useRef(currentPage);
 
   const matches = useMemo(() => groupMatches(searchMatches), [searchMatches]);
@@ -48,6 +59,28 @@ export function PdfViewer({ opened }: { opened: OpenDocument }) {
     }, fitMode, viewMode, rotation), [
     fitMode, preferences.scale, opened.pages, view.width, view.height, viewMode, rotation,
   ]);
+
+  function gestureZoom(zoom: GestureZoom, from: { x: number; y: number }, to: typeof from) {
+    const hit = document.elementFromPoint?.(from.x, from.y)?.closest<HTMLElement>('.pdf-page');
+    const element = hit && stack.current?.contains(hit) ? hit : slots.current[reportedPage.current - 1];
+    const bounds = element?.getBoundingClientRect();
+    if (bounds?.width && bounds.height) {
+      zoomAnchor.current = {
+        element, x: (from.x - bounds.left) / bounds.width, y: (from.y - bounds.top) / bounds.height,
+        clientX: to.x, clientY: to.y,
+      };
+    }
+    setPreferences(zoom);
+  }
+
+  useTouchGestures({
+    root, stack, enabled: compactTouchUi, scale, fitMode, onZoom: gestureZoom, onImmersiveTap,
+    canTap: () => {
+      const selection = window.getSelection();
+      return (!selection || selection.isCollapsed) && !translations?.getSnapshot().popoverOpen
+        && annotations.getSnapshot().activeTool === 'select';
+    },
+  });
 
   useLayoutEffect(() => {
     const node = root.current!;
@@ -86,10 +119,10 @@ export function PdfViewer({ opened }: { opened: OpenDocument }) {
       near.current = updated;
       setActive(updated);
       scheduleTracking.current?.();
-    }, { root: node, rootMargin: '800px 0px' });
+    }, { root: node, rootMargin: `${preloadMarginPx}px 0px` });
     for (const element of elements) observer.observe(element);
     return () => observer.disconnect();
-  }, [rows]);
+  }, [rows, preloadMarginPx]);
 
   useLayoutEffect(() => setEffectiveScale(scale), [scale, setEffectiveScale]);
 
@@ -127,6 +160,21 @@ export function PdfViewer({ opened }: { opened: OpenDocument }) {
     const node = root.current!;
     const signature = `${scale}:${rotation}:${viewMode}:${view.width}:${view.height}`;
     const jumped = navigation.sequence !== lastSequence.current;
+    const zoom = zoomAnchor.current;
+    zoomAnchor.current = null;
+    if (!jumped && zoom?.element.isConnected) {
+      const page = zoom.element.getBoundingClientRect();
+      const offset = zoomScrollOffset(
+        { x: node.scrollLeft, y: node.scrollTop },
+        { x: page.left + page.width * zoom.x, y: page.top + page.height * zoom.y },
+        { x: zoom.clientX, y: zoom.clientY },
+      );
+      layout.current = signature;
+      pendingMatch.current = null;
+      beginProgrammaticScroll();
+      node.scrollTo({ left: offset.x, top: offset.y, behavior: 'instant' });
+      return;
+    }
     if (!jumped && signature === layout.current) return;
     const initial = !layout.current;
     const point = jumped ? { page: currentPage, y: 0, x: 0.5 } : anchor.current;
@@ -163,7 +211,7 @@ export function PdfViewer({ opened }: { opened: OpenDocument }) {
       left: node.scrollLeft + horizontal,
       behavior,
     });
-  }, [navigation, currentPage, scale, rotation, viewMode, view, opened.pages, beginProgrammaticScroll, onMatchReady]);
+  }, [navigation, currentPage, scale, fitMode, rotation, viewMode, view, opened.pages, beginProgrammaticScroll, onMatchReady]);
 
   useEffect(() => {
     const node = root.current!;
@@ -228,7 +276,10 @@ export function PdfViewer({ opened }: { opened: OpenDocument }) {
       className="reader-scroll"
       ref={root}
       tabIndex={0}
-      aria-label="PDF pages"
+      aria-label={t('viewer.pages')}
+      aria-description={compactTouchUi
+        ? t(onImmersiveTap ? 'mobile.readerGestures' : 'mobile.zoomGestures') : undefined}
+      data-touch={compactTouchUi || undefined}
       data-paper={preferences.theme === 'dark'
         ? (preferences.darkPdfInvert ? 'night' : 'white')
         : preferences.theme}
@@ -243,7 +294,7 @@ export function PdfViewer({ opened }: { opened: OpenDocument }) {
             {row.map(({ number, geometry }) => (
               <PdfPage
                 key={number} doc={opened.pdfDoc} documentId={opened.docMeta.id} geometry={geometry} number={number}
-                scale={scale} rotation={rotation} dpr={view.dpr} active={active.has(number)}
+                scale={scale} rotation={rotation} dpr={Math.min(view.dpr, maxDpr)} active={active.has(number)}
                 suppressMarkupAnnotations={Boolean(opened.docMeta.pdfAnnotationsSuppressed)}
                 matches={matches.get(number)}
                 activeMatch={activeMatch?.pageNumber === number ? activeMatch.id : null}

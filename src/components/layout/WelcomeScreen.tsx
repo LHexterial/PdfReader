@@ -1,11 +1,13 @@
-import { ArrowDownToLine, ArrowRight, BookOpen, Clock3, FileText, FolderOpen, X } from 'lucide-react';
+import { ArrowDownToLine, ArrowRight, BookOpen, Clock3, DatabaseBackup, FileText, FolderOpen, X } from 'lucide-react';
 import { MAX_CACHED_PDF_SIZE } from '../../core/storage/db';
 import { SAMPLE_TITLE } from '../../core/pdf/sampleTitle';
 import { useI18n } from '../../i18n';
 import { useReaderStore } from '../../store/useReaderStore';
 import { IconButton } from './controls';
 
-export function WelcomeScreen({ openPicker, dragging }: { openPicker: () => void; dragging: boolean }) {
+export function WelcomeScreen({ openPicker, openBackup, dragging }: {
+  openPicker: () => void; openBackup?: () => void; dragging: boolean;
+}) {
   const { recents, openRecent, openSample, removeRecent } = useReaderStore();
   const { t } = useI18n();
 
@@ -19,6 +21,9 @@ export function WelcomeScreen({ openPicker, dragging }: { openPicker: () => void
             <div className="welcome-actions">
               <button type="button" className="button primary" onClick={openPicker}><FolderOpen /> {t('welcome.openLocal')}</button>
               <button type="button" className="button secondary" onClick={() => void openSample()}><BookOpen /> {t('welcome.openSample')}</button>
+              {openBackup && <button type="button" className="button secondary" aria-haspopup="dialog" onClick={openBackup}>
+                <DatabaseBackup /> {t('backup.title')}
+              </button>}
             </div>
             <button type="button" className="drop-target" data-dragging={dragging} onClick={openPicker}>
               <span className="drop-symbol"><ArrowDownToLine /></span>

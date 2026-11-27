@@ -90,8 +90,9 @@ describe('Phase 5 UI: native PDF annotation import & workspace backup modal', ()
 
   it('opens workspace backup modal, previews a snapshot, and restores notes cleanly', async () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Backup & restore' }));
-    expect(await screen.findByRole('dialog', { name: 'Workspace backup & restore' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Backup & sync' }));
+    expect(await screen.findByRole('dialog', { name: 'Workspace backup & sync' })).toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: 'Local Backup' }));
 
     const backupJson = JSON.stringify({
       format: 'lexipdf-workspace-backup',

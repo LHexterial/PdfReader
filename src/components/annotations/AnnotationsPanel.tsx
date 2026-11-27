@@ -11,7 +11,7 @@ import { useAreaRecognition } from '../../store/useAreaRecognition';
 import type { OpenDocument } from '../../store/readerState';
 import type { AnnotationColor, AnnotationRecord } from '../../types';
 import { copyToClipboard } from '../../utils/clipboard';
-import { downloadFile, pdfStem } from '../../utils/download';
+import { pdfStem, shareOrDownloadFile } from '../../utils/download';
 import { IconButton, Popover } from '../layout/controls';
 import { ColorDot } from './ColorDot';
 
@@ -80,8 +80,8 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
   async function exportMarkdown(selectedPreset: MarkdownExportPreset) {
     try {
       const md = await buildMarkdown(selectedPreset);
-      downloadFile(`${pdfStem(opened.docMeta.name)}-notes.md`, md, 'text/markdown;charset=utf-8');
-      setFeedback(t('notes.downloaded'));
+      const result = await shareOrDownloadFile(`${pdfStem(opened.docMeta.name)}-notes.md`, md, 'text/markdown;charset=utf-8');
+      setFeedback(result === 'cancelled' ? '' : t(result === 'shared' ? 'notes.shared' : 'notes.downloaded'));
     } catch {
       setFeedback(t('notes.exportError'));
     }

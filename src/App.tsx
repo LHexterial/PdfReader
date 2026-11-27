@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { DragEvent, FormEvent } from 'react';
 import { FileDown, FileText, LoaderCircle, RefreshCw, TriangleAlert, Upload, X } from 'lucide-react';
 import { DocumentTabs } from './components/layout/DocumentTabs';
@@ -9,17 +9,22 @@ import { WelcomeScreen } from './components/layout/WelcomeScreen';
 import { IconButton } from './components/layout/controls';
 import { SelectionPopover } from './components/translation/SelectionPopover';
 import { stepScale } from './core/pdf/zoom';
+import { syncStorage } from './core/storage/db';
 import { useI18n } from './i18n';
 import { consumeLaunchQueue, registerServiceWorker } from './platform/pwa';
 import type { ServiceWorkerUpdateHandle } from './platform/pwa';
+import { isMobileViewport, subscribeRuntimeViewport } from './platform/runtime';
 import { AnnotationProvider, useAnnotationActions, useAnnotationStore } from './store/useAnnotationStore';
 import { BookmarkProvider, useBookmarkActions } from './store/useBookmarkStore';
 import { ReaderProvider, useReaderStore } from './store/useReaderStore';
 import { TranslationProvider, useTranslationActions, useTranslationState } from './store/useTranslationStore';
 import { VocabProvider, useVocabActions } from './store/useVocabStore';
+import type { SyncSettings } from './types';
 import { getReaderShortcut } from './utils/shortcuts';
 
 const PdfViewer = lazy(() => import('./components/viewer/PdfViewer').then(({ PdfViewer }) => ({ default: PdfViewer })));
+const MobileBottomBar = lazy(() => import('./components/layout/MobileBottomBar')
+  .then(({ MobileBottomBar }) => ({ default: MobileBottomBar })));
 const ShortcutsModal = lazy(() => import('./components/layout/ShortcutsModal')
   .then(({ ShortcutsModal }) => ({ default: ShortcutsModal })));
 const WorkspaceBackupModal = lazy(() => import('./components/layout/WorkspaceBackupModal')
@@ -41,6 +46,13 @@ function Workspace() {
   } = useReaderStore();
   const { locale, t } = useI18n();
   const { opened, preferences, loading, error, tabs } = state;
+  const mobile = useSyncExternalStore(subscribeRuntimeViewport, isMobileViewport);
+  const mobileReader = mobile && Boolean(opened);
+  const [immersiveChrome, setImmersiveChrome] = useState(false);
+  const immersive = mobileReader && immersiveChrome;
+  useEffect(() => {
+    if (!mobileReader) setImmersiveChrome(false);
+  }, [mobileReader]);
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
@@ -56,12 +68,32 @@ function Workspace() {
     void annotationActions.openDocument(openedId, opened ?? undefined);
     void bookmarkActions.openDocument(openedId);
   }, [annotationActions, bookmarkActions, openedId, openedInstance]);
+  const shell = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const style = shell.current!.style;
+    const update = () => {
+      if (viewport.scale !== 1) return;
+      style.setProperty('--visual-viewport-height', `${viewport.height}px`);
+      style.setProperty('--visual-viewport-top', `${viewport.offsetTop}px`);
+      style.setProperty('--visual-viewport-bottom', `${Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)}px`);
+    };
+    update();
+    viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
+    return () => {
+      viewport.removeEventListener('resize', update);
+      viewport.removeEventListener('scroll', update);
+    };
+  }, []);
   const picker = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
   const [dragging, setDragging] = useState(false);
   const [dismissedStorage, setDismissedStorage] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
+  const [syncCount, setSyncCount] = useState(0);
   const [pwaUpdate, setPwaUpdate] = useState<ServiceWorkerUpdateHandle | null>(null);
   const openPicker = useCallback(() => picker.current?.click(), []);
   const openSearch = useCallback(() => {
@@ -77,8 +109,45 @@ function Workspace() {
     translations.dismissPopover();
     setShortcutsOpen(true);
   };
+  const openBackup = () => {
+    translations.dismissPopover();
+    setBackupOpen(true);
+  };
+  const toggleImmersive = () => {
+    if (!immersive) setPreferences({ leftSidebarOpen: false, rightInspectorOpen: false });
+    setImmersiveChrome(!immersive);
+  };
 
   useEffect(() => registerServiceWorker((handle) => setPwaUpdate(handle)), []);
+  const refreshWorkspace = useCallback(async (source: 'backup' | 'sync' = 'backup') => {
+    await Promise.all([
+      reloadFromStorage(source),
+      annotationActions.reload(),
+      bookmarkActions.reload(),
+      vocab.reload(),
+      translations.reload(),
+    ]);
+  }, [annotationActions, bookmarkActions, reloadFromStorage, translations, vocab]);
+
+  const runSync = useCallback(async (settings: SyncSettings, signal?: AbortSignal) => {
+    setSyncCount((count) => count + 1);
+    try {
+      const { runWorkspaceSync } = await import('./core/sync/syncEngine');
+      try {
+        const result = await runWorkspaceSync(settings, signal);
+        if (result.localChanged && !signal?.aborted) await refreshWorkspace('sync');
+        return result;
+      } catch (error) {
+        if (error instanceof Error && 'localChanged' in error && error.localChanged && !signal?.aborted) {
+          await refreshWorkspace('sync');
+        }
+        throw error;
+      }
+    } finally {
+      setSyncCount((count) => count - 1);
+    }
+  }, [refreshWorkspace]);
+
   useEffect(() => {
     consumeLaunchQueue((files) => {
       for (const file of files) openFile(file);
@@ -110,9 +179,11 @@ function Workspace() {
     if (!opened || command === 'highlight') return;
     if (command === 'escape') {
       const { activeTool } = annotationActions.getSnapshot();
-      if (activeTool === 'select' && !translations.getSnapshot().popoverOpen) return;
-      annotationActions.setTool('select');
-      translations.dismissPopover();
+      if (activeTool !== 'select' || translations.getSnapshot().popoverOpen) {
+        annotationActions.setTool('select');
+        translations.dismissPopover();
+      } else if (immersive && !document.querySelector('dialog[open]')) setImmersiveChrome(false);
+      else return;
     } else if (command === 'search') {
       openSearch();
     } else if (command === 'previous' || command === 'next') {
@@ -154,7 +225,8 @@ function Workspace() {
   }
 
   return (
-    <div className="app-shell" data-theme={preferences.theme} data-tabs={tabs.length >= 2} onDrop={handleDrop}
+    <div className="app-shell" ref={shell} data-theme={preferences.theme} data-tabs={tabs.length >= 2}
+      data-mobile-reader={mobileReader || undefined} data-immersive={immersive || undefined} onDrop={handleDrop}
       onDragEnter={(event) => {
         if (!isFileDrag(event)) return;
         event.preventDefault();
@@ -178,19 +250,22 @@ function Workspace() {
           input.value = '';
           if (file) openFile(file);
         }} />
-      <TopBar
-        openPicker={openPicker}
-        openSearch={openSearch}
-        openShortcuts={openShortcuts}
-        openBackup={() => { translations.dismissPopover(); setBackupOpen(true); }}
-      />
-      <DocumentTabs openPicker={openPicker} />
+      <div className="reader-chrome" inert={immersive}>
+        <TopBar
+          openPicker={openPicker}
+          openSearch={openSearch}
+          openShortcuts={openShortcuts}
+          openBackup={openBackup}
+          syncing={syncCount > 0}
+        />
+        <DocumentTabs openPicker={openPicker} />
+      </div>
       {opened ? <div className="workspace"
         data-left={preferences.leftSidebarOpen} data-right={preferences.rightInspectorOpen}
         data-inspector-overlay={state.inspectorOverlay || undefined}>
         {preferences.leftSidebarOpen && <LeftSidebar opened={opened} key={`navigation-${opened.instance}`} />}
         <Suspense fallback={<main className="viewer-wait" aria-busy="true" />}>
-          <PdfViewer opened={opened} key={opened.instance} />
+          <PdfViewer opened={opened} key={opened.instance} onImmersiveTap={mobileReader ? toggleImmersive : undefined} />
         </Suspense>
         {nativeAnnotCount > 0 && !nativeBannerDismissed && (
           <div className="native-import-banner" role="status">
@@ -212,23 +287,21 @@ function Workspace() {
           </div>
         )}
         {preferences.rightInspectorOpen && <RightInspector opened={opened} key={`inspector-${opened.instance}`} />}
-      </div> : <WelcomeScreen openPicker={openPicker} dragging={dragging} />}
+      </div> : <WelcomeScreen openPicker={openPicker} openBackup={openBackup} dragging={dragging} />}
+      {mobileReader && <Suspense fallback={null}>
+        <MobileBottomBar immersive={immersive} onToggleImmersive={toggleImmersive} />
+      </Suspense>}
       <SelectionPopover documentId={opened?.instance} documentMeta={opened?.docMeta}
         layout={`${state.effectiveScale}:${preferences.rotation}:${preferences.viewMode}:${preferences.leftSidebarOpen}:${preferences.rightInspectorOpen}`}
         onPin={pinTranslation} />
       <TranslationSettings />
+      <LaunchSync readerReady={state.preferencesReady} runSync={runSync} />
       {backupOpen && <Suspense fallback={null}>
         <WorkspaceBackupModal
           onClose={() => setBackupOpen(false)}
-          onRestored={async () => {
-            await Promise.all([
-              reloadFromStorage(),
-              annotationActions.reload(),
-              bookmarkActions.reload(),
-              vocab.reload(),
-              translations.reload(),
-            ]);
-          }}
+          onRestored={refreshWorkspace}
+          onSync={runSync}
+          syncing={syncCount > 0}
         />
       </Suspense>}
       {shortcutsOpen && <Suspense fallback={null}>
@@ -257,6 +330,26 @@ function Workspace() {
         submit={submitPassword} cancel={cancel} />}
     </div>
   );
+}
+
+function LaunchSync({ readerReady, runSync }: {
+  readerReady: boolean;
+  runSync: (settings: SyncSettings, signal?: AbortSignal) => Promise<unknown>;
+}) {
+  const { settingsReady } = useTranslationState();
+  const syncOnLaunch = useEffectEvent((settings: SyncSettings, signal: AbortSignal) => runSync(settings, signal));
+  useEffect(() => {
+    if (!readerReady || !settingsReady || navigator.onLine === false) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void syncStorage.readSettings().then((settings) => {
+      if (!signal.aborted && settings.backend !== 'none' && settings.autoSyncOnLaunch) {
+        return syncOnLaunch(settings, signal);
+      }
+    }).catch(() => undefined);
+    return () => controller.abort();
+  }, [readerReady, settingsReady]);
+  return null;
 }
 
 function TranslationSettings() {

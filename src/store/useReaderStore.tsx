@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { MAX_CACHED_PDF_SIZE, readerStorage } from '../core/storage/db';
 import { readPageGeometry } from '../core/pdf/document';
@@ -6,13 +6,11 @@ import type { loadPdf } from '../core/pdf/loadPdf';
 import { readOutline } from '../core/pdf/outline';
 import { SAMPLE_TITLE } from '../core/pdf/sampleTitle';
 import { nextMatchIndex, searchDocument } from '../core/pdf/search';
+import { getRenderBudget, isMobileViewport, subscribeRuntimeViewport } from '../platform/runtime';
 import type { NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences } from '../types';
-import { sha256 } from '../utils/sha256';
 import { canGoBack, canGoForward } from './navigationHistory';
 import { clampPage, DEFAULT_PREFERENCES, initialState, readerReducer } from './readerState';
 import type { LeftTab, PageTarget, ReaderTab, RightTab } from './readerState';
-
-export const MAX_ACTIVE_PDF_RUNTIMES = 3;
 
 interface PasswordPrompt {
   name: string;
@@ -42,9 +40,14 @@ function useReaderController() {
   const [storageStatus, setStorageStatus] = useState(false);
   const [passwordPrompt, setPasswordPrompt] = useState<PasswordPrompt | null>(null);
   const [searchRequest, setSearchRequest] = useState(0);
+  const budget = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
+  const mobile = useSyncExternalStore(subscribeRuntimeViewport, isMobileViewport);
   const mutablePreferences = useRef<Partial<ReaderPreferences>>({});
-  const pending = useRef<{ controller: AbortController; task?: PdfTask } | null>(null);
+  const preferenceBaseline = useRef(DEFAULT_PREFERENCES);
+  const deferredPreferences = useRef<{ preferences: ReaderPreferences; instance: number } | undefined>(undefined);
+  const pending = useRef<{ controller: AbortController; task?: PdfTask; tabId?: string } | null>(null);
   const activeTasks = useRef<Map<string, PdfTask>>(new Map());
+  const largeFiles = useRef<Map<string, File>>(new Map());
   const instance = useRef(0);
   const writes = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -65,13 +68,13 @@ function useReaderController() {
   const enforceLruBudget = useCallback((keepDocumentId?: string) => {
     const { tabs, activeTabId } = stateRef.current;
     const liveTabs = tabs.filter((tab) => tab.runtime !== null);
-    if (liveTabs.length <= MAX_ACTIVE_PDF_RUNTIMES) return;
+    if (liveTabs.length <= budget.maxActivePdfRuntimes) return;
     const candidates = liveTabs
       .filter((tab) => tab.tabId !== activeTabId
         && tab.documentId !== keepDocumentId
-        && tab.docMeta.size <= MAX_CACHED_PDF_SIZE)
+        && (budget.compactTouchUi || tab.docMeta.size <= MAX_CACHED_PDF_SIZE))
       .sort((a, b) => a.lastActiveAt - b.lastActiveAt);
-    const excess = liveTabs.length - MAX_ACTIVE_PDF_RUNTIMES;
+    const excess = liveTabs.length - budget.maxActivePdfRuntimes;
     const toEvict = candidates.slice(0, excess);
     if (!toEvict.length) return;
     for (const tab of toEvict) {
@@ -80,21 +83,23 @@ function useReaderController() {
       destroyTask(task);
     }
     dispatch({ type: 'evict-runtime', tabIds: toEvict.map((tab) => tab.tabId) });
-  }, []);
+  }, [budget]);
 
   useEffect(() => {
     let live = true;
-    const narrow = window.matchMedia('(max-width: 950px)').matches;
+    const narrow = isMobileViewport() || window.matchMedia?.('(max-width: 950px)').matches;
     void readerStorage.readPreferences().then((saved) => {
       if (!live) return;
-      dispatch({
-        type: 'hydrate',
-        preferences: {
-          ...DEFAULT_PREFERENCES, ...saved,
-          ...(narrow ? { leftSidebarOpen: false, rightInspectorOpen: false } : {}),
-          ...mutablePreferences.current,
-        },
-      });
+      const preferences = {
+        ...DEFAULT_PREFERENCES, ...saved,
+        ...(narrow ? { leftSidebarOpen: false, rightInspectorOpen: false } : {}),
+        ...mutablePreferences.current,
+      };
+      preferenceBaseline.current = preferences;
+      dispatch({ type: 'hydrate', preferences });
+      if (Object.keys(mutablePreferences.current).length) {
+        void queueWrite(() => readerStorage.writePreferences(preferences));
+      }
     }).catch(() => {
       if (live) {
         setStorageStatus(true);
@@ -122,14 +127,36 @@ function useReaderController() {
       destroyTask(request?.task);
       for (const task of activeTasks.current.values()) destroyTask(task);
       activeTasks.current.clear();
+      largeFiles.current.clear();
     };
-  }, []);
+  }, [queueWrite]);
 
   useEffect(() => {
-    if (state.preferencesReady) {
-      void queueWrite(() => readerStorage.writePreferences(state.preferences));
-    }
+    if (!state.preferencesReady) return;
+    const previous = preferenceBaseline.current;
+    preferenceBaseline.current = state.preferences;
+    const keys = Object.keys(state.preferences) as (keyof ReaderPreferences)[];
+    const changed = keys.filter((key) => previous[key] !== state.preferences[key]);
+    if (!changed.length) return;
+    const deferred = deferredPreferences.current;
+    const preferences = deferred
+      ? { ...deferred.preferences, ...Object.fromEntries(changed.map((key) => [key, state.preferences[key]])) }
+      : state.preferences;
+    if (deferred) deferred.preferences = preferences;
+    void queueWrite(() => readerStorage.writePreferences(preferences));
   }, [state.preferences, state.preferencesReady, queueWrite]);
+
+  useEffect(() => {
+    const deferred = deferredPreferences.current;
+    if (!deferred || deferred.instance === state.opened?.instance) return;
+    deferredPreferences.current = undefined;
+    const preferences = {
+      ...deferred.preferences,
+      ...(mobile && deferred.preferences.leftSidebarOpen ? { rightInspectorOpen: false } : {}),
+    };
+    preferenceBaseline.current = preferences;
+    dispatch({ type: 'hydrate', preferences });
+  }, [state.opened?.instance, mobile]);
 
   const docId = state.opened?.docMeta.id;
   useEffect(() => {
@@ -137,7 +164,8 @@ function useReaderController() {
     const lastPage = state.currentPage;
     const scale = state.effectiveScale;
     setRecents((entries) => entries.map((entry) => entry.id === docId ? { ...entry, lastPage, scale } : entry));
-    void queueWrite(() => readerStorage.updateProgress(docId, lastPage, scale));
+    const viewedAt = Date.now();
+    void queueWrite(() => readerStorage.updateProgress(docId, lastPage, scale, viewedAt));
   }, [docId, state.currentPage, state.effectiveScale, queueWrite]);
 
   useEffect(() => {
@@ -147,19 +175,22 @@ function useReaderController() {
   const startOpen = useCallback(async (
     name: string,
     getBytes: () => Promise<Uint8Array<ArrayBuffer>>,
-    { readFallback, target, existingTabId }: {
+    { readFallback, target, existingTabId, sourceFile }: {
       readFallback?: () => Promise<OutlineItem[]>;
       target?: PageTarget;
       existingTabId?: string;
+      sourceFile?: File;
     } = {},
   ) => {
     cancel();
-    const request: NonNullable<typeof pending.current> = { controller: new AbortController() };
+    const request: NonNullable<typeof pending.current> = { controller: new AbortController(), tabId: existingTabId };
     const { signal } = request.controller;
     pending.current = request;
     dispatch({ type: 'opening', name });
     try {
-      const [bytes, { loadPdf: load }] = await Promise.all([getBytes(), import('../core/pdf/loadPdf')]);
+      const [bytes, { loadPdf: load }, { sha256 }] = await Promise.all([
+        getBytes(), import('../core/pdf/loadPdf'), import('../utils/sha256'),
+      ]);
       signal.throwIfAborted();
       const id = await sha256(bytes);
       signal.throwIfAborted();
@@ -190,6 +221,7 @@ function useReaderController() {
       ]);
       const outline = embedded.length ? embedded : ((await readFallback?.()) ?? []);
       signal.throwIfAborted();
+      if (sourceFile && bytes.byteLength > MAX_CACHED_PDF_SIZE) largeFiles.current.set(id, sourceFile);
       const docMeta: PdfDocumentMeta = {
         id, name, size: bytes.byteLength, numPages: pdfDoc.numPages,
         lastOpenedAt: Date.now(),
@@ -235,7 +267,7 @@ function useReaderController() {
       dispatch({ type: 'error', message: 'Choose a PDF file to open it in LexiPDF.' });
       return;
     }
-    void startOpen(file.name, async () => new Uint8Array(await file.arrayBuffer()));
+    void startOpen(file.name, async () => new Uint8Array(await file.arrayBuffer()), { sourceFile: file });
   }, [cancel, startOpen]);
 
   const openSample = useCallback(() => {
@@ -259,6 +291,7 @@ function useReaderController() {
   const openRecent = useCallback((meta: PdfDocumentMeta, target?: PageTarget) => {
     const existingLive = stateRef.current.tabs.find((tab) => tab.documentId === meta.id && tab.runtime !== null);
     if (existingLive) {
+      if (pending.current) cancel();
       dispatch({ type: 'switch-tab', tabId: existingLive.tabId, target });
       return Promise.resolve(true);
     }
@@ -271,17 +304,20 @@ function useReaderController() {
       }
       return bytes;
     }, { target });
-  }, [forgetCachedId, startOpen]);
+  }, [cancel, forgetCachedId, startOpen]);
 
   const switchTab = useCallback((tabId: string) => {
     const tab: ReaderTab | undefined = stateRef.current.tabs.find((item) => item.tabId === tabId);
     if (!tab) return Promise.resolve(false);
     if (tab.runtime) {
+      if (pending.current) cancel();
       dispatch({ type: 'switch-tab', tabId });
       return Promise.resolve(true);
     }
-    // Reload evicted background tab seamlessly from IndexedDB cache.
+    // Reload from the original file if it exceeded the IndexedDB cache limit.
     return startOpen(tab.docMeta.name, async () => {
+      const sourceFile = largeFiles.current.get(tab.documentId);
+      if (sourceFile) return new Uint8Array(await sourceFile.arrayBuffer());
       await writes.current;
       const bytes = await readerStorage.getDocumentBytes(tab.documentId);
       if (!bytes) {
@@ -290,22 +326,29 @@ function useReaderController() {
       }
       return bytes;
     }, { existingTabId: tab.tabId, target: { page: tab.currentPage } });
-  }, [forgetCachedId, startOpen]);
+  }, [cancel, forgetCachedId, startOpen]);
 
   const closeTab = useCallback((tabId: string) => {
-    const tab = stateRef.current.tabs.find((item) => item.tabId === tabId);
-    if (tab) {
+    if (pending.current?.tabId === tabId) cancel();
+    const { tabs, activeTabId } = stateRef.current;
+    const index = tabs.findIndex((item) => item.tabId === tabId);
+    if (index >= 0) {
+      const tab = tabs[index];
       const task = activeTasks.current.get(tab.documentId);
       activeTasks.current.delete(tab.documentId);
+      largeFiles.current.delete(tab.documentId);
       destroyTask(task);
     }
     dispatch({ type: 'close-tab', tabId });
-  }, []);
+    const neighbor = tabs[index + 1] ?? tabs[index - 1];
+    if (tabId === activeTabId && neighbor && !neighbor.runtime) void switchTab(neighbor.tabId);
+  }, [cancel, switchTab]);
 
   const closeAllDocuments = useCallback(() => {
     cancel();
     for (const task of activeTasks.current.values()) destroyTask(task);
     activeTasks.current.clear();
+    largeFiles.current.clear();
     dispatch({ type: 'closed', all: true });
   }, [cancel]);
 
@@ -317,17 +360,18 @@ function useReaderController() {
     });
   }, [forgetCachedId, queueWrite]);
 
-  const { opened, searchQuery } = state;
+  const { pdfDoc, instance: openedInstance } = state.opened ?? {};
+  const { searchQuery } = state;
   useEffect(() => {
-    if (!opened || !searchQuery.trim()) return;
+    if (!pdfDoc || openedInstance === undefined || !searchQuery.trim()) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      void searchDocument(opened.pdfDoc, searchQuery, controller.signal).then((matches) => {
-        dispatch({ type: 'results', query: searchQuery, instance: opened.instance, matches });
+      void searchDocument(pdfDoc, searchQuery, controller.signal).then((matches) => {
+        dispatch({ type: 'results', query: searchQuery, instance: openedInstance, matches });
       }).catch(() => {
         if (!controller.signal.aborted) {
           dispatch({
-            type: 'results', query: searchQuery, instance: opened.instance, matches: [],
+            type: 'results', query: searchQuery, instance: openedInstance, matches: [],
             error: 'Search could not read the text in this document. Try again.',
           });
         }
@@ -337,21 +381,31 @@ function useReaderController() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [opened, searchQuery, searchRequest]);
+  }, [pdfDoc, openedInstance, searchQuery, searchRequest]);
 
   const setPreferences = useCallback((patch: Partial<ReaderPreferences>) => {
+    if (isMobileViewport()) {
+      if (patch.leftSidebarOpen) patch = { ...patch, rightInspectorOpen: false };
+      else if (patch.rightInspectorOpen) patch = { ...patch, leftSidebarOpen: false };
+    }
     Object.assign(mutablePreferences.current, patch);
     dispatch({ type: 'preferences', patch });
   }, []);
+  useEffect(() => {
+    if (mobile && state.preferences.leftSidebarOpen && state.preferences.rightInspectorOpen) {
+      setPreferences({ rightInspectorOpen: false });
+    }
+  }, [mobile, state.preferences.leftSidebarOpen, state.preferences.rightInspectorOpen, setPreferences]);
   const goToPage = useCallback((page: number, rect?: NormalizedRect, pulse?: boolean) =>
     dispatch({ type: 'go', page, rect, pulse }), []);
   const goBack = useCallback(() => dispatch({ type: 'history-step', delta: -1 }), []);
   const goForward = useCallback(() => dispatch({ type: 'history-step', delta: 1 }), []);
   const setVisiblePage = useCallback((page: number) => dispatch({ type: 'visible', page }), []);
   const setEffectiveScale = useCallback((scale: number) => dispatch({ type: 'scale', scale }), []);
-  const setLeftTab = useCallback((tab: LeftTab) => dispatch({ type: 'left-tab', tab }), []);
+  const setLeftTab = useCallback((tab: LeftTab) =>
+    dispatch({ type: 'left-tab', tab, exclusive: isMobileViewport() }), []);
   const setRightTab = useCallback((tab: RightTab, open?: boolean, overlay?: boolean) =>
-    dispatch({ type: 'right-tab', tab, open, overlay }), []);
+    dispatch({ type: 'right-tab', tab, open, overlay, exclusive: isMobileViewport() }), []);
   const getOpenedDocument = useCallback(() => stateRef.current.opened, []);
   const changeQuery = useCallback((query: string) => {
     setSearchRequest(0);
@@ -374,7 +428,7 @@ function useReaderController() {
     void queueWrite(() => readerStorage.updateDocumentMeta(id, patch));
   }, [queueWrite]);
 
-  const reloadFromStorage = useCallback(async () => {
+  const reloadFromStorage = useCallback(async (source: 'backup' | 'sync' = 'backup') => {
     await writes.current;
     const [savedPrefs, entries, ids] = await Promise.all([
       readerStorage.readPreferences().catch(() => undefined),
@@ -383,8 +437,31 @@ function useReaderController() {
     ]);
     if (savedPrefs) {
       mutablePreferences.current = {};
-      dispatch({ type: 'hydrate', preferences: { ...DEFAULT_PREFERENCES, ...savedPrefs } });
+      const stored = { ...DEFAULT_PREFERENCES, ...savedPrefs };
+      const { opened, preferences: active } = stateRef.current;
+      let preferences = stored;
+      if (source === 'sync' && opened) {
+        // Keep the reading session's physical layout stable while its overlays refresh.
+        deferredPreferences.current = { preferences: stored, instance: opened.instance };
+        preferences = {
+          ...stored,
+          fitMode: active.fitMode,
+          viewMode: active.viewMode,
+          scale: active.scale,
+          rotation: active.rotation,
+          leftSidebarOpen: active.leftSidebarOpen,
+          rightInspectorOpen: active.rightInspectorOpen,
+        };
+      } else {
+        deferredPreferences.current = undefined;
+        if (source === 'sync' && isMobileViewport() && preferences.leftSidebarOpen) {
+          preferences = { ...preferences, rightInspectorOpen: false };
+        }
+      }
+      preferenceBaseline.current = preferences;
+      dispatch({ type: 'hydrate', preferences });
     }
+    if (source === 'sync') dispatch({ type: 'sync-documents', documents: entries });
     setRecents(entries);
     setCachedRecentIds(new Set(ids));
   }, []);
@@ -412,17 +489,8 @@ function useReaderController() {
     closeDocument: () => {
       cancel();
       const activeId = stateRef.current.activeTabId;
-      if (activeId) {
-        const tab = stateRef.current.tabs.find((item) => item.tabId === activeId);
-        if (tab) {
-          const task = activeTasks.current.get(tab.documentId);
-          activeTasks.current.delete(tab.documentId);
-          destroyTask(task);
-        }
-        dispatch({ type: 'close-tab', tabId: activeId });
-      } else {
-        dispatch({ type: 'closed', all: true });
-      }
+      if (activeId) closeTab(activeId);
+      else dispatch({ type: 'closed', all: true });
     },
     submitPassword: (value: string) => {
       if (!passwordPrompt) return;
