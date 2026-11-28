@@ -1,0 +1,46 @@
+html.lexipdf-android,
+html.lexipdf-android body {
+  overscroll-behavior: none;
+}
+
+/* Keep the Android phone top bar free of desktop-only or bottom-bar-duplicated controls
+   even on stylus / ROM WebViews that report pointer: fine. */
+@media (max-width: 760px) {
+  html.lexipdf-android .app-shell[data-mobile-reader="true"] .mobile-reader-redundant,
+  html.lexipdf-android .top-bar .touch-only-hide {
+    display: none;
+  }
+
+  html.lexipdf-android .top-bar-scroll {
+    touch-action: pan-x;
+    overscroll-behavior-x: contain;
+  }
+}
+
+html.lexipdf-android .viewer-warmup-panel {
+  max-height: calc(100% - 16px);
+  overflow: auto;
+}
+
+html.lexipdf-android .viewer-warmup-panel button {
+  min-height: 40px;
+  padding-inline: 16px;
+}
+
+.lexipdf-android-exit-toast {
+  position: fixed;
+  z-index: 2147483647;
+  inset-inline-start: 50%;
+  bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  max-inline-size: calc(100vw - 32px);
+  width: max-content;
+  padding: 10px 16px;
+  border-radius: 20px;
+  background: #242427;
+  color: #fff;
+  font: 500 14px/1.4 system-ui, sans-serif;
+  text-align: center;
+  pointer-events: none;
+}

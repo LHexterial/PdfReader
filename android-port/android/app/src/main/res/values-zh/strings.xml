@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webview_update_title">更新 Android System WebView</string>
+    <string name="webview_update_message">当前 WebView 版本低于 110。请更新 Android System WebView 或设备的 WebView 提供程序，以稳定渲染 PDF。</string>
+    <string name="webview_update_action">更新</string>
+    <string name="webview_update_later">稍后</string>
+</resources>

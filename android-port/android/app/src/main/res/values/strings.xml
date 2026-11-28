@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">LexiPDF</string>
+    <string name="title_activity_main">LexiPDF</string>
+    <string name="package_name">io.lexipdf.app</string>
+    <string name="custom_url_scheme">io.lexipdf.app</string>
+    <string name="webview_update_title">Update Android System WebView</string>
+    <string name="webview_update_message">The current WebView is older than version 110. Update Android System WebView or your device’s WebView provider for reliable PDF rendering.</string>
+    <string name="webview_update_action">Update</string>
+    <string name="webview_update_later">Later</string>
+</resources>
