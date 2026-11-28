@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { LoaderCircle } from 'lucide-react';
 import { groupMatches } from '../../core/pdf/search';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
 import {
@@ -16,8 +17,11 @@ import { intersectionArea, mostVisiblePage, viewportBounds } from './geometry';
 import type { Bounds } from './geometry';
 import { PdfPage } from './PdfPage';
 import { useHandPan } from './useHandPan';
+import { usePageWarmup } from './usePageWarmup';
 import { useTouchGestures, zoomScrollOffset } from './useTouchGestures';
 import type { GestureZoom } from './useTouchGestures';
+
+export { buildWarmupOrder } from './usePageWarmup';
 
 const darkPaperStyles = { invert: 'night', dim: 'dim', white: 'white' } as const;
 
@@ -49,8 +53,8 @@ function pageBounds(row: RowMetrics, page: PageMetrics, width: number, topInset:
   return { left, right: left + page.width, top, bottom: top + page.height };
 }
 
-export function PdfViewer({ opened, immersive, onImmersiveTap }: {
-  opened: OpenDocument; immersive?: boolean; onImmersiveTap?: () => void;
+export function PdfViewer({ opened, openTabCount = 1, immersive, onImmersiveTap }: {
+  opened: OpenDocument; openTabCount?: number; immersive?: boolean; onImmersiveTap?: () => void;
 }) {
   const {
     state: { preferences, navigation, currentPage, activeMatchIndex, searchMatches, deskOpen },
@@ -72,9 +76,10 @@ export function PdfViewer({ opened, immersive, onImmersiveTap }: {
   const [isScrolling, setIsScrolling] = useState(false);
   const near = useRef(active);
   const scheduleTracking = useRef<((source: TrackingSource) => void) | undefined>(undefined);
+  const markScrollActivity = useRef<(() => void) | undefined>(undefined);
   const lastSequence = useRef(-1);
   const layout = useRef('');
-  const suppressTracking = useRef(false);
+  const programmaticScroll = useRef<ScrollBehavior | undefined>(undefined);
   const guardTimer = useRef<number | undefined>(undefined);
   const pendingMatch = useRef<{ id: string; behavior: ScrollBehavior } | null>(null);
   const anchor = useRef({ page: currentPage, y: 0, x: 0.5 });
@@ -142,7 +147,7 @@ export function PdfViewer({ opened, immersive, onImmersiveTap }: {
       const bounds = pageBounds(entry.row, entry.page, Math.max(view.width, metrics.minWidth), view.topInset);
       if (intersectionArea(bounds, viewport) > 0) return 0;
     }
-    return 1 + Math.abs(number - reportedPage.current);
+    return Math.min(10, 1 + Math.abs(number - reportedPage.current));
   }, []);
 
   function gestureZoom(zoom: GestureZoom, from: { x: number; y: number }, to: typeof from) {
@@ -159,7 +164,7 @@ export function PdfViewer({ opened, immersive, onImmersiveTap }: {
   }
 
   const releaseTracking = useCallback(() => {
-    suppressTracking.current = false;
+    programmaticScroll.current = undefined;
     pendingMatch.current = null;
   }, []);
   const onZoomWheel = useEffectEvent((event: WheelEvent) => {
@@ -240,11 +245,12 @@ export function PdfViewer({ opened, immersive, onImmersiveTap }: {
     if (!deskOpen && view.width && view.height) setEffectiveScale(scale);
   }, [deskOpen, scale, view.width, view.height, setEffectiveScale]);
 
-  const beginProgrammaticScroll = useCallback((behavior?: ScrollBehavior) => {
-    suppressTracking.current = true;
+  const beginProgrammaticScroll = useCallback((behavior: ScrollBehavior) => {
+    programmaticScroll.current = behavior;
+    if (behavior === 'smooth') markScrollActivity.current?.();
     window.clearTimeout(guardTimer.current);
     guardTimer.current = window.setTimeout(() => {
-      suppressTracking.current = false;
+      programmaticScroll.current = undefined;
     }, behavior === 'instant' ? 120 : 850);
   }, []);
 
@@ -331,6 +337,13 @@ export function PdfViewer({ opened, immersive, onImmersiveTap }: {
     });
   }, [deskOpen, navigation, currentPage, scale, fitMode, rotation, viewMode, coverPage, view, opened.pages, beginProgrammaticScroll, onMatchReady, stageInset]);
 
+  const dpr = Math.min(view.dpr, maxDpr);
+  const hasViewport = view.width > 0 && view.height > 0;
+  const { pending, blocking, done, total, skip, cancelIdle } = usePageWarmup({
+    opened, openTabCount, scale, rotation, dpr, compactTouchUi, hasViewport,
+    deskOpen, isScrolling, currentPage, reportedPage, navigationSequence: navigation.sequence, active,
+  });
+
   const track = useEffectEvent((source: TrackingSource) => {
     const node = root.current!;
     const { clientWidth, clientHeight, scrollTop, scrollLeft } = node;
@@ -363,7 +376,7 @@ export function PdfViewer({ opened, immersive, onImmersiveTap }: {
       }
       winner = mostVisiblePage(observed, viewportBounds(node), reportedPage.current);
     }
-    if (winner && winner !== reportedPage.current && !suppressTracking.current) {
+    if (winner && winner !== reportedPage.current && !programmaticScroll.current) {
       reportedPage.current = winner;
       setVisiblePage(winner);
     }
@@ -401,9 +414,10 @@ export function PdfViewer({ opened, immersive, onImmersiveTap }: {
       setIsScrolling(false);
     }
     function markScrolling() {
+      cancelIdle();
       setIsScrolling(true);
       window.clearTimeout(scrollTimer);
-      scrollTimer = window.setTimeout(stopScrolling, 120);
+      scrollTimer = window.setTimeout(stopScrolling, 80);
     }
     const zoomWheel = (event: WheelEvent) => onZoomWheel(event);
     function attachZoom() {
@@ -440,7 +454,7 @@ export function PdfViewer({ opened, immersive, onImmersiveTap }: {
       }
     }
     function onScroll() {
-      if (!suppressTracking.current) markScrolling();
+      if (programmaticScroll.current !== 'instant') markScrolling();
       if (normalWheels) {
         if (!modifierHeld) detachZoom();
         postponeWheelReset();
@@ -448,11 +462,11 @@ export function PdfViewer({ opened, immersive, onImmersiveTap }: {
       schedule('scroll');
     }
     function onScrollEnd() {
-      if (suppressTracking.current && frame !== undefined) {
+      if (programmaticScroll.current && frame !== undefined) {
         cancelAnimationFrame(frame);
         runTracking();
       }
-      suppressTracking.current = false;
+      programmaticScroll.current = undefined;
       window.clearTimeout(guardTimer.current);
       stopScrolling();
       resetWheel();
@@ -471,6 +485,7 @@ export function PdfViewer({ opened, immersive, onImmersiveTap }: {
       resetWheel();
     }
     scheduleTracking.current = schedule;
+    markScrollActivity.current = markScrolling;
     node.addEventListener('scroll', onScroll, { passive: true });
     node.addEventListener('scrollend', onScrollEnd);
     node.addEventListener('wheel', onPassiveWheel, { passive: true, capture: true });
@@ -482,6 +497,7 @@ export function PdfViewer({ opened, immersive, onImmersiveTap }: {
     window.addEventListener('blur', onBlur);
     return () => {
       scheduleTracking.current = undefined;
+      markScrollActivity.current = undefined;
       node.removeEventListener('scroll', onScroll);
       node.removeEventListener('scrollend', onScrollEnd);
       node.removeEventListener('wheel', onPassiveWheel, true);
@@ -496,16 +512,17 @@ export function PdfViewer({ opened, immersive, onImmersiveTap }: {
       window.clearTimeout(wheelTimer);
       window.clearTimeout(guardTimer.current);
     };
-  }, [releaseTracking]);
+  }, [releaseTracking, cancelIdle]);
 
-  const dpr = Math.min(view.dpr, maxDpr);
   const pageRows = useMemo(() => rows.map((row) => (
     <div className="page-row" style={{ gap: pageGap }} key={row[0].number}>
       {row.map(({ number, geometry }) => {
-        const isActive = active.has(number);
+        const isActive = hasViewport && !pending && active.has(number);
         return <PdfPage
-          key={number} doc={opened.pdfDoc} documentId={opened.docMeta.id} geometry={geometry} number={number}
+          key={number} doc={opened.pdfDoc} docInstance={opened.instance} documentId={opened.docMeta.id}
+          geometry={geometry} number={number}
           scale={scale} rotation={rotation} dpr={dpr} active={isActive} t={t}
+          isScrolling={isActive && isScrolling}
           deferTextLayer={isActive && isScrolling} getRenderPriority={getRenderPriority}
           suppressMarkupAnnotations={Boolean(opened.docMeta.pdfAnnotationsSuppressed)}
           matches={matches.get(number)}
@@ -516,8 +533,8 @@ export function PdfViewer({ opened, immersive, onImmersiveTap }: {
         />;
       })}
     </div>
-  )), [rows, opened.pdfDoc, opened.docMeta.id, opened.docMeta.pdfAnnotationsSuppressed, scale, rotation, dpr,
-    active, t, isScrolling, getRenderPriority, matches, activeMatch, onMatchReady, navigation, pageGap]);
+  )), [rows, opened.pdfDoc, opened.instance, opened.docMeta.id, opened.docMeta.pdfAnnotationsSuppressed, scale, rotation, dpr,
+    hasViewport, pending, active, t, isScrolling, getRenderPriority, matches, activeMatch, onMatchReady, navigation, pageGap]);
 
   return (
     <main
@@ -535,10 +552,24 @@ export function PdfViewer({ opened, immersive, onImmersiveTap }: {
       <div
         className="page-stack"
         ref={stack}
-        style={{ padding: stageInset, gap: pageGap, visibility: view.width ? undefined : 'hidden' }}
+        inert={blocking}
+        style={{ padding: stageInset, gap: pageGap, visibility: view.width && !blocking ? undefined : 'hidden' }}
       >
         {pageRows}
       </div>
+      {blocking && (
+        <div className="viewer-warmup-overlay" role="status">
+          <div className="viewer-warmup-panel">
+            <LoaderCircle className="spinner" aria-hidden="true" />
+            <span>{t('viewer.prerendering', { done, total })}</span>
+            <progress aria-label={t('viewer.prerendering', { done, total })} value={done} max={total} />
+            <button type="button" className="button secondary" onClick={() => {
+              skip();
+              root.current?.focus({ preventScroll: true });
+            }}>{t('viewer.skipPrerender')}</button>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

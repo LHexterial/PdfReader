@@ -21,6 +21,9 @@ const desktopBudget: Readonly<RenderBudget> = {
 const touchBudget: Readonly<RenderBudget> = {
   maxDpr: 2, preloadMarginPx: 320, maxActivePdfRuntimes: 1, compactTouchUi: true,
 };
+const touchHighMemoryBudget: Readonly<RenderBudget> = {
+  maxDpr: 2, preloadMarginPx: 320, maxActivePdfRuntimes: 2, compactTouchUi: true,
+};
 
 function mediaQuery(query: string) {
   return typeof window === 'undefined' ? undefined : window.matchMedia?.(query);
@@ -56,7 +59,11 @@ export function isStandalonePwa(): boolean {
 }
 
 export function getRenderBudget(): Readonly<RenderBudget> {
-  return isTouchViewport() ? touchBudget : desktopBudget;
+  if (!isTouchViewport()) return desktopBudget;
+  const memory = typeof navigator !== 'undefined'
+    ? (navigator as Navigator & { deviceMemory?: number }).deviceMemory
+    : undefined;
+  return typeof memory === 'number' && memory >= 6 ? touchHighMemoryBudget : touchBudget;
 }
 
 export function subscribeRuntimeViewport(onChange: () => void): () => void {

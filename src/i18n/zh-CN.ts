@@ -513,6 +513,8 @@ export const zhCNMessages: Record<MessageKey, string> = {
 
   'viewer.pages': 'PDF 页面',
   'viewer.pageAria': '第 {page} 页',
+  'viewer.prerendering': '正在预渲染页面 {done} / {total}…',
+  'viewer.skipPrerender': '立即进入',
   'mobile.navigation': '移动端阅读控件',
   'mobile.immerseAtPage': '进入沉浸阅读，第 {page} 页，共 {total} 页',
   'mobile.zoomGestures': '双指捏合缩放，或双击在适合宽度和放大之间切换。',

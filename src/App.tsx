@@ -464,7 +464,7 @@ function Workspace() {
           resizeHandle={resizable && <SidebarResizeHandle side="left" width={leftWidth}
             onResize={(leftSidebarWidth) => setPreferences({ leftSidebarWidth })} />} />}
         <Suspense fallback={<main className="viewer-wait" aria-busy="true" />}>
-          <PdfViewer opened={opened} key={opened.instance} immersive={immersive}
+          <PdfViewer opened={opened} key={opened.instance} openTabCount={tabs.length} immersive={immersive}
             onImmersiveTap={mobileReader && !focused ? toggleImmersive : undefined} />
         </Suspense>
         {!focused && nativeAnnotCount > 0 && !nativeBannerDismissed && (

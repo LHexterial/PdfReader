@@ -248,7 +248,7 @@ describe('reader rendering and scrolling', () => {
     expect(first.querySelector('.textLayer span')).toBe(firstText);
     expect(first.querySelector('.pdf-link-hotspot')).toBe(firstLink);
 
-    await advance(119);
+    await advance(79);
     expect(second.querySelector('.textLayer')).toBeNull();
     await advance(1);
     const secondText = second.querySelector('.textLayer span');

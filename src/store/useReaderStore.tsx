@@ -4,6 +4,7 @@ import { MAX_CACHED_PDF_SIZE, readerStorage } from '../core/storage/db';
 import { isPdfFile, readPageGeometry } from '../core/pdf/document';
 import type { loadPdf } from '../core/pdf/loadPdf';
 import { readOutline } from '../core/pdf/outline';
+import pageRenderCache from '../core/pdf/pageRenderCache';
 import { SAMPLE_TITLE } from '../core/pdf/sampleTitle';
 import { nextMatchIndex, searchDocument } from '../core/pdf/search';
 import type { LocalizedMessage } from '../i18n';
@@ -22,6 +23,12 @@ interface PasswordPrompt {
 
 type PdfTask = ReturnType<typeof loadPdf>;
 
+interface ActiveRuntime {
+  task: PdfTask;
+  instance: number;
+}
+
+let nextDocumentInstance = 0;
 const tabSessionKey = 'lexipdf:session-tabs';
 
 interface TabSession {
@@ -39,6 +46,12 @@ function readTabSession(): TabSession | undefined {
 
 function destroyTask(task?: PdfTask) {
   void task?.destroy().catch(() => undefined);
+}
+
+function destroyRuntime(runtime?: ActiveRuntime) {
+  if (!runtime) return;
+  pageRenderCache.clearDocument(runtime.instance);
+  destroyTask(runtime.task);
 }
 
 function describeError(error: unknown): LocalizedMessage {
@@ -69,9 +82,8 @@ function useReaderController() {
   const deferredPreferences = useRef<{ preferences: ReaderPreferences; instance: number } | undefined>(undefined);
   const pending = useRef<{ controller: AbortController; task?: PdfTask; tabId?: string } | null>(null);
   const fileBatch = useRef<AbortController | null>(null);
-  const activeTasks = useRef<Map<string, PdfTask>>(new Map());
+  const activeRuntimes = useRef<Map<string, ActiveRuntime>>(new Map());
   const largeFiles = useRef<Map<string, File>>(new Map());
-  const instance = useRef(0);
   const writes = useRef<Promise<unknown>>(Promise.resolve());
   const pendingProgress = useRef<{ docId: string; lastPage: number; scale: number } | null>(null);
   const progressTimer = useRef<number | undefined>(undefined);
@@ -117,9 +129,9 @@ function useReaderController() {
     const toEvict = candidates.slice(0, excess);
     if (!toEvict.length) return;
     for (const tab of toEvict) {
-      const task = activeTasks.current.get(tab.documentId);
-      activeTasks.current.delete(tab.documentId);
-      destroyTask(task);
+      const runtime = activeRuntimes.current.get(tab.documentId);
+      activeRuntimes.current.delete(tab.documentId);
+      destroyRuntime(runtime);
     }
     dispatch({ type: 'evict-runtime', tabIds: toEvict.map((tab) => tab.tabId) });
   }, [budget]);
@@ -196,8 +208,8 @@ function useReaderController() {
       pending.current = null;
       request?.controller.abort();
       destroyTask(request?.task);
-      for (const task of activeTasks.current.values()) destroyTask(task);
-      activeTasks.current.clear();
+      for (const runtime of activeRuntimes.current.values()) destroyRuntime(runtime);
+      activeRuntimes.current.clear();
       largeFiles.current.clear();
     };
   }, [queueWrite]);
@@ -356,18 +368,18 @@ function useReaderController() {
         }
       });
       setRecents((entries) => [docMeta, ...entries.filter((entry) => entry.id !== id)]);
-      const previousTask = activeTasks.current.get(id);
-      activeTasks.current.set(id, task);
-      pending.current = null;
+      const previousRuntime = activeRuntimes.current.get(id);
       const runtime = {
-        instance: ++instance.current, pdfDoc, docMeta, rawBytes: bytes, pages, outline,
+        instance: ++nextDocumentInstance, pdfDoc, docMeta, rawBytes: bytes, pages, outline,
       };
+      activeRuntimes.current.set(id, { task, instance: runtime.instance });
+      pending.current = null;
       if (existingTabId) {
         dispatch({ type: 'switch-tab', tabId: existingTabId, runtime, target });
       } else {
         dispatch({ type: 'opened', target, document: runtime });
       }
-      if (previousTask && previousTask !== task) destroyTask(previousTask);
+      destroyRuntime(previousRuntime);
       return true;
     } catch (error: unknown) {
       if (pending.current !== request) return false;
@@ -471,10 +483,10 @@ function useReaderController() {
     const index = tabs.findIndex((item) => item.tabId === tabId);
     if (index >= 0) {
       const tab = tabs[index];
-      const task = activeTasks.current.get(tab.documentId);
-      activeTasks.current.delete(tab.documentId);
+      const runtime = activeRuntimes.current.get(tab.documentId);
+      activeRuntimes.current.delete(tab.documentId);
       largeFiles.current.delete(tab.documentId);
-      destroyTask(task);
+      destroyRuntime(runtime);
     }
     dispatch({ type: 'close-tab', tabId });
     const neighbor = tabs[index + 1] ?? tabs[index - 1];
@@ -494,8 +506,8 @@ function useReaderController() {
   const closeAllDocuments = useCallback(() => {
     void flushProgress();
     cancel();
-    for (const task of activeTasks.current.values()) destroyTask(task);
-    activeTasks.current.clear();
+    for (const runtime of activeRuntimes.current.values()) destroyRuntime(runtime);
+    activeRuntimes.current.clear();
     largeFiles.current.clear();
     dispatch({ type: 'closed', all: true });
   }, [cancel, flushProgress]);

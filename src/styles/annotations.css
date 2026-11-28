@@ -522,6 +522,8 @@ button.vocab-source { color: var(--accent-ink); }
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  width: 100%;
+  min-width: 0;
   height: 32px;
   padding: 0 calc(10px + var(--safe-right)) 0 calc(10px + var(--safe-left));
   background: var(--surface);

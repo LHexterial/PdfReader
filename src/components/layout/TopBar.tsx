@@ -48,6 +48,7 @@ export function TopBar({ openPicker, openSearch, openShortcuts, openBackup, onTo
   const { preferences, currentPage, effectiveScale, opened, tabs, deskOpen } = state;
   const reader = deskOpen ? null : opened;
   const readerOpen = Boolean(reader);
+  const toolbar = useRef<HTMLElement>(null);
   const toolbarScroll = useRef<HTMLDivElement>(null);
   const pageBookmarked = Boolean(opened && bookmarks.some((b) => b.pageNumber === currentPage));
   const { leftSidebarOpen, rightInspectorOpen, theme, fitMode, viewMode, rotation } = preferences;
@@ -65,176 +66,165 @@ export function TopBar({ openPicker, openSearch, openShortcuts, openBackup, onTo
   const turn = () => setPreferences({ rotation: normalizeRotation(rotation + 90) as Rotation });
   const setTheme = (next: ReadingTheme) => setPreferences({ theme: next });
 
-  const scrollToolbar = (direction: -1 | 1) => {
-    const track = toolbarScroll.current;
-    if (!track) return;
-    const delta = direction * Math.max(140, Math.round(track.clientWidth * 0.55));
-    if (typeof track.scrollBy === 'function') {
-      track.scrollBy({ left: delta, behavior: 'smooth' });
-    } else {
-      track.scrollLeft += delta;
-    }
-  };
-
   useLayoutEffect(() => {
     const track = toolbarScroll.current;
-    if (track) return observeHorizontalScroll(track);
+    const header = toolbar.current;
+    if (track && header) return observeHorizontalScroll(track, header);
   }, [readerOpen]);
 
   return (
-    <header className="top-bar">
-      <button type="button" className="top-bar-scroll-btn left" tabIndex={-1} aria-hidden="true"
-        onClick={() => scrollToolbar(-1)}><ChevronLeft /></button>
-      <div className="top-bar-scroll" ref={toolbarScroll}>
-        <div className="toolbar-left">
-          {reader && <IconButton className="mobile-reader-redundant" label={leftSidebarOpen ? t('topbar.hideNav') : t('topbar.showNav')}
-            shortcutHint="Ctrl / ⌘ + \" aria-keyshortcuts="Control+\ Meta+\"
-            aria-controls="navigation-sidebar" aria-expanded={leftSidebarOpen}
-            onClick={() => setPreferences({ leftSidebarOpen: !leftSidebarOpen })}><PanelLeft /></IconButton>}
-          {opened || deskOpen
-            ? <button className="wordmark" type="button" aria-label={t('app.name')} aria-pressed={deskOpen}
-                title={t(deskOpen ? 'welcome.resumeCurrent' : 'topbar.backToDesk')} onClick={deskOpen ? closeDesk : openDesk}>
-                <BrandMark /><span>{t('app.name')}</span>
-              </button>
-            : <div className="wordmark"><BrandMark /><span>{t('app.name')}</span></div>}
-          {reader && tabs.length < 2 && <>
-            <span className="toolbar-divider document-divider" />
-            <span className="document-chip" title={reader.docMeta.name}>
-              <File /><span>{reader.docMeta.name}</span>
-              <IconButton label={t('topbar.closeDoc')} className="close-document" onClick={closeDocument}><X /></IconButton>
-            </span>
-          </>}
-          <IconButton label={t('topbar.openLocal')} shortcutHint="Ctrl / ⌘ + O" onClick={openPicker}><FolderOpen /></IconButton>
-        </div>
-
-        {reader && <div className="toolbar-center" role="group" aria-label={t('topbar.pageZoomGroup')}>
-          <div className="history-controls">
-            <IconButton label={t('topbar.historyBack')} disabled={!canGoBack} onClick={goBack}><ArrowLeft /></IconButton>
-            <IconButton label={t('topbar.historyForward')} disabled={!canGoForward} onClick={goForward}><ArrowRight /></IconButton>
-          </div>
-          <div className="page-navigation">
-            <IconButton label={t('topbar.prevPage')} shortcutHint="[" className="page-arrow" disabled={currentPage <= 1}
-              onClick={() => goToPage(currentPage - 1, undefined, undefined, true)}><ChevronLeft /></IconButton>
-            <PageNumber current={currentPage} count={count} go={goToPage} />
-            <IconButton label={t('topbar.nextPage')} shortcutHint="]" className="page-arrow" disabled={currentPage >= count}
-              onClick={() => goToPage(currentPage + 1, undefined, undefined, true)}><ChevronRight /></IconButton>
-            <IconButton
-              label={pageBookmarked ? t('topbar.removeBookmark') : t('topbar.bookmarkPage')}
-              shortcutHint="B"
-              aria-pressed={pageBookmarked}
-              onClick={() => void bookmarkActions.togglePage(
-                reader.docMeta.id,
-                currentPage,
-                t('bookmarks.defaultTitle', { page: currentPage }),
-              )}
-            >
-              <Bookmark fill={pageBookmarked ? 'currentColor' : 'none'} />
-            </IconButton>
-          </div>
-          <span className="toolbar-divider" />
-          <div className="zoom-controls">
-            <IconButton label={t('topbar.zoomOut')} shortcutHint="−" disabled={effectiveScale <= MIN_SCALE} onClick={() => zoom(-1)}><Minus /></IconButton>
-            <ZoomMenu />
-            <IconButton label={t('topbar.zoomIn')} shortcutHint="+" disabled={effectiveScale >= MAX_SCALE} onClick={() => zoom(1)}><Plus /></IconButton>
-          </div>
-          <div className="wide-view-controls">
-            <IconButton label={t('topbar.fitWidth')} shortcutHint="W" aria-pressed={fitMode === 'fit-width'} onClick={() => setPreferences({ fitMode: 'fit-width' })}>
-              <MoveHorizontal />
-            </IconButton>
-            <IconButton label={t('topbar.fitPage')} shortcutHint="F" aria-pressed={fitMode === 'fit-page'} onClick={() => setPreferences({ fitMode: 'fit-page' })}>
-              <Scan />
-            </IconButton>
-            <span className="toolbar-divider" />
-            <IconButton label={t('topbar.twoPage')} aria-pressed={viewMode === 'double'} onClick={toggleSpread}><BookOpenText /></IconButton>
-            {viewMode === 'double' && <IconButton label={t('topbar.separateCover')} aria-pressed={coverPage}
-              onClick={toggleCover}><BookImage /></IconButton>}
-            <IconButton label={t('topbar.rotateCw')} shortcutHint="R" aria-keyshortcuts="R" onClick={turn}><RotateCw /></IconButton>
-          </div>
-          <Popover className="compact-view-controls" label={t('topbar.viewOptions')} trigger={<Ellipsis />}>
-            {(dismiss) => <>
-              <button type="button" disabled={!canGoBack} onClick={() => { goBack(); dismiss(); }}>
-                <ArrowLeft /> {t('topbar.back')}
-              </button>
-              <button type="button" disabled={!canGoForward} onClick={() => { goForward(); dismiss(); }}>
-                <ArrowRight /> {t('topbar.forward')}
-              </button>
-              <button type="button" aria-pressed={fitMode === 'fit-width'} onClick={() => {
-                setPreferences({ fitMode: 'fit-width' }); dismiss();
-              }}><MoveHorizontal /> {t('topbar.fitWidth')}</button>
-              <button type="button" aria-pressed={fitMode === 'fit-page'} onClick={() => {
-                setPreferences({ fitMode: 'fit-page' }); dismiss();
-              }}><Scan /> {t('topbar.fitPage')}</button>
-              <button type="button" aria-pressed={viewMode === 'double'} onClick={() => {
-                toggleSpread(); dismiss();
-              }}><BookOpenText /> {t('topbar.twoPage')}</button>
-              {viewMode === 'double' && <button type="button" aria-pressed={coverPage} onClick={() => {
-                toggleCover(); dismiss();
-              }}><BookImage /> {t('topbar.separateCover')}</button>}
-              <button type="button" aria-keyshortcuts="R" title={`${t('topbar.rotateCw')} (R)`}
-                onClick={() => { turn(); dismiss(); }}><RotateCw /> {t('topbar.rotateCw')}</button>
-              <button type="button" onClick={() => { closeDocument(); dismiss(); }}>
-                <X /> {t('topbar.closeDoc')}
-              </button>
-            </>}
-          </Popover>
-        </div>}
-
-        <div className="toolbar-right">
-          {reader && <AnnotationTools opened={reader} />}
-          <IconButton label={t('topbar.translationSettings')} onClick={translations.openSettings}><Settings2 /></IconButton>
-          <IconButton label={t('topbar.backupRestore')} aria-haspopup="dialog" aria-busy={syncing} onClick={openBackup}>
-            <DatabaseBackup className={syncing ? 'sync-active' : undefined} />
-          </IconButton>
-          {reader && <IconButton label={t('topbar.findInDoc')} shortcutHint="Ctrl / ⌘ + F" aria-pressed={searchOpen}
-            onClick={searchOpen ? () => setLeftTab('outline') : openSearch}><Search /></IconButton>}
-          <Popover label={t('topbar.readingTheme')} trigger={<><ThemeIcon /><span className="theme-label">{t(activeTheme.key)}</span>
-            <ChevronDown className="theme-chevron" /></>}>
-            {() => <>
-              <div className="popover-heading">{t('topbar.readingTheme')}</div>
-              {themes.map(({ id, key }) => (
-                <button key={id} type="button" aria-pressed={theme === id} onClick={() => setTheme(id)}>
-                  <span className={`theme-swatch ${id}`} aria-hidden="true" />{t(key)}
-                  {theme === id && <Check className="theme-check" />}
+    <header className="top-bar" ref={toolbar}>
+      {reader && <div className="top-bar-pin-left mobile-reader-redundant">
+        <IconButton label={leftSidebarOpen ? t('topbar.hideNav') : t('topbar.showNav')}
+          shortcutHint="Ctrl / ⌘ + \" aria-keyshortcuts="Control+\ Meta+\"
+          aria-controls="navigation-sidebar" aria-expanded={leftSidebarOpen}
+          onClick={() => setPreferences({ leftSidebarOpen: !leftSidebarOpen })}><PanelLeft /></IconButton>
+      </div>}
+      <div className="top-bar-scroll-wrap">
+        <div className="top-bar-scroll" ref={toolbarScroll}>
+          <div className="toolbar-left">
+            {opened || deskOpen
+              ? <button className="wordmark" type="button" aria-label={t('app.name')} aria-pressed={deskOpen}
+                  title={t(deskOpen ? 'welcome.resumeCurrent' : 'topbar.backToDesk')} onClick={deskOpen ? closeDesk : openDesk}>
+                  <BrandMark /><span>{t('app.name')}</span>
                 </button>
-              ))}
-              {theme === 'dark' && <div className="paper-setting">
-                <div className="popover-heading">{t('topbar.paperAppearance')}</div>
-                <div className="paper-segments" role="group" aria-label={t('topbar.paperAppearance')}>
-                  {darkPaperModes.map((id) => (
-                    <button key={id} type="button" aria-pressed={darkPaperMode === id}
-                      onClick={() => setPreferences({ darkPaperMode: id })}>
-                      {t(`topbar.darkPaper.${id}`)}
-                    </button>
-                  ))}
-                </div>
-              </div>}
-              <div className="locale-setting">
-                <div className="popover-heading">{t('topbar.interfaceLanguage')}</div>
-                <div className="locale-segments" role="group" aria-label={t('topbar.interfaceLanguage')}>
-                  {localeOptions.map(({ id, key }) => (
-                    <button key={id} type="button" aria-pressed={localeSetting === id} onClick={() => setLocale(id)}>
-                      {t(key)}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              : <div className="wordmark"><BrandMark /><span>{t('app.name')}</span></div>}
+            {reader && tabs.length < 2 && <>
+              <span className="toolbar-divider document-divider" />
+              <span className="document-chip" title={reader.docMeta.name}>
+                <File /><span>{reader.docMeta.name}</span>
+                <IconButton label={t('topbar.closeDoc')} className="close-document" onClick={closeDocument}><X /></IconButton>
+              </span>
             </>}
-          </Popover>
-          <IconButton className="touch-only-hide" label={t('topbar.shortcuts')} shortcutHint="?" aria-haspopup="dialog" aria-keyshortcuts="?"
-            onClick={openShortcuts}><Keyboard /></IconButton>
-          {reader && <>
-            <IconButton label={t('topbar.focusMode')} shortcutHint="Shift+F" aria-keyshortcuts="Shift+F"
-              onClick={onToggleFocusMode}><Maximize2 /></IconButton>
-            <span className="toolbar-divider right-divider mobile-reader-redundant" />
-            <IconButton className="mobile-reader-redundant" label={rightInspectorOpen ? t('topbar.hideInspector') : t('topbar.showInspector')}
-              shortcutHint="Ctrl / ⌘ + Shift + \" aria-keyshortcuts="Control+Shift+\ Meta+Shift+\"
-              aria-controls="reader-inspector" aria-expanded={rightInspectorOpen}
-              onClick={() => setPreferences({ rightInspectorOpen: !rightInspectorOpen })}><PanelRight /></IconButton>
-          </>}
+            <IconButton label={t('topbar.openLocal')} shortcutHint="Ctrl / ⌘ + O" onClick={openPicker}><FolderOpen /></IconButton>
+          </div>
+
+          {reader && <div className="toolbar-center" role="group" aria-label={t('topbar.pageZoomGroup')}>
+            <div className="history-controls">
+              <IconButton label={t('topbar.historyBack')} disabled={!canGoBack} onClick={goBack}><ArrowLeft /></IconButton>
+              <IconButton label={t('topbar.historyForward')} disabled={!canGoForward} onClick={goForward}><ArrowRight /></IconButton>
+            </div>
+            <div className="page-navigation">
+              <IconButton label={t('topbar.prevPage')} shortcutHint="[" className="page-arrow" disabled={currentPage <= 1}
+                onClick={() => goToPage(currentPage - 1, undefined, undefined, true)}><ChevronLeft /></IconButton>
+              <PageNumber current={currentPage} count={count} go={goToPage} />
+              <IconButton label={t('topbar.nextPage')} shortcutHint="]" className="page-arrow" disabled={currentPage >= count}
+                onClick={() => goToPage(currentPage + 1, undefined, undefined, true)}><ChevronRight /></IconButton>
+              <IconButton
+                label={pageBookmarked ? t('topbar.removeBookmark') : t('topbar.bookmarkPage')}
+                shortcutHint="B"
+                aria-pressed={pageBookmarked}
+                onClick={() => void bookmarkActions.togglePage(
+                  reader.docMeta.id,
+                  currentPage,
+                  t('bookmarks.defaultTitle', { page: currentPage }),
+                )}
+              >
+                <Bookmark fill={pageBookmarked ? 'currentColor' : 'none'} />
+              </IconButton>
+            </div>
+            <span className="toolbar-divider" />
+            <div className="zoom-controls">
+              <IconButton label={t('topbar.zoomOut')} shortcutHint="−" disabled={effectiveScale <= MIN_SCALE} onClick={() => zoom(-1)}><Minus /></IconButton>
+              <ZoomMenu />
+              <IconButton label={t('topbar.zoomIn')} shortcutHint="+" disabled={effectiveScale >= MAX_SCALE} onClick={() => zoom(1)}><Plus /></IconButton>
+            </div>
+            <div className="wide-view-controls">
+              <IconButton label={t('topbar.fitWidth')} shortcutHint="W" aria-pressed={fitMode === 'fit-width'} onClick={() => setPreferences({ fitMode: 'fit-width' })}>
+                <MoveHorizontal />
+              </IconButton>
+              <IconButton label={t('topbar.fitPage')} shortcutHint="F" aria-pressed={fitMode === 'fit-page'} onClick={() => setPreferences({ fitMode: 'fit-page' })}>
+                <Scan />
+              </IconButton>
+              <span className="toolbar-divider" />
+              <IconButton label={t('topbar.twoPage')} aria-pressed={viewMode === 'double'} onClick={toggleSpread}><BookOpenText /></IconButton>
+              {viewMode === 'double' && <IconButton label={t('topbar.separateCover')} aria-pressed={coverPage}
+                onClick={toggleCover}><BookImage /></IconButton>}
+              <IconButton label={t('topbar.rotateCw')} shortcutHint="R" aria-keyshortcuts="R" onClick={turn}><RotateCw /></IconButton>
+            </div>
+            <Popover className="compact-view-controls" label={t('topbar.viewOptions')} trigger={<Ellipsis />}>
+              {(dismiss) => <>
+                <button type="button" disabled={!canGoBack} onClick={() => { goBack(); dismiss(); }}>
+                  <ArrowLeft /> {t('topbar.back')}
+                </button>
+                <button type="button" disabled={!canGoForward} onClick={() => { goForward(); dismiss(); }}>
+                  <ArrowRight /> {t('topbar.forward')}
+                </button>
+                <button type="button" aria-pressed={fitMode === 'fit-width'} onClick={() => {
+                  setPreferences({ fitMode: 'fit-width' }); dismiss();
+                }}><MoveHorizontal /> {t('topbar.fitWidth')}</button>
+                <button type="button" aria-pressed={fitMode === 'fit-page'} onClick={() => {
+                  setPreferences({ fitMode: 'fit-page' }); dismiss();
+                }}><Scan /> {t('topbar.fitPage')}</button>
+                <button type="button" aria-pressed={viewMode === 'double'} onClick={() => {
+                  toggleSpread(); dismiss();
+                }}><BookOpenText /> {t('topbar.twoPage')}</button>
+                {viewMode === 'double' && <button type="button" aria-pressed={coverPage} onClick={() => {
+                  toggleCover(); dismiss();
+                }}><BookImage /> {t('topbar.separateCover')}</button>}
+                <button type="button" aria-keyshortcuts="R" title={`${t('topbar.rotateCw')} (R)`}
+                  onClick={() => { turn(); dismiss(); }}><RotateCw /> {t('topbar.rotateCw')}</button>
+                <button type="button" onClick={() => { closeDocument(); dismiss(); }}>
+                  <X /> {t('topbar.closeDoc')}
+                </button>
+              </>}
+            </Popover>
+          </div>}
+
+          <div className="toolbar-right">
+            {reader && <AnnotationTools opened={reader} />}
+            <IconButton label={t('topbar.translationSettings')} onClick={translations.openSettings}><Settings2 /></IconButton>
+            <IconButton label={t('topbar.backupRestore')} aria-haspopup="dialog" aria-busy={syncing} onClick={openBackup}>
+              <DatabaseBackup className={syncing ? 'sync-active' : undefined} />
+            </IconButton>
+            {reader && <IconButton label={t('topbar.findInDoc')} shortcutHint="Ctrl / ⌘ + F" aria-pressed={searchOpen}
+              onClick={searchOpen ? () => setLeftTab('outline') : openSearch}><Search /></IconButton>}
+            <Popover label={t('topbar.readingTheme')} trigger={<><ThemeIcon /><span className="theme-label">{t(activeTheme.key)}</span>
+              <ChevronDown className="theme-chevron" /></>}>
+              {() => <>
+                <div className="popover-heading">{t('topbar.readingTheme')}</div>
+                {themes.map(({ id, key }) => (
+                  <button key={id} type="button" aria-pressed={theme === id} onClick={() => setTheme(id)}>
+                    <span className={`theme-swatch ${id}`} aria-hidden="true" />{t(key)}
+                    {theme === id && <Check className="theme-check" />}
+                  </button>
+                ))}
+                {theme === 'dark' && <div className="paper-setting">
+                  <div className="popover-heading">{t('topbar.paperAppearance')}</div>
+                  <div className="paper-segments" role="group" aria-label={t('topbar.paperAppearance')}>
+                    {darkPaperModes.map((id) => (
+                      <button key={id} type="button" aria-pressed={darkPaperMode === id}
+                        onClick={() => setPreferences({ darkPaperMode: id })}>
+                        {t(`topbar.darkPaper.${id}`)}
+                      </button>
+                    ))}
+                  </div>
+                </div>}
+                <div className="locale-setting">
+                  <div className="popover-heading">{t('topbar.interfaceLanguage')}</div>
+                  <div className="locale-segments" role="group" aria-label={t('topbar.interfaceLanguage')}>
+                    {localeOptions.map(({ id, key }) => (
+                      <button key={id} type="button" aria-pressed={localeSetting === id} onClick={() => setLocale(id)}>
+                        {t(key)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>}
+            </Popover>
+            <IconButton className="touch-only-hide" label={t('topbar.shortcuts')} shortcutHint="?" aria-haspopup="dialog" aria-keyshortcuts="?"
+              onClick={openShortcuts}><Keyboard /></IconButton>
+            {reader && <IconButton label={t('topbar.focusMode')} shortcutHint="Shift+F" aria-keyshortcuts="Shift+F"
+              onClick={onToggleFocusMode}><Maximize2 /></IconButton>}
+          </div>
         </div>
       </div>
-      <button type="button" className="top-bar-scroll-btn right" tabIndex={-1} aria-hidden="true"
-        onClick={() => scrollToolbar(1)}><ChevronRight /></button>
+      {reader && <div className="top-bar-pin-right mobile-reader-redundant">
+        <IconButton label={rightInspectorOpen ? t('topbar.hideInspector') : t('topbar.showInspector')}
+          shortcutHint="Ctrl / ⌘ + Shift + \" aria-keyshortcuts="Control+Shift+\ Meta+Shift+\"
+          aria-controls="reader-inspector" aria-expanded={rightInspectorOpen}
+          onClick={() => setPreferences({ rightInspectorOpen: !rightInspectorOpen })}><PanelRight /></IconButton>
+      </div>}
     </header>
   );
 }

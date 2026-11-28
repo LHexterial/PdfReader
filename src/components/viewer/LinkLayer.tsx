@@ -3,6 +3,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
 import { extractPageLinks } from '../../core/pdf/links';
 import type { PdfPageLink } from '../../core/pdf/links';
+import pageRenderCache from '../../core/pdf/pageRenderCache';
 import { useI18n } from '../../i18n';
 import { useAnnotationStore } from '../../store/useAnnotationStore';
 import { useReaderStore } from '../../store/useReaderStore';
@@ -10,10 +11,12 @@ import { rectStyle } from './overlayPosition';
 
 export function LinkLayer({
   doc,
+  docInstance,
   pageNumber,
   rotation,
 }: {
   doc: PDFDocumentProxy;
+  docInstance?: number;
   pageNumber: number;
   rotation: number;
 }) {
@@ -23,14 +26,25 @@ export function LinkLayer({
   const [links, setLinks] = useState<PdfPageLink[]>([]);
 
   useEffect(() => {
+    const cached = docInstance === undefined ? undefined : pageRenderCache.getLinks(docInstance, pageNumber);
+    if (cached) {
+      setLinks(cached);
+      return;
+    }
     let live = true;
-    void doc.getPage(pageNumber).then((page) => extractPageLinks(doc, page)).then((result) => {
-      if (live) setLinks(result);
-    }).catch(() => {
+    async function loadLinks() {
+      const page = await doc.getPage(pageNumber);
+      if (!live) return;
+      const result = await extractPageLinks(doc, page);
+      if (!live) return;
+      if (docInstance !== undefined) pageRenderCache.setLinks(docInstance, pageNumber, result);
+      setLinks(result);
+    }
+    void loadLinks().catch(() => {
       if (live) setLinks([]);
     });
     return () => { live = false; };
-  }, [doc, pageNumber]);
+  }, [doc, docInstance, pageNumber]);
 
   if (!links.length) return null;
   const interactive = activeTool === 'select';

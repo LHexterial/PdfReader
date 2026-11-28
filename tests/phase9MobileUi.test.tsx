@@ -498,7 +498,7 @@ describe('Phase 9 mobile reading workspace', () => {
     expect(screen.queryByRole('complementary', { name: 'Reader inspector' })).toBeNull();
   });
 
-  it('defaults new mobile sessions to fit-width, supports toolbar horizontal scroll buttons and compact close, and yields area drawing to two-finger gestures', async () => {
+  it('defaults new mobile sessions to fit-width, scrolls the toolbar without overlays, and yields area drawing to two-finger gestures', async () => {
     const db = await getDatabase();
     await db.clear('settings');
     await translationStorage.writeSettings({ ...defaultTranslationSettings, enableOnlineFallback: false });
@@ -510,17 +510,20 @@ describe('Phase 9 mobile reading workspace', () => {
     expect(within(viewMenu).getByRole('button', { name: 'Close document' })).toBeVisible();
     fireEvent.keyDown(document, { key: 'Escape' });
 
-    const track = shell.querySelector<HTMLElement>('.top-bar-scroll')!;
-    track.scrollLeft = 0;
-    const scrollByMock = vi.fn(({ left }: ScrollToOptions) => {
-      track.scrollLeft = Math.max(0, track.scrollLeft + (left ?? 0));
-    });
-    Object.defineProperty(track, 'scrollBy', { configurable: true, value: scrollByMock });
-    fireEvent.click(shell.querySelector<HTMLButtonElement>('.top-bar-scroll-btn.right')!);
-    expect(scrollByMock).toHaveBeenCalledWith(expect.objectContaining({ left: expect.any(Number) }));
-    expect(track.scrollLeft).toBeGreaterThan(0);
-    fireEvent.click(shell.querySelector<HTMLButtonElement>('.top-bar-scroll-btn.left')!);
-    expect(track.scrollLeft).toBe(0);
+    expect(screen.getByRole('navigation', { name: 'Mobile reading controls' })).toBeVisible();
+    const header = shell.querySelector<HTMLElement>('.top-bar')!;
+    const track = header.querySelector<HTMLElement>('.top-bar-scroll-wrap > .top-bar-scroll')!;
+    expect(header.querySelector('.top-bar-scroll-btn')).toBeNull();
+    expect(header.querySelector('.top-bar-pin-left')).toHaveClass('mobile-reader-redundant');
+    expect(header.querySelector('.top-bar-pin-right')).toHaveClass('mobile-reader-redundant');
+    expect(track.querySelector('.mobile-reader-redundant')).toBeNull();
+    Object.defineProperty(track, 'scrollWidth', { value: 680 });
+    expect(fireEvent.wheel(header, { deltaY: 64 })).toBe(false);
+    expect(track.scrollLeft).toBe(64);
+    track.scrollLeft = track.scrollWidth - track.clientWidth;
+    fireEvent.scroll(track);
+    expect(track).toHaveAttribute('data-overflow-left', 'true');
+    expect(track).toHaveAttribute('data-overflow-right', 'false');
 
     fireEvent.click(screen.getByRole('button', { name: 'Annotation tools' }));
     const toolMenu = shell.querySelector<HTMLElement>('.compact-annotation-tools-panel')!;

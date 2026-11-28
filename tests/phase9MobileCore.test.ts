@@ -73,6 +73,9 @@ describe('Phase 9 platform runtime and canvas budget', () => {
     expect(isMobileViewport()).toBe(query.includes('width'));
     expect(isTouchViewport()).toBe(true);
     expect(getRenderBudget()).toEqual({ maxDpr: 2, preloadMarginPx: 320, maxActivePdfRuntimes: 1, compactTouchUi: true });
+
+    vi.stubGlobal('navigator', { deviceMemory: 8 });
+    expect(getRenderBudget()).toEqual({ maxDpr: 2, preloadMarginPx: 320, maxActivePdfRuntimes: 2, compactTouchUi: true });
   });
 
   it('detects iOS standalone and the native shell boundaries', () => {
