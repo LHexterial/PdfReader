@@ -89,10 +89,10 @@ export function AnnotationTools({ opened }: { opened: OpenDocument }) {
         {toolIds.map((id) => {
           const Icon = tools[id];
           return <button type="button" key={id} disabled={!ready} aria-pressed={activeTool === id}
-            onClick={(event) => {
+            onClick={() => {
               annotations.setTool(id);
-              if (event.detail === 0) dismiss();
-            }} onDoubleClick={() => { lockTool(id); dismiss(); }}>
+              dismiss();
+            }}>
             <Icon />{t(annotationToolLabels[id])}
           </button>;
         })}

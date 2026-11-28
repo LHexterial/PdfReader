@@ -8,7 +8,9 @@ import { useI18n } from '../../i18n';
 import { useBookmarkActions, useBookmarkStore } from '../../store/useBookmarkStore';
 import { useReaderStore } from '../../store/useReaderStore';
 import { useTranslationActions } from '../../store/useTranslationStore';
-import type { ReadingTheme, Rotation, UiLocaleSetting } from '../../types';
+import type { DarkPaperMode, ReadingTheme, Rotation, UiLocaleSetting } from '../../types';
+import { resolveDarkPaperMode } from '../../utils/darkPaperMode';
+import { observeHorizontalScroll } from '../../utils/horizontalScroll';
 import { IconButton, Popover } from './controls';
 import { AnnotationTools } from '../annotations/AnnotationTools';
 
@@ -19,6 +21,8 @@ const themes = [
   { id: 'sepia', key: 'topbar.themeSepia', Icon: BookOpen },
   { id: 'dark', key: 'topbar.themeDark', Icon: Moon },
 ] as const;
+
+const darkPaperModes = ['invert', 'dim', 'white'] as const satisfies readonly DarkPaperMode[];
 
 const localeOptions: readonly { id: UiLocaleSetting; key: 'topbar.langAuto' | 'topbar.langZh' | 'topbar.langEn' }[] = [
   { id: 'auto', key: 'topbar.langAuto' },
@@ -46,7 +50,8 @@ export function TopBar({ openPicker, openSearch, openShortcuts, openBackup, onTo
   const readerOpen = Boolean(reader);
   const toolbarScroll = useRef<HTMLDivElement>(null);
   const pageBookmarked = Boolean(opened && bookmarks.some((b) => b.pageNumber === currentPage));
-  const { leftSidebarOpen, rightInspectorOpen, theme, fitMode, viewMode, rotation, darkPdfInvert } = preferences;
+  const { leftSidebarOpen, rightInspectorOpen, theme, fitMode, viewMode, rotation } = preferences;
+  const darkPaperMode = resolveDarkPaperMode(preferences);
   const coverPage = Boolean(preferences.doublePageCover);
   const count = opened?.docMeta.numPages ?? 1;
   const activeTheme = themes.find(({ id }) => id === theme) ?? themes[0];
@@ -60,51 +65,38 @@ export function TopBar({ openPicker, openSearch, openShortcuts, openBackup, onTo
   const turn = () => setPreferences({ rotation: normalizeRotation(rotation + 90) as Rotation });
   const setTheme = (next: ReadingTheme) => setPreferences({ theme: next });
 
-  useLayoutEffect(() => {
+  const scrollToolbar = (direction: -1 | 1) => {
     const track = toolbarScroll.current;
     if (!track) return;
+    const delta = direction * Math.max(140, Math.round(track.clientWidth * 0.55));
+    if (typeof track.scrollBy === 'function') {
+      track.scrollBy({ left: delta, behavior: 'smooth' });
+    } else {
+      track.scrollLeft += delta;
+    }
+  };
 
-    const updateOverflow = () => {
-      const { scrollLeft, scrollWidth, clientWidth } = track;
-      track.dataset.overflowLeft = String(scrollLeft > 0.5);
-      track.dataset.overflowRight = String(scrollLeft + clientWidth < scrollWidth - 0.5);
-    };
-
-    const onWheel = (event: WheelEvent) => {
-      if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX) || track.scrollWidth <= track.clientWidth) return;
-      event.preventDefault();
-      track.scrollLeft += event.deltaY;
-    };
-
-    updateOverflow();
-    track.addEventListener('scroll', updateOverflow, { passive: true });
-    track.addEventListener('wheel', onWheel, { passive: false });
-    window.addEventListener('resize', updateOverflow);
-    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(updateOverflow);
-    observer?.observe(track);
-    for (const group of track.children) observer?.observe(group);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener('resize', updateOverflow);
-      track.removeEventListener('scroll', updateOverflow);
-      track.removeEventListener('wheel', onWheel);
-    };
+  useLayoutEffect(() => {
+    const track = toolbarScroll.current;
+    if (track) return observeHorizontalScroll(track);
   }, [readerOpen]);
 
   return (
     <header className="top-bar">
+      <button type="button" className="top-bar-scroll-btn left" tabIndex={-1} aria-hidden="true"
+        onClick={() => scrollToolbar(-1)}><ChevronLeft /></button>
       <div className="top-bar-scroll" ref={toolbarScroll}>
         <div className="toolbar-left">
-          {reader && <IconButton label={leftSidebarOpen ? t('topbar.hideNav') : t('topbar.showNav')}
+          {reader && <IconButton className="mobile-reader-redundant" label={leftSidebarOpen ? t('topbar.hideNav') : t('topbar.showNav')}
             shortcutHint="Ctrl / ⌘ + \" aria-keyshortcuts="Control+\ Meta+\"
             aria-controls="navigation-sidebar" aria-expanded={leftSidebarOpen}
             onClick={() => setPreferences({ leftSidebarOpen: !leftSidebarOpen })}><PanelLeft /></IconButton>}
           {opened || deskOpen
-            ? <button className="wordmark" type="button" aria-label="LexiPDF" aria-pressed={deskOpen}
+            ? <button className="wordmark" type="button" aria-label={t('app.name')} aria-pressed={deskOpen}
                 title={t(deskOpen ? 'welcome.resumeCurrent' : 'topbar.backToDesk')} onClick={deskOpen ? closeDesk : openDesk}>
-                <BrandMark /><span>LexiPDF</span>
+                <BrandMark /><span>{t('app.name')}</span>
               </button>
-            : <div className="wordmark"><BrandMark /><span>LexiPDF</span></div>}
+            : <div className="wordmark"><BrandMark /><span>{t('app.name')}</span></div>}
           {reader && tabs.length < 2 && <>
             <span className="toolbar-divider document-divider" />
             <span className="document-chip" title={reader.docMeta.name}>
@@ -180,6 +172,9 @@ export function TopBar({ openPicker, openSearch, openShortcuts, openBackup, onTo
               }}><BookImage /> {t('topbar.separateCover')}</button>}
               <button type="button" aria-keyshortcuts="R" title={`${t('topbar.rotateCw')} (R)`}
                 onClick={() => { turn(); dismiss(); }}><RotateCw /> {t('topbar.rotateCw')}</button>
+              <button type="button" onClick={() => { closeDocument(); dismiss(); }}>
+                <X /> {t('topbar.closeDoc')}
+              </button>
             </>}
           </Popover>
         </div>}
@@ -202,11 +197,17 @@ export function TopBar({ openPicker, openSearch, openShortcuts, openBackup, onTo
                   {theme === id && <Check className="theme-check" />}
                 </button>
               ))}
-              {theme === 'dark' && <label className="invert-setting">
-                <span>{t('topbar.invertPdf')}</span>
-                <input type="checkbox" checked={darkPdfInvert}
-                  onChange={(event) => setPreferences({ darkPdfInvert: event.target.checked })} />
-              </label>}
+              {theme === 'dark' && <div className="paper-setting">
+                <div className="popover-heading">{t('topbar.paperAppearance')}</div>
+                <div className="paper-segments" role="group" aria-label={t('topbar.paperAppearance')}>
+                  {darkPaperModes.map((id) => (
+                    <button key={id} type="button" aria-pressed={darkPaperMode === id}
+                      onClick={() => setPreferences({ darkPaperMode: id })}>
+                      {t(`topbar.darkPaper.${id}`)}
+                    </button>
+                  ))}
+                </div>
+              </div>}
               <div className="locale-setting">
                 <div className="popover-heading">{t('topbar.interfaceLanguage')}</div>
                 <div className="locale-segments" role="group" aria-label={t('topbar.interfaceLanguage')}>
@@ -219,18 +220,21 @@ export function TopBar({ openPicker, openSearch, openShortcuts, openBackup, onTo
               </div>
             </>}
           </Popover>
-          <IconButton label={t('topbar.shortcuts')} shortcutHint="?" aria-haspopup="dialog" aria-keyshortcuts="?"
+          <IconButton className="touch-only-hide" label={t('topbar.shortcuts')} shortcutHint="?" aria-haspopup="dialog" aria-keyshortcuts="?"
             onClick={openShortcuts}><Keyboard /></IconButton>
           {reader && <>
             <IconButton label={t('topbar.focusMode')} shortcutHint="Shift+F" aria-keyshortcuts="Shift+F"
               onClick={onToggleFocusMode}><Maximize2 /></IconButton>
-            <span className="toolbar-divider right-divider" />
-            <IconButton label={rightInspectorOpen ? t('topbar.hideInspector') : t('topbar.showInspector')}
+            <span className="toolbar-divider right-divider mobile-reader-redundant" />
+            <IconButton className="mobile-reader-redundant" label={rightInspectorOpen ? t('topbar.hideInspector') : t('topbar.showInspector')}
+              shortcutHint="Ctrl / ⌘ + Shift + \" aria-keyshortcuts="Control+Shift+\ Meta+Shift+\"
               aria-controls="reader-inspector" aria-expanded={rightInspectorOpen}
               onClick={() => setPreferences({ rightInspectorOpen: !rightInspectorOpen })}><PanelRight /></IconButton>
           </>}
         </div>
       </div>
+      <button type="button" className="top-bar-scroll-btn right" tabIndex={-1} aria-hidden="true"
+        onClick={() => scrollToolbar(1)}><ChevronRight /></button>
     </header>
   );
 }

@@ -9,6 +9,7 @@ import { nextMatchIndex, searchDocument } from '../core/pdf/search';
 import type { LocalizedMessage } from '../i18n';
 import { getRenderBudget, isMobileViewport, isNarrowReaderViewport, subscribeRuntimeViewport } from '../platform/runtime';
 import type { NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences } from '../types';
+import { synchronizeDarkPaperPreferences } from '../utils/darkPaperMode';
 import { canGoBack, canGoForward } from './navigationHistory';
 import { clampPage, DEFAULT_PREFERENCES, initialState, readerReducer } from './readerState';
 import type { LeftTab, PageTarget, ReaderTab, RightTab } from './readerState';
@@ -20,6 +21,21 @@ interface PasswordPrompt {
 }
 
 type PdfTask = ReturnType<typeof loadPdf>;
+
+const tabSessionKey = 'lexipdf:session-tabs';
+
+interface TabSession {
+  documentIds: string[];
+  activeDocumentId: string | null;
+  deskOpen: boolean;
+}
+
+function readTabSession(): TabSession | undefined {
+  try {
+    const saved: TabSession | null = JSON.parse(window.localStorage.getItem(tabSessionKey) ?? 'null');
+    if (Array.isArray(saved?.documentIds)) return saved;
+  } catch { /* Unavailable or invalid session storage does not prevent reading. */ }
+}
 
 function destroyTask(task?: PdfTask) {
   void task?.destroy().catch(() => undefined);
@@ -39,6 +55,10 @@ function useReaderController() {
   stateRef.current = state;
   const [recents, setRecents] = useState<PdfDocumentMeta[]>([]);
   const [cachedRecentIds, setCachedRecentIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [pendingCacheIds, setPendingCacheIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [sessionReady, setSessionReady] = useState(false);
+  const startedOpening = useRef(false);
+  const restoreActiveTab = useRef(false);
   const [storageStatus, setStorageStatus] = useState(false);
   const [passwordPrompt, setPasswordPrompt] = useState<PasswordPrompt | null>(null);
   const [searchRequest, setSearchRequest] = useState(0);
@@ -107,10 +127,14 @@ function useReaderController() {
   useEffect(() => {
     let live = true;
     const narrow = isNarrowReaderViewport();
-    void readerStorage.readPreferences().then((saved) => {
+    const preferencesReady = readerStorage.readPreferences().then((saved) => {
       if (!live) return;
+      const fallback = {
+        ...DEFAULT_PREFERENCES,
+        ...(isMobileViewport() ? { fitMode: 'fit-width' as const } : {}),
+      };
       const preferences = {
-        ...DEFAULT_PREFERENCES, ...saved,
+        ...DEFAULT_PREFERENCES, ...synchronizeDarkPaperPreferences(saved ?? fallback),
         ...(narrow ? { leftSidebarOpen: false, rightInspectorOpen: false } : {}),
         ...mutablePreferences.current,
       };
@@ -128,15 +152,41 @@ function useReaderController() {
         } });
       }
     });
-    void readerStorage.listDocuments().then((entries) => {
-      if (live) setRecents(entries);
+    const documentsReady = readerStorage.listDocuments().then((entries) => {
+      if (live) setRecents((current) => {
+        if (!current.length) return entries;
+        const knownIds = new Set(current.map(({ id }) => id));
+        return [...current, ...entries.filter(({ id }) => !knownIds.has(id))];
+      });
+      return entries;
     }).catch(() => {
       if (live) setStorageStatus(true);
     });
-    void readerStorage.listCachedDocumentIds().then((ids) => {
-      if (live) setCachedRecentIds(new Set(ids));
+    const cacheReady = readerStorage.listCachedDocumentIds().then((ids) => {
+      const cachedIds = new Set(ids);
+      if (live) setCachedRecentIds((current) => current.size ? new Set([...cachedIds, ...current]) : cachedIds);
+      return cachedIds;
     }).catch(() => {
       if (live) setStorageStatus(true);
+    });
+    void Promise.all([documentsReady, cacheReady, preferencesReady]).then(([entries, cachedIds]) => {
+      if (!live || !entries || !cachedIds) return;
+      if (!startedOpening.current && !stateRef.current.tabs.length) {
+        const saved = readTabSession();
+        if (saved) {
+          const byId = new Map(entries.map((entry) => [entry.id, entry]));
+          const documents = Array.from(new Set(saved.documentIds)).flatMap((id) => {
+            const entry = byId.get(id);
+            return entry && cachedIds.has(id) ? [entry] : [];
+          });
+          if (documents.length) {
+            const deskOpen = saved.deskOpen === true;
+            dispatch({ type: 'restore-session', documents, activeDocumentId: saved.activeDocumentId, deskOpen });
+            restoreActiveTab.current = !deskOpen;
+          }
+        }
+      }
+      setSessionReady(true);
     });
     return () => {
       live = false;
@@ -151,6 +201,26 @@ function useReaderController() {
       largeFiles.current.clear();
     };
   }, [queueWrite]);
+
+  useEffect(() => {
+    if (!sessionReady && !startedOpening.current) return;
+    const { tabs, activeTabId, deskOpen } = state;
+    const recentIds = new Set(recents.map(({ id }) => id));
+    const restorable = tabs.filter(({ documentId, docMeta }) => recentIds.has(documentId) && (
+      cachedRecentIds.has(documentId) || (docMeta.size <= MAX_CACHED_PDF_SIZE && pendingCacheIds.has(documentId))
+    ));
+    try {
+      if (restorable.length) {
+        const session: TabSession = {
+          documentIds: restorable.map(({ documentId }) => documentId),
+          activeDocumentId: restorable.find(({ tabId }) => tabId === activeTabId)?.documentId ?? null,
+          deskOpen,
+        };
+        const json = JSON.stringify(session);
+        if (window.localStorage.getItem(tabSessionKey) !== json) window.localStorage.setItem(tabSessionKey, json);
+      } else window.localStorage.removeItem(tabSessionKey);
+    } catch { /* Session persistence is optional when localStorage is unavailable. */ }
+  }, [sessionReady, state.tabs, state.activeTabId, state.deskOpen, recents, cachedRecentIds, pendingCacheIds]);
 
   useEffect(() => {
     if (!state.preferencesReady) return;
@@ -219,6 +289,7 @@ function useReaderController() {
     } = {},
   ) => {
     if (batchSignal?.aborted) return false;
+    startedOpening.current = true;
     if (!batchSignal) cancel();
     const request: NonNullable<typeof pending.current> = { controller: new AbortController(), tabId: existingTabId };
     const { signal } = request.controller;
@@ -269,11 +340,19 @@ function useReaderController() {
         ...(previous?.pdfAnnotationsSuppressed ? { pdfAnnotationsSuppressed: previous.pdfAnnotationsSuppressed } : {}),
       };
 
+      const cacheable = bytes.byteLength <= MAX_CACHED_PDF_SIZE;
+      if (cacheable) setPendingCacheIds((ids) => new Set(ids).add(id));
       void flushProgress();
       void queueWrite(async () => {
-        await readerStorage.saveDocument(docMeta, bytes, { preserveNativeAnnotationMetadata: true });
-        if (bytes.byteLength <= MAX_CACHED_PDF_SIZE) {
-          setCachedRecentIds((ids) => ids.has(id) ? ids : new Set(ids).add(id));
+        try {
+          await readerStorage.saveDocument(docMeta, bytes, { preserveNativeAnnotationMetadata: true });
+          if (cacheable) setCachedRecentIds((ids) => ids.has(id) ? ids : new Set(ids).add(id));
+        } finally {
+          if (cacheable) setPendingCacheIds((ids) => {
+            const remaining = new Set(ids);
+            remaining.delete(id);
+            return remaining;
+          });
         }
       });
       setRecents((entries) => [docMeta, ...entries.filter((entry) => entry.id !== id)]);
@@ -379,6 +458,12 @@ function useReaderController() {
     }, { existingTabId: tab.tabId, target: { page: tab.currentPage } });
   }, [cancel, flushProgress, forgetCachedId, startOpen]);
 
+  useEffect(() => {
+    if (!sessionReady || !restoreActiveTab.current) return;
+    restoreActiveTab.current = false;
+    if (!startedOpening.current && !state.deskOpen && state.activeTabId) void switchTab(state.activeTabId);
+  }, [sessionReady, state.activeTabId, state.deskOpen, switchTab]);
+
   const closeTab = useCallback((tabId: string) => {
     void flushProgress();
     if (pending.current?.tabId === tabId) cancel();
@@ -447,6 +532,7 @@ function useReaderController() {
   }, [pdfDoc, openedInstance, searchQuery, searchRequest]);
 
   const setPreferences = useCallback((patch: Partial<ReaderPreferences>) => {
+    patch = synchronizeDarkPaperPreferences(patch);
     if (isMobileViewport()) {
       if (patch.leftSidebarOpen) patch = { ...patch, rightInspectorOpen: false };
       else if (patch.rightInspectorOpen) patch = { ...patch, leftSidebarOpen: false };
@@ -508,7 +594,7 @@ function useReaderController() {
     ]);
     if (savedPrefs) {
       mutablePreferences.current = {};
-      const stored = { ...DEFAULT_PREFERENCES, ...savedPrefs };
+      const stored = { ...DEFAULT_PREFERENCES, ...synchronizeDarkPaperPreferences(savedPrefs) };
       const { opened, preferences: active } = stateRef.current;
       let preferences = stored;
       if (source === 'sync' && opened) {

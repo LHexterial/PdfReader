@@ -283,14 +283,13 @@ export function createAnnotationStore(history?: HistoryActions) {
           }
           if (request === revision) {
             patch({ importingNative: false, importFeedback: { key: 'notes.nativeImported', params: { count: records.length } } });
-            importTimer = setTimeout(() => patch({ importFeedback: undefined }), 5000);
+            importTimer = setTimeout(() => patch({ importFeedback: undefined }), 2500);
           }
           return records.length;
         });
       } catch {
         if (request === revision) {
           patch({ importingNative: false, importFeedback: { key: 'notes.nativeImportError' } });
-          importTimer = setTimeout(() => patch({ importFeedback: undefined }), 5000);
         }
         return 0;
       }

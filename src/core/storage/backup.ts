@@ -2,6 +2,7 @@ import type {
   BackupImportMode, BackupImportSummary, ReaderPreferences, TranslationSettings, WorkspaceBackupV1,
 } from '../../types';
 import { clampSidebarWidth } from '../../store/readerState';
+import { isDarkPaperMode } from '../../utils/darkPaperMode';
 import { defaultTranslationSettings } from '../translation/settings';
 import { normalizeVocabWord } from '../text/normalizeVocabWord';
 import {
@@ -124,6 +125,8 @@ function sanitizeReaderPreferences(raw: unknown): ReaderPreferences | undefined 
   const fitMode = raw.fitMode === 'manual' || raw.fitMode === 'fit-width' || raw.fitMode === 'fit-page' ? raw.fitMode : undefined;
   const rotation = raw.rotation === 0 || raw.rotation === 90 || raw.rotation === 180 || raw.rotation === 270 ? raw.rotation : undefined;
   const locale = raw.locale === 'auto' || raw.locale === 'zh-CN' || raw.locale === 'en' ? raw.locale : undefined;
+  const darkPaperMode = isDarkPaperMode(raw.darkPaperMode) ? raw.darkPaperMode : undefined;
+  const darkPdfInvert = typeof raw.darkPdfInvert === 'boolean' ? raw.darkPdfInvert : true;
   if (!theme || !viewMode || !fitMode || rotation === undefined) return undefined;
   return {
     theme,
@@ -132,7 +135,8 @@ function sanitizeReaderPreferences(raw: unknown): ReaderPreferences | undefined 
     fitMode,
     scale: typeof raw.scale === 'number' && Number.isFinite(raw.scale) && raw.scale > 0 ? raw.scale : 1,
     rotation,
-    darkPdfInvert: typeof raw.darkPdfInvert === 'boolean' ? raw.darkPdfInvert : true,
+    darkPdfInvert: darkPaperMode ? darkPaperMode === 'invert' : darkPdfInvert,
+    ...(darkPaperMode ? { darkPaperMode } : {}),
     leftSidebarOpen: typeof raw.leftSidebarOpen === 'boolean' ? raw.leftSidebarOpen : true,
     rightInspectorOpen: typeof raw.rightInspectorOpen === 'boolean' ? raw.rightInspectorOpen : true,
     ...(typeof raw.leftSidebarWidth === 'number' ? { leftSidebarWidth: clampSidebarWidth('left', raw.leftSidebarWidth) } : {}),

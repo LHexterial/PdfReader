@@ -169,14 +169,30 @@ function PagePlacement({ tool, color, rotation, onPlace }: {
   onPlace: (rect: NormalizedRect, anchor: AnchorRect) => void;
 }) {
   const drag = useRef<{ start: Point; pointerId: number } | null>(null);
+  const activePointers = useRef<Set<number>>(new Set());
   const [preview, setPreview] = useState<NormalizedRect>();
   const cancel = () => {
     drag.current = null;
     setPreview(undefined);
   };
+  const releasePointer = (pointerId: number) => {
+    activePointers.current.delete(pointerId);
+    if (drag.current?.pointerId === pointerId) cancel();
+  };
   return <div className="annotation-placement" data-tool={tool} data-color={color}
     onPointerDown={(event) => {
-      if (event.button !== 0 || drag.current) return;
+      if (event.button !== 0) return;
+      activePointers.current.add(event.pointerId);
+      if (activePointers.current.size >= 2) {
+        // Yield immediately to two-finger pinch-zoom / pan gestures.
+        const activeDrag = drag.current;
+        cancel();
+        if (activeDrag && event.currentTarget.hasPointerCapture?.(activeDrag.pointerId)) {
+          event.currentTarget.releasePointerCapture?.(activeDrag.pointerId);
+        }
+        return;
+      }
+      if (drag.current) return;
       event.preventDefault();
       const bounds = event.currentTarget.getBoundingClientRect();
       if (!bounds.width || !bounds.height) return;
@@ -185,12 +201,13 @@ function PagePlacement({ tool, color, rotation, onPlace }: {
       event.currentTarget.setPointerCapture?.(event.pointerId);
     }}
     onPointerMove={(event) => {
-      if (tool !== 'area' || !drag.current || event.pointerId !== drag.current.pointerId) return;
+      if (activePointers.current.size >= 2 || tool !== 'area' || !drag.current || event.pointerId !== drag.current.pointerId) return;
       const bounds = event.currentTarget.getBoundingClientRect();
       const area = between(drag.current.start, pointerPosition(event, bounds));
       setPreview({ x: area.left, y: area.top, width: area.right - area.left, height: area.bottom - area.top });
     }}
     onPointerUp={(event) => {
+      activePointers.current.delete(event.pointerId);
       if (!drag.current || event.pointerId !== drag.current.pointerId) return;
       const { start } = drag.current;
       cancel();
@@ -205,7 +222,8 @@ function PagePlacement({ tool, color, rotation, onPlace }: {
         local.right - local.left, local.bottom - local.top);
       onPlace(normalizeSelectionRect(anchor, bounds, rotation), anchor);
     }}
-    onPointerCancel={cancel} onLostPointerCapture={cancel}>
+    onPointerCancel={(event) => releasePointer(event.pointerId)}
+    onLostPointerCapture={(event) => releasePointer(event.pointerId)}>
     {preview && <div className="annotation-preview"
       style={{ left: preview.x, top: preview.y, width: preview.width, height: preview.height }} />}
   </div>;

@@ -4,7 +4,9 @@ export const MIN_SCALE = 0.25;
 export const MAX_SCALE = 5;
 export const ZOOM_PRESETS = [0.25, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5] as const;
 export const PAGE_GAP = 20;
+export const PAGE_GAP_COMPACT = 12;
 export const STAGE_INSET = 24;
+export const STAGE_INSET_COMPACT = 8;
 
 export interface Dimensions {
   width: number;

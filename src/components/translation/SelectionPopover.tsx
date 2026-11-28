@@ -6,6 +6,7 @@ import { useTranslationActions, useTranslationState } from '../../store/useTrans
 import type { PdfDocumentMeta } from '../../types';
 import { positionPopover } from '../../utils/positioning';
 import { pdfSelectionSignature, readPdfSelection } from '../../utils/selection';
+import { useSheetDragDismiss } from '../../utils/useSheetDragDismiss';
 import { TranslationActions, TranslationCard } from './TranslationCard';
 import { SelectionAnnotationActions } from './SelectionAnnotationActions';
 
@@ -24,6 +25,9 @@ export function SelectionPopover({ documentId, documentMeta, layout, onPin }: {
   const root = useRef<HTMLElement>(null);
   const closeSelection = useRef(store.dismissPopover);
   const anchor = activeSelection?.anchorRect;
+
+  useSheetDragDismiss(root, compactTouchUi && documentId !== undefined && Boolean(activeSelection) && popoverOpen,
+    () => closeSelection.current());
 
   useLayoutEffect(() => store.resetPdfSelection(), [documentId, store]);
   useLayoutEffect(() => closeSelection.current(), [layout, store]);

@@ -3,18 +3,20 @@ import { ArrowUpRight, Check, Download, Pencil, Search, Trash2, Volume2, X } fro
 import { exportVocabAnkiTsv, exportVocabCsv, exportVocabMarkdown } from '../../core/storage/exporters';
 import { formatLocalizedMessage, useI18n } from '../../i18n';
 import type { LocalizedMessage } from '../../i18n';
+import { isNarrowReaderViewport } from '../../platform/runtime';
 import { useReaderStore } from '../../store/useReaderStore';
 import { useVocabActions, useVocabStore } from '../../store/useVocabStore';
 import type { PdfDocumentMeta, VocabEntry } from '../../types';
 import { pdfStem, shareOrDownloadFile } from '../../utils/download';
 import { pronounce } from '../../utils/speech';
+import { useTransientState } from '../../utils/useTransientState';
 import { IconButton, Popover } from '../layout/controls';
 
 const exportFormats = [
-  { label: 'Anki TSV', extension: 'tsv', mime: 'text/tab-separated-values', format: exportVocabAnkiTsv },
-  { label: 'CSV', extension: 'csv', mime: 'text/csv', format: exportVocabCsv },
-  { label: 'Markdown', extension: 'md', mime: 'text/markdown', format: exportVocabMarkdown },
-];
+  { label: 'vocab.formatAnki', extension: 'tsv', mime: 'text/tab-separated-values', format: exportVocabAnkiTsv },
+  { label: 'vocab.formatCsv', extension: 'csv', mime: 'text/csv', format: exportVocabCsv },
+  { label: 'notes.exportMdBtn', extension: 'md', mime: 'text/markdown', format: exportVocabMarkdown },
+] as const;
 
 const sortOptions = ['recent', 'alpha', 'page'] as const;
 type VocabSort = typeof sortOptions[number];
@@ -55,7 +57,7 @@ function VocabEditor({ entry, onClose }: { entry: VocabEntry; onClose: () => voi
 }
 
 export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
-  const { goToPage, recents, cachedRecentIds, openRecent } = useReaderStore();
+  const { goToPage, recents, cachedRecentIds, openRecent, setPreferences } = useReaderStore();
   const { locale, t } = useI18n();
   const { entries, ready, error, showInlineGloss, focusedEntryId, focusSequence } = useVocabStore();
   const actions = useVocabActions();
@@ -63,7 +65,8 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<VocabSort>('recent');
   const [editingId, setEditingId] = useState<string>();
-  const [feedback, setFeedback] = useState<LocalizedMessage>();
+  const [feedback, setFeedback] = useTransientState<LocalizedMessage>();
+  const searchInput = useRef<HTMLInputElement>(null);
   const focusedCard = useRef<HTMLLIElement>(null);
   const needle = query.trim().toLowerCase();
   const scoped = entries.filter((entry) => scope === 'all' || entry.documentId === document.id);
@@ -91,6 +94,7 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
       goToPage(entry.pageNumber, rect);
     }
     actions.focus(entry.id);
+    if (isNarrowReaderViewport()) setPreferences({ rightInspectorOpen: false });
   }
 
   function sourceBadge(entry: VocabEntry) {
@@ -109,12 +113,13 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
   }
 
   async function exportWords({ label, extension, mime, format }: typeof exportFormats[number]) {
+    setFeedback();
     try {
       const name = scope === 'document' ? `${pdfStem(document.name)}-vocabulary` : 'lexipdf-vocabulary';
       const result = await shareOrDownloadFile(`${name}.${extension}`, format(filtered), `${mime};charset=utf-8`);
-      setFeedback(result === 'cancelled' ? undefined : {
-        key: result === 'shared' ? 'vocab.shared' : 'vocab.downloaded', params: { format: label },
-      });
+      if (result !== 'cancelled') setFeedback({
+        key: result === 'shared' ? 'vocab.shared' : 'vocab.downloaded', params: { format: { key: label } },
+      }, true);
     } catch {
       setFeedback({ key: 'vocab.exportError' });
     }
@@ -134,8 +139,13 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
         <button className="study-filter" type="button" aria-pressed={scope === 'all'}
           onClick={() => setScope('all')}>{t('vocab.scopeAll')}</button>
       </div>
-      <label className="search-field"><Search /><input type="search" value={query}
-        aria-label={t('vocab.searchAria')} placeholder={t('vocab.searchPlaceholder')} onChange={(event) => setQuery(event.target.value)} /></label>
+      <div className="search-field"><Search /><input type="search" ref={searchInput} value={query}
+        aria-label={t('vocab.searchAria')} placeholder={t('vocab.searchPlaceholder')} onChange={(event) => setQuery(event.target.value)} />
+        {query && <IconButton label={t('nav.clearSearch')} onClick={() => {
+          setQuery('');
+          searchInput.current?.focus();
+        }}><X /></IconButton>}
+      </div>
       <div className="study-exports vocab-list-controls">
         <select className="vocab-sort" aria-label={t('vocab.sort')} value={sort}
           onChange={(event) => setSort(event.target.value as VocabSort)}>
@@ -144,7 +154,7 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
         <Popover className="vocab-export" align="start" label={t('vocab.exportAria')}
           trigger={<><Download /><span>{t('vocab.exportBtn')}</span></>}>
           {(dismiss) => exportFormats.map((format) => <button key={format.extension} type="button"
-            disabled={!filtered.length} onClick={() => { void exportWords(format); dismiss(); }}>{format.label}</button>)}
+            disabled={!filtered.length} onClick={() => { void exportWords(format); dismiss(); }}>{t(format.label)}</button>)}
         </Popover>
       </div>
     </div>

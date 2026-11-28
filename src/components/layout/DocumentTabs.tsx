@@ -1,6 +1,8 @@
 import { FileText, Home, Minimize2, Plus, X } from 'lucide-react';
+import { useLayoutEffect, useRef } from 'react';
 import { useI18n } from '../../i18n';
 import { useReaderStore } from '../../store/useReaderStore';
+import { observeHorizontalScroll } from '../../utils/horizontalScroll';
 import { IconButton } from './controls';
 
 export function DocumentTabs({ openPicker, focusMode, onExitFocusMode }: {
@@ -9,12 +11,24 @@ export function DocumentTabs({ openPicker, focusMode, onExitFocusMode }: {
   const { state, switchTab, closeTab, openDesk, closeDesk } = useReaderStore();
   const { t } = useI18n();
   const { tabs, activeTabId, deskOpen } = state;
+  const list = useRef<HTMLDivElement>(null);
+  const visible = tabs.length >= 2 || (tabs.length > 0 && Boolean(deskOpen || focusMode));
 
-  if (!tabs.length || (tabs.length < 2 && !deskOpen && !focusMode)) return null;
+  useLayoutEffect(() => {
+    if (list.current) return observeHorizontalScroll(list.current);
+  }, [visible, tabs.length]);
+
+  useLayoutEffect(() => {
+    if (deskOpen) return;
+    list.current?.querySelector('.document-tab[data-active="true"]')
+      ?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+  }, [activeTabId, deskOpen, visible]);
+
+  if (!visible) return null;
 
   return (
     <nav className="document-tabs" aria-label={t('tabs.barLabel')} data-focus-mode={focusMode || undefined}>
-      <div className="document-tabs-list" role="tablist" aria-label={t('tabs.barLabel')}>
+      <div className="document-tabs-list" ref={list} role="tablist" aria-label={t('tabs.barLabel')}>
         {tabs.map((tab) => {
           const active = !deskOpen && tab.tabId === activeTabId;
           return (

@@ -3,6 +3,7 @@ import type { LocalizedMessage } from '../i18n';
 import type { IndexedMatch } from '../core/pdf/search';
 import type { PageGeometry } from '../core/pdf/document';
 import type { FitMode, NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences, Rotation } from '../types';
+import { synchronizeDarkPaperPreferences } from '../utils/darkPaperMode';
 import { createHistory, pushHistory, stepHistory } from './navigationHistory';
 import type { NavigationHistory } from './navigationHistory';
 
@@ -118,6 +119,7 @@ type Action =
   | { type: 'preferences'; patch: Partial<ReaderPreferences> }
   | { type: 'opening'; name: string }
   | { type: 'opened'; document: OpenDocument; target?: PageTarget }
+  | { type: 'restore-session'; documents: PdfDocumentMeta[]; activeDocumentId: string | null; deskOpen: boolean }
   | { type: 'open-desk' }
   | { type: 'close-desk' }
   | { type: 'switch-tab'; tabId: string; runtime?: OpenDocument; target?: PageTarget }
@@ -140,6 +142,24 @@ type Action =
 
 export function clampPage(page: number, count: number) {
   return Number.isFinite(page) ? Math.min(Math.max(1, Math.trunc(page)), Math.max(1, count)) : 1;
+}
+
+function createReaderTab(
+  docMeta: PdfDocumentMeta, preferences: ReaderPreferences, currentPage: number, runtime: OpenDocument | null,
+): ReaderTab {
+  return {
+    tabId: `tab-${docMeta.id}`,
+    documentId: docMeta.id,
+    docMeta,
+    currentPage,
+    effectiveScale: docMeta.scale ?? preferences.scale,
+    fitMode: preferences.fitMode,
+    rotation: preferences.rotation,
+    search: emptySearch,
+    history: createHistory(currentPage),
+    runtime,
+    lastActiveAt: Date.now(),
+  };
 }
 
 function snapshotSearch(state: ReaderState): SearchState {
@@ -209,7 +229,7 @@ export function readerReducer(state: ReaderState, action: Action): ReaderState {
     case 'hydrate':
     case 'preferences': {
       const patch = (action.type === 'hydrate' ? action.preferences : action.patch) ?? {};
-      const preferences = { ...state.preferences, ...patch };
+      const preferences = { ...state.preferences, ...synchronizeDarkPaperPreferences(patch) };
       preferences.leftSidebarWidth = clampSidebarWidth('left', preferences.leftSidebarWidth);
       preferences.rightInspectorWidth = clampSidebarWidth('right', preferences.rightInspectorWidth);
       if (action.type === 'hydrate' && action.preserveTabView && state.activeTabId) {
@@ -241,11 +261,18 @@ export function readerReducer(state: ReaderState, action: Action): ReaderState {
       return { ...state, deskOpen: true };
     case 'close-desk':
       return { ...state, deskOpen: false };
+    case 'restore-session': {
+      if (state.tabs.length || state.loading) return state;
+      const tabs = action.documents.map((docMeta) => createReaderTab(
+        docMeta, state.preferences, clampPage(docMeta.lastPage, docMeta.numPages), null,
+      ));
+      const active = tabs.find((tab) => tab.documentId === action.activeDocumentId) ?? tabs[0];
+      return active ? activateTab({ ...state, deskOpen: action.deskOpen }, tabs, active) : state;
+    }
     case 'opened': {
       const { docMeta } = action.document;
       const savedTabs = syncActiveTab(state);
       const existing = savedTabs.find((tab) => tab.documentId === docMeta.id);
-      const scale = docMeta.scale ?? state.preferences.scale;
       if (existing) {
         const nextPage = action.target
           ? clampPage(action.target.page, docMeta.numPages)
@@ -261,19 +288,8 @@ export function readerReducer(state: ReaderState, action: Action): ReaderState {
         return activateTab({ ...state, deskOpen: false }, savedTabs, refreshed, action.target);
       }
       const initialPage = clampPage(action.target?.page ?? docMeta.lastPage, docMeta.numPages);
-      const newTab: ReaderTab = {
-        tabId: `tab-${docMeta.id}`,
-        documentId: docMeta.id,
-        docMeta,
-        currentPage: initialPage,
-        effectiveScale: scale,
-        fitMode: state.preferences.fitMode,
-        rotation: state.preferences.rotation,
-        search: emptySearch,
-        history: createHistory(initialPage),
-        runtime: action.document,
-        lastActiveAt: Date.now(),
-      };
+      const newTab = createReaderTab(docMeta, state.preferences, initialPage, action.document);
+      const scale = newTab.effectiveScale;
       return {
         ...state,
         ...emptySearch,

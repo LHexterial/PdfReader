@@ -1,4 +1,5 @@
 export type ReadingTheme = 'light' | 'sepia' | 'dark';
+export type DarkPaperMode = 'invert' | 'dim' | 'white';
 export type ViewMode = 'single' | 'double';
 export type FitMode = 'manual' | 'fit-width' | 'fit-page';
 export type Rotation = 0 | 90 | 180 | 270;
@@ -52,6 +53,7 @@ export interface ReaderPreferences {
   scale: number;
   rotation: Rotation;
   darkPdfInvert: boolean;
+  darkPaperMode?: DarkPaperMode;
   leftSidebarOpen: boolean;
   rightInspectorOpen: boolean;
   leftSidebarWidth?: number;

@@ -4,6 +4,7 @@ import { Check, Copy, StickyNote } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
 import { copyToClipboard } from '../../utils/clipboard';
+import { useTransientState } from '../../utils/useTransientState';
 import { MathFormula } from './MathFormula';
 
 const inlineToken = /\\([\\`*$])|`([^`\n]+)`|(?<!\$)\$(?![\s$])([^$\n]*?[^\s$])\$(?![\d$])|\*\*(\S(?:[^\n]*?\S)?)\*\*|\*(?!\*)([^*\s](?:[^*\n]*?[^*\s])?)\*(?!\*)/g;
@@ -133,11 +134,13 @@ export function StudyResultActions({ content, latex, save, saveLabel, copyLabel 
   copyLabel?: MessageKey;
 }) {
   const { t } = useI18n();
-  const [feedback, setFeedback] = useState<MessageKey>();
+  const [feedback, setFeedback] = useTransientState<MessageKey>();
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const copy = async (text: string) => {
-    setFeedback(await copyToClipboard(text) ? 'app.copied' : 'app.clipboardUnavailable');
+    setFeedback();
+    const copied = await copyToClipboard(text);
+    setFeedback(copied ? 'app.copied' : 'app.clipboardUnavailable', copied);
   };
 
   return <>
@@ -148,11 +151,12 @@ export function StudyResultActions({ content, latex, save, saveLabel, copyLabel 
       <button type="button" className="button secondary" onClick={() => void copy(content)}><Copy />{t(copyLabel)}</button>
       {save && saveLabel && <button type="button" className="button secondary" disabled={saving || saved}
         onClick={async () => {
+          setFeedback();
           setSaving(true);
           try {
             const ok = await save();
             setSaved(ok);
-            setFeedback(ok ? 'phase7.savedNote' : 'phase7.saveFailed');
+            setFeedback(ok ? 'phase7.savedNote' : 'phase7.saveFailed', ok);
           } catch {
             setFeedback('phase7.saveFailed');
           } finally {

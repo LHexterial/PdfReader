@@ -4,7 +4,7 @@ import 'fake-indexeddb/auto';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
-import { annotationStorage, getDatabase, readerStorage, translationStorage } from '../src/core/storage/db';
+import { annotationStorage, getDatabase, readerStorage, translationStorage, vocabStorage } from '../src/core/storage/db';
 import { defaultTranslationSettings } from '../src/core/translation/settings';
 import { enMessages } from '../src/i18n/en';
 import { zhCNMessages } from '../src/i18n/zh-CN';
@@ -14,11 +14,15 @@ import { sha256 } from '../src/utils/sha256';
 const pdf = vi.hoisted(() => ({ load: vi.fn(), draw: vi.fn(), destroy: vi.fn() }));
 vi.mock('pdfjs-dist', () => ({
   TextLayer: class {
+    textDivs: HTMLElement[] = [];
+    textContentItemsStr: string[] = [];
     constructor(private options: { container: HTMLDivElement }) {}
     render() {
       const span = document.createElement('span');
       span.textContent = 'The architecture is robust.';
       this.options.container.append(span);
+      this.textDivs = [span];
+      this.textContentItemsStr = ['The architecture is robust.'];
       return Promise.resolve();
     }
     cancel() {}
@@ -37,6 +41,7 @@ vi.mock('../src/core/pdf/loadPdf', () => ({
           rotate: 0,
           getViewport: ({ scale, rotation = 0 }: { scale: number; rotation?: number }) => ({
             width: 600 * scale, height: 800 * scale, rotation, scale, userUnit: 1, viewBox: [0, 0, 600, 800],
+            convertToViewportPoint: (x: number, y: number) => [x * scale, (800 - y) * scale],
           }),
           streamTextContent: () => new ReadableStream(),
           getAnnotations: async () => [{ id: 'link', subtype: 'Link', rect: [80, 500, 140, 520], url: 'https://example.org/' }],
@@ -44,6 +49,9 @@ vi.mock('../src/core/pdf/loadPdf', () => ({
             pdf.draw(canvas);
             return { promise: Promise.resolve(), cancel: vi.fn() };
           },
+          getTextContent: async () => ({
+            items: [{ str: 'The architecture is robust.', transform: [12, 0, 0, 12, 72, 700], width: 160, height: 12, hasEOL: true }],
+          }),
         }),
       }),
     };
@@ -86,8 +94,9 @@ beforeEach(async () => {
     if (stage && this.matches('.pdf-page')) {
       const pageWidth = parseFloat(this.style.width);
       const pageHeight = parseFloat(this.style.height);
-      const stageWidth = Math.max(width, pageWidth + 48);
-      return new DOMRect((stageWidth - pageWidth) / 2 - stage.scrollLeft, 72 - stage.scrollTop, pageWidth, pageHeight);
+      const inset = coarse || width <= 760 ? 8 : 24;
+      const stageWidth = Math.max(width, pageWidth + inset * 2);
+      return new DOMRect((stageWidth - pageWidth) / 2 - stage.scrollLeft, 48 + inset - stage.scrollTop, pageWidth, pageHeight);
     }
     if (stage && this.matches('.page-stack')) return new DOMRect(-stage.scrollLeft, 48 - stage.scrollTop, width, 1000);
     return new DOMRect();
@@ -300,7 +309,7 @@ describe('Phase 9 mobile reading workspace', () => {
   it('previews a pinch without redrawing the canvas, then redraws once at the anchored zoom', async () => {
     const { reader, page, shell, canvas } = await openReader();
     expect(observe).toHaveBeenLastCalledWith('320px 0px');
-    expect(canvas.width).toBe(684);
+    expect(canvas.width).toBe(748);
     reader.scrollTop = 100;
     const before = page.getBoundingClientRect();
     const pinched = [finger(1, 130), finger(2, 230)];
@@ -393,5 +402,146 @@ describe('Phase 9 mobile reading workspace', () => {
     expect(pdf.load.mock.calls).toEqual([[1], [2]]);
     expect(screen.queryByRole('navigation', { name: 'Open documents' })).toBeNull();
     expect(screen.getByRole('main', { name: 'PDF pages' })).toBeVisible();
+  });
+
+  it('toggles open drawers from the bottom bar and dismisses them from the backdrop', async () => {
+    const { shell } = await openReader();
+    const bar = within(await screen.findByRole('navigation', { name: 'Mobile reading controls' }));
+    const outline = bar.getByRole('button', { name: 'Outline' });
+    const notes = bar.getByRole('button', { name: 'Notes' });
+
+    fireEvent.click(outline);
+    expect(outline).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('complementary', { name: 'Document navigation' })).toBeVisible();
+    expect(shell.querySelector('.drawer-backdrop')).toBeInTheDocument();
+
+    fireEvent.click(outline);
+    expect(outline).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('complementary', { name: 'Document navigation' })).toBeNull();
+    expect(shell.querySelector('.drawer-backdrop')).toBeNull();
+
+    fireEvent.click(notes);
+    expect(notes).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('complementary', { name: 'Reader inspector' })).toBeVisible();
+    fireEvent.click(notes);
+    expect(notes).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('complementary', { name: 'Reader inspector' })).toBeNull();
+
+    fireEvent.click(notes);
+    fireEvent.click(shell.querySelector('.drawer-backdrop')!);
+    expect(notes).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('complementary', { name: 'Reader inspector' })).toBeNull();
+  });
+
+  it('keeps the mobile annotation sheet open during keyboard resize and closes the compact tool menu on pointer click', async () => {
+    const docId = await sha256(new Uint8Array([1]));
+    await annotationStorage.save({
+      id: 'sticky-resize', documentId: docId, pageNumber: 1, kind: 'note', color: 'amber',
+      rects: [{ x: .25, y: .25, width: 0, height: 0 }], quote: '', comment: 'Initial',
+      createdAt: 1, updatedAt: 1,
+    });
+    const { shell } = await openReader();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit sticky note' }));
+    const popover = screen.getByRole('region', { name: 'Annotation actions' });
+    const textbox = within(popover).getByRole('textbox', { name: 'Comment on sticky note' });
+    expect(textbox).toHaveFocus();
+    fireEvent(window, new Event('resize'));
+    expect(popover).toBeInTheDocument();
+    fireEvent.click(within(popover).getByRole('button', { name: 'Close annotation popover' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Annotation tools' }));
+    const menu = shell.querySelector<HTMLElement>('.compact-annotation-tools-panel')!;
+    const areaBtn = within(menu).getByRole('button', { name: 'Draw area annotation' });
+    await waitFor(() => expect(areaBtn).toBeEnabled());
+    fireEvent.click(areaBtn, { detail: 1 });
+    expect(shell.querySelector('.compact-annotation-tools-panel')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Done (Esc)' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Done (Esc)' }));
+  });
+
+  it('auto-closes narrow drawers after jumping from search results, notes, vocabulary, and bilingual paragraphs', async () => {
+    const docId = await sha256(new Uint8Array([1]));
+    await annotationStorage.save({
+      id: 'note-jump', documentId: docId, pageNumber: 1, kind: 'highlight', color: 'amber',
+      rects: [{ x: .1, y: .1, width: .2, height: .05 }], quote: 'architecture', comment: 'check',
+      createdAt: 1, updatedAt: 1,
+    });
+    await vocabStorage.save({
+      id: 'vocab-jump', word: 'architecture', normalized: 'architecture', lemma: 'architecture', summaryZh: '架构',
+      documentId: docId, documentName: 'Mobile 1.pdf', pageNumber: 1,
+      rects: [{ x: .1, y: .1, width: .2, height: .05 }], createdAt: 1, updatedAt: 1,
+    });
+    await openReader();
+    const bar = within(await screen.findByRole('navigation', { name: 'Mobile reading controls' }));
+
+    fireEvent.click(bar.getByRole('button', { name: 'Outline' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Search' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search this PDF' }), { target: { value: 'architecture' } });
+    const matchButtons = await screen.findAllByRole('button', { name: /architecture/i });
+    fireEvent.click(matchButtons[0]);
+    expect(screen.queryByRole('complementary', { name: 'Document navigation' })).toBeNull();
+
+    fireEvent.click(bar.getByRole('button', { name: 'Notes' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Jump to highlight on page 1/i }));
+    expect(screen.queryByRole('complementary', { name: 'Reader inspector' })).toBeNull();
+
+    fireEvent.click(bar.getByRole('button', { name: 'Vocabulary' }));
+    const vocabInspector = screen.getByRole('complementary', { name: 'Reader inspector' });
+    fireEvent.click(await within(vocabInspector).findByRole('button', { name: /Page 1/i }));
+    expect(screen.queryByRole('complementary', { name: 'Reader inspector' })).toBeNull();
+
+    fireEvent.click(bar.getByRole('button', { name: 'Translate' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Page Bilingual' }));
+    const paragraphButton = await screen.findByRole('button', { name: /The architecture is robust\./i });
+    fireEvent.click(paragraphButton);
+    expect(screen.queryByRole('complementary', { name: 'Reader inspector' })).toBeNull();
+  });
+
+  it('defaults new mobile sessions to fit-width, supports toolbar horizontal scroll buttons and compact close, and yields area drawing to two-finger gestures', async () => {
+    const db = await getDatabase();
+    await db.clear('settings');
+    await translationStorage.writeSettings({ ...defaultTranslationSettings, enableOnlineFallback: false });
+
+    const { page, shell } = await openReader();
+    fireEvent.click(screen.getByRole('button', { name: 'View options' }));
+    const viewMenu = shell.querySelector<HTMLElement>('.compact-view-controls-panel')!;
+    expect(within(viewMenu).getByRole('button', { name: 'Fit width' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(viewMenu).getByRole('button', { name: 'Close document' })).toBeVisible();
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    const track = shell.querySelector<HTMLElement>('.top-bar-scroll')!;
+    track.scrollLeft = 0;
+    const scrollByMock = vi.fn(({ left }: ScrollToOptions) => {
+      track.scrollLeft = Math.max(0, track.scrollLeft + (left ?? 0));
+    });
+    Object.defineProperty(track, 'scrollBy', { configurable: true, value: scrollByMock });
+    fireEvent.click(shell.querySelector<HTMLButtonElement>('.top-bar-scroll-btn.right')!);
+    expect(scrollByMock).toHaveBeenCalledWith(expect.objectContaining({ left: expect.any(Number) }));
+    expect(track.scrollLeft).toBeGreaterThan(0);
+    fireEvent.click(shell.querySelector<HTMLButtonElement>('.top-bar-scroll-btn.left')!);
+    expect(track.scrollLeft).toBe(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Annotation tools' }));
+    const toolMenu = shell.querySelector<HTMLElement>('.compact-annotation-tools-panel')!;
+    const areaBtn = within(toolMenu).getByRole('button', { name: 'Draw area annotation' });
+    await waitFor(() => expect(areaBtn).toBeEnabled());
+    fireEvent.click(areaBtn, { detail: 1 });
+
+    const placement = page.querySelector<HTMLElement>('.annotation-placement')!;
+    vi.spyOn(placement, 'getBoundingClientRect').mockReturnValue(new DOMRect(8, 56, 374, 498));
+    fireEvent.pointerDown(placement, { pointerId: 1, button: 0, clientX: 50, clientY: 120 });
+    fireEvent.pointerMove(placement, { pointerId: 1, button: 0, clientX: 140, clientY: 180 });
+    expect(placement.querySelector('.annotation-preview')).toBeInTheDocument();
+
+    // Second finger cancels single-finger area drag so pinch zoom can proceed.
+    fireEvent.pointerDown(placement, { pointerId: 2, button: 0, clientX: 220, clientY: 200 });
+    expect(placement.querySelector('.annotation-preview')).toBeNull();
+    fireEvent.pointerUp(placement, { pointerId: 1, button: 0, clientX: 140, clientY: 180 });
+    fireEvent.pointerUp(placement, { pointerId: 2, button: 0, clientX: 220, clientY: 200 });
+
+    fireEvent.click(screen.getByRole('button', { name: 'View options' }));
+    fireEvent.click(within(shell.querySelector<HTMLElement>('.compact-view-controls-panel')!).getByRole('button', { name: 'Close document' }));
+    expect(screen.queryByRole('main', { name: 'PDF pages' })).toBeNull();
   });
 });

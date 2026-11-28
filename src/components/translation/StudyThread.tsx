@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { useAnnotationActions } from '../../store/useAnnotationStore';
@@ -18,8 +18,31 @@ export function StudyThread({ documentId, pageNumber }: { documentId?: string; p
   const { studyTurns, studyPending, query, activeSelection } = useTranslationState();
   const annotations = useAnnotationActions();
   const [input, setInput] = useState('');
+  const thread = useRef<HTMLElement>(null);
+  const scrollContainer = useRef<HTMLElement>(null);
+  const followOutput = useRef(false);
 
-  return <section className="study-thread" aria-labelledby="study-thread-title">
+  useLayoutEffect(() => {
+    const container = thread.current?.closest<HTMLElement>('.inspector-body, .sidebar-content');
+    if (!container) return;
+    scrollContainer.current = container;
+    const trackScroll = () => {
+      followOutput.current = container.scrollHeight - container.scrollTop - container.clientHeight <= 96;
+    };
+    trackScroll();
+    container.addEventListener('scroll', trackScroll, { passive: true });
+    return () => {
+      container.removeEventListener('scroll', trackScroll);
+      scrollContainer.current = null;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const container = scrollContainer.current;
+    if (container && studyTurns.length && followOutput.current) container.scrollTop = container.scrollHeight;
+  }, [studyTurns]);
+
+  return <section className="study-thread" ref={thread} aria-labelledby="study-thread-title">
     <header className="study-section-head">
       <h3 id="study-thread-title">{t('phase7.studyHeading')}</h3>
       {studyTurns.length > 0 && <button className="button secondary" type="button" onClick={store.clearStudyThread}>
@@ -38,8 +61,14 @@ export function StudyThread({ documentId, pageNumber }: { documentId?: string; p
         <span className="study-turn-role">{t(turn.role === 'user' ? 'phase7.question' : 'phase7.answer')}</span>
         {turn.content && <StudyResponse content={turn.preset ? t(`phase7.${turn.preset}`) : turn.content} />}
         {turn.pending && <p className="translation-pending" role="status">{t('phase7.generating')}</p>}
-        {turn.error && <p className="translation-feedback" role="status">{t(turn.error === 'stopped'
-          ? 'phase7.stopped' : turn.error === 'configuration' ? 'phase7.configureAi' : 'phase7.studyFailed')}</p>}
+        {turn.error && <div className="translation-progress">
+          <p className="translation-feedback" role="status">{t(turn.error === 'stopped'
+            ? 'phase7.stopped' : turn.error === 'configuration' ? 'phase7.configureAi' : 'phase7.studyFailed')}</p>
+          {turn.error === 'configuration'
+            ? <button className="button secondary" type="button" onClick={store.openSettings}>{t('topbar.translationSettings')}</button>
+            : <button className="button secondary" type="button" disabled={studyPending}
+              onClick={() => void store.retryFollowUp(turn.id)}>{t('phase7.retry')}</button>}
+        </div>}
         {turn.role === 'assistant' && !turn.pending && turn.content && <StudyResultActions content={turn.content}
           saveLabel="phase7.savePageNote" save={documentId && pageNumber ? async () => {
             const selectedRect = activeSelection?.pageNumber === pageNumber ? activeSelection.normalizedRects[0] : undefined;

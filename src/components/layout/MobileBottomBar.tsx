@@ -12,21 +12,31 @@ export function MobileBottomBar({ immersive, onToggleImmersive }: {
   immersive: boolean;
   onToggleImmersive: () => void;
 }) {
-  const { state, setLeftTab, setRightTab } = useReaderStore();
+  const { state, setLeftTab, setRightTab, setPreferences } = useReaderStore();
   const { t } = useI18n();
   if (!state.opened) return null;
   const { currentPage, leftTab, rightTab, preferences } = state;
   const total = state.opened.docMeta.numPages;
+  const outlineOpen = preferences.leftSidebarOpen && leftTab === 'outline';
   return <nav className="mobile-bottom-bar" aria-label={t('mobile.navigation')} inert={immersive}>
     <button type="button" aria-controls="navigation-sidebar"
-      aria-expanded={preferences.leftSidebarOpen && leftTab === 'outline'} onClick={() => setLeftTab('outline')}>
+      aria-expanded={outlineOpen} onClick={() => {
+        if (outlineOpen) setPreferences({ leftSidebarOpen: false });
+        else setLeftTab('outline');
+      }}>
       <ListTree aria-hidden="true" />{t('nav.tabOutline')}
     </button>
-    {inspectorTabs.map(({ tab, label, icon: Icon }) => <button key={tab} type="button"
-      aria-controls="reader-inspector" aria-expanded={preferences.rightInspectorOpen && rightTab === tab}
-      onClick={() => setRightTab(tab, true)}>
-      <Icon aria-hidden="true" />{t(label)}
-    </button>)}
+    {inspectorTabs.map(({ tab, label, icon: Icon }) => {
+      const expanded = preferences.rightInspectorOpen && rightTab === tab;
+      return <button key={tab} type="button"
+        aria-controls="reader-inspector" aria-expanded={expanded}
+        onClick={() => {
+          if (expanded) setPreferences({ rightInspectorOpen: false });
+          else setRightTab(tab, true);
+        }}>
+        <Icon aria-hidden="true" />{t(label)}
+      </button>;
+    })}
     <button type="button" aria-label={t('mobile.immerseAtPage', { page: currentPage, total })}
       onClick={onToggleImmersive}>
       <Maximize aria-hidden="true" />{currentPage} / {total}

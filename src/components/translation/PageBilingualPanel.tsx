@@ -1,13 +1,14 @@
 import { useEffect, useRef } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { translationSourceLabel, useI18n } from '../../i18n';
+import { isNarrowReaderViewport } from '../../platform/runtime';
 import type { OpenDocument } from '../../store/readerState';
 import { useReaderStore } from '../../store/useReaderStore';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
 
 export function PageBilingualPanel({ opened, pageNumber }: { opened: OpenDocument; pageNumber: number }) {
   const { t, locale } = useI18n();
-  const { goToPage } = useReaderStore();
+  const { goToPage, setPreferences } = useReaderStore();
   const store = useTranslationActions();
   const { bilingualPageKey, paragraphs, paragraphTranslations, bilingualLoading, bilingualRunning, bilingualError } =
     useTranslationState();
@@ -50,7 +51,10 @@ export function PageBilingualPanel({ opened, pageNumber }: { opened: OpenDocumen
     {!loading && <ol className="bilingual-paragraphs">
       {paragraphs.map((paragraph) => {
         const translation = paragraphTranslations[paragraph.id];
-        const locate = () => goToPage(pageNumber, paragraph.rect, true);
+        const locate = () => {
+          goToPage(pageNumber, paragraph.rect, true);
+          if (isNarrowReaderViewport()) setPreferences({ rightInspectorOpen: false });
+        };
         return <li key={paragraph.id} onClick={(event) => {
           if (event.target instanceof Element && !event.target.closest('button') && !window.getSelection()?.toString()) locate();
         }}>

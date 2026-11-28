@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ArrowRight, Settings2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { ArrowRight, Settings2, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { OpenDocument } from '../../store/readerState';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
@@ -14,6 +14,7 @@ export function TranslatePanel({ opened, pageNumber }: { opened?: OpenDocument; 
   const store = useTranslationActions();
   const { history, query, result, pending, error, streamPreview, streamStopped, inspectorMode, visionResult } = useTranslationState();
   const [input, setInput] = useState('');
+  const manualInput = useRef<HTMLTextAreaElement>(null);
 
   return <section className="translate-panel">
     {opened && <div className="translation-modes">
@@ -34,7 +35,7 @@ export function TranslatePanel({ opened, pageNumber }: { opened?: OpenDocument; 
           event.preventDefault();
           store.lookup(input);
         }}>
-          <textarea id="manual-translation" rows={2} value={input} placeholder={t('translate.placeholder')}
+          <textarea id="manual-translation" ref={manualInput} rows={2} value={input} placeholder={t('translate.placeholder')}
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -42,6 +43,10 @@ export function TranslatePanel({ opened, pageNumber }: { opened?: OpenDocument; 
                 event.currentTarget.form?.requestSubmit();
               }
             }} />
+          {input.length > 0 && <IconButton className="clear-translation-input" label={t('translate.clearInput')} onClick={() => {
+            setInput('');
+            manualInput.current?.focus();
+          }}><X /></IconButton>}
           <button type="submit" className="icon-button" title={t('translate.submit')} aria-label={t('translate.submit')} disabled={!input.trim()}>
             <ArrowRight />
           </button>
@@ -53,13 +58,18 @@ export function TranslatePanel({ opened, pageNumber }: { opened?: OpenDocument; 
           <StudyThread key={`study:${query}`} documentId={opened?.docMeta.id} pageNumber={pageNumber} />
         </div>}
         {history.length > 0 && <section className="translation-history" aria-labelledby="translation-history-heading">
-          <h3 id="translation-history-heading">{t('translate.historyHeading')}</h3>
+          <header className="translation-history-head">
+            <h3 id="translation-history-heading">{t('translate.historyHeading')}</h3>
+            <button className="button secondary" type="button" onClick={store.clearHistory}>{t('translate.clearHistory')}</button>
+          </header>
           <ol>{history.map((entry) => <li key={entry.id}>
-            <button type="button" aria-current={result === entry.result ? 'true' : undefined}
+            <button className="translation-history-entry" type="button" aria-current={result === entry.result ? 'true' : undefined}
               onClick={() => store.showHistory(entry)}>
-              <strong>{entry.result.cleanedText}</strong>
+              <strong id={`translation-history-text-${entry.id}`}>{entry.result.cleanedText}</strong>
               {entry.result.summaryZh && <span dir="auto">{entry.result.summaryZh}</span>}
             </button>
+            <IconButton label={t('translate.removeHistoryEntry')} aria-describedby={`translation-history-text-${entry.id}`}
+              onClick={() => store.removeHistoryEntry(entry.id)}><X /></IconButton>
           </li>)}</ol>
         </section>}
       </>}

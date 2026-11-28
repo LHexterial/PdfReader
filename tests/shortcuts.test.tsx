@@ -65,6 +65,8 @@ describe('reader shortcut keys', () => {
     expect(key('\\', modifier)).toEqual({ command: 'toggle-left-sidebar' });
     for (const options of [{ shiftKey: true }, { altKey: true }, { repeat: true }]) {
       expect(key('g', { ...modifier, ...options })).toBeUndefined();
+    }
+    for (const options of [{ altKey: true }, { repeat: true }]) {
       expect(key('\\', { ...modifier, ...options })).toBeUndefined();
     }
   });
@@ -100,7 +102,7 @@ describe('reader shortcut keys', () => {
     expect(key('g', { ctrlKey: true })).toEqual({ command: 'focus-page-input' });
     expect(key('j', { ctrlKey: true })).toBeUndefined();
     expect(key('f', { ctrlKey: true, shiftKey: true })).toBeUndefined();
-    expect(key(']', { altKey: true })).toBeUndefined();
+    expect(key(']', { altKey: true })).toEqual({ command: 'next-tab' });
     expect(key('[', { isComposing: true })).toBeUndefined();
     expect(key('ArrowLeft', { shiftKey: true })).toBeUndefined();
     document.addEventListener('keydown', (event) => event.preventDefault(), { once: true });

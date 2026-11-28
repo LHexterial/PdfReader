@@ -6,7 +6,8 @@ export const shortcutsDialogId = 'reader-shortcuts';
 type Command = 'open' | 'search' | 'previous' | 'next' | 'zoom-in' | 'zoom-out'
   | 'reset-zoom' | 'fit-width' | 'fit-page' | 'toggle-focus-mode' | 'gloss' | 'bookmark'
   | 'history-back' | 'history-forward' | 'escape' | 'shortcuts' | 'undo' | 'redo'
-  | 'focus-page-input' | 'rotate-cw' | 'toggle-left-sidebar';
+  | 'focus-page-input' | 'rotate-cw' | 'toggle-left-sidebar' | 'toggle-right-inspector'
+  | 'prev-tab' | 'next-tab';
 
 export type ReaderShortcut =
   | { command: Command }
@@ -33,15 +34,21 @@ export function getReaderShortcut(event: KeyboardEvent): ReaderShortcut | undefi
   const target = event.composedPath()[0] ?? event.target;
   const key = event.key === '/' && event.shiftKey ? '?' : event.key.toLowerCase();
   const modifier = event.ctrlKey || event.metaKey;
+  const search = modifier && key === 'f' && !event.altKey && !event.shiftKey && !event.repeat;
   if (isEditable(target) || isEditable(document.activeElement)) {
     const editor = target instanceof Element ? target : document.activeElement;
-    if (!editor?.matches('.annotation-popover textarea') || !modifier || (key !== 'z' && key !== 'y')) return;
+    const annotationUndo = editor?.matches('.annotation-popover textarea') && modifier && (key === 'z' || key === 'y');
+    const searchAgain = search && (editor?.matches('#reader-search-query, #focus-search-query')
+      || document.activeElement?.matches('#reader-search-query, #focus-search-query'));
+    if (!annotationUndo && !searchAgain) return;
   }
 
   if (event.altKey) {
     if (dialog || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat) return;
     if (event.key === 'ArrowLeft') return { command: 'history-back' };
     if (event.key === 'ArrowRight') return { command: 'history-forward' };
+    if (event.key === '[' || event.code === 'BracketLeft') return { command: 'prev-tab' };
+    if (event.key === ']' || event.code === 'BracketRight') return { command: 'next-tab' };
     if (/^[1-9]$/.test(event.key)) return { command: 'switch-tab', index: Number(event.key) - 1 };
     return;
   }
@@ -49,6 +56,11 @@ export function getReaderShortcut(event: KeyboardEvent): ReaderShortcut | undefi
   if (!modifier && key === '?' && !event.repeat
     && (!dialog || dialog.id === shortcutsDialogId)) return { command: 'shortcuts' };
   if (dialog) return;
+  if (search) return { command: 'search' };
+  if (modifier && event.shiftKey && !event.repeat
+    && (event.key === '\\' || event.key === '|' || event.code === 'Backslash')) {
+    return { command: 'toggle-right-inspector' };
+  }
   if (key === '+' || ((!event.shiftKey || modifier) && (key === '=' || event.code === 'NumpadAdd'))) {
     return { command: 'zoom-in' };
   }
@@ -64,7 +76,6 @@ export function getReaderShortcut(event: KeyboardEvent): ReaderShortcut | undefi
     if (event.shiftKey) return;
     if (key === 'y' && event.ctrlKey && !event.metaKey) return { command: 'redo' };
     if (key === 'o') return { command: 'open' };
-    if (key === 'f') return { command: 'search' };
     if (key === 'g') return { command: 'focus-page-input' };
     if (key === '\\') return { command: 'toggle-left-sidebar' };
     return;

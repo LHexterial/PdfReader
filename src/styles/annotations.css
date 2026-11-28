@@ -14,6 +14,7 @@
 .annotation-layer { --highlight-opacity: .36; }
 [data-paper="sepia"] .annotation-layer { --highlight-opacity: .31; }
 [data-paper="night"] .annotation-layer { --highlight-opacity: .24; }
+[data-paper="dim"] .annotation-layer { --highlight-opacity: .34; }
 .annotation-mark, .gloss-anchor { position: absolute; }
 .mark-highlight::before, .mark-underline::before, .mark-strikethrough::before {
   content: "";
@@ -282,6 +283,11 @@
 }
 .study-filter:hover { background: var(--hover); }
 .study-filter[aria-pressed="true"] { color: var(--accent-ink); border-color: var(--line); background: var(--accent-fill); }
+.note-search-controls { display: flex; align-items: center; gap: 5px; }
+.note-search-controls .search-field { flex: 1; min-width: 0; }
+.study-filters .search-field input { min-width: 0; }
+.study-filters .search-field > svg { flex-shrink: 0; }
+.reset-note-filters { border-color: var(--line); }
 .note-colors .icon-button { width: 25px; height: 25px; }
 .study-exports .button {
   gap: 5px;
@@ -383,8 +389,9 @@ button.vocab-source { color: var(--accent-ink); }
   left: 50%;
   transform: translateX(-50%);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
   max-width: min(560px, calc(100% - 24px));
   padding: 7px 10px 7px 12px;
   background: var(--raised);
@@ -530,11 +537,18 @@ button.vocab-source { color: var(--accent-ink); }
   scrollbar-width: none;
 }
 .document-tabs-list::-webkit-scrollbar { display: none; }
+.document-tabs-list:is([data-overflow-left="true"], [data-overflow-right="true"]) {
+  mask-image: linear-gradient(to right, var(--tab-fade-left, #000), #000 14px,
+    #000 calc(100% - 14px), var(--tab-fade-right, #000));
+}
+.document-tabs-list[data-overflow-left="true"] { --tab-fade-left: transparent; }
+.document-tabs-list[data-overflow-right="true"] { --tab-fade-right: transparent; }
 .document-tab {
   display: inline-flex;
   align-items: center;
   max-width: 210px;
   min-width: 96px;
+  scroll-margin-inline: 14px;
   height: 24px;
   padding: 0 3px 0 8px;
   gap: 4px;
@@ -605,9 +619,16 @@ button.vocab-source { color: var(--accent-ink); }
   font-size: 11px;
   font-weight: 650;
 }
-.mobile-bottom-bar button:is(:hover, [aria-expanded="true"]) {
+.mobile-bottom-bar button[aria-expanded="true"],
+.mobile-bottom-bar button:active {
   background: var(--accent-fill);
   color: var(--accent-ink);
+}
+@media (hover: hover) {
+  .mobile-bottom-bar button:hover {
+    background: var(--accent-fill);
+    color: var(--accent-ink);
+  }
 }
 .mobile-bottom-bar button:focus-visible { outline-offset: -3px; }
 .mobile-bottom-bar svg { width: 17px; height: 17px; }
@@ -631,6 +652,13 @@ button.vocab-source { color: var(--accent-ink); }
 }
 .mobile-history-back svg { width: 15px; height: 15px; }
 
+.selection-popover[data-sheet="true"], .annotation-popover[data-sheet="true"] {
+  touch-action: pan-y;
+  transition: transform var(--ease);
+}
+:is(.selection-popover, .annotation-popover)[data-sheet="true"][data-dragging="true"] {
+  transition: none;
+}
 .selection-popover[data-sheet="true"] {
   inset: auto 0 var(--visual-viewport-bottom, 0px);
   visibility: visible;
@@ -639,7 +667,7 @@ button.vocab-source { color: var(--accent-ink); }
   margin-inline: auto;
   padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
   border-radius: 18px 18px 0 0;
-  animation: selection-sheet-in var(--ease) both;
+  animation: selection-sheet-in var(--ease);
 }
 .selection-popover[data-sheet="true"]::before {
   content: "";
@@ -653,8 +681,8 @@ button.vocab-source { color: var(--accent-ink); }
 .selection-popover[data-sheet="true"] .selection-note-tools { max-width: none; }
 .selection-popover[data-sheet="true"] .translation-tools-buttons .icon-button { width: 32px; height: 32px; }
 @keyframes selection-sheet-in {
-  from { opacity: 0; transform: translateY(16px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; translate: 0 16px; }
+  to { opacity: 1; translate: 0 0; }
 }
 
 .pwa-update-toast {
@@ -705,6 +733,44 @@ button.vocab-source { color: var(--accent-ink); }
   /* iOS zooms the visual viewport when a smaller editable field receives focus. */
   .app-shell :is(input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="password"], textarea, select) {
     font-size: 16px;
+  }
+  .study-card-head select {
+    max-width: 112px;
+    min-height: 32px;
+    padding: 2px 6px;
+  }
+  .bookmark-edit-form input {
+    height: 34px;
+  }
+}
+
+@media (pointer: coarse) {
+  .annotation-markers .annotation-marker {
+    width: 28px;
+    height: 28px;
+  }
+  .annotation-markers .annotation-marker::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+  }
+  .selection-popover[data-sheet="true"] .translation-tools-buttons .icon-button {
+    width: 36px;
+    height: 36px;
+  }
+  .selection-popover[data-sheet="true"] .selection-note-tools .annotation-color-button {
+    width: 32px;
+    height: 36px;
+  }
+  .study-card-head .icon-button,
+  .outline-row .icon-button,
+  .search-field .icon-button {
+    min-width: 32px;
+    min-height: 32px;
+  }
+  .document-tab-close {
+    width: 24px;
+    height: 24px;
   }
 }
 

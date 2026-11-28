@@ -6,7 +6,7 @@ import type { FitMode } from '../../types';
 interface Point { x: number; y: number }
 export type GestureZoom = { fitMode: 'manual'; scale: number } | { fitMode: 'fit-width' };
 
-const TAP_INTERVAL = 280;
+const TAP_INTERVAL = 240;
 const TAP_DISTANCE = 16;
 const INTERACTIVE = 'a, button, input, select, textarea, [role="button"], [contenteditable], .annotation-placement, .annotation-marker, .pdf-link-hotspot';
 

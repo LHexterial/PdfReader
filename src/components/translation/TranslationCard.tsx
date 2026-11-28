@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Copy, LoaderCircle, Pin, RotateCw, Sparkles, Volume2, X } from 'lucide-react';
 import type { TranslationResult } from '../../types';
@@ -9,6 +8,7 @@ import type { LocalizedMessage, MessageKey } from '../../i18n';
 import { useTranslationActions } from '../../store/useTranslationStore';
 import { copyToClipboard } from '../../utils/clipboard';
 import { pronounce } from '../../utils/speech';
+import { useTransientState } from '../../utils/useTransientState';
 import { IconButton } from '../layout/controls';
 
 export function TranslationActions({ query, result, pending, pin, close, closeLabel, leading }: {
@@ -22,9 +22,10 @@ export function TranslationActions({ query, result, pending, pin, close, closeLa
 }) {
   const { t } = useI18n();
   const store = useTranslationActions();
-  const [feedback, setFeedback] = useState<MessageKey>();
+  const [feedback, setFeedback] = useTransientState<MessageKey>();
   const canSpeak = Boolean(query.trim());
   const ai = () => {
+    setFeedback();
     if (isAiConfigured(store.getSnapshot().settings.ai)) store.retry(true);
     else store.openSettings();
   };
@@ -39,8 +40,9 @@ export function TranslationActions({ query, result, pending, pin, close, closeLa
           void pronounce(spoken, result?.audioUrl).catch(() => setFeedback('translate.speechUnavailable'));
         }}><Volume2 /></IconButton>
         <IconButton label={t('translate.copy')} disabled={!result?.summaryZh} onClick={async () => {
+          setFeedback();
           const copied = await copyToClipboard(result!.summaryZh);
-          setFeedback(copied ? 'app.copied' : 'app.clipboardUnavailable');
+          setFeedback(copied ? 'app.copied' : 'app.clipboardUnavailable', copied);
         }}><Copy /></IconButton>
         <IconButton label={t('translate.aiContext')} className="context-action" onClick={ai} disabled={!query.trim()}>
           <Sparkles />
@@ -49,7 +51,7 @@ export function TranslationActions({ query, result, pending, pin, close, closeLa
           {pin && <IconButton label={t('translate.pin')} onClick={pin}><Pin /></IconButton>}
           <IconButton label={closeLabel ?? t('translate.closePopover')} onClick={close}><X /></IconButton>
         </> : <IconButton label={t('translate.retry')} disabled={!query.trim() || pending}
-          onClick={() => store.retry()}><RotateCw /></IconButton>}
+          onClick={() => { setFeedback(); store.retry(); }}><RotateCw /></IconButton>}
       </div>
     </div>
     {feedback && <p className="translation-feedback" role="status">{t(feedback)}</p>}

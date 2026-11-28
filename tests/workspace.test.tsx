@@ -201,13 +201,12 @@ describe('reader workbench', () => {
     expect(query).toHaveValue('page');
   });
 
-  it('persists the dark paper toggle, and validates files dropped anywhere in the workspace', async () => {
+  it('persists the dark paper appearance and validates files dropped anywhere in the workspace', async () => {
     const { container } = render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Reading theme' }));
     fireEvent.click(screen.getByRole('button', { name: 'Dark' }));
-    const invert = screen.getByRole('checkbox', { name: 'Invert PDF colors' });
-    expect(invert).toBeChecked();
-    fireEvent.click(invert);
+    expect(screen.getByRole('button', { name: 'Night invert' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Original white' }));
     expect(container.querySelector('.app-shell')).toHaveAttribute('data-theme', 'dark');
     await waitFor(async () => expect(await readerStorage.readPreferences()).toMatchObject({
       theme: 'dark', darkPdfInvert: false,

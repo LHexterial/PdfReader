@@ -1,19 +1,25 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { groupMatches } from '../../core/pdf/search';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
-import { clampScale, fitScale, PAGE_GAP, pageRowLength, rotateDimensions, STAGE_INSET, stepScale } from '../../core/pdf/zoom';
+import {
+  clampScale, fitScale, PAGE_GAP, PAGE_GAP_COMPACT, pageRowLength, rotateDimensions,
+  STAGE_INSET, STAGE_INSET_COMPACT, stepScale,
+} from '../../core/pdf/zoom';
 import { useI18n } from '../../i18n';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
 import { useAnnotationActions } from '../../store/useAnnotationStore';
 import { useReaderStore } from '../../store/useReaderStore';
 import { useOptionalTranslationActions } from '../../store/useTranslationStore';
 import type { OpenDocument } from '../../store/readerState';
+import { resolveDarkPaperMode } from '../../utils/darkPaperMode';
 import { intersectionArea, mostVisiblePage, viewportBounds } from './geometry';
 import type { Bounds } from './geometry';
 import { PdfPage } from './PdfPage';
 import { useHandPan } from './useHandPan';
 import { useTouchGestures, zoomScrollOffset } from './useTouchGestures';
 import type { GestureZoom } from './useTouchGestures';
+
+const darkPaperStyles = { invert: 'night', dim: 'dim', white: 'white' } as const;
 
 function scrollBehavior(): ScrollBehavior {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
@@ -54,6 +60,8 @@ export function PdfViewer({ opened, immersive, onImmersiveTap }: {
   const annotations = useAnnotationActions();
   const translations = useOptionalTranslationActions();
   const { compactTouchUi, maxDpr, preloadMarginPx } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
+  const stageInset = compactTouchUi ? STAGE_INSET_COMPACT : STAGE_INSET;
+  const pageGap = compactTouchUi ? PAGE_GAP_COMPACT : PAGE_GAP;
   const { fitMode, rotation, viewMode } = preferences;
   const coverPage = viewMode === 'double' && Boolean(preferences.doublePageCover);
   const root = useRef<HTMLDivElement>(null);
@@ -89,14 +97,14 @@ export function PdfViewer({ opened, immersive, onImmersiveTap }: {
   const scale = useMemo(() => fitMode === 'manual'
     ? preferences.scale
     : fitScale(opened.pages, {
-      width: view.width - STAGE_INSET * 2,
-      height: view.height - STAGE_INSET * 2,
-    }, fitMode, viewMode, rotation, PAGE_GAP, coverPage), [
-    fitMode, preferences.scale, opened.pages, view.width, view.height, viewMode, rotation, coverPage,
+      width: view.width - stageInset * 2,
+      height: view.height - stageInset * 2,
+    }, fitMode, viewMode, rotation, pageGap, coverPage), [
+    fitMode, preferences.scale, opened.pages, view.width, view.height, viewMode, rotation, coverPage, stageInset, pageGap,
   ]);
 
   const metrics = useMemo(() => {
-    let top = STAGE_INSET;
+    let top = stageInset;
     let width = 0;
     const byPage: Array<{ row: RowMetrics; page: PageMetrics }> = [];
     const rowMetrics = rows.map((row) => {
@@ -106,18 +114,18 @@ export function PdfViewer({ opened, immersive, onImmersiveTap }: {
         const rotated = rotateDimensions(geometry, rotation);
         // Rows center the spread horizontally and align both pages at the top.
         const page = { number, width: rotated.width * scale, height: rotated.height * scale, leftOffset: left, topOffset: 0 };
-        left += page.width + PAGE_GAP;
+        left += page.width + pageGap;
         height = Math.max(height, page.height);
         return page;
       });
-      const metric = { top, bottom: top + height, height, width: left - PAGE_GAP, pages };
+      const metric = { top, bottom: top + height, height, width: left - pageGap, pages };
       width = Math.max(width, metric.width);
-      top = metric.bottom + PAGE_GAP;
+      top = metric.bottom + pageGap;
       for (const page of pages) byPage[page.number - 1] = { row: metric, page };
       return metric;
     });
-    return { rowMetrics, byPage, minWidth: width + STAGE_INSET * 2 };
-  }, [rows, scale, rotation]);
+    return { rowMetrics, byPage, minWidth: width + stageInset * 2 };
+  }, [rows, scale, rotation, stageInset, pageGap]);
   const renderLayout = useRef({ metrics, view });
   useLayoutEffect(() => {
     renderLayout.current = { metrics, view };
@@ -248,9 +256,9 @@ export function PdfViewer({ opened, immersive, onImmersiveTap }: {
     const box = page.getBoundingClientRect();
     const stage = viewportBounds(node);
     const markBox = mark.getBoundingClientRect();
-    const y = box.height <= node.clientHeight - 2 * STAGE_INSET
-      ? box.top - STAGE_INSET
-      : Math.max(box.top - STAGE_INSET, markBox.top - node.clientHeight * 0.35);
+    const y = box.height <= node.clientHeight - 2 * stageInset
+      ? box.top - stageInset
+      : Math.max(box.top - stageInset, markBox.top - node.clientHeight * 0.35);
     const markVisible = markBox.left >= stage.left && markBox.right <= stage.right;
     pendingMatch.current = null;
     beginProgrammaticScroll(pending.behavior);
@@ -259,7 +267,7 @@ export function PdfViewer({ opened, immersive, onImmersiveTap }: {
       left: node.scrollLeft + (markVisible ? 0 : (markBox.left + markBox.right - stage.left - stage.right) / 2),
       behavior: pending.behavior,
     });
-  }, [beginProgrammaticScroll]);
+  }, [beginProgrammaticScroll, stageInset]);
 
   useLayoutEffect(() => {
     pendingWheelScale.current = null;
@@ -310,18 +318,18 @@ export function PdfViewer({ opened, immersive, onImmersiveTap }: {
       ? denormalizeRect(navigation.rect, opened.pages[point.page - 1].rotation + rotation)
       : undefined;
     const x = rect ? rect.x + rect.width / 2 : point.x;
-    const y = rect && page.height > node.clientHeight - 2 * STAGE_INSET
+    const y = rect && page.height > node.clientHeight - 2 * stageInset
       ? Math.max(0, (rect.y + rect.height / 2) * page.height - node.clientHeight * .35)
       : page.height * point.y;
     const horizontal = page.left < stage.left || page.right > stage.right
       ? page.left + page.width * x - (stage.left + stage.right) / 2
       : 0;
     node.scrollTo({
-      top: node.scrollTop + page.top - stage.top - STAGE_INSET + y,
+      top: node.scrollTop + page.top - stage.top - stageInset + y,
       left: node.scrollLeft + horizontal,
       behavior,
     });
-  }, [deskOpen, navigation, currentPage, scale, fitMode, rotation, viewMode, coverPage, view, opened.pages, beginProgrammaticScroll, onMatchReady]);
+  }, [deskOpen, navigation, currentPage, scale, fitMode, rotation, viewMode, coverPage, view, opened.pages, beginProgrammaticScroll, onMatchReady, stageInset]);
 
   const track = useEffectEvent((source: TrackingSource) => {
     const node = root.current!;
@@ -364,7 +372,7 @@ export function PdfViewer({ opened, immersive, onImmersiveTap }: {
       const box = pageBounds(entry.row, entry.page, width, view.topInset);
       anchor.current = {
         page: reportedPage.current,
-        y: Math.max(0, Math.min(1, (scrollTop + STAGE_INSET - box.top) / entry.page.height)),
+        y: Math.max(0, Math.min(1, (scrollTop + stageInset - box.top) / entry.page.height)),
         x: Math.max(0, Math.min(1, (scrollLeft + clientWidth / 2 - box.left) / entry.page.width)),
       };
     }
@@ -492,7 +500,7 @@ export function PdfViewer({ opened, immersive, onImmersiveTap }: {
 
   const dpr = Math.min(view.dpr, maxDpr);
   const pageRows = useMemo(() => rows.map((row) => (
-    <div className="page-row" style={{ gap: PAGE_GAP }} key={row[0].number}>
+    <div className="page-row" style={{ gap: pageGap }} key={row[0].number}>
       {row.map(({ number, geometry }) => {
         const isActive = active.has(number);
         return <PdfPage
@@ -509,7 +517,7 @@ export function PdfViewer({ opened, immersive, onImmersiveTap }: {
       })}
     </div>
   )), [rows, opened.pdfDoc, opened.docMeta.id, opened.docMeta.pdfAnnotationsSuppressed, scale, rotation, dpr,
-    active, t, isScrolling, getRenderPriority, matches, activeMatch, onMatchReady, navigation]);
+    active, t, isScrolling, getRenderPriority, matches, activeMatch, onMatchReady, navigation, pageGap]);
 
   return (
     <main
@@ -521,13 +529,13 @@ export function PdfViewer({ opened, immersive, onImmersiveTap }: {
         ? t(onImmersiveTap ? 'mobile.readerGestures' : 'mobile.zoomGestures') : undefined}
       data-touch={compactTouchUi || undefined}
       data-paper={preferences.theme === 'dark'
-        ? (preferences.darkPdfInvert ? 'night' : 'white')
+        ? darkPaperStyles[resolveDarkPaperMode(preferences)]
         : preferences.theme}
     >
       <div
         className="page-stack"
         ref={stack}
-        style={{ padding: STAGE_INSET, gap: PAGE_GAP, visibility: view.width ? undefined : 'hidden' }}
+        style={{ padding: stageInset, gap: pageGap, visibility: view.width ? undefined : 'hidden' }}
       >
         {pageRows}
       </div>

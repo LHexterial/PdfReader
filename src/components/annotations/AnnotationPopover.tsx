@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { ArrowUpRight, Copy, Sparkles, Trash2, X } from 'lucide-react';
 import { annotationColorOptions } from '../../core/pdf/annotationStyles';
 import { annotationKindLabel, useI18n } from '../../i18n';
@@ -11,6 +11,8 @@ import { useAreaRecognition } from '../../store/useAreaRecognition';
 import type { AnnotationRecord } from '../../types';
 import { copyToClipboard } from '../../utils/clipboard';
 import { positionPopover } from '../../utils/positioning';
+import { useSheetDragDismiss } from '../../utils/useSheetDragDismiss';
+import { useTransientState } from '../../utils/useTransientState';
 import { IconButton } from '../layout/controls';
 import { ColorDot } from './ColorDot';
 import { NoteCommentField } from './NoteCommentField';
@@ -45,10 +47,12 @@ function AnnotationCard({ note, popover, focusMode }: {
   const { compactTouchUi } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
   const root = useRef<HTMLElement>(null);
   const comment = useRef<HTMLTextAreaElement>(null);
-  const [copyStatus, setCopyStatus] = useState<MessageKey>();
+  const [copyStatus, setCopyStatus] = useTransientState<MessageKey>();
   const kind = annotationKindLabel(locale, note.kind);
   const labels = { kind: locale === 'en' ? kind.toLowerCase() : kind };
   const hasQuote = Boolean(note.quote.trim());
+
+  useSheetDragDismiss(root, compactTouchUi, actions.closePopover);
 
   useLayoutEffect(() => {
     const card = root.current!;
@@ -104,14 +108,14 @@ function AnnotationCard({ note, popover, focusMode }: {
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('click', click, true);
     reader?.addEventListener('scroll', scroll);
-    window.addEventListener('resize', actions.closePopover);
+    if (!compactTouchUi) window.addEventListener('resize', actions.closePopover);
     return () => {
       document.removeEventListener('pointerdown', outside, true);
       document.removeEventListener('click', click, true);
       reader?.removeEventListener('scroll', scroll);
       window.removeEventListener('resize', actions.closePopover);
     };
-  }, [actions, popover]);
+  }, [actions, popover, compactTouchUi]);
 
   return <section className="annotation-popover" ref={root} aria-label={t('annot.popoverAria')}
     data-sheet={compactTouchUi || undefined} data-color={note.color}>
@@ -122,7 +126,9 @@ function AnnotationCard({ note, popover, focusMode }: {
       </div>
       <div className="annotation-popover-actions">
         {hasQuote && <IconButton label={t('annot.copyQuote')} onClick={async () => {
-          setCopyStatus(await copyToClipboard(note.quote) ? 'app.copied' : 'app.clipboardUnavailable');
+          setCopyStatus();
+          const copied = await copyToClipboard(note.quote);
+          setCopyStatus(copied ? 'app.copied' : 'app.clipboardUnavailable', copied);
         }}><Copy /></IconButton>}
         {!focusMode && note.kind === 'area' && note.rects.length > 0 &&
           <IconButton label={t('phase7.recognizeArea')} onClick={() => {

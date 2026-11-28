@@ -59,6 +59,7 @@ export function createTranslationStore() {
     ...initialBilingualState,
   };
   let requestId = 0;
+  let historyClearedThrough = 0;
   let dictionaryRevision = 0;
   let settingsRevision = 0;
   let lookup: Lookup | undefined;
@@ -113,21 +114,19 @@ export function createTranslationStore() {
     if (state.visionResult) patch({ visionResult: undefined });
   }
 
-  async function askFollowUp(prompt: string, preset?: StudyPromptPreset) {
-    const text = prompt.trim();
+  async function runFollowUp(turns: StudyTurn[], replyIndex: number) {
     const context = lookup;
-    if (!text || !context || studyRequest) return;
+    if (!context || studyRequest) return;
+    const text = turns[replyIndex - 1].content;
+    const assistant = turns[replyIndex];
+    const history = turns.slice(0, replyIndex - 1);
+    const completed = history.filter((turn, index) => turn.role === 'assistant'
+      ? !turn.error : !history[index + 1]?.error);
     const controller = new AbortController();
     studyRequest = controller;
     const { signal } = controller;
-    const history = state.studyTurns;
-    const completed = history.filter((turn, index, turns) => turn.role === 'assistant'
-      ? !turn.error : !turns[index + 1]?.error);
-    const id = createId();
-    const assistant: StudyTurn = { id: `${id}:reply`, role: 'assistant', content: '', pending: true };
-    const turns: StudyTurn[] = [...history, { id, role: 'user', content: text, preset }, assistant];
     const publish = (change: Partial<StudyTurn>, studyPending: boolean) => {
-      if (!signal.aborted) patch({ studyTurns: [...turns.slice(0, -1), { ...assistant, ...change }], studyPending });
+      if (!signal.aborted) patch({ studyTurns: turns.with(replyIndex, { ...assistant, ...change }), studyPending });
     };
     patch({ studyTurns: turns, studyPending: true });
     try {
@@ -143,10 +142,29 @@ export function createTranslationStore() {
       }, text, (_, accumulated) => publish({ content: accumulated }, true), signal);
       publish({ content, pending: false }, false);
     } catch {
-      publish({ content: state.studyTurns.at(-1)?.content ?? '', pending: false, error: 'failed' }, false);
+      publish({ content: state.studyTurns[replyIndex]?.content ?? '', pending: false, error: 'failed' }, false);
     } finally {
       if (studyRequest === controller) studyRequest = undefined;
     }
+  }
+
+  function askFollowUp(prompt: string, preset?: StudyPromptPreset) {
+    const text = prompt.trim();
+    if (!text || !lookup || studyRequest) return;
+    const id = createId();
+    const turns: StudyTurn[] = [...state.studyTurns, { id, role: 'user', content: text, preset },
+      { id: `${id}:reply`, role: 'assistant', content: '', pending: true }];
+    return runFollowUp(turns, turns.length - 1);
+  }
+
+  function retryFollowUp(turnId?: string) {
+    if (studyRequest) return;
+    const { studyTurns } = state;
+    const replyIndex = studyTurns.findLastIndex((turn) => turn.role === 'assistant' && turn.error
+      && (turnId === undefined || turn.id === turnId));
+    const reply = studyTurns[replyIndex];
+    if (!reply || studyTurns[replyIndex - 1]?.role !== 'user') return;
+    return runFollowUp(studyTurns.with(replyIndex, { id: reply.id, role: 'assistant', content: '', pending: true }), replyIndex);
   }
 
   async function runVision(area: AreaRequest, imageDataUrl = '') {
@@ -227,11 +245,12 @@ export function createTranslationStore() {
       void router.translate({ ...request, settings, useAi, refresh }, {
         onResult(result) {
           if (id !== requestId) return;
-          const history = state.history.filter((entry) => entry.id !== id && (
-            entry.targetLang !== settings.targetLang || entry.result.cleanedText !== result.cleanedText
-            || entry.result.contextSentence !== result.contextSentence
-          ));
-          patch({ result, history: [{ id, result, targetLang: settings.targetLang }, ...history].slice(0, 50),
+          const history = id > historyClearedThrough ? [{ id, result, targetLang: settings.targetLang },
+            ...state.history.filter((entry) => entry.id !== id && (
+              entry.targetLang !== settings.targetLang || entry.result.cleanedText !== result.cleanedText
+              || entry.result.contextSentence !== result.contextSentence
+            ))].slice(0, 50) : state.history;
+          patch({ result, history,
             ...(result.source === 'ai' || result.cachedSource === 'ai' ? { streamPreview: undefined } : {}),
           });
         },
@@ -291,6 +310,15 @@ export function createTranslationStore() {
     retry(useAi = false) {
       if (lookup) run(lookup, state.activeSelection, state.popoverOpen, useAi, true);
     },
+    removeHistoryEntry(id: string | number) {
+      const entryId = Number(id);
+      if (entryId === requestId) historyClearedThrough = requestId;
+      patch({ history: state.history.filter((entry) => entry.id !== entryId) });
+    },
+    clearHistory() {
+      historyClearedThrough = requestId;
+      patch({ history: [] });
+    },
     showHistory(entry: HistoryEntry) {
       cancel();
       clearStudyThread();
@@ -319,6 +347,7 @@ export function createTranslationStore() {
     },
     stop,
     askFollowUp,
+    retryFollowUp,
     clearStudyThread,
     analyzeArea(area: AreaRequest) {
       return runVision(area);

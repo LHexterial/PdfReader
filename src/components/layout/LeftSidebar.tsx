@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import {
   Bookmark, BookmarkPlus, Check, ChevronDown, ChevronRight, ChevronUp, ChevronsDownUp, ChevronsUpDown, FileText,
@@ -7,7 +7,7 @@ import {
 import { groupMatches } from '../../core/pdf/search';
 import type { IndexedMatch } from '../../core/pdf/search';
 import { formatLocalizedMessage, useI18n } from '../../i18n';
-import { isNarrowReaderViewport } from '../../platform/runtime';
+import { isMobileViewport, isNarrowReaderViewport } from '../../platform/runtime';
 import { useBookmarkActions, useBookmarkStore } from '../../store/useBookmarkStore';
 import { useReaderStore } from '../../store/useReaderStore';
 import type { OpenDocument } from '../../store/readerState';
@@ -55,7 +55,7 @@ export function LeftSidebar({ opened, hidden, resizeHandle }: { opened: OpenDocu
         {state.leftTab === 'thumbnails' && <Thumbnails key={opened.instance} opened={opened}
           currentPage={state.currentPage} rotation={state.preferences.rotation} goToPage={jumpToPage} />}
         {state.leftTab === 'bookmarks' && <BookmarksPanel opened={opened} goToPage={jumpToPage} />}
-        {state.leftTab === 'search' && <SearchPanel />}
+        {state.leftTab === 'search' && <SearchPanel hidden={hidden || state.deskOpen} />}
       </div>
       {resizeHandle}
     </aside>
@@ -282,13 +282,19 @@ function OutlineTree({ items, currentId, ancestors, goToPage, collapsed, toggle,
   </ul>;
 }
 
-function SearchPanel() {
-  const { state, changeQuery, submitSearch, moveMatch, selectMatch } = useReaderStore();
+function SearchPanel({ hidden }: { hidden?: boolean }) {
+  const { state, changeQuery, submitSearch, moveMatch, selectMatch, setPreferences } = useReaderStore();
   const { t } = useI18n();
   const { searchQuery, searchMatches, activeMatchIndex, isSearching, searchError } = state;
   const grouped = useMemo(() => groupMatches(searchMatches), [searchMatches]);
   const indices = useMemo(() => new Map(searchMatches.map(({ id }, index) => [id, index])), [searchMatches]);
-  return <div className="search-panel">
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!hidden && activeMatchIndex >= 0) {
+      panel.current?.querySelector('button[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [activeMatchIndex, hidden]);
+  return <div className="search-panel" ref={panel}>
     <form className="search-field" role="search" onSubmit={(event) => { event.preventDefault(); submitSearch(); }}>
       <Search aria-hidden="true" />
       <input id="reader-search-query" type="search" value={searchQuery} placeholder={t('nav.searchPlaceholder')}
@@ -334,7 +340,10 @@ function SearchPanel() {
           const index = indices.get(match.id)!;
           return <li key={match.id}>
             <button type="button" aria-current={index === activeMatchIndex ? 'true' : undefined}
-              onClick={() => selectMatch(index)}><Snippet match={match} /></button>
+              onClick={() => {
+                selectMatch(index);
+                if (isMobileViewport()) setPreferences({ leftSidebarOpen: false });
+              }}><Snippet match={match} /></button>
           </li>;
         })}
       </ul>
