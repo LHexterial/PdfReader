@@ -10,6 +10,7 @@ import { PAGE_GAP, STAGE_INSET } from '../src/core/pdf/zoom';
 import { getDatabase, readerStorage } from '../src/core/storage/db';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
 import { ReaderProvider, useReaderStore } from '../src/store/useReaderStore';
+import { findLeaf, listLeaves } from '../src/store/windowTree';
 
 const pdf = vi.hoisted(() => ({
   count: 6,
@@ -188,13 +189,33 @@ function mockReaderTimers() {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'Date'] });
 }
 
+function mockScrollGeometry() {
+  let width = 500;
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
+  scrollTo.mockImplementation(function (this: HTMLElement, { left, top }) {
+    if (left !== undefined) this.scrollLeft = Math.max(left, 0);
+    if (top !== undefined) this.scrollTop = Math.max(top, 0);
+  });
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const root = this.closest<HTMLElement>('.reader-scroll');
+    if (!root || !this.dataset.pageNumber) return new DOMRect();
+    const pageWidth = parseFloat(this.style.width);
+    const pageHeight = parseFloat(this.style.height);
+    const left = Math.max(STAGE_INSET, (root.clientWidth - pageWidth) / 2) - root.scrollLeft;
+    const top = STAGE_INSET + (Number(this.dataset.pageNumber) - 1) * (pageHeight + PAGE_GAP) - root.scrollTop;
+    return new DOMRect(left, top, pageWidth, pageHeight);
+  });
+  return (nextWidth: number) => { width = nextWidth; };
+}
+
 describe('reader rendering and scrolling', () => {
   beforeEach(async () => {
     pdf.count = 6;
     pdf.mixed = false;
     pdf.cancelText.mockClear();
     pdf.render.mockReset().mockImplementation(() => ({ promise: Promise.resolve(), cancel: vi.fn() }));
-    scrollTo.mockClear();
+    scrollTo.mockReset();
     vi.stubGlobal('IntersectionObserver', Observer);
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -226,6 +247,151 @@ describe('reader rendering and scrolling', () => {
     act(() => reader.store().goBack());
     expect(reader.store().state.currentPage).toBe(2);
     expect(scrollTo.mock.calls.map(([options]) => options.behavior)).toEqual(['instant', 'smooth', 'smooth']);
+  });
+
+  it('saves both pixel offsets before the next animation frame and restores each buffer on return', async () => {
+    mockReaderTimers();
+    mockScrollGeometry();
+    const reader = setupReader();
+    const first = await reader.open();
+    const second = await reader.open(2);
+    const firstTab = `tab-${first}`;
+    const secondTab = `tab-${second}`;
+
+    await act(async () => reader.store().switchTab(firstTab));
+    fireEvent(reader.scroll(), new Event('scrollend'));
+    reader.scroll().scrollTop = 1093.25;
+    reader.scroll().scrollLeft = 68.5;
+    fireEvent.scroll(reader.scroll());
+    expect(reader.store().state.currentPage).toBe(1);
+
+    await act(async () => reader.store().switchTab(secondTab));
+    expect(reader.store().state.tabs.find(({ tabId }) => tabId === firstTab)?.viewport).toMatchObject({
+      page: 2, scrollTop: 1093.25, scrollLeft: 68.5,
+    });
+    fireEvent(reader.scroll(), new Event('scrollend'));
+    reader.scroll().scrollTop = 260.75;
+    reader.scroll().scrollLeft = 42.125;
+    fireEvent.scroll(reader.scroll());
+
+    scrollTo.mockClear();
+    await act(async () => reader.store().switchTab(firstTab));
+    expect(scrollTo.mock.calls).toEqual([[{ top: 1093.25, left: 68.5, behavior: 'instant' }]]);
+    expect(reader.store().state.currentPage).toBe(2);
+    await act(async () => reader.store().switchTab(secondTab));
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 260.75, left: 42.125, behavior: 'instant' });
+  });
+
+  it('restores both page fractions after resizing and still honors explicit open targets', async () => {
+    mockReaderTimers();
+    const resize = mockScrollGeometry();
+    const reader = setupReader();
+    const id = await reader.open();
+    const tabId = `tab-${id}`;
+    fireEvent(reader.scroll(), new Event('scrollend'));
+    reader.scroll().scrollTop = 1093.25;
+    reader.scroll().scrollLeft = 68.5;
+    fireEvent.scroll(reader.scroll());
+    await reader.open(2);
+    const saved = reader.store().state.tabs.find((tab) => tab.tabId === tabId)?.viewport;
+    expect(saved).toMatchObject({ page: 2, y: (1093.25 - 820) / 800, x: (68.5 + 250 - STAGE_INSET) / 600 });
+
+    resize(550);
+    scrollTo.mockClear();
+    await act(async () => reader.store().switchTab(tabId));
+    expect(scrollTo.mock.calls).toEqual([[{ left: 43.5, top: 1093.25, behavior: 'instant' }]]);
+    expect(reader.store().state.currentPage).toBe(2);
+
+    const recent = reader.store().state.opened!.docMeta;
+    await act(async () => reader.store().openRecent(recent, { page: 3 }));
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 2 * (800 + PAGE_GAP), left: 49, behavior: 'smooth' });
+    expect(reader.store().state.navigation.restoreViewport).toBe(false);
+  });
+
+  it('snapshots split views independently and restores page fractions when a pane changes scale', async () => {
+    mockReaderTimers();
+    mockScrollGeometry();
+    const reader = setupReader();
+    await reader.open();
+    const firstWindow = reader.store().state.activeWindowId!;
+    const tabId = reader.store().state.activeTabId!;
+    const original = reader.store();
+    const anchor = { page: 2, y: 0.4, x: 0.5, scrollTop: 1140, scrollLeft: 74 };
+    act(() => original.reportViewport(firstWindow, tabId, anchor));
+    expect(reader.store()).toBe(original);
+
+    act(() => reader.store().splitWindow('vertical'));
+    const secondWindow = reader.store().state.activeWindowId!;
+    expect(secondWindow).not.toBe(firstWindow);
+    expect(listLeaves(reader.store().state.windowTree).map(({ viewport }) => viewport)).toEqual([anchor, anchor]);
+
+    await reader.open(2);
+    act(() => reader.store().setWindowPreferences(firstWindow, { scale: 1.5 }));
+    scrollTo.mockClear();
+    act(() => reader.store().focusWindow(firstWindow));
+    expect(reader.store().state).toMatchObject({
+      activeWindowId: firstWindow, activeTabId: tabId, currentPage: 2, effectiveScale: 1.5,
+      preferences: { scale: 1.5, fitMode: 'manual' },
+    });
+    expect(scrollTo.mock.calls).toEqual([[{ left: 224, top: 1700, behavior: 'instant' }]]);
+    expect(findLeaf(reader.store().state.windowTree, secondWindow)?.effectiveScale).toBe(1);
+  });
+
+  it('snapshots desk departures and resumes the same viewer at the saved offsets', async () => {
+    mockReaderTimers();
+    mockScrollGeometry();
+    const reader = setupReader();
+    await reader.open();
+    const scroll = reader.scroll();
+    fireEvent(scroll, new Event('scrollend'));
+    scroll.scrollTop = 368.25;
+    scroll.scrollLeft = 54.125;
+    fireEvent.scroll(scroll);
+
+    act(() => reader.store().openDesk());
+    const { activeWindowId, windowTree, tabs } = reader.store().state;
+    expect(findLeaf(windowTree, activeWindowId!)?.viewport).toMatchObject({
+      page: 1, scrollTop: 368.25, scrollLeft: 54.125,
+    });
+    expect(tabs[0].viewport).toEqual(findLeaf(windowTree, activeWindowId!)?.viewport);
+
+    scroll.scrollTop = 0;
+    scroll.scrollLeft = 0;
+    scrollTo.mockClear();
+    act(() => reader.store().closeDesk());
+    expect(reader.scroll()).toBe(scroll);
+    expect(scrollTo.mock.calls).toEqual([[{ top: 368.25, left: 54.125, behavior: 'instant' }]]);
+  });
+
+  it('keeps every displayed tab in the runtime budget and hydrates an inactive visible tab without focusing it', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(max-width: 760px)', addEventListener() {}, removeEventListener() {},
+    }));
+    const reader = setupReader(false);
+    const first = await reader.open();
+    const firstWindow = reader.store().state.activeWindowId!;
+    act(() => reader.store().splitWindow('vertical'));
+    const second = await reader.open(2);
+    const runtime = (id: string) => reader.store().state.tabs.find(({ documentId }) => id === documentId)?.runtime;
+    expect(runtime(first)).toBeTruthy();
+    expect(runtime(second)).toBeTruthy();
+
+    const third = await reader.open(3);
+    expect(runtime(first)).toBeTruthy();
+    expect(runtime(second)).toBeNull();
+    const activeWindow = reader.store().state.activeWindowId;
+    act(() => reader.store().closeTab(`tab-${first}`));
+    expect(findLeaf(reader.store().state.windowTree, firstWindow)?.tabId).toBe(`tab-${second}`);
+    await act(async () => {
+      const load = reader.store().hydrateTab(`tab-${second}`);
+      expect(reader.store().hydrateTab(`tab-${second}`)).toBe(load);
+      expect(await load).toBe(true);
+    });
+    expect(reader.store().state.activeWindowId).toBe(activeWindow);
+    expect(reader.store().state.opened?.docMeta.id).toBe(third);
+    expect(runtime(second)).toBeTruthy();
+    act(() => reader.store().closeWindow(firstWindow));
+    expect(runtime(second)).toBeNull();
   });
 
   it('defers new text and links until scrolling settles or the reader receives a pointer press', async () => {

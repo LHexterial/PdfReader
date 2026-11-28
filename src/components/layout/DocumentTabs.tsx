@@ -1,7 +1,9 @@
 import { FileText, Home, Minimize2, Plus, X } from 'lucide-react';
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { useI18n } from '../../i18n';
+import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
 import { useReaderStore } from '../../store/useReaderStore';
+import { listLeaves } from '../../store/windowTree';
 import { observeHorizontalScroll } from '../../utils/horizontalScroll';
 import { IconButton } from './controls';
 
@@ -10,9 +12,12 @@ export function DocumentTabs({ openPicker, focusMode, onExitFocusMode }: {
 }) {
   const { state, switchTab, closeTab, openDesk, closeDesk } = useReaderStore();
   const { t } = useI18n();
-  const { tabs, activeTabId, deskOpen } = state;
+  const { tabs, activeTabId, activeWindowId, windowTree, deskOpen } = state;
+  const { compactTouchUi } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
+  const otherWindowTabs = new Set(deskOpen || compactTouchUi ? [] : listLeaves(windowTree)
+    .filter(({ id }) => id !== activeWindowId).map(({ tabId }) => tabId));
   const list = useRef<HTMLDivElement>(null);
-  const visible = tabs.length >= 2 || (tabs.length > 0 && Boolean(deskOpen || focusMode));
+  const visible = tabs.length >= 2 || (tabs.length > 0 && Boolean(deskOpen || focusMode || otherWindowTabs.size));
 
   useLayoutEffect(() => {
     if (list.current) return observeHorizontalScroll(list.current);
@@ -31,11 +36,13 @@ export function DocumentTabs({ openPicker, focusMode, onExitFocusMode }: {
       <div className="document-tabs-list" ref={list} role="tablist" aria-label={t('tabs.barLabel')}>
         {tabs.map((tab) => {
           const active = !deskOpen && tab.tabId === activeTabId;
+          const inOtherWindow = otherWindowTabs.has(tab.tabId);
           return (
             <div
               key={tab.tabId}
               className="document-tab"
               data-active={active}
+              data-in-window={inOtherWindow || undefined}
               onMouseDown={(event) => {
                 if (event.button === 1) {
                   event.preventDefault();
@@ -48,6 +55,7 @@ export function DocumentTabs({ openPicker, focusMode, onExitFocusMode }: {
                 role="tab"
                 className="document-tab-trigger"
                 aria-selected={active}
+                aria-description={inOtherWindow ? t('windows.tabInOtherWindow') : undefined}
                 title={tab.docMeta.name}
                 onClick={() => void switchTab(tab.tabId)}
               >

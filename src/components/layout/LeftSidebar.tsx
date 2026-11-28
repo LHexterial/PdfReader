@@ -12,6 +12,7 @@ import { useBookmarkActions, useBookmarkStore } from '../../store/useBookmarkSto
 import { useReaderStore } from '../../store/useReaderStore';
 import type { OpenDocument } from '../../store/readerState';
 import type { BookmarkRecord, OutlineItem } from '../../types';
+import { getActiveReader } from '../../utils/readerDom';
 import { Thumbnails } from '../viewer/Thumbnails';
 import { IconButton, SegmentedTabs } from './controls';
 
@@ -307,7 +308,7 @@ function SearchPanel({ hidden }: { hidden?: boolean }) {
           } else if (event.key === 'Escape') {
             event.preventDefault();
             event.currentTarget.blur();
-            document.querySelector<HTMLElement>('.reader-scroll')?.focus({ preventScroll: true });
+            getActiveReader()?.focus({ preventScroll: true });
           }
         }} />
       {searchQuery && <IconButton label={t('nav.clearSearch')} onClick={() => {

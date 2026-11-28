@@ -11,7 +11,11 @@ import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtim
 import { useAnnotationActions } from '../../store/useAnnotationStore';
 import { useReaderStore } from '../../store/useReaderStore';
 import { useOptionalTranslationActions } from '../../store/useTranslationStore';
-import type { OpenDocument } from '../../store/readerState';
+import { clampPage } from '../../store/readerState';
+import type { NavigationState, OpenDocument, WindowPreferencesPatch } from '../../store/readerState';
+import { findLeaf } from '../../store/windowTree';
+import type { ViewportAnchor } from '../../store/windowTree';
+import type { ReaderPreferences } from '../../types';
 import { resolveDarkPaperMode } from '../../utils/darkPaperMode';
 import { intersectionArea, mostVisiblePage, viewportBounds } from './geometry';
 import type { Bounds } from './geometry';
@@ -24,6 +28,7 @@ import type { GestureZoom } from './useTouchGestures';
 export { buildWarmupOrder } from './usePageWarmup';
 
 const darkPaperStyles = { invert: 'night', dim: 'dim', white: 'white' } as const;
+const noSearchMatches = [] as const;
 
 function scrollBehavior(): ScrollBehavior {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
@@ -53,13 +58,78 @@ function pageBounds(row: RowMetrics, page: PageMetrics, width: number, topInset:
   return { left, right: left + page.width, top, bottom: top + page.height };
 }
 
-export function PdfViewer({ opened, openTabCount = 1, immersive, onImmersiveTap }: {
-  opened: OpenDocument; openTabCount?: number; immersive?: boolean; onImmersiveTap?: () => void;
-}) {
+interface PdfViewerProps {
+  opened: OpenDocument;
+  openTabCount?: number;
+  immersive?: boolean;
+  onImmersiveTap?: () => void;
+  windowId?: string;
+  tabId?: string;
+  isActiveWindow?: boolean;
+  windowState?: {
+    tabId?: string;
+    preferences?: Partial<ReaderPreferences>;
+    currentPage?: number;
+    navigation?: NavigationState;
+    viewport?: ViewportAnchor;
+  };
+  onFocusWindow?: (windowId: string) => void;
+  onVisiblePage?: (page: number) => void;
+  onEffectiveScale?: (scale: number) => void;
+  onPreferencesPatch?: (patch: WindowPreferencesPatch) => void;
+  onReportViewport?: (anchor: ViewportAnchor) => void;
+}
+
+export function PdfViewer({
+  opened, openTabCount = 1, immersive, onImmersiveTap, windowId, tabId: viewerTabId, isActiveWindow, windowState,
+  onFocusWindow, onVisiblePage, onEffectiveScale, onPreferencesPatch, onReportViewport,
+}: PdfViewerProps) {
   const {
-    state: { preferences, navigation, currentPage, activeMatchIndex, searchMatches, deskOpen },
-    setVisiblePage, setEffectiveScale, setPreferences,
+    state, setVisiblePage, setEffectiveScale, setPreferences, reportViewport, getWindowViewport, focusWindow,
+    setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
   } = useReaderStore();
+  const { deskOpen } = state;
+  const id = windowId ?? state.activeWindowId ?? undefined;
+  const leaf = id ? findLeaf(state.windowTree, id) : undefined;
+  const tabId = viewerTabId ?? windowState?.tabId ?? leaf?.tabId ?? state.activeTabId ?? undefined;
+  const tab = state.tabs?.find((item) => item.tabId === tabId);
+  const leafView = windowId && leaf ? {
+    scale: leaf.effectiveScale, fitMode: leaf.fitMode, rotation: leaf.rotation,
+    viewMode: leaf.viewMode, doublePageCover: leaf.doublePageCover,
+  } : undefined;
+  const preferences = { ...state.preferences, ...leafView, ...windowState?.preferences };
+  const navigation = windowState?.navigation ?? leaf?.navigation ?? state.navigation;
+  const currentPage = windowState?.currentPage ?? leaf?.currentPage ?? state.currentPage;
+  const savedViewport = windowState?.viewport ?? (leaf ? leaf.viewport : tab?.viewport);
+  const { searchMatches, activeMatchIndex } = tab?.search ?? state;
+  const activeWindow = isActiveWindow ?? (!id || id === state.activeWindowId);
+  const visibleMatches = activeWindow ? searchMatches : noSearchMatches;
+
+  const visiblePageChanged = useCallback((page: number) => {
+    if (onVisiblePage) onVisiblePage(page);
+    else if (windowId && setWindowVisiblePage) setWindowVisiblePage(windowId, page);
+    else setVisiblePage(page);
+  }, [onVisiblePage, windowId, setWindowVisiblePage, setVisiblePage]);
+  const effectiveScaleChanged = useCallback((scale: number) => {
+    if (onEffectiveScale) onEffectiveScale(scale);
+    else if (windowId && setWindowEffectiveScale) setWindowEffectiveScale(windowId, scale);
+    else setEffectiveScale(scale);
+  }, [onEffectiveScale, windowId, setWindowEffectiveScale, setEffectiveScale]);
+  const preferencesChanged = (patch: WindowPreferencesPatch) => {
+    if (onPreferencesPatch) onPreferencesPatch(patch);
+    else if (windowId && setWindowPreferences) setWindowPreferences(windowId, patch);
+    else setPreferences(patch);
+  };
+  const focusPane = () => {
+    if (id && onFocusWindow) onFocusWindow(id);
+    else if (windowId) focusWindow?.(windowId);
+  };
+  const canReportViewport = Boolean(onReportViewport || (typeof reportViewport === 'function' && id && tabId));
+  const publishViewport = useCallback((node: HTMLElement, point: Pick<ViewportAnchor, 'page' | 'x' | 'y'>, signature: string) => {
+    const viewport = { ...point, scrollTop: node.scrollTop, scrollLeft: node.scrollLeft, layoutSignature: signature };
+    if (onReportViewport) onReportViewport(viewport);
+    else reportViewport?.(id, tabId, viewport);
+  }, [onReportViewport, reportViewport, id, tabId]);
   const { t } = useI18n();
   const annotations = useAnnotationActions();
   const translations = useOptionalTranslationActions();
@@ -77,7 +147,7 @@ export function PdfViewer({ opened, openTabCount = 1, immersive, onImmersiveTap 
   const near = useRef(active);
   const scheduleTracking = useRef<((source: TrackingSource) => void) | undefined>(undefined);
   const markScrollActivity = useRef<(() => void) | undefined>(undefined);
-  const lastSequence = useRef(-1);
+  const lastNavigation = useRef<{ sequence: number; windowId?: string; tabId?: string; instance: number }>(undefined);
   const layout = useRef('');
   const programmaticScroll = useRef<ScrollBehavior | undefined>(undefined);
   const guardTimer = useRef<number | undefined>(undefined);
@@ -87,8 +157,8 @@ export function PdfViewer({ opened, openTabCount = 1, immersive, onImmersiveTap 
   const pendingWheelScale = useRef<number | null>(null);
   const reportedPage = useRef(currentPage);
 
-  const matches = useMemo(() => groupMatches(searchMatches), [searchMatches]);
-  const activeMatch = searchMatches[activeMatchIndex];
+  const matches = useMemo(() => groupMatches(visibleMatches), [visibleMatches]);
+  const activeMatch = visibleMatches[activeMatchIndex];
   const rows = useMemo(() => {
     const pages = opened.pages.map((geometry, offset) => ({ geometry, number: offset + 1 }));
     const rows: (typeof pages)[] = [];
@@ -160,7 +230,7 @@ export function PdfViewer({ opened, openTabCount = 1, immersive, onImmersiveTap 
         clientX: to.x, clientY: to.y,
       };
     }
-    setPreferences(zoom);
+    preferencesChanged(zoom);
   }
 
   const releaseTracking = useCallback(() => {
@@ -242,8 +312,8 @@ export function PdfViewer({ opened, openTabCount = 1, immersive, onImmersiveTap 
   }, [rows, preloadMarginPx]);
 
   useLayoutEffect(() => {
-    if (!deskOpen && view.width && view.height) setEffectiveScale(scale);
-  }, [deskOpen, scale, view.width, view.height, setEffectiveScale]);
+    if (!deskOpen && view.width && view.height) effectiveScaleChanged(scale);
+  }, [deskOpen, scale, view.width, view.height, effectiveScaleChanged]);
 
   const beginProgrammaticScroll = useCallback((behavior: ScrollBehavior) => {
     programmaticScroll.current = behavior;
@@ -256,7 +326,7 @@ export function PdfViewer({ opened, openTabCount = 1, immersive, onImmersiveTap 
 
   const onMatchReady = useCallback((id: string, mark: HTMLElement) => {
     const pending = pendingMatch.current;
-    if (pending?.id !== id || !mark.isConnected) return;
+    if (!activeWindow || pending?.id !== id || !mark.isConnected) return;
     const node = root.current!;
     const page = mark.closest<HTMLElement>('[data-page-number]')!;
     const box = page.getBoundingClientRect();
@@ -273,7 +343,7 @@ export function PdfViewer({ opened, openTabCount = 1, immersive, onImmersiveTap 
       left: node.scrollLeft + (markVisible ? 0 : (markBox.left + markBox.right - stage.left - stage.right) / 2),
       behavior: pending.behavior,
     });
-  }, [beginProgrammaticScroll, stageInset]);
+  }, [activeWindow, beginProgrammaticScroll, stageInset]);
 
   useLayoutEffect(() => {
     pendingWheelScale.current = null;
@@ -282,8 +352,11 @@ export function PdfViewer({ opened, openTabCount = 1, immersive, onImmersiveTap 
   useLayoutEffect(() => {
     if (deskOpen || !view.width || !view.height) return;
     const node = root.current!;
-    const signature = `${scale}:${rotation}:${viewMode}:${coverPage}:${view.width}:${view.height}`;
-    const jumped = navigation.sequence !== lastSequence.current;
+    const signature = `${scale}:${rotation}:${viewMode}:${coverPage}:${view.width}:${view.height}:${stageInset}:${pageGap}:${view.topInset}`;
+    const previous = lastNavigation.current;
+    const jumped = !previous || previous.sequence !== navigation.sequence
+      || previous.windowId !== id || previous.tabId !== tabId || previous.instance !== opened.instance;
+    if (!activeWindow) pendingMatch.current = null;
     const zoom = zoomAnchor.current;
     zoomAnchor.current = null;
     if (!jumped && zoom?.element.isConnected) {
@@ -301,33 +374,52 @@ export function PdfViewer({ opened, openTabCount = 1, immersive, onImmersiveTap 
     }
     if (!jumped && signature === layout.current) return;
     const initial = !layout.current;
-    const point = jumped ? { page: currentPage, y: 0, x: 0.5 } : anchor.current;
+    // Restructuring the split tree can remount a viewer with a more recent live position.
+    const liveViewport = initial ? getWindowViewport?.(id, tabId) : undefined;
+    const restoredViewport = liveViewport
+      ?? (jumped && navigation.restoreViewport && !navigation.rect && !navigation.matchId ? savedViewport : undefined);
+    const matchId = activeWindow && !restoredViewport ? navigation.matchId : null;
+    if (restoredViewport?.layoutSignature === signature && typeof restoredViewport.scrollTop === 'number') {
+      const { page, y, x, scrollTop, scrollLeft = 0 } = restoredViewport;
+      lastNavigation.current = { sequence: navigation.sequence, windowId: id, tabId, instance: opened.instance };
+      layout.current = signature;
+      pendingMatch.current = null;
+      anchor.current = { page, y, x };
+      reportedPage.current = page;
+      beginProgrammaticScroll('instant');
+      node.scrollTo({ top: scrollTop, left: scrollLeft, behavior: 'instant' });
+      if (canReportViewport) publishViewport(node, anchor.current, signature);
+      return;
+    }
+    const point = restoredViewport
+      ? { page: clampPage(restoredViewport.page, opened.pages.length), y: restoredViewport.y, x: restoredViewport.x }
+      : jumped ? { page: currentPage, y: 0, x: 0.5 } : anchor.current;
     const target = slots.current[point.page - 1];
     if (!target) return;
     const stage = viewportBounds(node);
     const page = target.getBoundingClientRect();
-    const behavior = jumped && !initial && !navigation.instant ? scrollBehavior() : 'instant';
-    lastSequence.current = navigation.sequence;
+    const behavior = jumped && !restoredViewport && !initial && !navigation.instant ? scrollBehavior() : 'instant';
+    lastNavigation.current = { sequence: navigation.sequence, windowId: id, tabId, instance: opened.instance };
     layout.current = signature;
     if (jumped) {
       anchor.current = point;
       reportedPage.current = point.page;
-      pendingMatch.current = navigation.matchId ? { id: navigation.matchId, behavior } : null;
+      pendingMatch.current = matchId ? { id: matchId, behavior } : null;
     }
-    const readingMark = navigation.matchId && jumped ? target.querySelector<HTMLElement>('.pdf-match.active') : null;
-    if (readingMark && navigation.matchId) {
-      onMatchReady(navigation.matchId, readingMark);
+    const readingMark = matchId && jumped ? target.querySelector<HTMLElement>('.pdf-match.active') : null;
+    if (readingMark && matchId) {
+      onMatchReady(matchId, readingMark);
       return;
     }
     beginProgrammaticScroll(behavior);
-    const rect = jumped && navigation.rect
+    const rect = jumped && !restoredViewport && navigation.rect
       ? denormalizeRect(navigation.rect, opened.pages[point.page - 1].rotation + rotation)
       : undefined;
     const x = rect ? rect.x + rect.width / 2 : point.x;
     const y = rect && page.height > node.clientHeight - 2 * stageInset
       ? Math.max(0, (rect.y + rect.height / 2) * page.height - node.clientHeight * .35)
       : page.height * point.y;
-    const horizontal = page.left < stage.left || page.right > stage.right
+    const horizontal = restoredViewport || page.left < stage.left || page.right > stage.right
       ? page.left + page.width * x - (stage.left + stage.right) / 2
       : 0;
     node.scrollTo({
@@ -335,7 +427,11 @@ export function PdfViewer({ opened, openTabCount = 1, immersive, onImmersiveTap 
       left: node.scrollLeft + horizontal,
       behavior,
     });
-  }, [deskOpen, navigation, currentPage, scale, fitMode, rotation, viewMode, coverPage, view, opened.pages, beginProgrammaticScroll, onMatchReady, stageInset]);
+    if (behavior === 'instant' && canReportViewport) {
+      publishViewport(node, anchor.current, signature);
+    }
+  }, [deskOpen, activeWindow, navigation, currentPage, savedViewport, getWindowViewport, scale, rotation, viewMode, coverPage, view, opened.pages,
+    opened.instance, id, tabId, beginProgrammaticScroll, onMatchReady, stageInset, pageGap, canReportViewport, publishViewport]);
 
   const dpr = Math.min(view.dpr, maxDpr);
   const hasViewport = view.width > 0 && view.height > 0;
@@ -344,10 +440,10 @@ export function PdfViewer({ opened, openTabCount = 1, immersive, onImmersiveTap 
     deskOpen, isScrolling, currentPage, reportedPage, navigationSequence: navigation.sequence, active,
   });
 
-  const track = useEffectEvent((source: TrackingSource) => {
+  const track = useEffectEvent((source: TrackingSource, reportOnly = false) => {
     const node = root.current!;
     const { clientWidth, clientHeight, scrollTop, scrollLeft } = node;
-    if (!clientWidth || !clientHeight) return;
+    if (!clientWidth || !clientHeight || deskOpen || (reportOnly && !canReportViewport)) return;
     const viewport = { top: scrollTop, bottom: scrollTop + clientHeight, left: scrollLeft, right: scrollLeft + clientWidth };
     const width = Math.max(clientWidth, metrics.minWidth);
     const { rowMetrics, byPage } = metrics;
@@ -376,18 +472,20 @@ export function PdfViewer({ opened, openTabCount = 1, immersive, onImmersiveTap 
       }
       winner = mostVisiblePage(observed, viewportBounds(node), reportedPage.current);
     }
-    if (winner && winner !== reportedPage.current && !programmaticScroll.current) {
-      reportedPage.current = winner;
-      setVisiblePage(winner);
+    const page = !programmaticScroll.current && winner ? winner : reportedPage.current;
+    if (!reportOnly && page !== reportedPage.current) {
+      reportedPage.current = page;
+      visiblePageChanged(page);
     }
-    const entry = byPage[reportedPage.current - 1];
+    const entry = byPage[page - 1];
     if (entry?.page.height && entry.page.width) {
       const box = pageBounds(entry.row, entry.page, width, view.topInset);
       anchor.current = {
-        page: reportedPage.current,
+        page,
         y: Math.max(0, Math.min(1, (scrollTop + stageInset - box.top) / entry.page.height)),
         x: Math.max(0, Math.min(1, (scrollLeft + clientWidth / 2 - box.left) / entry.page.width)),
       };
+      if (canReportViewport) publishViewport(node, anchor.current, layout.current);
     }
   });
 
@@ -454,6 +552,8 @@ export function PdfViewer({ opened, openTabCount = 1, immersive, onImmersiveTap 
       }
     }
     function onScroll() {
+      // Keep the live snapshot current even if a tab switch happens before the tracking frame.
+      track('scroll', true);
       if (programmaticScroll.current !== 'instant') markScrolling();
       if (normalWheels) {
         if (!modifierHeld) detachZoom();
@@ -465,6 +565,8 @@ export function PdfViewer({ opened, openTabCount = 1, immersive, onImmersiveTap 
       if (programmaticScroll.current && frame !== undefined) {
         cancelAnimationFrame(frame);
         runTracking();
+      } else {
+        track('scroll', true);
       }
       programmaticScroll.current = undefined;
       window.clearTimeout(guardTimer.current);
@@ -541,7 +643,11 @@ export function PdfViewer({ opened, openTabCount = 1, immersive, onImmersiveTap 
       className="reader-scroll"
       ref={root}
       tabIndex={0}
+      onFocus={focusPane}
+      onPointerDownCapture={focusPane}
       aria-label={t('viewer.pages')}
+      data-window-id={id}
+      data-active-window={activeWindow || undefined}
       aria-description={compactTouchUi
         ? t(onImmersiveTap ? 'mobile.readerGestures' : 'mobile.zoomGestures') : undefined}
       data-touch={compactTouchUi || undefined}

@@ -1,13 +1,16 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   ArrowLeft, ArrowRight, Bookmark, BookImage, BookOpen, BookOpenText, Check, ChevronDown, ChevronLeft, ChevronRight, DatabaseBackup, Ellipsis,
-  File, FolderOpen, Keyboard, Maximize2, Minus, Moon, MoveHorizontal, PanelLeft, PanelRight, Plus, RotateCw, Scan, Search, Settings2, Square, Sun, X,
+  Columns2, File, FolderOpen, Keyboard, Maximize2, Minus, Moon, MoveHorizontal, PanelLeft, PanelRight, Plus,
+  RotateCw, Rows2, Scan, Search, Settings2, Square, Sun, X,
 } from 'lucide-react';
 import { clampScale, MAX_SCALE, MIN_SCALE, normalizeRotation, stepScale } from '../../core/pdf/zoom';
 import { useI18n } from '../../i18n';
+import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
 import { useBookmarkActions, useBookmarkStore } from '../../store/useBookmarkStore';
 import { useReaderStore } from '../../store/useReaderStore';
 import { useTranslationActions } from '../../store/useTranslationStore';
+import { countLeaves, MAX_WINDOWS } from '../../store/windowTree';
 import type { DarkPaperMode, ReadingTheme, Rotation, UiLocaleSetting } from '../../types';
 import { resolveDarkPaperMode } from '../../utils/darkPaperMode';
 import { observeHorizontalScroll } from '../../utils/horizontalScroll';
@@ -15,6 +18,10 @@ import { IconButton, Popover } from './controls';
 import { AnnotationTools } from '../annotations/AnnotationTools';
 
 const menuZoomPresets = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4] as const;
+const splitActions = [
+  { direction: 'vertical', label: 'windows.splitVertical', hint: 'Alt+W V', Icon: Columns2 },
+  { direction: 'horizontal', label: 'windows.splitHorizontal', hint: 'Alt+W S', Icon: Rows2 },
+] as const;
 
 const themes = [
   { id: 'light', key: 'topbar.themeLight', Icon: Sun },
@@ -40,12 +47,15 @@ export function TopBar({ openPicker, openSearch, openShortcuts, openBackup, onTo
 }) {
   const {
     state, setPreferences, goToPage, goBack, goForward, canGoBack, canGoForward, closeDocument, openDesk, closeDesk, setLeftTab,
+    splitWindow,
   } = useReaderStore();
   const { localeSetting, setLocale, t } = useI18n();
   const translations = useTranslationActions();
   const bookmarkActions = useBookmarkActions();
   const { bookmarks } = useBookmarkStore();
+  const { compactTouchUi } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
   const { preferences, currentPage, effectiveScale, opened, tabs, deskOpen } = state;
+  const splitDisabled = countLeaves(state.windowTree) >= MAX_WINDOWS;
   const reader = deskOpen ? null : opened;
   const readerOpen = Boolean(reader);
   const toolbar = useRef<HTMLElement>(null);
@@ -141,6 +151,9 @@ export function TopBar({ openPicker, openSearch, openShortcuts, openBackup, onTo
               {viewMode === 'double' && <IconButton label={t('topbar.separateCover')} aria-pressed={coverPage}
                 onClick={toggleCover}><BookImage /></IconButton>}
               <IconButton label={t('topbar.rotateCw')} shortcutHint="R" aria-keyshortcuts="R" onClick={turn}><RotateCw /></IconButton>
+              {!compactTouchUi && splitActions.map(({ direction, label, hint, Icon }) =>
+                <IconButton key={direction} label={t(label)} shortcutHint={hint} disabled={splitDisabled}
+                  onClick={() => splitWindow(direction)}><Icon /></IconButton>)}
             </div>
             <Popover className="compact-view-controls" label={t('topbar.viewOptions')} trigger={<Ellipsis />}>
               {(dismiss) => <>
@@ -164,6 +177,9 @@ export function TopBar({ openPicker, openSearch, openShortcuts, openBackup, onTo
                 }}><BookImage /> {t('topbar.separateCover')}</button>}
                 <button type="button" aria-keyshortcuts="R" title={`${t('topbar.rotateCw')} (R)`}
                   onClick={() => { turn(); dismiss(); }}><RotateCw /> {t('topbar.rotateCw')}</button>
+                {!compactTouchUi && splitActions.map(({ direction, label, hint, Icon }) =>
+                  <button key={direction} type="button" title={`${t(label)} (${hint})`} disabled={splitDisabled}
+                    onClick={() => { splitWindow(direction); dismiss(); }}><Icon /> {t(label)}</button>)}
                 <button type="button" onClick={() => { closeDocument(); dismiss(); }}>
                   <X /> {t('topbar.closeDoc')}
                 </button>

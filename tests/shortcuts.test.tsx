@@ -6,10 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
 import { getReaderShortcut } from '../src/utils/shortcuts';
 
-function key(key: string, modifiers: KeyboardEventInit = {}, target: EventTarget = document) {
+function key(key: string, modifiers: KeyboardEventInit = {}, target: EventTarget = document, windowPrefix = false) {
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers });
   target.dispatchEvent(event);
-  return getReaderShortcut(event);
+  return getReaderShortcut(event, windowPrefix);
 }
 
 beforeEach(() => {
@@ -137,6 +137,48 @@ describe('reader shortcut keys', () => {
     const target = screen.getByRole('button', { name: 'Continue' });
     for (const pressed of ['?', ']', 'g', '1', 'Escape']) expect(key(pressed, {}, target)).toBeUndefined();
     expect(key('o', { metaKey: true }, target)).toBeUndefined();
+  });
+});
+
+describe('Alt+W window chords', () => {
+  const secondKey = (pressed: string, modifiers?: KeyboardEventInit) => key(pressed, modifiers, document, true);
+
+  it.each([
+    ['v', 'split-vertical'], ['s', 'split-horizontal'],
+    ['h', 'window-left'], ['j', 'window-down'], ['k', 'window-up'], ['l', 'window-right'],
+    ['ArrowLeft', 'window-left'], ['ArrowDown', 'window-down'], ['ArrowUp', 'window-up'], ['ArrowRight', 'window-right'],
+    ['w', 'window-next'], ['c', 'window-close'], ['q', 'window-close'], ['o', 'window-only'], ['=', 'window-equalize'],
+  ])('maps %s to %s', (pressed, command) => {
+    expect(secondKey(pressed)).toEqual({ command });
+  });
+
+  it('cycles in both directions, including on a second Alt+W press', () => {
+    expect(key('w', { altKey: true })).toEqual({ command: 'window-prefix' });
+    expect(secondKey('w', { altKey: true })).toEqual({ command: 'window-next' });
+    expect(secondKey('∑', { altKey: true, code: 'KeyW' })).toEqual({ command: 'window-next' });
+    expect(secondKey('Shift', { shiftKey: true })).toBeUndefined();
+    expect(secondKey('W', { shiftKey: true })).toEqual({ command: 'window-prev' });
+  });
+
+  it('resolves W and Equal before the ordinary fit and zoom shortcuts', () => {
+    expect(key('w')).toEqual({ command: 'fit-width' });
+    expect(secondKey('w')).toEqual({ command: 'window-next' });
+    expect(key('=')).toEqual({ command: 'zoom-in' });
+    expect(secondKey('=')).toEqual({ command: 'window-equalize' });
+    expect(secondKey('+', { shiftKey: true, code: 'Equal' })).toEqual({ command: 'window-equalize' });
+    expect(secondKey('+', { shiftKey: true, code: 'NumpadAdd' })).toBeUndefined();
+  });
+
+  it('ignores standalone modifiers, invalid keys, and repeated or modified second keys', () => {
+    expect(secondKey('Escape')).toEqual({ command: 'escape' });
+    for (const pressed of ['Shift', 'Control', 'Alt', 'Meta', 'x', '?']) expect(secondKey(pressed)).toBeUndefined();
+    for (const modifiers of [{ shiftKey: true }, { ctrlKey: true }, { metaKey: true }, { altKey: true }, { repeat: true }]) {
+      expect(secondKey('v', modifiers)).toBeUndefined();
+    }
+    expect(secondKey('w', { altKey: true, repeat: true })).toBeUndefined();
+    render(<dialog open aria-label="Other dialog" />);
+    expect(secondKey('v')).toBeUndefined();
+    expect(secondKey('w', { altKey: true })).toBeUndefined();
   });
 });
 

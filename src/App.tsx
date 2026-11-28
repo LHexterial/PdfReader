@@ -13,13 +13,14 @@ import { TopBar } from './components/layout/TopBar';
 import { WelcomeScreen } from './components/layout/WelcomeScreen';
 import { IconButton } from './components/layout/controls';
 import { SelectionPopover } from './components/translation/SelectionPopover';
+import { SplitWorkspace } from './components/viewer/SplitWorkspace';
 import { isPdfFile } from './core/pdf/document';
 import { normalizeRotation, stepScale } from './core/pdf/zoom';
 import { syncStorage, translationStorage } from './core/storage/db';
 import { formatLocalizedMessage, useI18n } from './i18n';
 import { consumeLaunchQueue, registerServiceWorker } from './platform/pwa';
 import type { ServiceWorkerUpdateHandle } from './platform/pwa';
-import { isMobileViewport, isNarrowReaderViewport, subscribeRuntimeViewport } from './platform/runtime';
+import { getRenderBudget, isMobileViewport, isNarrowReaderViewport, subscribeRuntimeViewport } from './platform/runtime';
 import { clampSidebarWidth } from './store/readerState';
 import { AnnotationProvider, useAnnotationActions, useAnnotationStore } from './store/useAnnotationStore';
 import { BookmarkProvider, useBookmarkActions } from './store/useBookmarkStore';
@@ -27,13 +28,14 @@ import { HistoryProvider, useHistoryActions } from './store/useHistoryStore';
 import { ReaderProvider, useReaderStore } from './store/useReaderStore';
 import { TranslationProvider, useTranslationActions, useTranslationState } from './store/useTranslationStore';
 import { VocabProvider, useVocabActions } from './store/useVocabStore';
+import { countLeaves } from './store/windowTree';
 import type { Rotation, SyncSettings } from './types';
+import { getActiveReader, getSelectionReader } from './utils/readerDom';
 import { pdfSelectionSignature, readPdfSelection } from './utils/selection';
-import { getReaderShortcut } from './utils/shortcuts';
+import { getReaderShortcut, isWindowChordModifier } from './utils/shortcuts';
 
 const themeColors = { light: '#f4f3ef', sepia: '#eae2d0', dark: '#141517' };
 
-const PdfViewer = lazy(() => import('./components/viewer/PdfViewer').then(({ PdfViewer }) => ({ default: PdfViewer })));
 const MobileBottomBar = lazy(() => import('./components/layout/MobileBottomBar')
   .then(({ MobileBottomBar }) => ({ default: MobileBottomBar })));
 const ShortcutsModal = lazy(() => import('./components/layout/ShortcutsModal')
@@ -59,21 +61,25 @@ function Workspace() {
   const {
     state, openFiles, goToPage, goBack, goForward, canGoBack, switchTab, setLeftTab, setRightTab, setPreferences,
     cancel, dismissError, passwordPrompt, submitPassword, storageStatus,
-    updateOpenedDocMeta, reloadFromStorage, getOpenedDocument, flushProgress, changeQuery,
+    updateOpenedDocMeta, reloadFromStorage, getOpenedDocument, flushProgress, changeQuery, splitWindow,
+    focusWindowDirection, cycleWindow, closeWindow, onlyWindow, equalizeSplits,
   } = useReaderStore();
   const { locale, t } = useI18n();
-  const { opened, preferences, loading, error, tabs, activeTabId, deskOpen } = state;
-  const readerOpen = Boolean(opened) && !deskOpen;
+  const { opened, preferences, loading, error, tabs, activeTabId, activeWindowId, deskOpen } = state;
+  const windowCount = countLeaves(state.windowTree);
+  const hasWorkspace = Boolean(opened) || windowCount > 1;
+  const readerOpen = hasWorkspace && !deskOpen;
   const progress = opened ? Math.min(1, Math.max(0, state.currentPage / Math.max(1, opened.docMeta.numPages))) : 0;
   const mobile = useSyncExternalStore(subscribeRuntimeViewport, isMobileViewport);
   const narrow = useSyncExternalStore(subscribeRuntimeViewport, isNarrowReaderViewport);
+  const { compactTouchUi } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
   const mobileReader = mobile && readerOpen;
   const [immersiveChrome, setImmersiveChrome] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const preFocusPanels = useRef<Pick<typeof preferences, 'leftSidebarOpen' | 'rightInspectorOpen'> | null>(null);
   const focused = readerOpen && focusMode;
   const [focusSearch, setFocusSearch] = useState<{ instance: number } | null>(null);
-  const focusSearchOpen = focused && focusSearch?.instance === opened?.instance;
+  const focusSearchOpen = focused && !!opened && focusSearch?.instance === opened.instance;
   const immersive = mobileReader && immersiveChrome && !focused;
   const panels = (focused && preFocusPanels.current) || preferences;
   const resizable = readerOpen && !focused && !narrow;
@@ -83,7 +89,8 @@ function Workspace() {
     ...(resizable && panels.leftSidebarOpen ? { '--left-width': `${leftWidth}px` } : {}),
     ...(resizable && panels.rightInspectorOpen ? { '--right-width': `${rightWidth}px` } : {}),
   } as CSSProperties;
-  const showTabs = tabs.length >= 2 || (tabs.length > 0 && (deskOpen || focused));
+  const showTabs = tabs.length >= 2 || (tabs.length > 0 && (deskOpen || focused))
+    || (readerOpen && !compactTouchUi && windowCount > 1);
   const appName = t('app.name');
   const browserTitle = readerOpen && opened ? t('app.documentTitle', { name: opened.docMeta.name }) : appName;
   useLayoutEffect(() => {
@@ -181,7 +188,7 @@ function Workspace() {
   }, [setLeftTab]);
   const closeFocusSearch = useCallback(() => {
     setFocusSearch(null);
-    shell.current?.querySelector<HTMLElement>('.reader-scroll')?.focus({ preventScroll: true });
+    if (shell.current) getActiveReader(shell.current)?.focus({ preventScroll: true });
   }, []);
   useEffect(() => {
     if (!focusSearchOpen) return;
@@ -276,10 +283,54 @@ function Workspace() {
     return () => { active = false; };
   }, [openFiles]);
 
+  const [windowChord, setWindowChord] = useState(false);
+  const windowChordTimer = useRef<number | undefined>(undefined);
+  const clearWindowChord = useCallback(() => {
+    window.clearTimeout(windowChordTimer.current);
+    windowChordTimer.current = undefined;
+    setWindowChord(false);
+  }, []);
+  const canUseWindowChord = readerOpen && !compactTouchUi;
+  useLayoutEffect(() => {
+    if (!canUseWindowChord) clearWindowChord();
+  }, [canUseWindowChord, clearWindowChord]);
+
+  const handleWindowChord = useEffectEvent((event: KeyboardEvent) => {
+    if (!canUseWindowChord || windowChordTimer.current === undefined
+      || isWindowChordModifier(event.key)) return;
+    clearWindowChord();
+    const shortcut = getReaderShortcut(event, true);
+    if (!shortcut) return;
+    // Handle chord keys before target handlers and the Escape listeners on document.
+    event.preventDefault();
+    event.stopPropagation();
+    switch (shortcut.command) {
+      case 'split-vertical': splitWindow('vertical'); break;
+      case 'split-horizontal': splitWindow('horizontal'); break;
+      case 'window-left': focusWindowDirection('left'); break;
+      case 'window-down': focusWindowDirection('down'); break;
+      case 'window-up': focusWindowDirection('up'); break;
+      case 'window-right': focusWindowDirection('right'); break;
+      case 'window-next': cycleWindow(1); break;
+      case 'window-prev': cycleWindow(-1); break;
+      case 'window-close': closeWindow(); break;
+      case 'window-only': onlyWindow(); break;
+      case 'window-equalize': equalizeSplits(); break;
+      case 'escape': break;
+    }
+  });
+
   const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
     const shortcut = getReaderShortcut(event);
     if (!shortcut) return;
     const { command } = shortcut;
+    if (command === 'window-prefix') {
+      if (!canUseWindowChord) return;
+      event.preventDefault();
+      setWindowChord(true);
+      windowChordTimer.current = window.setTimeout(clearWindowChord, 1800);
+      return;
+    }
     if (command === 'shortcuts') {
       event.preventDefault();
       if (shortcutsOpen) setShortcutsOpen(false);
@@ -306,6 +357,8 @@ function Workspace() {
     if (command === 'highlight') {
       const { ready, activeTool } = annotationActions.getSnapshot();
       if (!ready || activeTool !== 'select' || quickHighlightPending.current) return;
+      const selectionReader = getSelectionReader();
+      if (selectionReader?.dataset.windowId && selectionReader.dataset.windowId !== activeWindowId) return;
       const selection = readPdfSelection();
       if (!selection?.normalizedRects.length) return;
       const signature = pdfSelectionSignature(selection);
@@ -322,7 +375,9 @@ function Workspace() {
         if (!note || getOpenedDocument()?.instance !== opened.instance) return;
         annotationActions.setColor(shortcut.color);
         const current = readPdfSelection();
-        if (current && pdfSelectionSignature(current) === signature) window.getSelection()?.removeAllRanges();
+        if (current && getSelectionReader() === selectionReader && pdfSelectionSignature(current) === signature) {
+          window.getSelection()?.removeAllRanges();
+        }
         if (translations.getSnapshot().activeSelection === activeSelection) translations.dismissPopover();
       }).finally(() => { quickHighlightPending.current = false; });
     } else if (command === 'escape') {
@@ -340,7 +395,9 @@ function Workspace() {
       const documentId = opened.docMeta.id;
       void annotationActions.flushComments(documentId).then(() => history[command](documentId));
     } else if (command === 'search') {
-      const selectedText = readPdfSelection()?.cleanedText.trim().replace(/\s+/g, ' ').slice(0, 200).trimEnd();
+      const selectionWindow = getSelectionReader()?.dataset.windowId;
+      const selectedText = (!selectionWindow || selectionWindow === activeWindowId)
+        ? readPdfSelection()?.cleanedText.trim().replace(/\s+/g, ' ').slice(0, 200).trimEnd() : undefined;
       if (selectedText && selectedText !== state.searchQuery) changeQuery(selectedText);
       if (focused) setFocusSearch({ instance: opened.instance });
       else openSearch();
@@ -384,9 +441,17 @@ function Workspace() {
   });
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => handleShortcut(event);
+    const onWindowChord = (event: KeyboardEvent) => handleWindowChord(event);
+    window.addEventListener('keydown', onWindowChord, true);
+    window.addEventListener('blur', clearWindowChord);
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, []);
+    return () => {
+      window.removeEventListener('keydown', onWindowChord, true);
+      window.removeEventListener('blur', clearWindowChord);
+      document.removeEventListener('keydown', onKeyDown);
+      window.clearTimeout(windowChordTimer.current);
+    };
+  }, [clearWindowChord]);
 
   const isFileDrag = (event: DragEvent) => event.dataTransfer.types.includes('Files');
   function handleDrop(event: DragEvent) {
@@ -399,7 +464,7 @@ function Workspace() {
     void openFiles(pdfs.length ? pdfs : files.slice(0, 1));
   }
   const popoverLayout = [
-    openedInstance, state.effectiveScale, preferences.rotation, preferences.viewMode, preferences.doublePageCover,
+    activeWindowId, openedInstance, state.effectiveScale, preferences.rotation, preferences.viewMode, preferences.doublePageCover,
     panels.leftSidebarOpen,
     panels.rightInspectorOpen, leftWidth, rightWidth, state.inspectorOverlay, focused, immersive,
   ].join(':');
@@ -445,7 +510,7 @@ function Workspace() {
           <span style={{ transform: `scaleX(${progress})` }} />
         </div>}
       </div>
-      {opened && <div className="workspace" hidden={deskOpen} style={workspaceStyle}
+      {hasWorkspace && <div className="workspace" hidden={deskOpen} style={workspaceStyle}
         data-left={!focused && panels.leftSidebarOpen} data-right={!focused && panels.rightInspectorOpen}
         data-inspector-overlay={state.inspectorOverlay || undefined}>
         {focusSearchOpen && <FocusSearchBar onClose={closeFocusSearch} />}
@@ -460,14 +525,11 @@ function Workspace() {
           <div className="drawer-backdrop" aria-hidden="true"
             onClick={() => setPreferences({ leftSidebarOpen: false, rightInspectorOpen: false })} />
         )}
-        {panels.leftSidebarOpen && <LeftSidebar opened={opened} hidden={focused} key={`navigation-${opened.instance}`}
+        {opened && panels.leftSidebarOpen && <LeftSidebar opened={opened} hidden={focused} key={`navigation-${opened.instance}`}
           resizeHandle={resizable && <SidebarResizeHandle side="left" width={leftWidth}
             onResize={(leftSidebarWidth) => setPreferences({ leftSidebarWidth })} />} />}
-        <Suspense fallback={<main className="viewer-wait" aria-busy="true" />}>
-          <PdfViewer opened={opened} key={opened.instance} openTabCount={tabs.length} immersive={immersive}
-            onImmersiveTap={mobileReader && !focused ? toggleImmersive : undefined} />
-        </Suspense>
-        {!focused && nativeAnnotCount > 0 && !nativeBannerDismissed && (
+        <SplitWorkspace immersive={immersive} onImmersiveTap={mobileReader && !focused ? toggleImmersive : undefined} />
+        {opened && !focused && nativeAnnotCount > 0 && !nativeBannerDismissed && (
           <div className="native-import-banner" role="status">
             <FileDown aria-hidden="true" />
             <span>
@@ -486,7 +548,7 @@ function Workspace() {
             </button>
           </div>
         )}
-        {panels.rightInspectorOpen && <RightInspector opened={opened} hidden={focused} key={`inspector-${opened.instance}`}
+        {opened && panels.rightInspectorOpen && <RightInspector opened={opened} hidden={focused} key={`inspector-${opened.instance}`}
           resizeHandle={resizable && <SidebarResizeHandle side="right" width={rightWidth}
             onResize={(rightInspectorWidth) => setPreferences({ rightInspectorWidth })} />} />}
       </div>}
@@ -498,7 +560,7 @@ function Workspace() {
         <MobileBottomBar immersive={immersive} onToggleImmersive={toggleImmersive} />
       </Suspense>}
       <SelectionPopover documentId={readerOpen ? opened?.instance : undefined} documentMeta={opened?.docMeta}
-        layout={popoverLayout} onPin={focused ? undefined : pinTranslation} />
+        windowId={activeWindowId ?? undefined} layout={popoverLayout} onPin={focused ? undefined : pinTranslation} />
       <AnnotationPopover documentId={readerOpen ? openedId : undefined} layout={popoverLayout} focusMode={focused} />
       <TranslationSettings />
       <LaunchSync readerReady={state.preferencesReady} runSync={runSync} />
@@ -534,6 +596,9 @@ function Workspace() {
       </div>}
       {passwordPrompt && <PasswordDialog name={passwordPrompt.name} incorrect={passwordPrompt.incorrect}
         submit={submitPassword} cancel={cancel} />}
+      {windowChord && canUseWindowChord && <div className="window-chord-hint" role="status" aria-live="polite">
+        {t('windows.chordHint')}
+      </div>}
       <ToastHost />
     </div>
   );

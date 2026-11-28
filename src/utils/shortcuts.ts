@@ -7,12 +7,18 @@ type Command = 'open' | 'search' | 'previous' | 'next' | 'zoom-in' | 'zoom-out'
   | 'reset-zoom' | 'fit-width' | 'fit-page' | 'toggle-focus-mode' | 'gloss' | 'bookmark'
   | 'history-back' | 'history-forward' | 'escape' | 'shortcuts' | 'undo' | 'redo'
   | 'focus-page-input' | 'rotate-cw' | 'toggle-left-sidebar' | 'toggle-right-inspector'
-  | 'prev-tab' | 'next-tab';
+  | 'prev-tab' | 'next-tab' | 'window-prefix' | 'split-vertical' | 'split-horizontal'
+  | 'window-left' | 'window-down' | 'window-up' | 'window-right' | 'window-next' | 'window-prev'
+  | 'window-close' | 'window-only' | 'window-equalize';
 
 export type ReaderShortcut =
   | { command: Command }
   | { command: 'highlight'; color: AnnotationColor }
   | { command: 'switch-tab'; index: number };
+
+export function isWindowChordModifier(key: string) {
+  return key === 'Shift' || key === 'Control' || key === 'Alt' || key === 'Meta';
+}
 
 function isEditable(target: EventTarget | null) {
   if (!(target instanceof Element)) return false;
@@ -23,12 +29,13 @@ function isEditable(target: EventTarget | null) {
   return editor !== null && !editor.matches('[contenteditable="false" i]');
 }
 
-export function getReaderShortcut(event: KeyboardEvent): ReaderShortcut | undefined {
+export function getReaderShortcut(event: KeyboardEvent, windowPrefix = false): ReaderShortcut | undefined {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+  if (windowPrefix && isWindowChordModifier(event.key)) return;
   const dialog = Array.from(document.querySelectorAll('dialog[open]')).at(-1);
   if (event.key === 'Escape') {
+    if (windowPrefix || !dialog) return { command: 'escape' };
     // An open dialog handles Escape through its native cancel event.
-    if (!dialog) return { command: 'escape' };
     return;
   }
   const target = event.composedPath()[0] ?? event.target;
@@ -45,12 +52,32 @@ export function getReaderShortcut(event: KeyboardEvent): ReaderShortcut | undefi
 
   if (event.altKey) {
     if (dialog || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat) return;
+    if (key === 'w' || event.code === 'KeyW') return { command: windowPrefix ? 'window-next' : 'window-prefix' };
+    if (windowPrefix) return;
     if (event.key === 'ArrowLeft') return { command: 'history-back' };
     if (event.key === 'ArrowRight') return { command: 'history-forward' };
     if (event.key === '[' || event.code === 'BracketLeft') return { command: 'prev-tab' };
     if (event.key === ']' || event.code === 'BracketRight') return { command: 'next-tab' };
     if (/^[1-9]$/.test(event.key)) return { command: 'switch-tab', index: Number(event.key) - 1 };
     return;
+  }
+
+  if (windowPrefix) {
+    if (dialog || modifier || event.repeat) return;
+    if (key === 'w') return { command: event.shiftKey ? 'window-prev' : 'window-next' };
+    if (event.code === 'Equal' || (key === '=' && !event.shiftKey)) return { command: 'window-equalize' };
+    if (event.shiftKey) return;
+    switch (key) {
+      case 'v': return { command: 'split-vertical' };
+      case 's': return { command: 'split-horizontal' };
+      case 'h': case 'arrowleft': return { command: 'window-left' };
+      case 'j': case 'arrowdown': return { command: 'window-down' };
+      case 'k': case 'arrowup': return { command: 'window-up' };
+      case 'l': case 'arrowright': return { command: 'window-right' };
+      case 'c': case 'q': return { command: 'window-close' };
+      case 'o': return { command: 'window-only' };
+      default: return;
+    }
   }
 
   if (!modifier && key === '?' && !event.repeat

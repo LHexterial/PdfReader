@@ -580,6 +580,14 @@ button.vocab-source { color: var(--accent-ink); }
 }
 .document-tab-trigger svg { width: 12px; height: 12px; color: var(--quiet); }
 .document-tab[data-active="true"] .document-tab-trigger svg { color: var(--accent); }
+.document-tab[data-in-window="true"] .document-tab-trigger::after {
+  content: "";
+  flex: 0 0 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: .65;
+}
 .document-tab-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .document-tab-close { width: 18px; height: 18px; border-radius: 4px; }
 .document-tab-close svg { width: 11px; height: 11px; }
