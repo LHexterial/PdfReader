@@ -231,7 +231,7 @@ describe('workspace backup and cloud sync', () => {
     Object.defineProperty(file, 'arrayBuffer', { value: async () => source.buffer });
     fireEvent.change(screen.getByLabelText('Select a PDF'), { target: { files: [file] } });
     const viewer = await screen.findByRole('main', { name: 'PDF pages' });
-    await waitFor(() => expect(renderPdf).toHaveBeenCalledOnce());
+    await waitFor(() => expect(renderPdf).toHaveBeenCalledTimes(2));
     const canvas = viewer.querySelector('canvas');
     expect(canvas).toBeTruthy();
 
@@ -266,7 +266,7 @@ describe('workspace backup and cloud sync', () => {
     expect(container.querySelector('.app-shell')).toHaveAttribute('data-theme', 'sepia');
     expect(viewer.querySelector('canvas')).toBe(canvas);
     expect(viewer.querySelector('.annotation-mark')).toHaveAttribute('data-color', 'mint');
-    expect(renderPdf).toHaveBeenCalledOnce();
+    expect(renderPdf).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByRole('tab', { name: 'Notes' }));
     expect(await screen.findByText('Synced quote')).toBeVisible();
     fireEvent.click(screen.getByRole('tab', { name: 'Vocabulary' }));
@@ -278,7 +278,7 @@ describe('workspace backup and cloud sync', () => {
     const translation = within(await screen.findByRole('dialog', { name: 'Translation settings' }));
     expect(translation.getByLabelText('Target language')).toHaveValue('fr');
     expect((await translationStorage.readSettings())?.ai.apiKey).toBe('local-key');
-    expect(renderPdf).toHaveBeenCalledOnce();
+    expect(renderPdf).toHaveBeenCalledTimes(2);
   });
 
   it('switches to Chinese, localizes WebDAV diagnostics, and saves its masked credentials', async () => {

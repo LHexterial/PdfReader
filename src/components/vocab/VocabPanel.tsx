@@ -4,7 +4,7 @@ import { exportVocabAnkiTsv, exportVocabCsv, exportVocabMarkdown } from '../../c
 import { formatLocalizedMessage, useI18n } from '../../i18n';
 import type { LocalizedMessage } from '../../i18n';
 import { isNarrowReaderViewport } from '../../platform/runtime';
-import { useReaderStore } from '../../store/useReaderStore';
+import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
 import { useVocabActions, useVocabStore } from '../../store/useVocabStore';
 import type { PdfDocumentMeta, VocabEntry } from '../../types';
 import { pdfStem, shareOrDownloadFile } from '../../utils/download';
@@ -57,11 +57,13 @@ function VocabEditor({ entry, onClose }: { entry: VocabEntry; onClose: () => voi
 }
 
 export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
-  const { goToPage, recents, cachedRecentIds, openRecent, setPreferences } = useReaderStore();
+  const { goToPage, openRecent, setPreferences } = useReaderActions();
   const { locale, t } = useI18n();
   const { entries, ready, error, showInlineGloss, focusedEntryId, focusSequence } = useVocabStore();
   const actions = useVocabActions();
   const [scope, setScope] = useState<'document' | 'all'>('document');
+  const { recents, cachedRecentIds } = useReaderSelector((store) => scope === 'all'
+    ? { recents: store.recents, cachedRecentIds: store.cachedRecentIds } : {}, shallowEqual);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<VocabSort>('recent');
   const [editingId, setEditingId] = useState<string>();
@@ -79,7 +81,7 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
     }
     return b.updatedAt - a.updatedAt;
   });
-  const cachedSources = new Map(recents.filter(({ id }) => cachedRecentIds.has(id)).map((meta) => [meta.id, meta]));
+  const cachedSources = new Map(recents?.filter(({ id }) => cachedRecentIds?.has(id)).map((meta) => [meta.id, meta]));
 
   useEffect(() => {
     focusedCard.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });

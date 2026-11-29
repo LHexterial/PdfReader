@@ -125,6 +125,7 @@ function lexipdfPwaPlugin(): Plugin {
 
 export default defineConfig({
   base: './',
+  server: { watch: { ignored: ['**/android-port/**'] } },
   build: {
     rolldownOptions: {
       output: {

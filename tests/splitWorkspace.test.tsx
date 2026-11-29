@@ -7,6 +7,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import App from '../src/App';
 import { AnnotationLayer } from '../src/components/viewer/AnnotationLayer';
 import type { PdfViewer } from '../src/components/viewer/PdfViewer';
+import { resetScrollActivity } from '../src/components/viewer/scrollActivity';
+import pageRenderCache from '../src/core/pdf/pageRenderCache';
 import { annotationStorage, getDatabase } from '../src/core/storage/db';
 import { sha256 } from '../src/utils/sha256';
 
@@ -55,6 +57,8 @@ beforeEach(async () => {
 
 afterEach(() => {
   cleanup();
+  resetScrollActivity();
+  pageRenderCache.clearAll();
   window.getSelection()?.removeAllRanges();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -72,6 +76,25 @@ async function openPdf(name: string, seed: number) {
 const toolbar = () => within(screen.getByRole('banner'));
 const panes = () => screen.getAllByRole('region', { name: /PDF window for/ });
 const reader = (pane: HTMLElement) => within(pane).getByRole('main', { name: 'PDF pages' });
+
+it('blocks modified wheel on reader chrome while the workspace is open', async () => {
+  const { container } = render(<App />);
+  const topBar = screen.getByRole('banner');
+  const zoom = { ctrlKey: true, deltaY: -120 };
+  expect(fireEvent.wheel(topBar, zoom)).toBe(true);
+
+  await openPdf('Alpha.pdf', 101);
+  fireEvent.click(toolbar().getByRole('button', { name: 'Split vertically' }));
+  for (const selector of ['.top-bar', '.window-winbar', '.split-divider', '.left-sidebar', '.right-inspector']) {
+    const chrome = container.querySelector(`.app-shell ${selector}`)!;
+    expect(fireEvent.wheel(chrome, zoom)).toBe(false);
+    expect(fireEvent.wheel(chrome, { metaKey: true, deltaY: -120 })).toBe(false);
+    expect(fireEvent.wheel(chrome, { deltaY: 80 })).toBe(true);
+  }
+
+  fireEvent.click(toolbar().getByTitle('Back to reading desk'));
+  expect(fireEvent.wheel(topBar, zoom)).toBe(true);
+});
 
 it('splits one PDF into independent panes, resizes nested dividers, and keeps the layout in Focus mode', async () => {
   const { container } = render(<App />);
@@ -92,7 +115,8 @@ it('splits one PDF into independent panes, resizes nested dividers, and keeps th
   expect(reader(second)).toHaveAttribute('data-rotation', '90');
   expect(reader(first)).toHaveAttribute('data-rotation', '0');
   fireEvent.wheel(reader(first));
-  expect(pageInput).toHaveValue('1');
+  expect(second).toHaveAttribute('data-active', 'true');
+  expect(pageInput).toHaveValue('3');
 
   const divider = screen.getByRole('separator', { name: 'Resize split' });
   vi.spyOn(divider.parentElement!, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 0, 400, 400));

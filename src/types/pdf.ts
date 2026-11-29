@@ -51,6 +51,7 @@ export interface ReaderPreferences {
   doublePageCover?: boolean;
   fitMode: FitMode;
   scale: number;
+  zoomStepPercent?: number;
   rotation: Rotation;
   darkPdfInvert: boolean;
   darkPaperMode?: DarkPaperMode;

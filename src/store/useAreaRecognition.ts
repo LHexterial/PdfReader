@@ -1,9 +1,9 @@
 import type { AnnotationRecord } from '../types';
-import { useReaderStore } from './useReaderStore';
+import { useReaderActions } from './useReaderStore';
 import { useOptionalTranslationActions } from './useTranslationStore';
 
 export function useAreaRecognition() {
-  const { getOpenedDocument, setRightTab } = useReaderStore();
+  const { getOpenedDocument, setRightTab } = useReaderActions();
   const translations = useOptionalTranslationActions();
 
   return (note: AnnotationRecord) => {

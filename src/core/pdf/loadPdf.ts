@@ -11,5 +11,6 @@ export function loadPdf(bytes: Uint8Array<ArrayBuffer>) {
     standardFontDataUrl: new URL('standard_fonts/', assets).href,
     wasmUrl: new URL('wasm/', assets).href,
     iccUrl: new URL('iccs/', assets).href,
+    enableHWA: true,
   });
 }

@@ -1,7 +1,8 @@
+import { memo } from 'react';
 import type { ReactNode } from 'react';
 import { Bookmark, Languages, StickyNote, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
-import { useReaderStore } from '../../store/useReaderStore';
+import { useReaderActions, useReaderSelector } from '../../store/useReaderStore';
 import type { OpenDocument } from '../../store/readerState';
 import { formatBytes } from '../../utils/format';
 import { TranslatePanel } from '../translation/TranslatePanel';
@@ -9,10 +10,12 @@ import { AnnotationsPanel } from '../annotations/AnnotationsPanel';
 import { VocabPanel } from '../vocab/VocabPanel';
 import { IconButton, SegmentedTabs } from './controls';
 
-export function RightInspector({ opened, hidden, resizeHandle }: { opened: OpenDocument; hidden?: boolean; resizeHandle?: ReactNode }) {
-  const { state, setRightTab, setPreferences } = useReaderStore();
+export const RightInspector = memo(function RightInspector({ opened, hidden, resizeHandle }: {
+  opened: OpenDocument; hidden?: boolean; resizeHandle?: ReactNode;
+}) {
+  const { setRightTab, setPreferences } = useReaderActions();
   const { t } = useI18n();
-  const { currentPage, rightTab } = state;
+  const rightTab = useReaderSelector(({ state }) => state.rightTab);
   const { name, numPages, size } = opened.docMeta;
   const tabs = [
     { id: 'translate', label: t('inspector.tabTranslate'), icon: <Languages /> },
@@ -32,7 +35,7 @@ export function RightInspector({ opened, hidden, resizeHandle }: { opened: OpenD
       <div className="inspector-body sidebar-content">
         <div id="inspector-panel" role="tabpanel" aria-labelledby={`inspector-tab-${rightTab}`}
           className="inspector-translate" key={rightTab}>
-          {rightTab === 'translate' && <TranslatePanel opened={opened} pageNumber={currentPage} />}
+          {rightTab === 'translate' && <TranslatePanel opened={opened} />}
           {rightTab === 'annotations' && <AnnotationsPanel opened={opened} />}
           {rightTab === 'vocab' && <VocabPanel document={opened.docMeta} />}
         </div>
@@ -40,13 +43,19 @@ export function RightInspector({ opened, hidden, resizeHandle }: { opened: OpenD
           <h3 id="document-details-title">{t('inspector.detailsTitle')}</h3>
           <p className="details-name" title={name}>{name}</p>
           <dl><dt>{t('inspector.pages')}</dt><dd>{numPages}</dd><dt>{t('inspector.fileSize')}</dt><dd>{formatBytes(size)}</dd></dl>
-          <div className="reading-progress">
-            <span>{t('inspector.progress')}</span><span>{currentPage} / {numPages}</span>
-            <progress aria-label={t('inspector.progress')} max={numPages} value={currentPage} />
-          </div>
+          <ReadingProgress numPages={numPages} />
         </section>
       </div>
       {resizeHandle}
     </aside>
   );
+});
+
+function ReadingProgress({ numPages }: { numPages: number }) {
+  const { t } = useI18n();
+  const currentPage = useReaderSelector(({ state }) => state.currentPage);
+  return <div className="reading-progress">
+    <span>{t('inspector.progress')}</span><span>{currentPage} / {numPages}</span>
+    <progress aria-label={t('inspector.progress')} max={numPages} value={currentPage} />
+  </div>;
 }

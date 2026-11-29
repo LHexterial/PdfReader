@@ -137,7 +137,7 @@ async function openWorkspace(note?: Omit<AnnotationRecord, 'documentId'>) {
   const workspace = render(<App />);
   fireEvent.change(workspace.container.querySelector('input[type="file"][accept*=".pdf"]')!, { target: { files: [file] } });
   const viewer = await screen.findByRole('main', { name: 'PDF pages' });
-  await waitFor(() => expect(pdf.visible).toHaveBeenCalledOnce());
+  await waitFor(() => expect(pdf.visible).toHaveBeenCalledTimes(viewer.querySelectorAll('.pdf-canvas').length));
   return { ...workspace, viewer, docId, canvas: viewer.querySelector('.pdf-canvas') };
 }
 
@@ -162,7 +162,7 @@ describe('Phase 7 in the reading workspace', () => {
     expect(screen.getByText('保留预览')).toBeVisible();
     expect(await (await getDatabase()).count('translationCache')).toBe(0);
     expect(viewer.querySelector('.pdf-canvas')).toBe(canvas);
-    expect(pdf.visible).toHaveBeenCalledOnce();
+    expect(pdf.visible).toHaveBeenCalledTimes(2);
   });
 
   it('streams a selection, runs a grammar study thread, stops a follow-up, and saves/copies a reply', async () => {
@@ -229,7 +229,7 @@ describe('Phase 7 in the reading workspace', () => {
     submit(screen.getByRole('textbox', { name: 'Look up or translate' }), 'A new lookup');
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(4));
     expect(screen.queryByText('What does remains do?')).not.toBeInTheDocument();
-    expect(pdf.visible).toHaveBeenCalledOnce();
+    expect(pdf.visible).toHaveBeenCalledTimes(2);
     expect(viewer.querySelector('.pdf-canvas')).toBe(canvas);
   });
 
@@ -276,7 +276,7 @@ describe('Phase 7 in the reading workspace', () => {
     expect(scroll).toHaveBeenCalledTimes(scrolls + 1);
     expect(scroll).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: 'smooth' }));
     expect(viewer.querySelector('.paragraph-pulse')).toHaveStyle({ left: '10%' });
-    expect(pdf.visible).toHaveBeenCalledOnce();
+    expect(pdf.visible).toHaveBeenCalledTimes(2);
   });
 
   it('uses online machine translation for bilingual pages when enabled without AI', async () => {
@@ -291,7 +291,7 @@ describe('Phase 7 in the reading workspace', () => {
     fireEvent.click(buttons[0]);
     expect(await screen.findByText('来自在线翻译的段落')).toBeVisible();
     expect(new URL(String(fetcher.mock.calls[0][0])).searchParams.get('q')).toBe(sourceText[0]);
-    expect(pdf.visible).toHaveBeenCalledOnce();
+    expect(pdf.visible).toHaveBeenCalledTimes(2);
   });
 
   it('recognizes an existing area, reuses its PNG on a mode switch, copies LaTeX, and appends a comment', async () => {
@@ -300,7 +300,7 @@ describe('Phase 7 in the reading workspace', () => {
     const formula = stream();
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(initial.response).mockResolvedValueOnce(formula.response);
     vi.stubGlobal('fetch', fetcher);
-    const { docId } = await openWorkspace({
+    const { container, docId } = await openWorkspace({
       id: 'area-a', kind: 'area', pageNumber: 1, rects: [{ x: .1, y: .2, width: .3, height: .4 }],
       color: 'mint', quote: '', comment: 'Original comment', createdAt: 10, updatedAt: 10,
     });
@@ -317,7 +317,7 @@ describe('Phase 7 in the reading workspace', () => {
     expect(body.model).toBe('vision-only');
     expect(body.messages[1].content[1].image_url.url).toBe('data:image/png;base64,crop');
     await act(async () => formula.push('Formula:\n$$E=mc^2$$'));
-    await waitFor(() => expect(screen.getByText('E=mc^2')).toBeVisible());
+    await waitFor(() => expect(container.querySelector('.math-block .katex-html')).toBeVisible());
     await act(async () => { formula.push('\nEnergy and mass.'); formula.finish(); });
 
     fireEvent.click(await screen.findByRole('button', { name: 'Copy LaTeX' }));
@@ -329,7 +329,7 @@ describe('Phase 7 in the reading workspace', () => {
     ]);
     fireEvent.click(screen.getByRole('tab', { name: 'Notes' }));
     expect(await screen.findByDisplayValue(/Original comment[\s\S]+Energy and mass/)).toBeVisible();
-    expect(pdf.visible).toHaveBeenCalledOnce();
+    expect(pdf.visible).toHaveBeenCalledTimes(2);
   });
 
   it('opens a closed inspector as an overlay after an Area AI drag without resizing or redrawing the PDF', async () => {
@@ -404,6 +404,6 @@ describe('Phase 7 in the reading workspace', () => {
     await waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
     expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body)).stream).toBe(false);
     expect(viewer.querySelector('.pdf-canvas')).toBeInTheDocument();
-    expect(pdf.visible).toHaveBeenCalledOnce();
+    expect(pdf.visible).toHaveBeenCalledTimes(2);
   });
 });

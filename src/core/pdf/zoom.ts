@@ -3,6 +3,10 @@ import type { FitMode, ViewMode } from '../../types';
 export const MIN_SCALE = 0.25;
 export const MAX_SCALE = 5;
 export const ZOOM_PRESETS = [0.25, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5] as const;
+export const DEFAULT_ZOOM_STEP_PERCENT = 2;
+export const MIN_ZOOM_STEP_PERCENT = 1;
+export const MAX_ZOOM_STEP_PERCENT = 50;
+export const ZOOM_STEP_PRESETS = [2, 5, 10, 25] as const;
 export const PAGE_GAP = 20;
 export const PAGE_GAP_COMPACT = 12;
 export const STAGE_INSET = 24;
@@ -17,12 +21,15 @@ export function clampScale(scale: number): number {
   return Number.isNaN(scale) ? 1 : Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
 }
 
-export function stepScale(scale: number, direction: 1 | -1): number {
-  const current = clampScale(scale);
-  const epsilon = 0.005;
-  return direction === 1
-    ? ZOOM_PRESETS.find((preset) => preset > current + epsilon) ?? MAX_SCALE
-    : ZOOM_PRESETS.findLast((preset) => preset < current - epsilon) ?? MIN_SCALE;
+export function clampZoomStepPercent(step?: number): number {
+  return typeof step === 'number' && Number.isFinite(step)
+    ? Math.min(MAX_ZOOM_STEP_PERCENT, Math.max(MIN_ZOOM_STEP_PERCENT, Math.round(step)))
+    : DEFAULT_ZOOM_STEP_PERCENT;
+}
+
+export function stepScale(scale: number, direction: 1 | -1, stepPercent = DEFAULT_ZOOM_STEP_PERCENT): number {
+  const step = clampZoomStepPercent(stepPercent) / 100;
+  return clampScale(Math.round((clampScale(scale) + direction * step) * 1000) / 1000);
 }
 
 export function normalizeRotation(rotation: number): number {

@@ -4,9 +4,11 @@ import { getRenderBudget } from '../../platform/runtime';
 // Matches PDF.js AnnotationMode.ENABLE_FORMS without requiring runtime enum import in mocked tests.
 const ANNOTATION_MODE_ENABLE_FORMS = 2;
 
+export const MAX_CANVAS_PIXELS = 16_777_216;
+
 export function rasterSize(width: number, height: number, dpr: number) {
   // Guard Canvas limits for unusually large PDFs while retaining native DPR for normal pages.
-  const density = Math.min(dpr, 16_384 / Math.max(width, height), Math.sqrt(33_554_432 / (width * height)));
+  const density = Math.min(dpr, 16_384 / Math.max(width, height), Math.sqrt(MAX_CANVAS_PIXELS / (width * height)));
   const pixelWidth = Math.max(1, Math.round(width * density));
   const pixelHeight = Math.max(1, Math.round(height * density));
   return { pixelWidth, pixelHeight, scaleX: pixelWidth / width, scaleY: pixelHeight / height };
@@ -24,6 +26,7 @@ export function renderBitmap(
   );
   canvas.width = pixelWidth;
   canvas.height = pixelHeight;
+  canvas.getContext('2d', { alpha: false });
   return page.render({
     canvas,
     viewport,

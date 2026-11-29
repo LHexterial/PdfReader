@@ -1,12 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { Columns2, FileText, Rows2, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
-import { useReaderStore } from '../../store/useReaderStore';
-import type { ReaderTab } from '../../store/readerState';
+import { useReaderActions, useReaderSelector } from '../../store/useReaderStore';
+import type { OpenDocument, WindowPreferencesPatch } from '../../store/readerState';
 import { countLeaves, findLeaf, MAX_SPLIT_RATIO, MAX_WINDOWS, MIN_SPLIT_RATIO } from '../../store/windowTree';
 import type { ViewportAnchor, WindowLeaf, WindowNode, WindowSplit } from '../../store/windowTree';
 import { IconButton } from '../layout/controls';
+import { isSplitResizing, setSplitResizing } from './scrollActivity';
 
 const PdfViewer = lazy(() => import('./PdfViewer').then(({ PdfViewer }) => ({ default: PdfViewer })));
 
@@ -15,10 +16,26 @@ interface ViewerChrome {
   onImmersiveTap?: () => void;
 }
 
-export function SplitWorkspace({ immersive, onImmersiveTap }: ViewerChrome) {
-  const { state, resizeSplit } = useReaderStore();
+function sameLayout(a: WindowNode | null, b: WindowNode | null): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.id !== b.id) return false;
+  if (a.kind === 'leaf') return b.kind === 'leaf' && a.tabId === b.tabId;
+  return b.kind === 'split' && a.direction === b.direction && a.ratio === b.ratio
+    && sameLayout(a.first, b.first) && sameLayout(a.second, b.second);
+}
+
+export const SplitWorkspace = memo(function SplitWorkspace({ immersive, onImmersiveTap }: ViewerChrome) {
+  const { resizeSplit } = useReaderActions();
   const { compactTouchUi } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
-  const { windowTree, activeWindowId, tabs } = state;
+  const windowTree = useReaderSelector(({ state }) => state.windowTree, sameLayout);
+  const activeWindowId = useReaderSelector(({ state }) => state.activeWindowId);
+  const tabs = useReaderSelector(({ state }) => state.tabs, (a, b) => a === b || (
+    a.length === b.length && a.every((tab, index) => {
+      const next = b[index];
+      return tab.tabId === next.tabId && tab.runtime === next.runtime
+        && tab.docMeta.name === next.docMeta.name && tab.docMeta.numPages === next.docMeta.numPages;
+    })
+  ));
   if (!windowTree) return null;
   const leafCount = countLeaves(windowTree);
 
@@ -35,8 +52,9 @@ export function SplitWorkspace({ immersive, onImmersiveTap }: ViewerChrome) {
       </div>;
     }
     const tab = tabs.find(({ tabId }) => tabId === node.tabId);
-    return tab && <Pane key={node.id} leaf={node} tab={tab} isActive={node.id === activeWindowId}
-      showWinbar={showWinbar} splitDisabled={leafCount >= MAX_WINDOWS} immersive={immersive}
+    return tab && <Pane key={node.id} leaf={node} runtime={tab.runtime} docName={tab.docMeta.name}
+      numPages={tab.docMeta.numPages} isActive={node.id === activeWindowId}
+      showWinbar={showWinbar} splitDisabled={leafCount >= MAX_WINDOWS} windowCount={leafCount} immersive={immersive}
       onImmersiveTap={onImmersiveTap} />;
   }
 
@@ -45,52 +63,66 @@ export function SplitWorkspace({ immersive, onImmersiveTap }: ViewerChrome) {
     return leaf ? renderNode(leaf, false) : null;
   }
   return <div className="split-workspace">{renderNode(windowTree, true)}</div>;
-}
+});
 
-function Pane({ leaf, tab, isActive, showWinbar, splitDisabled, immersive, onImmersiveTap }: ViewerChrome & {
+const Pane = memo(function Pane({
+  leaf, runtime, docName, numPages, isActive, showWinbar, splitDisabled, windowCount, immersive, onImmersiveTap,
+}: ViewerChrome & {
   leaf: WindowLeaf;
-  tab: ReaderTab;
+  runtime: OpenDocument | null;
+  docName: string;
+  numPages: number;
   isActive: boolean;
   showWinbar: boolean;
   splitDisabled: boolean;
+  windowCount: number;
 }) {
   const { t } = useI18n();
   const {
-    state: { tabs }, hydrateTab, focusWindow, splitWindow, closeWindow,
+    hydrateTab, focusWindow, splitWindow, closeWindow,
     setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences, reportViewport,
-  } = useReaderStore();
-  const { id, tabId, effectiveScale, fitMode, rotation, viewMode, doublePageCover, currentPage, navigation, viewport } = leaf;
+  } = useReaderActions();
+  const openTabCount = useReaderSelector(({ state }) => state.tabs.length);
+  const liveLeaf = useReaderSelector(({ state }) => {
+    const current = findLeaf(state.windowTree, leaf.id);
+    return current?.tabId === leaf.tabId ? current : leaf;
+  });
+  const { id, tabId, effectiveScale, fitMode, rotation, viewMode, doublePageCover, currentPage, navigation, viewport } = liveLeaf;
+  const windowState = useMemo(() => ({
+    preferences: { scale: effectiveScale, fitMode, rotation, viewMode, doublePageCover },
+    currentPage, navigation, viewport,
+  }), [effectiveScale, fitMode, rotation, viewMode, doublePageCover, currentPage, navigation, viewport]);
   const focus = useCallback(() => {
     if (!isActive) focusWindow(id);
   }, [isActive, focusWindow, id]);
   const visiblePage = useCallback((page: number) => setWindowVisiblePage(id, page), [setWindowVisiblePage, id]);
   const effectiveScaleChanged = useCallback((scale: number) => setWindowEffectiveScale(id, scale),
     [setWindowEffectiveScale, id]);
+  const patchPreferences = useCallback((patch: WindowPreferencesPatch) => setWindowPreferences(id, patch),
+    [setWindowPreferences, id]);
   const publishViewport = useCallback((anchor: ViewportAnchor) => reportViewport(id, tabId, anchor),
     [reportViewport, id, tabId]);
 
   useEffect(() => {
-    if (!tab.runtime) void hydrateTab(tabId);
-  }, [hydrateTab, tab.runtime, tabId]);
+    if (!runtime) void hydrateTab(tabId);
+  }, [hydrateTab, runtime, tabId]);
 
   const wait = <div className="viewer-wait" aria-busy="true" />;
   const viewer = <Suspense fallback={wait}>
-    {tab.runtime ? <PdfViewer key={`${id}:${tab.runtime.instance}`} opened={tab.runtime}
-      windowId={id} tabId={tabId} openTabCount={tabs.length} isActiveWindow={isActive}
-      windowState={{ preferences: { scale: effectiveScale, fitMode, rotation, viewMode, doublePageCover },
-        currentPage, navigation, viewport }}
+    {runtime ? <PdfViewer key={`${id}:${runtime.instance}`} opened={runtime}
+      windowId={id} tabId={tabId} openTabCount={openTabCount} windowCount={windowCount} isActiveWindow={isActive}
+      windowState={windowState}
       onFocusWindow={focus} onVisiblePage={visiblePage} onEffectiveScale={effectiveScaleChanged}
-      onPreferencesPatch={(patch) => setWindowPreferences(id, patch)} onReportViewport={publishViewport}
+      onPreferencesPatch={patchPreferences} onReportViewport={publishViewport}
       immersive={immersive} onImmersiveTap={onImmersiveTap} /> : wait}
   </Suspense>;
 
   if (!showWinbar) return viewer;
-  const { name, numPages } = tab.docMeta;
   return <section className="window-pane" data-window-id={id} data-active={isActive || undefined}
-    aria-label={t('windows.paneAria', { name })}
-    onPointerDownCapture={focus} onClickCapture={focus} onFocus={focus} onWheelCapture={focus}>
+    aria-label={t('windows.paneAria', { name: docName })}
+    onPointerDownCapture={focus} onClickCapture={focus} onFocus={focus}>
     <div className="window-winbar">
-      <span className="window-document" title={name}><FileText aria-hidden="true" /><span>{name}</span></span>
+      <span className="window-document" title={docName}><FileText aria-hidden="true" /><span>{docName}</span></span>
       <span className="window-page">{currentPage} / {numPages}</span>
       <div className="window-actions">
         <IconButton label={t('windows.splitVertical')} disabled={splitDisabled}
@@ -102,13 +134,13 @@ function Pane({ leaf, tab, isActive, showWinbar, splitDisabled, immersive, onImm
     </div>
     {viewer}
   </section>;
-}
+});
 
 function SplitDivider({ node, resizeSplit }: { node: WindowSplit; resizeSplit: (id: string, ratio: number) => void }) {
   const { t } = useI18n();
   const vertical = node.direction === 'vertical';
-  const stopDrag = useRef<() => void>(undefined);
-  useEffect(() => () => stopDrag.current?.(), []);
+  const stopDrag = useRef<(commit: boolean) => void>(undefined);
+  useLayoutEffect(() => () => stopDrag.current?.(false), []);
 
   return <div className="split-divider" role="separator" tabIndex={0}
     aria-orientation={node.direction} aria-label={t('windows.resizeSplit')}
@@ -117,9 +149,13 @@ function SplitDivider({ node, resizeSplit }: { node: WindowSplit; resizeSplit: (
     onPointerDown={(event) => {
       const divider = event.currentTarget;
       const split = divider.parentElement;
-      if (event.button !== 0 || !split || stopDrag.current) return;
+      if (event.button !== 0 || !split || stopDrag.current || isSplitResizing()) return;
       event.preventDefault();
       divider.focus({ preventScroll: true });
+      const firstChild = divider.previousElementSibling as HTMLElement | null;
+      const secondChild = divider.nextElementSibling as HTMLElement | null;
+      const firstGrow = firstChild?.style.flexGrow ?? '';
+      const secondGrow = secondChild?.style.flexGrow ?? '';
       const { pointerId } = event;
       const owner = divider.ownerDocument;
       const position = (event: { clientX: number; clientY: number }) => vertical ? event.clientX : event.clientY;
@@ -128,33 +164,50 @@ function SplitDivider({ node, resizeSplit }: { node: WindowSplit; resizeSplit: (
       const handle = divider.getBoundingClientRect();
       const thickness = size(handle);
       const offset = thickness ? position(event) - start(handle) : 0;
+      const bounds = split.getBoundingClientRect();
+      const available = size(bounds) - thickness;
+      let latestRatio: number | undefined;
       const move = (event: PointerEvent) => {
-        if (event.pointerId !== pointerId) return;
-        const bounds = split.getBoundingClientRect();
-        const available = size(bounds) - thickness;
-        if (available > 0) resizeSplit(node.id, (position(event) - start(bounds) - offset) / available);
+        if (event.pointerId !== pointerId || available <= 0) return;
+        const raw = (position(event) - start(bounds) - offset) / available;
+        const ratio = Math.max(MIN_SPLIT_RATIO, Math.min(MAX_SPLIT_RATIO, raw));
+        if (firstChild) firstChild.style.flexGrow = String(ratio);
+        if (secondChild) secondChild.style.flexGrow = String(1 - ratio);
+        divider.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+        latestRatio = ratio;
       };
       const finish = (event: PointerEvent) => {
-        if (event.pointerId === pointerId) stopDrag.current?.();
+        if (event.pointerId === pointerId) stopDrag.current?.(true);
       };
-      stopDrag.current = () => {
+      const finishOnBlur = () => stopDrag.current?.(true);
+      stopDrag.current = (commit) => {
         stopDrag.current = undefined;
         delete divider.dataset.dragging;
         owner.removeEventListener('pointermove', move, true);
         owner.removeEventListener('pointerup', finish, true);
         owner.removeEventListener('pointercancel', finish, true);
         divider.removeEventListener('lostpointercapture', finish);
-        owner.defaultView?.removeEventListener('blur', cancel);
+        divider.removeEventListener('blur', finishOnBlur);
+        owner.defaultView?.removeEventListener('blur', finishOnBlur);
         if (divider.hasPointerCapture?.(pointerId)) divider.releasePointerCapture(pointerId);
+        setSplitResizing(false);
+        if (latestRatio === undefined) return;
+        if (commit) resizeSplit(node.id, latestRatio);
+        else {
+          if (firstChild) firstChild.style.flexGrow = firstGrow;
+          if (secondChild) secondChild.style.flexGrow = secondGrow;
+          divider.setAttribute('aria-valuenow', String(Math.round(node.ratio * 100)));
+        }
       };
-      const cancel = () => stopDrag.current?.();
       divider.dataset.dragging = 'true';
       owner.addEventListener('pointermove', move, true);
       owner.addEventListener('pointerup', finish, true);
       owner.addEventListener('pointercancel', finish, true);
       divider.addEventListener('lostpointercapture', finish);
-      owner.defaultView?.addEventListener('blur', cancel);
+      divider.addEventListener('blur', finishOnBlur);
+      owner.defaultView?.addEventListener('blur', finishOnBlur);
       try { divider.setPointerCapture?.(pointerId); } catch { /* Document listeners also handle uncaptured pointers. */ }
+      setSplitResizing(true);
     }}
     onDoubleClick={() => resizeSplit(node.id, 0.5)}
     onKeyDown={(event) => {

@@ -96,10 +96,13 @@ describe('Phase 9 platform runtime and canvas budget', () => {
     platform([...queries]);
     const render = vi.fn();
     const page = { render } as unknown as Parameters<typeof renderBitmap>[0];
-    const canvas = { width: 0, height: 0 } as HTMLCanvasElement;
+    const getContext = vi.fn();
+    const canvas = { width: 0, height: 0, getContext } as unknown as HTMLCanvasElement;
     const viewport = { width: 600, height: 800 } as Parameters<typeof renderBitmap>[2];
     renderBitmap(page, canvas, viewport, 4);
     expect([canvas.width, canvas.height]).toEqual([600 * dpr, 800 * dpr]);
+    expect(getContext).toHaveBeenCalledExactlyOnceWith('2d', { alpha: false });
+    expect(getContext).toHaveBeenCalledBefore(render);
     expect(render).toHaveBeenCalledWith(expect.objectContaining({ transform: [dpr, 0, 0, dpr, 0, 0] }));
   });
 });

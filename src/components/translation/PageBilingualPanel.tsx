@@ -3,12 +3,13 @@ import { ArrowUpRight } from 'lucide-react';
 import { translationSourceLabel, useI18n } from '../../i18n';
 import { isNarrowReaderViewport } from '../../platform/runtime';
 import type { OpenDocument } from '../../store/readerState';
-import { useReaderStore } from '../../store/useReaderStore';
+import { useReaderActions, useReaderSelector } from '../../store/useReaderStore';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
 
-export function PageBilingualPanel({ opened, pageNumber }: { opened: OpenDocument; pageNumber: number }) {
+export function PageBilingualPanel({ opened, pageNumber: requestedPage }: { opened: OpenDocument; pageNumber?: number }) {
   const { t, locale } = useI18n();
-  const { goToPage, setPreferences } = useReaderStore();
+  const { goToPage, setPreferences } = useReaderActions();
+  const pageNumber = useReaderSelector(({ state }) => requestedPage ?? state.currentPage);
   const store = useTranslationActions();
   const { bilingualPageKey, paragraphs, paragraphTranslations, bilingualLoading, bilingualRunning, bilingualError } =
     useTranslationState();

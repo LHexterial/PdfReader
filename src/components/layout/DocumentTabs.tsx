@@ -1,23 +1,30 @@
 import { FileText, Home, Minimize2, Plus, X } from 'lucide-react';
-import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { memo, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { useI18n } from '../../i18n';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
-import { useReaderStore } from '../../store/useReaderStore';
+import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
 import { listLeaves } from '../../store/windowTree';
 import { observeHorizontalScroll } from '../../utils/horizontalScroll';
 import { IconButton } from './controls';
 
-export function DocumentTabs({ openPicker, focusMode, onExitFocusMode }: {
+export const DocumentTabs = memo(function DocumentTabs({ openPicker, focusMode, onExitFocusMode }: {
   openPicker: () => void; focusMode?: boolean; onExitFocusMode?: () => void;
 }) {
-  const { state, switchTab, closeTab, openDesk, closeDesk } = useReaderStore();
+  const { switchTab, closeTab, openDesk, closeDesk } = useReaderActions();
   const { t } = useI18n();
-  const { tabs, activeTabId, activeWindowId, windowTree, deskOpen } = state;
   const { compactTouchUi } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
-  const otherWindowTabs = new Set(deskOpen || compactTouchUi ? [] : listLeaves(windowTree)
-    .filter(({ id }) => id !== activeWindowId).map(({ tabId }) => tabId));
+  const { activeTabId, deskOpen } = useReaderSelector(({ state }) => ({
+    activeTabId: state.activeTabId, deskOpen: state.deskOpen,
+  }), shallowEqual);
+  const tabs = useReaderSelector(({ state }) => state.tabs, (a, b) => a === b || (
+    a.length === b.length && a.every(({ tabId, docMeta }, index) => (
+      tabId === b[index].tabId && docMeta.name === b[index].docMeta.name
+    ))
+  ));
+  const otherWindowTabs = useReaderSelector(({ state }) => state.deskOpen || compactTouchUi ? []
+    : listLeaves(state.windowTree).filter(({ id }) => id !== state.activeWindowId).map(({ tabId }) => tabId), shallowEqual);
   const list = useRef<HTMLDivElement>(null);
-  const visible = tabs.length >= 2 || (tabs.length > 0 && Boolean(deskOpen || focusMode || otherWindowTabs.size));
+  const visible = tabs.length >= 2 || (tabs.length > 0 && Boolean(deskOpen || focusMode || otherWindowTabs.length));
 
   useLayoutEffect(() => {
     if (list.current) return observeHorizontalScroll(list.current);
@@ -36,7 +43,7 @@ export function DocumentTabs({ openPicker, focusMode, onExitFocusMode }: {
       <div className="document-tabs-list" ref={list} role="tablist" aria-label={t('tabs.barLabel')}>
         {tabs.map((tab) => {
           const active = !deskOpen && tab.tabId === activeTabId;
-          const inOtherWindow = otherWindowTabs.has(tab.tabId);
+          const inOtherWindow = otherWindowTabs.includes(tab.tabId);
           return (
             <div
               key={tab.tabId}
@@ -85,4 +92,4 @@ export function DocumentTabs({ openPicker, focusMode, onExitFocusMode }: {
       </div>
     </nav>
   );
-}
+});

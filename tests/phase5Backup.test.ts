@@ -8,6 +8,7 @@ import {
 } from '../src/core/storage/db';
 import { exportAnnotationsMarkdown } from '../src/core/storage/exporters';
 import { defaultTranslationSettings } from '../src/core/translation/settings';
+import { DEFAULT_PREFERENCES } from '../src/store/readerState';
 import type { AnnotationRecord, BookmarkRecord, PdfDocumentMeta, VocabEntry } from '../src/types';
 
 beforeEach(async () => {
@@ -69,6 +70,14 @@ describe('Phase 5 workspace backup & restore', () => {
     expect(() => parseWorkspaceBackup('not json')).toThrow();
     expect(() => parseWorkspaceBackup(JSON.stringify({ format: 'other', version: 1, data: {} }))).toThrow();
     expect(() => parseWorkspaceBackup(JSON.stringify({ format: 'lexipdf-workspace-backup', version: 99, data: {} }))).toThrow();
+  });
+
+  it('round-trips the zoom step preference through backup and restore', async () => {
+    await readerStorage.writePreferences({ ...DEFAULT_PREFERENCES, zoomStepPercent: 3 });
+    const backup = parseWorkspaceBackup(JSON.stringify(await createWorkspaceBackup()));
+    await readerStorage.writePreferences(DEFAULT_PREFERENCES);
+    await restoreWorkspaceBackup(backup, 'replace');
+    expect(await readerStorage.readPreferences()).toMatchObject({ zoomStepPercent: 3 });
   });
 
   it('merges by updatedAt while preserving local records and local API key, and supports full replace mode', async () => {

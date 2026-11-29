@@ -4,19 +4,31 @@ import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PdfViewer } from '../src/components/viewer/PdfViewer';
+import { isAnyPaneScrolling, isAnyPaneZooming, resetScrollActivity } from '../src/components/viewer/scrollActivity';
+import pageRenderCache from '../src/core/pdf/pageRenderCache';
+import { PAGE_GAP, STAGE_INSET } from '../src/core/pdf/zoom';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
 import type { OpenDocument } from '../src/store/readerState';
+import { ReaderContext } from '../src/store/useReaderStore';
+import type { ReaderStoreValue } from '../src/store/useReaderStore';
 import type { ReaderPreferences } from '../src/types';
 
-const controller = vi.hoisted(() => ({ store: {} as unknown }));
-vi.mock('../src/store/useReaderStore', () => ({ useReaderStore: () => controller.store }));
+const textLayer = vi.hoisted(() => ({
+  render: vi.fn<() => Promise<void>>(), update: vi.fn(), cancel: vi.fn(),
+}));
+
 vi.mock('pdfjs-dist', () => ({
   TextLayer: class {
-    constructor({ container, viewport }: { container: HTMLDivElement; viewport: { rotation: number } }) {
+    constructor(private readonly options: { container: HTMLDivElement; viewport: { rotation: number } }) {
+      const { container, viewport } = options;
       container.dataset.mainRotation = String(viewport.rotation);
     }
-    render() { return Promise.resolve(); }
-    cancel() {}
+    render() {
+      this.options.container.append(document.createElement('span'));
+      return textLayer.render();
+    }
+    update(options: unknown) { textLayer.update(options); }
+    cancel() { textLayer.cancel(); }
   },
 }));
 
@@ -41,6 +53,9 @@ class Observer {
 }
 
 beforeEach(() => {
+  textLayer.render.mockReset().mockResolvedValue(undefined);
+  textLayer.update.mockClear();
+  textLayer.cancel.mockClear();
   vi.stubGlobal('IntersectionObserver', Observer);
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -52,11 +67,19 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  resetScrollActivity();
+  pageRenderCache.clearAll();
   vi.useRealTimers();
   Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo');
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+
+function viewerWithStore(opened: OpenDocument, store: object) {
+  return <ReaderContext.Provider value={{ ...store } as ReaderStoreValue}>
+    <PdfViewer opened={opened} />
+  </ReaderContext.Provider>;
+}
 
 function openViewer(renderPage = vi.fn(() => ({ promise: Promise.resolve(), cancel: vi.fn() })), numPages = 1) {
   const store = {
@@ -70,7 +93,6 @@ function openViewer(renderPage = vi.fn(() => ({ promise: Promise.resolve(), canc
       store.state.preferences = { ...store.state.preferences, ...patch };
     }),
   };
-  controller.store = store;
   const documentProxy = {
     getPage: async () => ({
       rotate: 0,
@@ -86,19 +108,22 @@ function openViewer(renderPage = vi.fn(() => ({ promise: Promise.resolve(), canc
     docMeta: { id: 'test', name: 'test.pdf', size: 10, lastPage: 1, numPages, lastOpenedAt: 100 },
     pages: Array.from({ length: numPages }, () => ({ width: 600, height: 800, rotation: 0 })), outline: [],
   };
-  const view = render(<PdfViewer opened={opened} />);
+  const view = render(viewerWithStore(opened, store));
   return {
     reader: view.container.querySelector<HTMLElement>('.reader-scroll')!,
     page: view.container.querySelector<HTMLElement>('.pdf-page')!,
-    refresh: () => view.rerender(<PdfViewer opened={opened} />),
+    unmount: view.unmount,
+    refresh: () => view.rerender(viewerWithStore(opened, store)),
     store,
   };
 }
 
 describe('Desktop PDF interactions', () => {
-  it('anchors fine Ctrl-wheel and discrete Meta-wheel zoom at the cursor', async () => {
+  it('previews Ctrl-wheel and Meta-wheel zoom via CSS --zoom-scale with zero intermediate commits and anchors at the cursor', async () => {
     const { reader, page, refresh, store } = openViewer();
+    const stack = reader.querySelector<HTMLElement>('.page-stack')!;
     await act(async () => {});
+    Object.defineProperty(reader, 'scrollWidth', { value: 1600 });
     Object.assign(reader, {
       scrollTo: ({ left, top }: ScrollToOptions) => {
         reader.scrollLeft = left ?? reader.scrollLeft;
@@ -111,33 +136,150 @@ describe('Desktop PDF interactions', () => {
       new DOMRect(24 - reader.scrollLeft, 24 - reader.scrollTop, parseFloat(page.style.width), parseFloat(page.style.height)));
 
     const point = { clientX: 200, clientY: 300 };
-    const cursorFraction = () => {
+    const cursorFraction = (position = point) => {
       const { left, top, width, height } = page.getBoundingClientRect();
-      return { x: (point.clientX - left) / width, y: (point.clientY - top) / height };
+      return { x: (position.clientX - left) / width, y: (position.clientY - top) / height };
     };
     const before = cursorFraction();
-    expect(fireEvent.wheel(page, { ...point, deltaY: 80 })).toBe(true);
     expect(fireEvent.wheel(page, { ...point, ctrlKey: true, deltaY: 0 })).toBe(false);
     expect(store.setPreferences).not.toHaveBeenCalled();
 
     expect(fireEvent.wheel(page, { ...point, ctrlKey: true, deltaY: -10 })).toBe(false);
+    expect(store.setPreferences).not.toHaveBeenCalled();
+    expect(reader.dataset.zooming).toBe('true');
+    expect(stack.style.getPropertyValue('--zoom-scale')).toBe('1.083');
+    expect(stack.style.transform).toBe('');
+    fireEvent.keyUp(window, { key: 'Control' });
     expect(store.setPreferences).toHaveBeenLastCalledWith({ fitMode: 'manual', scale: 1.083 });
     refresh();
+    expect(reader.dataset.zooming).toBeUndefined();
+    expect(stack.style.getPropertyValue('--zoom-scale')).toBe('');
+    expect(parseFloat(page.style.width)).toBeCloseTo(649.8);
     expect(cursorFraction().x).toBeCloseTo(before.x, 6);
     expect(cursorFraction().y).toBeCloseTo(before.y, 6);
 
     expect(fireEvent.wheel(page, { ...point, metaKey: true, deltaY: -120 })).toBe(false);
-    expect(store.setPreferences).toHaveBeenLastCalledWith({ fitMode: 'manual', scale: 1.1 });
+    expect(store.setPreferences).toHaveBeenCalledTimes(1);
+    expect(stack.style.getPropertyValue('--zoom-scale')).toBe('1.103');
+    fireEvent.blur(window);
+    expect(store.setPreferences).toHaveBeenCalledTimes(2);
+    expect(store.setPreferences).toHaveBeenLastCalledWith({ fitMode: 'manual', scale: 1.103 });
     refresh();
     expect(cursorFraction().x).toBeCloseTo(before.x, 6);
     expect(cursorFraction().y).toBeCloseTo(before.y, 6);
+    expect(stack.style.transform).toBe('');
 
-    fireEvent.wheel(page, { ...point, ctrlKey: true, deltaY: -120 });
-    fireEvent.wheel(page, { ...point, ctrlKey: true, deltaY: -120 });
-    expect(store.setPreferences).toHaveBeenLastCalledWith({ fitMode: 'manual', scale: 1.5 });
+    const lastPoint = { clientX: point.clientX + 20, clientY: point.clientY + 10 };
+    const beforeBatch = cursorFraction(lastPoint);
+    act(() => {
+      fireEvent.wheel(page, { ...lastPoint, ctrlKey: true, deltaY: -120 });
+      fireEvent.wheel(page, { ...lastPoint, ctrlKey: true, deltaY: -120 });
+    });
+    expect(store.setPreferences).toHaveBeenCalledTimes(2);
+    expect(stack.style.getPropertyValue('--zoom-scale')).toBe('1.143');
+    fireEvent.keyUp(window, { key: 'Control' });
     refresh();
-    expect(cursorFraction().x).toBeCloseTo(before.x, 6);
-    expect(cursorFraction().y).toBeCloseTo(before.y, 6);
+    expect(store.setPreferences).toHaveBeenCalledTimes(3);
+    expect(store.setPreferences).toHaveBeenLastCalledWith({ fitMode: 'manual', scale: 1.143 });
+    expect(stack.style.transform).toBe('');
+    expect(cursorFraction(lastPoint).x).toBeCloseTo(beforeBatch.x, 6);
+    expect(cursorFraction(lastPoint).y).toBeCloseTo(beforeBatch.y, 6);
+  });
+
+  it.each([2, 7])('uses the configured %i%% step for Firefox line-mode wheel zoom on a centered page', async (zoomStepPercent) => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 Firefox/130.0');
+    const { reader, page, refresh, store } = openViewer();
+    const stack = reader.querySelector<HTMLElement>('.page-stack')!;
+    await act(async () => {});
+    store.setPreferences({ zoomStepPercent });
+    refresh();
+    Object.defineProperty(reader, 'scrollWidth', { get: () => reader.clientWidth });
+    const scrollTo = vi.fn(({ left = 0, top = 0 }: ScrollToOptions) => {
+      reader.scrollLeft = left;
+      reader.scrollTop = top;
+    });
+    Object.assign(reader, { scrollTo });
+    vi.spyOn(page, 'getBoundingClientRect').mockImplementation(() => {
+      const width = parseFloat(page.style.width);
+      return new DOMRect((reader.clientWidth - width) / 2 - reader.scrollLeft,
+        24 - reader.scrollTop, width, parseFloat(page.style.height));
+    });
+
+    const event = { clientX: 680, clientY: 300, ctrlKey: true, deltaMode: 1 };
+    expect(fireEvent.wheel(page, { ...event, deltaY: -3 })).toBe(false);
+    const scale = (100 + zoomStepPercent) / 100;
+    expect(reader.dataset.zooming).toBe('true');
+    expect(stack.style.getPropertyValue('--zoom-scale')).toBe(String(scale));
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ left: 0 }));
+    expect(reader.scrollLeft).toBe(0);
+    expect(isAnyPaneScrolling()).toBe(false);
+    expect(isAnyPaneZooming()).toBe(true);
+
+    fireEvent.keyUp(window, { key: 'Control' });
+    expect(store.setPreferences).toHaveBeenLastCalledWith({ fitMode: 'manual', scale });
+    refresh();
+    expect(reader.dataset.zooming).toBeUndefined();
+    expect(parseFloat(page.style.width)).toBeCloseTo(600 * scale);
+    expect(page.querySelector('.textLayer')).toHaveStyle(`--scale-factor: ${scale}`);
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ left: 0 }));
+    expect(reader.scrollLeft).toBe(0);
+    expect(page.getBoundingClientRect().left + parseFloat(page.style.width) / 2).toBe(reader.clientWidth / 2);
+    expect(isAnyPaneZooming()).toBe(false);
+
+    expect(fireEvent.wheel(page, { ...event, deltaY: 3 })).toBe(false);
+    expect(stack.style.getPropertyValue('--zoom-scale')).toBe('1');
+    fireEvent.keyUp(window, { key: 'Control' });
+    expect(store.setPreferences).toHaveBeenLastCalledWith({ fitMode: 'manual', scale: 1 });
+  });
+
+  it('clears wheel zoom activity and its timer when the viewer unmounts', async () => {
+    vi.useFakeTimers();
+    const { reader, store, unmount } = openViewer();
+    const stack = reader.querySelector<HTMLElement>('.page-stack')!;
+    await act(async () => {});
+    fireEvent.wheel(reader, { ctrlKey: true, deltaY: -120 });
+    expect(store.setPreferences).not.toHaveBeenCalled();
+    expect(reader.dataset.zooming).toBe('true');
+    expect(stack.style.getPropertyValue('--zoom-scale')).toBe('1.02');
+    expect(isAnyPaneZooming()).toBe(true);
+    unmount();
+    expect(isAnyPaneZooming()).toBe(false);
+    await act(async () => vi.advanceTimersByTimeAsync(220));
+    expect(store.setPreferences).not.toHaveBeenCalled();
+  });
+
+  it('updates the same text layer after a zoom during and after its initial render', async () => {
+    let finish!: () => void;
+    textLayer.render.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
+    const { page, refresh, store } = openViewer();
+    await act(async () => {});
+    const text = page.querySelector<HTMLElement>('.textLayer')!;
+    const span = text.querySelector('span');
+    expect(span).toBeInTheDocument();
+    expect(text.style.getPropertyValue('--scale-factor')).toBe('1');
+
+    store.setPreferences({ scale: 1.25 });
+    refresh();
+    expect(textLayer.update).not.toHaveBeenCalled();
+    expect(text.style.getPropertyValue('--scale-factor')).toBe('1.25');
+    expect(text).toHaveStyle({ width: '750px', height: '1000px' });
+    await act(async () => finish());
+    expect(textLayer.update).toHaveBeenCalledExactlyOnceWith({ viewport: expect.objectContaining({ scale: 1.25 }) });
+    expect(text.style.getPropertyValue('--scale-factor')).toBe('1.25');
+    expect(text).toHaveStyle({ width: '750px', height: '1000px' });
+    const end = text.querySelector('.end-of-content');
+    expect(end).toBeInTheDocument();
+
+    store.setPreferences({ scale: 1.5 });
+    refresh();
+    expect(textLayer.update).toHaveBeenCalledTimes(2);
+    expect(textLayer.update).toHaveBeenLastCalledWith({ viewport: expect.objectContaining({ scale: 1.5 }) });
+    expect(text.style.getPropertyValue('--scale-factor')).toBe('1.5');
+    expect(text).toHaveStyle({ width: '900px', height: '1200px' });
+    expect(text.querySelector('span')).toBe(span);
+    expect(text.querySelector('.end-of-content')).toBe(end);
+    expect(textLayer.render).toHaveBeenCalledOnce();
+    expect(textLayer.cancel).not.toHaveBeenCalled();
   });
 
   it('pans with Space and the primary button or with the middle button', async () => {
@@ -179,7 +321,7 @@ describe('Desktop PDF interactions', () => {
     expect([reader.scrollLeft, reader.scrollTop]).toEqual([130, 210]);
   });
 
-  it('retains a completed bitmap during rapid zoom and frees both canvases on deactivation', async () => {
+  it('retains a completed bitmap during rapid zoom and frees both canvases on unmount', async () => {
     vi.useFakeTimers();
     const draws: Array<{ finish: () => void; cancel: ReturnType<typeof vi.fn> }> = [];
     const renderPage = vi.fn(() => {
@@ -189,11 +331,9 @@ describe('Desktop PDF interactions', () => {
       draws.push({ finish, cancel });
       return { promise, cancel };
     });
-    const drawImage = vi.fn((source: HTMLCanvasElement) => {
-      expect([source.width, source.height]).toEqual([1200, 1600]);
-    });
+    const drawImage = vi.fn();
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D);
-    const { page, refresh, store } = openViewer(renderPage);
+    const { page, refresh, store, unmount } = openViewer(renderPage);
     const canvas = page.querySelector('canvas')!;
     const preview = page.querySelector<HTMLCanvasElement>('.pdf-canvas-preview')!;
     await act(async () => {});
@@ -207,10 +347,8 @@ describe('Desktop PDF interactions', () => {
     };
     zoom(1.1);
     expect([canvas.width, canvas.height]).toEqual([1200, 1600]);
-    expect([preview.width, preview.height]).toEqual([1200, 1600]);
-    expect(drawImage).toHaveBeenCalledWith(canvas, 0, 0);
-    expect(canvas).toHaveAttribute('data-rendering', 'true');
-    expect(preview).not.toHaveAttribute('hidden');
+    expect([preview.width, preview.height]).toEqual([0, 0]);
+    expect(preview).toHaveAttribute('hidden');
     await act(async () => vi.advanceTimersByTimeAsync(40));
     zoom(1.25);
     await act(async () => vi.advanceTimersByTimeAsync(40));
@@ -218,24 +356,27 @@ describe('Desktop PDF interactions', () => {
     expect([canvas.width, canvas.height]).toEqual([1200, 1600]);
     await act(async () => vi.advanceTimersByTimeAsync(20));
     expect(renderPage).toHaveBeenCalledTimes(2);
-    expect([canvas.width, canvas.height]).toEqual([1500, 2000]);
-    expect(preview).not.toHaveAttribute('hidden');
+    expect([canvas.width, canvas.height]).toEqual([1200, 1600]);
+    expect([preview.width, preview.height]).toEqual([1500, 2000]);
+    expect(preview).toHaveAttribute('hidden');
 
     zoom(1.5);
     expect(draws[1].cancel).toHaveBeenCalledOnce();
-    expect([canvas.width, canvas.height]).toEqual([1500, 2000]);
+    expect([preview.width, preview.height]).toEqual([0, 0]);
     await act(async () => draws[1].finish());
-    expect(drawImage).toHaveBeenCalledTimes(1);
-    expect(canvas).toHaveAttribute('data-rendering', 'true');
+    expect(page.querySelector('canvas')).toBe(canvas);
     await act(async () => vi.advanceTimersByTimeAsync(60));
     await act(async () => draws[2].finish());
-    expect([canvas.width, canvas.height]).toEqual([1800, 2400]);
-    expect(canvas).not.toHaveAttribute('data-rendering');
-    expect(preview).toHaveAttribute('hidden');
-    expect([preview.width, preview.height]).toEqual([0, 0]);
+    expect(page.querySelector('canvas')).toBe(preview);
+    expect(preview).toHaveClass('pdf-canvas');
+    expect(preview).not.toHaveAttribute('hidden');
+    expect([preview.width, preview.height]).toEqual([1800, 2400]);
+    expect(canvas).toHaveClass('pdf-canvas-preview');
+    expect(canvas).toHaveAttribute('hidden');
+    expect([canvas.width, canvas.height]).toEqual([0, 0]);
+    expect(drawImage).not.toHaveBeenCalled();
 
-    act(() => Observer.latest.emit([[page, false]]));
-    expect(page.querySelector('canvas')).toBeNull();
+    unmount();
     expect([canvas.width, canvas.height, preview.width, preview.height]).toEqual([0, 0, 0, 0]);
   });
 });
@@ -260,7 +401,8 @@ describe('PDF page virtualization', () => {
     expect(rows()).toEqual([[1], [2], [3], [4], [5]]);
   });
 
-  it('keeps exact mixed-size placeholders and frees cancelled offscreen Canvas buffers', async () => {
+  it('keeps exact mixed-size placeholders and retains offscreen canvases within the pool limit', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(350);
     const pages = Array.from({ length: 6 }, (_, index) => ({
       width: 600 + index * 10.5,
       height: 800 - index * 22.25,
@@ -300,9 +442,7 @@ describe('PDF page virtualization', () => {
       setEffectiveScale: vi.fn(),
       setVisiblePage: vi.fn(),
     };
-    controller.store = store;
-
-    const { container, rerender } = render(<PdfViewer opened={opened} />);
+    const { container, rerender, unmount } = render(viewerWithStore(opened, store));
     const slots = Array.from(container.querySelectorAll<HTMLElement>('[data-page-number]'));
     expect(slots).toHaveLength(6);
     expect(Observer.latest.options.rootMargin).toBe('800px 0px');
@@ -313,23 +453,28 @@ describe('PDF page virtualization', () => {
     expect(slots[4]).toHaveStyle({ width: '642px', height: '711px' });
     expect(slots[4].querySelector('canvas')).toBeNull();
 
-    vi.spyOn(slots[4], 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 40, 642, 711));
-    fireEvent.wheel(container.querySelector('.reader-scroll')!);
+    const reader = container.querySelector<HTMLElement>('.reader-scroll')!;
+    reader.scrollTop = STAGE_INSET + pages.slice(0, 4).reduce((top, page) => top + page.height + PAGE_GAP, 0) + 160;
+    fireEvent.wheel(reader);
     act(() => Observer.latest.emit([[slots[0], false], [slots[4], true]]));
     await waitFor(() => expect(renderPage).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(store.setVisiblePage).toHaveBeenCalledWith(5));
-    expect(cancelTasks[0]).toHaveBeenCalledOnce();
-    expect([firstCanvas.width, firstCanvas.height]).toEqual([0, 0]);
+    expect(cancelTasks[0]).not.toHaveBeenCalled();
+    expect(slots[0].querySelector('canvas')).toBe(firstCanvas);
+    expect(slots[0].querySelector('.textLayer')).toBeNull();
     expect(slots[0]).toHaveStyle({ width: '600px', height: '800px' });
     const fifthCanvas = slots[4].querySelector('canvas')!;
     expect([fifthCanvas.width, fifthCanvas.height]).toEqual([1284, 1422]);
 
     store.state.preferences = { ...store.state.preferences, rotation: 90, scale: 1.25 };
-    rerender(<PdfViewer opened={opened} />);
-    await waitFor(() => expect(renderPage).toHaveBeenCalledTimes(3));
+    rerender(viewerWithStore(opened, store));
+    await waitFor(() => expect(renderPage).toHaveBeenCalledTimes(4));
+    expect(cancelTasks[0]).toHaveBeenCalledOnce();
     expect(cancelTasks[1]).toHaveBeenCalledOnce();
     expect(slots[4]).toHaveStyle({ width: '888.75px', height: '802.5px' });
     expect(slots[4].querySelector('.textLayer')).toHaveAttribute('data-main-rotation', '90');
     expect([fifthCanvas.width, fifthCanvas.height]).toEqual([1778, 1605]);
+    unmount();
+    expect([firstCanvas.width, firstCanvas.height, fifthCanvas.width, fifthCanvas.height]).toEqual([0, 0, 0, 0]);
   });
 });

@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { groupMatches } from '../../core/pdf/search';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
 import {
-  clampScale, fitScale, PAGE_GAP, PAGE_GAP_COMPACT, pageRowLength, rotateDimensions,
+  clampScale, DEFAULT_ZOOM_STEP_PERCENT, fitScale, PAGE_GAP, PAGE_GAP_COMPACT, pageRowLength, rotateDimensions,
   STAGE_INSET, STAGE_INSET_COMPACT, stepScale,
 } from '../../core/pdf/zoom';
 import { useI18n } from '../../i18n';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
 import { useAnnotationActions } from '../../store/useAnnotationStore';
-import { useReaderStore } from '../../store/useReaderStore';
+import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
 import { useOptionalTranslationActions } from '../../store/useTranslationStore';
 import { clampPage } from '../../store/readerState';
 import type { NavigationState, OpenDocument, WindowPreferencesPatch } from '../../store/readerState';
@@ -20,6 +20,11 @@ import { resolveDarkPaperMode } from '../../utils/darkPaperMode';
 import { intersectionArea, mostVisiblePage, viewportBounds } from './geometry';
 import type { Bounds } from './geometry';
 import { PdfPage } from './PdfPage';
+import {
+  clearPaneScrolling, clearPaneZooming, isPaneScrolling, isPaneZooming, isSplitResizing,
+  markPaneScrolling, markPaneZooming, setLiveZoomScale, subscribeScrollActivity, subscribeSplitResizing,
+} from './scrollActivity';
+import { createSmoothWheelController } from './smoothWheel';
 import { useHandPan } from './useHandPan';
 import { usePageWarmup } from './usePageWarmup';
 import { useTouchGestures, zoomScrollOffset } from './useTouchGestures';
@@ -29,6 +34,15 @@ export { buildWarmupOrder } from './usePageWarmup';
 
 const darkPaperStyles = { invert: 'night', dim: 'dim', white: 'white' } as const;
 const noSearchMatches = [] as const;
+const VISIBLE_MARGIN = 120;
+export const SCROLL_IDLE_MS = 220;
+export const ZOOM_IDLE_MS = 140;
+
+export function canvasKeepAliveLimit(windowCount: number, compactTouchUi: boolean): number {
+  if (compactTouchUi) return 4;
+  if (windowCount <= 1) return 10;
+  return windowCount === 2 ? 8 : 6;
+}
 
 function scrollBehavior(): ScrollBehavior {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
@@ -58,9 +72,27 @@ function pageBounds(row: RowMetrics, page: PageMetrics, width: number, topInset:
   return { left, right: left + page.width, top, bottom: top + page.height };
 }
 
+function firstIntersectingRow(rows: RowMetrics[], top: number) {
+  let start = 0;
+  let end = rows.length;
+  while (start < end) {
+    const middle = (start + end) >>> 1;
+    if (rows[middle].bottom <= top) start = middle + 1;
+    else end = middle;
+  }
+  return start;
+}
+
+function samePages(previous: ReadonlySet<number>, next: ReadonlySet<number>) {
+  if (previous.size !== next.size) return false;
+  for (const page of next) if (!previous.has(page)) return false;
+  return true;
+}
+
 interface PdfViewerProps {
   opened: OpenDocument;
   openTabCount?: number;
+  windowCount?: number;
   immersive?: boolean;
   onImmersiveTap?: () => void;
   windowId?: string;
@@ -80,30 +112,49 @@ interface PdfViewerProps {
   onReportViewport?: (anchor: ViewportAnchor) => void;
 }
 
-export function PdfViewer({
-  opened, openTabCount = 1, immersive, onImmersiveTap, windowId, tabId: viewerTabId, isActiveWindow, windowState,
+export const PdfViewer = memo(function PdfViewer({
+  opened, openTabCount = 1, windowCount = 1, immersive, onImmersiveTap, windowId, tabId: viewerTabId, isActiveWindow, windowState,
   onFocusWindow, onVisiblePage, onEffectiveScale, onPreferencesPatch, onReportViewport,
 }: PdfViewerProps) {
   const {
-    state, setVisiblePage, setEffectiveScale, setPreferences, reportViewport, getWindowViewport, focusWindow,
-    setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
-  } = useReaderStore();
-  const { deskOpen } = state;
-  const id = windowId ?? state.activeWindowId ?? undefined;
-  const leaf = id ? findLeaf(state.windowTree, id) : undefined;
-  const tabId = viewerTabId ?? windowState?.tabId ?? leaf?.tabId ?? state.activeTabId ?? undefined;
-  const tab = state.tabs?.find((item) => item.tabId === tabId);
-  const leafView = windowId && leaf ? {
-    scale: leaf.effectiveScale, fitMode: leaf.fitMode, rotation: leaf.rotation,
-    viewMode: leaf.viewMode, doublePageCover: leaf.doublePageCover,
-  } : undefined;
-  const preferences = { ...state.preferences, ...leafView, ...windowState?.preferences };
-  const navigation = windowState?.navigation ?? leaf?.navigation ?? state.navigation;
-  const currentPage = windowState?.currentPage ?? leaf?.currentPage ?? state.currentPage;
-  const savedViewport = windowState?.viewport ?? (leaf ? leaf.viewport : tab?.viewport);
-  const { searchMatches, activeMatchIndex } = tab?.search ?? state;
-  const activeWindow = isActiveWindow ?? (!id || id === state.activeWindowId);
-  const visibleMatches = activeWindow ? searchMatches : noSearchMatches;
+    setVisiblePage, setEffectiveScale, setPreferences, reportViewport, getWindowViewport, registerViewportReader,
+    focusWindow, setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
+  } = useReaderActions();
+  const {
+    deskOpen, id, tabId, activeWindow, navigation, currentPage, savedViewport, visibleMatches, activeMatchIndex,
+    paper, fitMode, rotation, viewMode, doublePageCover, zoomStepPercent, scale: preferredScale,
+  } = useReaderSelector(({ state }) => {
+    const id = windowId ?? state.activeWindowId ?? undefined;
+    const leaf = id ? findLeaf(state.windowTree, id) : undefined;
+    const tabId = viewerTabId ?? windowState?.tabId ?? leaf?.tabId ?? state.activeTabId ?? undefined;
+    const activeWindow = isActiveWindow ?? (!id || id === state.activeWindowId);
+    const tab = activeWindow || !leaf ? state.tabs?.find((item) => item.tabId === tabId) : undefined;
+    const search = tab?.search ?? state;
+    const panePreferences = windowState?.preferences;
+    const leafView = windowId ? leaf : undefined;
+    const { preferences } = state;
+    const theme = panePreferences?.theme ?? preferences.theme;
+    const paper = theme === 'dark' ? darkPaperStyles[resolveDarkPaperMode({
+      darkPaperMode: panePreferences?.darkPaperMode ?? preferences.darkPaperMode,
+      darkPdfInvert: panePreferences?.darkPdfInvert ?? preferences.darkPdfInvert,
+    })] : theme;
+    const cover = panePreferences?.doublePageCover ?? leafView?.doublePageCover ?? preferences.doublePageCover;
+    return {
+      deskOpen: state.deskOpen, id, tabId, activeWindow,
+      navigation: windowState?.navigation ?? leaf?.navigation ?? state.navigation,
+      currentPage: windowState?.currentPage ?? leaf?.currentPage ?? state.currentPage,
+      savedViewport: windowState?.viewport ?? (leaf ? leaf.viewport : tab?.viewport),
+      visibleMatches: activeWindow ? search.searchMatches : noSearchMatches,
+      activeMatchIndex: activeWindow ? search.activeMatchIndex : -1,
+      paper,
+      zoomStepPercent: preferences.zoomStepPercent ?? DEFAULT_ZOOM_STEP_PERCENT,
+      scale: panePreferences?.scale ?? leafView?.effectiveScale ?? preferences.scale,
+      fitMode: panePreferences?.fitMode ?? leafView?.fitMode ?? preferences.fitMode,
+      rotation: panePreferences?.rotation ?? leafView?.rotation ?? preferences.rotation,
+      viewMode: panePreferences?.viewMode ?? leafView?.viewMode ?? preferences.viewMode,
+      doublePageCover: cover,
+    };
+  }, shallowEqual);
 
   const visiblePageChanged = useCallback((page: number) => {
     if (onVisiblePage) onVisiblePage(page);
@@ -124,9 +175,10 @@ export function PdfViewer({
     if (id && onFocusWindow) onFocusWindow(id);
     else if (windowId) focusWindow?.(windowId);
   };
+  const lastViewport = useRef<ViewportAnchor>(undefined);
   const canReportViewport = Boolean(onReportViewport || (typeof reportViewport === 'function' && id && tabId));
-  const publishViewport = useCallback((node: HTMLElement, point: Pick<ViewportAnchor, 'page' | 'x' | 'y'>, signature: string) => {
-    const viewport = { ...point, scrollTop: node.scrollTop, scrollLeft: node.scrollLeft, layoutSignature: signature };
+  const publishViewport = useCallback((viewport: ViewportAnchor) => {
+    lastViewport.current = viewport;
     if (onReportViewport) onReportViewport(viewport);
     else reportViewport?.(id, tabId, viewport);
   }, [onReportViewport, reportViewport, id, tabId]);
@@ -134,17 +186,22 @@ export function PdfViewer({
   const annotations = useAnnotationActions();
   const translations = useOptionalTranslationActions();
   const { compactTouchUi, maxDpr, preloadMarginPx } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
+  const paneScrollKey = id ?? `viewer-${opened.instance}`;
+  const keepAliveLimit = canvasKeepAliveLimit(windowCount, compactTouchUi);
+  const pageCount = opened.pages.length;
   const stageInset = compactTouchUi ? STAGE_INSET_COMPACT : STAGE_INSET;
   const pageGap = compactTouchUi ? PAGE_GAP_COMPACT : PAGE_GAP;
-  const { fitMode, rotation, viewMode } = preferences;
-  const coverPage = viewMode === 'double' && Boolean(preferences.doublePageCover);
+  const coverPage = viewMode === 'double' && Boolean(doublePageCover);
   const root = useRef<HTMLDivElement>(null);
   const stack = useRef<HTMLDivElement>(null);
   const slots = useRef<HTMLElement[]>([]);
   const [view, setView] = useState({ width: 0, height: 0, topInset: 0, dpr: window.devicePixelRatio || 1 });
-  const [active, setActive] = useState<Set<number>>(() => new Set([currentPage]));
-  const [isScrolling, setIsScrolling] = useState(false);
-  const near = useRef(active);
+  const [canvasPages, setCanvasPages] = useState(() => new Set([currentPage]));
+  const [visiblePages, setVisiblePages] = useState(() => new Set<number>());
+  const keepAliveOrder = useRef<number[]>([currentPage]);
+  const canvasMembership = useRef(canvasPages);
+  const visibleMembership = useRef(visiblePages);
+  const near = useRef(new Set<number>());
   const scheduleTracking = useRef<((source: TrackingSource) => void) | undefined>(undefined);
   const markScrollActivity = useRef<(() => void) | undefined>(undefined);
   const lastNavigation = useRef<{ sequence: number; windowId?: string; tabId?: string; instance: number }>(undefined);
@@ -154,7 +211,25 @@ export function PdfViewer({
   const pendingMatch = useRef<{ id: string; behavior: ScrollBehavior } | null>(null);
   const anchor = useRef({ page: currentPage, y: 0, x: 0.5 });
   const zoomAnchor = useRef<{ element: HTMLElement; x: number; y: number; clientX: number; clientY: number } | null>(null);
-  const pendingWheelScale = useRef<number | null>(null);
+  const liveZoom = useRef<{
+    baseScale: number;
+    targetScale: number;
+    pageNumber: number;
+    element: HTMLElement | undefined;
+    fracX: number;
+    fracY: number;
+    baseScrollLeft: number;
+    baseScrollTop: number;
+    baseContentX: number;
+    baseContentY: number;
+    startClientX: number;
+    startClientY: number;
+    clientX: number;
+    clientY: number;
+    timer?: number;
+  } | null>(null);
+  const committedZoomScale = useRef<number | null>(null);
+  const smoothWheel = useRef<ReturnType<typeof createSmoothWheelController>>(undefined);
   const reportedPage = useRef(currentPage);
 
   const matches = useMemo(() => groupMatches(visibleMatches), [visibleMatches]);
@@ -170,13 +245,65 @@ export function PdfViewer({
     return rows;
   }, [opened.pages, viewMode, coverPage]);
   const scale = useMemo(() => fitMode === 'manual'
-    ? preferences.scale
+    ? preferredScale
     : fitScale(opened.pages, {
       width: view.width - stageInset * 2,
       height: view.height - stageInset * 2,
     }, fitMode, viewMode, rotation, pageGap, coverPage), [
-    fitMode, preferences.scale, opened.pages, view.width, view.height, viewMode, rotation, coverPage, stageInset, pageGap,
+    fitMode, preferredScale, opened.pages, view.width, view.height, viewMode, rotation, coverPage, stageInset, pageGap,
   ]);
+  const baseLayout = useMemo(() => {
+    const rowTopBase: number[] = [];
+    const byPage: Array<{
+      rowIndex: number;
+      colIndex: number;
+      baseWidth: number;
+      baseHeight: number;
+      baseLeftOffset: number;
+      rowBaseWidth: number;
+      rowGapCount: number;
+    }> = [];
+    let cumHeight = 0;
+    let maxSingleWidth = 0;
+    let maxDoubleWidth = 0;
+    rows.forEach((row, rowIndex) => {
+      rowTopBase[rowIndex] = cumHeight;
+      let leftBase = 0;
+      let heightBase = 0;
+      row.forEach(({ geometry, number }, colIndex) => {
+        const rotated = rotateDimensions(geometry, rotation);
+        byPage[number - 1] = {
+          rowIndex, colIndex,
+          baseWidth: rotated.width, baseHeight: rotated.height,
+          baseLeftOffset: leftBase,
+          rowBaseWidth: 0, rowGapCount: row.length - 1,
+        };
+        leftBase += rotated.width;
+        heightBase = Math.max(heightBase, rotated.height);
+      });
+      for (const { number } of row) byPage[number - 1].rowBaseWidth = leftBase;
+      if (row.length > 1) maxDoubleWidth = Math.max(maxDoubleWidth, leftBase);
+      else maxSingleWidth = Math.max(maxSingleWidth, leftBase);
+      cumHeight += heightBase;
+    });
+    return { rowTopBase, byPage, maxSingleWidth, maxDoubleWidth };
+  }, [rows, rotation]);
+
+  const pageBoxAtScale = useCallback((pageNumber: number, targetScale: number, clientWidth: number, topInset: number) => {
+    const info = baseLayout.byPage[pageNumber - 1];
+    if (!info) return null;
+    const maxContentW = Math.max(
+      baseLayout.maxSingleWidth * targetScale,
+      baseLayout.maxDoubleWidth > 0 ? baseLayout.maxDoubleWidth * targetScale + pageGap : 0,
+    ) + stageInset * 2;
+    const contentW = Math.max(clientWidth, maxContentW);
+    const rowW = info.rowBaseWidth * targetScale + info.rowGapCount * pageGap;
+    const width = info.baseWidth * targetScale;
+    const height = info.baseHeight * targetScale;
+    const left = (contentW - rowW) / 2 + info.baseLeftOffset * targetScale + info.colIndex * pageGap;
+    const top = topInset + stageInset + baseLayout.rowTopBase[info.rowIndex] * targetScale + info.rowIndex * pageGap;
+    return { left, top, width, height, contentW };
+  }, [baseLayout, pageGap, stageInset]);
 
   const metrics = useMemo(() => {
     let top = stageInset;
@@ -206,6 +333,61 @@ export function PdfViewer({
     renderLayout.current = { metrics, view };
   }, [metrics, view]);
 
+  const updatePageSets = useEffectEvent((nearTouches?: number[]) => {
+    const node = root.current;
+    if (!node) return;
+    const busy = isPaneScrolling(paneScrollKey) || isPaneZooming(paneScrollKey);
+    if (busy && !nearTouches?.length) return;
+    for (const page of near.current) {
+      if (page < 1 || page > pageCount) near.current.delete(page);
+    }
+
+    const touched = new Set<number>();
+    for (const page of nearTouches ?? []) if (near.current.has(page)) touched.add(page);
+    if (!busy) {
+      const visible = new Set<number>();
+      const { clientHeight } = node;
+      const { rowMetrics } = metrics;
+      if (!deskOpen && clientHeight) {
+        const top = node.scrollTop - view.topInset - VISIBLE_MARGIN;
+        const bottom = top + clientHeight + 2 * VISIBLE_MARGIN;
+        for (let index = firstIntersectingRow(rowMetrics, top);
+          index < rowMetrics.length && rowMetrics[index].top < bottom; index++) {
+          const row = rowMetrics[index];
+          for (const page of row.pages) {
+            const pageTop = row.top + page.topOffset;
+            if (pageTop < bottom && pageTop + page.height > top) visible.add(page.number);
+          }
+        }
+      }
+      if (!deskOpen && !visible.size) for (const page of near.current) visible.add(page);
+      if (!samePages(visibleMembership.current, visible)) {
+        visibleMembership.current = visible;
+        setVisiblePages(visible);
+      }
+      for (const page of visible) {
+        touched.delete(page);
+        touched.add(page);
+      }
+    }
+
+    const order = keepAliveOrder.current.filter((page) => !touched.has(page)
+      && (busy || (page >= 1 && page <= pageCount)));
+    for (const page of touched) order.push(page);
+    const canvases = new Set(order);
+    if (!busy) {
+      for (const page of order) {
+        if (canvases.size <= keepAliveLimit) break;
+        if (!near.current.has(page) && !visibleMembership.current.has(page)) canvases.delete(page);
+      }
+    }
+    keepAliveOrder.current = busy ? order : order.filter((page) => canvases.has(page));
+    if (!samePages(canvasMembership.current, canvases)) {
+      canvasMembership.current = canvases;
+      setCanvasPages(canvases);
+    }
+  });
+
   const getRenderPriority = useCallback((number: number) => {
     const node = root.current;
     const { metrics, view } = renderLayout.current;
@@ -220,38 +402,30 @@ export function PdfViewer({
     return Math.min(10, 1 + Math.abs(number - reportedPage.current));
   }, []);
 
-  function gestureZoom(zoom: GestureZoom, from: { x: number; y: number }, to: typeof from) {
-    const hit = document.elementFromPoint?.(from.x, from.y)?.closest<HTMLElement>('.pdf-page');
+  function getZoomAnchor(clientX: number, clientY: number) {
+    const hit = document.elementFromPoint?.(clientX, clientY)?.closest<HTMLElement>('.pdf-page');
     const element = hit && stack.current?.contains(hit) ? hit : slots.current[reportedPage.current - 1];
     const bounds = element?.getBoundingClientRect();
-    if (bounds?.width && bounds.height) {
-      zoomAnchor.current = {
-        element, x: (from.x - bounds.left) / bounds.width, y: (from.y - bounds.top) / bounds.height,
-        clientX: to.x, clientY: to.y,
-      };
-    }
+    return bounds?.width && bounds.height
+      ? { element, x: (clientX - bounds.left) / bounds.width, y: (clientY - bounds.top) / bounds.height }
+      : null;
+  }
+
+  function gestureZoom(zoom: GestureZoom, from: { x: number; y: number }, to: typeof from) {
+    const point = getZoomAnchor(from.x, from.y);
+    zoomAnchor.current = point && { ...point, clientX: to.x, clientY: to.y };
     preferencesChanged(zoom);
   }
 
-  const releaseTracking = useCallback(() => {
+  const clearProgrammaticTracking = useCallback(() => {
     programmaticScroll.current = undefined;
     pendingMatch.current = null;
+    window.clearTimeout(guardTimer.current);
   }, []);
-  const onZoomWheel = useEffectEvent((event: WheelEvent) => {
-    if (!event.ctrlKey && !event.metaKey) return;
-    event.preventDefault();
-    if (!event.deltaY) return;
-
-    const current = pendingWheelScale.current ?? scale;
-    const nextScale = Math.abs(event.deltaY) < 40
-      ? clampScale(Math.round(current * Math.exp(-event.deltaY * 0.008) * 1000) / 1000)
-      : stepScale(current, event.deltaY < 0 ? 1 : -1);
-    if (nextScale === current) return;
-    // Wheel events can arrive in a batch before the latest scale has committed.
-    pendingWheelScale.current = nextScale;
-    const point = { x: event.clientX, y: event.clientY };
-    gestureZoom({ fitMode: 'manual', scale: nextScale }, point, point);
-  });
+  const releaseTracking = useCallback(() => {
+    smoothWheel.current?.cancel();
+    clearProgrammaticTracking();
+  }, [clearProgrammaticTracking]);
 
   useHandPan(root, !deskOpen, releaseTracking);
   useTouchGestures({
@@ -266,7 +440,13 @@ export function PdfViewer({
 
   useLayoutEffect(() => {
     const node = root.current!;
+    let measureDeferred = false;
     const measure = () => {
+      if (isSplitResizing()) {
+        measureDeferred = true;
+        return;
+      }
+      measureDeferred = false;
       const next = {
         width: node.clientWidth, height: node.clientHeight, dpr: window.devicePixelRatio || 1,
         topInset: immersive ? Number.parseFloat(getComputedStyle(node).paddingTop) || 0 : 0,
@@ -285,7 +465,12 @@ export function PdfViewer({
     trackDensity();
     const resize = new ResizeObserver(measure);
     resize.observe(node);
+    const unsubscribe = subscribeSplitResizing(() => {
+      if (isSplitResizing()) measureDeferred = true;
+      else if (measureDeferred) measure();
+    });
     return () => {
+      unsubscribe();
       density.removeEventListener('change', trackDensity);
       resize.disconnect();
     };
@@ -296,15 +481,15 @@ export function PdfViewer({
     const elements = Array.from(stack.current!.querySelectorAll<HTMLElement>('[data-page-number]'));
     slots.current = elements;
     const observer = new IntersectionObserver((entries) => {
-      if (!node.clientWidth || !node.clientHeight) return;
-      const updated = new Set(near.current);
+      const touched: number[] = [];
       for (const entry of entries) {
         const number = Number((entry.target as HTMLElement).dataset.pageNumber);
-        if (entry.isIntersecting) updated.add(number);
-        else updated.delete(number);
+        if (entry.isIntersecting) {
+          near.current.add(number);
+          touched.push(number);
+        } else near.current.delete(number);
       }
-      near.current = updated;
-      setActive(updated);
+      updatePageSets(touched);
       scheduleTracking.current?.('observer');
     }, { root: node, rootMargin: `${preloadMarginPx}px 0px` });
     for (const element of elements) observer.observe(element);
@@ -316,6 +501,7 @@ export function PdfViewer({
   }, [deskOpen, scale, view.width, view.height, effectiveScaleChanged]);
 
   const beginProgrammaticScroll = useCallback((behavior: ScrollBehavior) => {
+    smoothWheel.current?.cancel();
     programmaticScroll.current = behavior;
     if (behavior === 'smooth') markScrollActivity.current?.();
     window.clearTimeout(guardTimer.current);
@@ -346,13 +532,28 @@ export function PdfViewer({
   }, [activeWindow, beginProgrammaticScroll, stageInset]);
 
   useLayoutEffect(() => {
-    pendingWheelScale.current = null;
-  });
-
-  useLayoutEffect(() => {
     if (deskOpen || !view.width || !view.height) return;
     const node = root.current!;
+    const pageStack = stack.current;
+    const finishedLiveZoom = committedZoomScale.current !== null && Math.abs(scale - committedZoomScale.current) < 1e-6;
+    if (finishedLiveZoom) {
+      committedZoomScale.current = null;
+      delete node.dataset.zooming;
+      pageStack?.style.removeProperty('--zoom-scale');
+      setLiveZoomScale(paneScrollKey, undefined);
+    } else if (liveZoom.current && liveZoom.current.baseScale !== scale) {
+      window.clearTimeout(liveZoom.current.timer);
+      liveZoom.current = null;
+      committedZoomScale.current = null;
+      delete node.dataset.zooming;
+      pageStack?.style.removeProperty('--zoom-scale');
+      setLiveZoomScale(paneScrollKey, undefined);
+      clearPaneZooming(paneScrollKey);
+    }
     const signature = `${scale}:${rotation}:${viewMode}:${coverPage}:${view.width}:${view.height}:${stageInset}:${pageGap}:${view.topInset}`;
+    const reportCurrentViewport = () => publishViewport({
+      ...anchor.current, scrollTop: node.scrollTop, scrollLeft: node.scrollLeft, layoutSignature: signature,
+    });
     const previous = lastNavigation.current;
     const jumped = !previous || previous.sequence !== navigation.sequence
       || previous.windowId !== id || previous.tabId !== tabId || previous.instance !== opened.instance;
@@ -369,9 +570,11 @@ export function PdfViewer({
       layout.current = signature;
       pendingMatch.current = null;
       beginProgrammaticScroll('instant');
-      node.scrollTo({ left: offset.x, top: offset.y, behavior: 'instant' });
+      node.scrollTo({ left: node.scrollWidth > node.clientWidth ? offset.x : 0, top: offset.y, behavior: 'instant' });
+      if (finishedLiveZoom) clearPaneZooming(paneScrollKey);
       return;
     }
+    if (finishedLiveZoom) clearPaneZooming(paneScrollKey);
     if (!jumped && signature === layout.current) return;
     const initial = !layout.current;
     // Restructuring the split tree can remount a viewer with a more recent live position.
@@ -388,7 +591,7 @@ export function PdfViewer({
       reportedPage.current = page;
       beginProgrammaticScroll('instant');
       node.scrollTo({ top: scrollTop, left: scrollLeft, behavior: 'instant' });
-      if (canReportViewport) publishViewport(node, anchor.current, signature);
+      if (canReportViewport) reportCurrentViewport();
       return;
     }
     const point = restoredViewport
@@ -428,32 +631,150 @@ export function PdfViewer({
       behavior,
     });
     if (behavior === 'instant' && canReportViewport) {
-      publishViewport(node, anchor.current, signature);
+      reportCurrentViewport();
     }
   }, [deskOpen, activeWindow, navigation, currentPage, savedViewport, getWindowViewport, scale, rotation, viewMode, coverPage, view, opened.pages,
     opened.instance, id, tabId, beginProgrammaticScroll, onMatchReady, stageInset, pageGap, canReportViewport, publishViewport]);
 
   const dpr = Math.min(view.dpr, maxDpr);
   const hasViewport = view.width > 0 && view.height > 0;
-  const { pending, blocking, done, total, skip, cancelIdle } = usePageWarmup({
-    opened, openTabCount, scale, rotation, dpr, compactTouchUi, hasViewport,
-    deskOpen, isScrolling, currentPage, reportedPage, navigationSequence: navigation.sequence, active,
+  const { pending, blocking, done, total, skip, cancelIdle, resumeIdle } = usePageWarmup({
+    opened, openTabCount, windowCount, scale, rotation, dpr, compactTouchUi, hasViewport,
+    deskOpen, isScrolling: false, currentPage, reportedPage, navigationSequence: navigation.sequence, active: canvasPages,
   });
 
-  const track = useEffectEvent((source: TrackingSource, reportOnly = false) => {
-    const node = root.current!;
+  const clearLiveZoomDom = useCallback((node: HTMLElement | null, pageStack: HTMLElement | null) => {
+    if (node) delete node.dataset.zooming;
+    pageStack?.style.removeProperty('--zoom-scale');
+    setLiveZoomScale(paneScrollKey, undefined);
+  }, [paneScrollKey]);
+
+  const commitLiveZoom = useEffectEvent(() => {
+    const zoom = liveZoom.current;
+    if (!zoom) {
+      if (committedZoomScale.current === null) {
+        clearLiveZoomDom(root.current, stack.current);
+        clearPaneZooming(paneScrollKey);
+      }
+      return;
+    }
+    window.clearTimeout(zoom.timer);
+    liveZoom.current = null;
+    if (zoom.targetScale === zoom.baseScale && fitMode === 'manual') {
+      committedZoomScale.current = null;
+      clearLiveZoomDom(root.current, stack.current);
+      clearPaneZooming(paneScrollKey);
+      return;
+    }
+    committedZoomScale.current = zoom.targetScale;
+    zoomAnchor.current = zoom.element ? {
+      element: zoom.element, x: zoom.fracX, y: zoom.fracY, clientX: zoom.clientX, clientY: zoom.clientY,
+    } : null;
+    // Keep zooming active through the synchronous React commit so PdfPage skips button-zoom delay
+    // and starts off-main-thread rasterization immediately once PdfViewer's commit useLayoutEffect runs.
+    markPaneZooming(paneScrollKey, ZOOM_IDLE_MS);
+    preferencesChanged({ fitMode: 'manual', scale: zoom.targetScale });
+  });
+
+  const onZoomWheel = useEffectEvent((event: WheelEvent) => {
+    event.preventDefault();
+    const { deltaMode, deltaY, clientX, clientY } = event;
+    const node = root.current;
+    const pageStack = stack.current;
+    if (!deltaY || !node || !pageStack) return;
+
+    const current = liveZoom.current?.targetScale ?? scale;
+    const nextScale = deltaMode === 0 && Math.abs(deltaY) < 40
+      ? clampScale(Math.round(current * Math.exp(-deltaY * 0.008) * 1000) / 1000)
+      : stepScale(current, deltaY < 0 ? 1 : -1, zoomStepPercent);
+    if (!liveZoom.current) {
+      if (nextScale === current && fitMode === 'manual') {
+        markPaneZooming(paneScrollKey, ZOOM_IDLE_MS);
+        cancelIdle();
+        return;
+      }
+      const point = getZoomAnchor(clientX, clientY);
+      const pageNumber = Number(point?.element.dataset.pageNumber) || reportedPage.current;
+      const fracX = point?.x ?? 0.5;
+      const fracY = point?.y ?? 0;
+      const baseBox = pageBoxAtScale(pageNumber, scale, node.clientWidth, view.topInset);
+      liveZoom.current = {
+        baseScale: scale,
+        targetScale: nextScale,
+        pageNumber,
+        element: point?.element,
+        fracX,
+        fracY,
+        baseScrollLeft: node.scrollLeft,
+        baseScrollTop: node.scrollTop,
+        baseContentX: baseBox ? baseBox.left + baseBox.width * fracX : 0,
+        baseContentY: baseBox ? baseBox.top + baseBox.height * fracY : 0,
+        startClientX: clientX,
+        startClientY: clientY,
+        clientX,
+        clientY,
+      };
+    }
+
+    const zoom = liveZoom.current;
+    if (clientX !== zoom.clientX || clientY !== zoom.clientY) {
+      const prevBox = pageBoxAtScale(zoom.pageNumber, zoom.targetScale, node.clientWidth, view.topInset);
+      if (prevBox && prevBox.width > 0 && prevBox.height > 0) {
+        zoom.fracX += (clientX - zoom.clientX) / prevBox.width;
+        zoom.fracY += (clientY - zoom.clientY) / prevBox.height;
+        zoom.baseContentX = prevBox.left + prevBox.width * zoom.fracX;
+        zoom.baseContentY = prevBox.top + prevBox.height * zoom.fracY;
+        zoom.baseScrollLeft = node.scrollLeft;
+        zoom.baseScrollTop = node.scrollTop;
+        zoom.startClientX = clientX;
+        zoom.startClientY = clientY;
+      }
+    }
+    zoom.targetScale = nextScale;
+    zoom.clientX = clientX;
+    zoom.clientY = clientY;
+    node.dataset.zooming = 'true';
+    pageStack.style.setProperty('--zoom-scale', String(nextScale));
+    setLiveZoomScale(paneScrollKey, nextScale);
+
+    const nextBox = pageBoxAtScale(zoom.pageNumber, nextScale, node.clientWidth, view.topInset);
+    if (nextBox) {
+      const deltaYScroll = (nextBox.top + nextBox.height * zoom.fracY) - zoom.baseContentY - (clientY - zoom.startClientY);
+      const deltaXScroll = (nextBox.left + nextBox.width * zoom.fracX) - zoom.baseContentX - (clientX - zoom.startClientX);
+      const overflowX = nextBox.contentW > node.clientWidth || node.scrollWidth > node.clientWidth;
+      beginProgrammaticScroll('instant');
+      node.scrollTo({
+        left: overflowX ? Math.max(0, zoom.baseScrollLeft + deltaXScroll) : 0,
+        top: Math.max(0, zoom.baseScrollTop + deltaYScroll),
+        behavior: 'instant',
+      });
+    }
+
+    markPaneZooming(paneScrollKey, ZOOM_IDLE_MS + 60);
+    cancelIdle();
+    window.clearTimeout(zoom.timer);
+    zoom.timer = window.setTimeout(commitLiveZoom, ZOOM_IDLE_MS);
+  });
+  const endWheelZoom = useEffectEvent(() => commitLiveZoom());
+
+  useLayoutEffect(() => {
+    if (hasViewport) updatePageSets();
+  }, [hasViewport, metrics, view, navigation.sequence, pageCount, keepAliveLimit, deskOpen]);
+
+  const readViewport = useCallback((source: TrackingSource, onlyUnreported = false): ViewportAnchor | undefined => {
+    const node = root.current;
+    if (!node || deskOpen) return;
     const { clientWidth, clientHeight, scrollTop, scrollLeft } = node;
-    if (!clientWidth || !clientHeight || deskOpen || (reportOnly && !canReportViewport)) return;
+    if (!clientWidth || !clientHeight) return;
+    const previous = lastViewport.current;
+    // A stationary viewport may have a newer anchor from an explicit navigation or report.
+    if (onlyUnreported && previous?.scrollTop === scrollTop && previous.scrollLeft === scrollLeft
+      && previous.layoutSignature === layout.current) return;
     const viewport = { top: scrollTop, bottom: scrollTop + clientHeight, left: scrollLeft, right: scrollLeft + clientWidth };
+    const { metrics, view } = renderLayout.current;
     const width = Math.max(clientWidth, metrics.minWidth);
     const { rowMetrics, byPage } = metrics;
-    let start = 0;
-    let end = rowMetrics.length;
-    while (start < end) {
-      const middle = (start + end) >>> 1;
-      if (rowMetrics[middle].bottom + view.topInset <= viewport.top) start = middle + 1;
-      else end = middle;
-    }
+    const start = firstIntersectingRow(rowMetrics, viewport.top - view.topInset);
 
     const candidates: Array<[number, Bounds]> = [];
     for (let index = start; index < rowMetrics.length && rowMetrics[index].top + view.topInset < viewport.bottom; index++) {
@@ -473,159 +794,166 @@ export function PdfViewer({
       winner = mostVisiblePage(observed, viewportBounds(node), reportedPage.current);
     }
     const page = !programmaticScroll.current && winner ? winner : reportedPage.current;
+    const entry = byPage[page - 1];
+    if (!entry?.page.height || !entry.page.width) return;
+    const box = pageBounds(entry.row, entry.page, width, view.topInset);
+    return {
+      page,
+      y: Math.max(0, Math.min(1, (scrollTop + stageInset - box.top) / entry.page.height)),
+      x: Math.max(0, Math.min(1, (scrollLeft + clientWidth / 2 - box.left) / entry.page.width)),
+      scrollTop, scrollLeft, layoutSignature: layout.current,
+    };
+  }, [deskOpen, stageInset]);
+
+  const track = useEffectEvent((source: TrackingSource, reportOnly = false) => {
+    if (reportOnly && !canReportViewport) return;
+    const viewport = readViewport(source);
+    if (!viewport) return;
+    const { page, x, y } = viewport;
     if (!reportOnly && page !== reportedPage.current) {
       reportedPage.current = page;
       visiblePageChanged(page);
     }
-    const entry = byPage[page - 1];
-    if (entry?.page.height && entry.page.width) {
-      const box = pageBounds(entry.row, entry.page, width, view.topInset);
-      anchor.current = {
-        page,
-        y: Math.max(0, Math.min(1, (scrollTop + stageInset - box.top) / entry.page.height)),
-        x: Math.max(0, Math.min(1, (scrollLeft + clientWidth / 2 - box.left) / entry.page.width)),
-      };
-      if (canReportViewport) publishViewport(node, anchor.current, layout.current);
-    }
+    anchor.current = { page, x, y };
+    if (canReportViewport) publishViewport(viewport);
   });
+
+  const readLiveViewport = useCallback(() => {
+    if (!layout.current) return undefined;
+    const viewport = readViewport('scroll', true);
+    if (viewport) lastViewport.current = viewport;
+    return viewport;
+  }, [readViewport]);
+
+  useLayoutEffect(() => {
+    if (!id || !tabId || !registerViewportReader) return;
+    // Initial navigation restores the previous anchor before this viewer supplies a new one.
+    return registerViewportReader(id, tabId, readLiveViewport);
+  }, [id, tabId, opened.instance, readLiveViewport, registerViewportReader]);
 
   useEffect(() => {
     const node = root.current!;
     let frame: number | undefined;
     let trackingSource: TrackingSource;
-    let scrollTimer: number | undefined;
-    let wheelTimer: number | undefined;
-    let normalWheels = 0;
-    let modifierHeld = false;
-    let zoomAttached = false;
+    const isActive = () => isPaneScrolling(paneScrollKey) || isPaneZooming(paneScrollKey);
+    let active = isActive();
+    const unsubscribe = subscribeScrollActivity(() => {
+      const nextActive = isActive();
+      if (active === nextActive) return;
+      active = nextActive;
+      if (!active) {
+        updatePageSets();
+        resumeIdle();
+      }
+    });
+    if (!active) resumeIdle();
 
     function runTracking() {
       frame = undefined;
+      updatePageSets();
       track(trackingSource);
     }
     function schedule(source: TrackingSource) {
       if (frame === undefined || source === 'scroll') trackingSource = source;
       frame ??= requestAnimationFrame(runTracking);
     }
-    function stopScrolling() {
-      window.clearTimeout(scrollTimer);
-      setIsScrolling(false);
-    }
     function markScrolling() {
+      markPaneScrolling(paneScrollKey, SCROLL_IDLE_MS);
       cancelIdle();
-      setIsScrolling(true);
-      window.clearTimeout(scrollTimer);
-      scrollTimer = window.setTimeout(stopScrolling, 80);
-    }
-    const zoomWheel = (event: WheelEvent) => onZoomWheel(event);
-    function attachZoom() {
-      if (zoomAttached) return;
-      node.addEventListener('wheel', zoomWheel, { passive: false });
-      zoomAttached = true;
-    }
-    function detachZoom() {
-      if (!zoomAttached) return;
-      node.removeEventListener('wheel', zoomWheel);
-      zoomAttached = false;
-    }
-    function resetWheel() {
-      window.clearTimeout(wheelTimer);
-      normalWheels = 0;
-      attachZoom();
-    }
-    function postponeWheelReset() {
-      window.clearTimeout(wheelTimer);
-      wheelTimer = window.setTimeout(resetWheel, 180);
-    }
-    function onPassiveWheel(event: WheelEvent) {
-      if (event.ctrlKey || event.metaKey) {
-        // Capture restores the zoom listener before the pinch event bubbles.
-        resetWheel();
-        return;
-      }
-      releaseTracking();
-      normalWheels++;
-      postponeWheelReset();
-      if (normalWheels > 1) {
-        if (!modifierHeld) detachZoom();
-        markScrolling();
-      }
     }
     function onScroll() {
-      // Keep the live snapshot current even if a tab switch happens before the tracking frame.
-      track('scroll', true);
       if (programmaticScroll.current !== 'instant') markScrolling();
-      if (normalWheels) {
-        if (!modifierHeld) detachZoom();
-        postponeWheelReset();
-      }
       schedule('scroll');
     }
     function onScrollEnd() {
+      if (smoothWheel.current?.isGliding()) return;
       if (programmaticScroll.current && frame !== undefined) {
         cancelAnimationFrame(frame);
-        runTracking();
-      } else {
-        track('scroll', true);
+        frame = undefined;
       }
+      track('scroll', true);
       programmaticScroll.current = undefined;
       window.clearTimeout(guardTimer.current);
-      stopScrolling();
-      resetWheel();
-    }
-    function onPointerDown() {
-      releaseTracking();
-      stopScrolling();
-    }
-    function onModifier(event: KeyboardEvent) {
-      if (event.key !== 'Control' && event.key !== 'Meta') return;
-      modifierHeld = event.type === 'keydown' || event.ctrlKey || event.metaKey;
-      if (modifierHeld) resetWheel();
-    }
-    function onBlur() {
-      modifierHeld = false;
-      resetWheel();
+      // Clearing an active pane synchronously reconciles its page sets via the subscription.
+      if (isPaneScrolling(paneScrollKey)) clearPaneScrolling(paneScrollKey);
+      else updatePageSets();
     }
     scheduleTracking.current = schedule;
     markScrollActivity.current = markScrolling;
     node.addEventListener('scroll', onScroll, { passive: true });
     node.addEventListener('scrollend', onScrollEnd);
-    node.addEventListener('wheel', onPassiveWheel, { passive: true, capture: true });
-    attachZoom();
-    node.addEventListener('pointerdown', onPointerDown, true);
+    node.addEventListener('pointerdown', releaseTracking, true);
     node.addEventListener('keydown', releaseTracking);
-    window.addEventListener('keydown', onModifier, true);
-    window.addEventListener('keyup', onModifier, true);
-    window.addEventListener('blur', onBlur);
     return () => {
       scheduleTracking.current = undefined;
       markScrollActivity.current = undefined;
       node.removeEventListener('scroll', onScroll);
       node.removeEventListener('scrollend', onScrollEnd);
-      node.removeEventListener('wheel', onPassiveWheel, true);
-      detachZoom();
-      node.removeEventListener('pointerdown', onPointerDown, true);
+      node.removeEventListener('pointerdown', releaseTracking, true);
       node.removeEventListener('keydown', releaseTracking);
-      window.removeEventListener('keydown', onModifier, true);
-      window.removeEventListener('keyup', onModifier, true);
-      window.removeEventListener('blur', onBlur);
+      unsubscribe();
+      smoothWheel.current?.cancel();
+      if (liveZoom.current) {
+        window.clearTimeout(liveZoom.current.timer);
+        liveZoom.current = null;
+      }
+      committedZoomScale.current = null;
+      clearLiveZoomDom(node, stack.current);
+      clearPaneScrolling(paneScrollKey);
+      clearPaneZooming(paneScrollKey);
       if (frame !== undefined) cancelAnimationFrame(frame);
-      window.clearTimeout(scrollTimer);
-      window.clearTimeout(wheelTimer);
       window.clearTimeout(guardTimer.current);
     };
-  }, [releaseTracking, cancelIdle]);
+  }, [releaseTracking, cancelIdle, resumeIdle, clearLiveZoomDom, paneScrollKey, opened.instance]);
+
+  useEffect(() => {
+    const node = root.current!;
+    const wheel = createSmoothWheelController(node, { onStep: () => markScrollActivity.current?.() });
+    smoothWheel.current = wheel;
+    // Keep the wheel listener in place when pane tracking is reset.
+    function onWheel(event: WheelEvent) {
+      if (event.ctrlKey || event.metaKey) {
+        releaseTracking();
+        onZoomWheel(event);
+        return;
+      }
+      clearProgrammaticTracking();
+      if (!wheel.handleWheel(event)) {
+        wheel.cancel();
+        markScrollActivity.current?.();
+      }
+    }
+    function onKeyUp(event: KeyboardEvent) {
+      if (!event.ctrlKey && !event.metaKey) endWheelZoom();
+    }
+    function onBlur() {
+      wheel.cancel();
+      endWheelZoom();
+    }
+    node.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('keydown', wheel.cancel, true);
+    window.addEventListener('keyup', onKeyUp, true);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      wheel.cancel();
+      smoothWheel.current = undefined;
+      node.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', wheel.cancel, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [clearProgrammaticTracking, releaseTracking]);
 
   const pageRows = useMemo(() => rows.map((row) => (
     <div className="page-row" style={{ gap: pageGap }} key={row[0].number}>
       {row.map(({ number, geometry }) => {
-        const isActive = hasViewport && !pending && active.has(number);
         return <PdfPage
           key={number} doc={opened.pdfDoc} docInstance={opened.instance} documentId={opened.docMeta.id}
           geometry={geometry} number={number}
-          scale={scale} rotation={rotation} dpr={dpr} active={isActive} t={t}
-          isScrolling={isActive && isScrolling}
-          deferTextLayer={isActive && isScrolling} getRenderPriority={getRenderPriority}
+          scale={scale} rotation={rotation} dpr={dpr} t={t}
+          active={hasViewport && !pending && canvasPages.has(number)}
+          isVisible={hasViewport && !pending && (visiblePages.has(number) || activeMatch?.pageNumber === number)}
+          paneScrollKey={paneScrollKey} getRenderPriority={getRenderPriority}
           suppressMarkupAnnotations={Boolean(opened.docMeta.pdfAnnotationsSuppressed)}
           matches={matches.get(number)}
           activeMatch={activeMatch?.pageNumber === number ? activeMatch.id : null}
@@ -636,7 +964,8 @@ export function PdfViewer({
       })}
     </div>
   )), [rows, opened.pdfDoc, opened.instance, opened.docMeta.id, opened.docMeta.pdfAnnotationsSuppressed, scale, rotation, dpr,
-    hasViewport, pending, active, t, isScrolling, getRenderPriority, matches, activeMatch, onMatchReady, navigation, pageGap]);
+    hasViewport, pending, canvasPages, visiblePages, t, paneScrollKey, getRenderPriority, matches, activeMatch,
+    onMatchReady, navigation, pageGap]);
 
   return (
     <main
@@ -651,9 +980,7 @@ export function PdfViewer({
       aria-description={compactTouchUi
         ? t(onImmersiveTap ? 'mobile.readerGestures' : 'mobile.zoomGestures') : undefined}
       data-touch={compactTouchUi || undefined}
-      data-paper={preferences.theme === 'dark'
-        ? darkPaperStyles[resolveDarkPaperMode(preferences)]
-        : preferences.theme}
+      data-paper={paper}
     >
       <div
         className="page-stack"
@@ -678,4 +1005,4 @@ export function PdfViewer({
       )}
     </main>
   );
-}
+});

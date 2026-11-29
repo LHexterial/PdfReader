@@ -7,6 +7,7 @@ import { rasterSize } from '../../core/pdf/render';
 import pdfRenderScheduler from '../../core/pdf/renderScheduler';
 import { rotateDimensions } from '../../core/pdf/zoom';
 import type { OpenDocument } from '../../store/readerState';
+import { isAnyPaneScrolling, isAnyPaneZooming, isSplitResizing, subscribeScrollActivity, subscribeSplitResizing } from './scrollActivity';
 
 export function buildWarmupOrder(totalPages: number, centerPage: number, limit = totalPages): number[] {
   const lastPage = Math.floor(totalPages);
@@ -29,7 +30,7 @@ function scheduleWarmupPage(
   return pdfRenderScheduler.schedule({
     getPriority: () => priority,
     async run(signal) {
-      if (pageRenderCache.hasBitmap(key)) return;
+      if (warmupBlocked() || pageRenderCache.hasBitmap(key)) return;
       const { bitmap, width, height } = await renderPageToBitmap(
         doc, pageNumber, scale, rotation, dpr, suppressMarkupAnnotations, signal,
       );
@@ -43,9 +44,24 @@ function scheduleWarmupPage(
   });
 }
 
+function warmupBlocked() {
+  return isAnyPaneScrolling() || isAnyPaneZooming() || isSplitResizing();
+}
+
+function subscribeWarmupActivity(listener: () => void) {
+  const unsubscribeScroll = subscribeScrollActivity(listener);
+  const unsubscribeResize = subscribeSplitResizing(listener);
+  listener();
+  return () => {
+    unsubscribeScroll();
+    unsubscribeResize();
+  };
+}
+
 interface WarmupOptions {
   opened: OpenDocument;
   openTabCount?: number;
+  windowCount?: number;
   scale: number;
   rotation: number;
   dpr: number;
@@ -60,7 +76,7 @@ interface WarmupOptions {
 }
 
 export function usePageWarmup({
-  opened, openTabCount = 1, scale, rotation, dpr, compactTouchUi, hasViewport, deskOpen, isScrolling,
+  opened, openTabCount = 1, windowCount = 1, scale, rotation, dpr, compactTouchUi, hasViewport, deskOpen, isScrolling,
   currentPage, reportedPage, navigationSequence, active,
 }: WarmupOptions) {
   const { instance: docInstance, pdfDoc, pages } = opened;
@@ -73,8 +89,18 @@ export function usePageWarmup({
   const blocking = pending && hasViewport && !deskOpen;
   const initialCenter = useRef<{ instance: number; page: number } | null>(null);
   const readCurrentPage = useEffectEvent(() => currentPage);
-  const idleCleanup = useRef<(() => void) | null>(null);
-  const cancelIdle = useCallback(() => idleCleanup.current?.(), []);
+  const idleWork = useRef<{ start: () => void; stop: () => void } | null>(null);
+  const idlePaused = useRef(false);
+  const cancelIdle = useCallback(() => {
+    if (idlePaused.current) return;
+    idlePaused.current = true;
+    idleWork.current?.stop();
+  }, []);
+  const resumeIdle = useCallback(() => {
+    if (!idlePaused.current) return;
+    idlePaused.current = false;
+    idleWork.current?.start();
+  }, []);
 
   useLayoutEffect(() => {
     pageRenderCache.setBudget(budget);
@@ -85,35 +111,51 @@ export function usePageWarmup({
       initialCenter.current = { instance: docInstance, page: readCurrentPage() };
     }
     if (!blocking) return;
-    let live = true;
-    let finished = 0;
     setDone(0);
     const order = buildWarmupOrder(pages.length, initialCenter.current.page, total);
-    const jobs = order.map((pageNumber, index) => {
-      const key = { docInstance, pageNumber, scaleKey: scale.toFixed(3), rotation, dpr, suppressMarkupAnnotations };
-      const job = scheduleWarmupPage(pdfDoc, key, scale, index);
-      function finish() {
-        if (!live) return;
-        finished++;
-        if (finished === order.length) pageRenderCache.markWarmedUp(docInstance);
-        setDone(finished);
+    const remaining = new Map(order.map((pageNumber, priority) => [pageNumber, priority]));
+    let stopWork: (() => void) | undefined;
+    function stop() {
+      stopWork?.();
+      stopWork = undefined;
+    }
+    const unsubscribe = subscribeWarmupActivity(() => {
+      if (warmupBlocked()) {
+        stop();
+        return;
       }
-      void job.promise.then(finish, finish);
-      return job;
+      if (stopWork || !remaining.size) return;
+      let live = true;
+      const jobs = Array.from(remaining, ([pageNumber, priority]) => {
+        const key = { docInstance, pageNumber, scaleKey: scale.toFixed(3), rotation, dpr, suppressMarkupAnnotations };
+        const job = scheduleWarmupPage(pdfDoc, key, scale, priority);
+        function finish() {
+          if (!live) return;
+          remaining.delete(pageNumber);
+          if (!remaining.size) pageRenderCache.markWarmedUp(docInstance);
+          setDone(order.length - remaining.size);
+        }
+        void job.promise.then(finish, finish);
+        return job;
+      });
+      stopWork = () => {
+        live = false;
+        // Remove queued jobs before aborting the running jobs that free their slots.
+        for (const job of jobs.reverse()) job.cancel();
+      };
     });
     return () => {
-      live = false;
-      // Remove queued jobs before aborting the running jobs that free their slots.
-      for (const job of jobs.reverse()) job.cancel();
+      unsubscribe();
+      stop();
     };
   }, [blocking, docInstance, pdfDoc, pages.length, total, scale, rotation, dpr, suppressMarkupAnnotations]);
 
   useLayoutEffect(() => {
     if (!supported || pending || !hasViewport || deskOpen || isScrolling) return;
     const center = reportedPage.current;
-    const tabCount = Math.max(1, openTabCount);
-    const pageLimit = Math.max(12, Math.floor(budget.maxPages / tabCount));
-    const byteLimit = Math.floor(budget.maxBytes / tabCount);
+    const shareCount = Math.max(1, openTabCount, windowCount);
+    const pageLimit = Math.max(compactTouchUi ? 6 : 8, Math.floor(budget.maxPages / shareCount));
+    const byteLimit = Math.floor(budget.maxBytes / shareCount);
     const order = buildWarmupOrder(pages.length, center, pageLimit);
     const candidates: PageRenderKey[] = [];
     let bytes = 0;
@@ -127,51 +169,67 @@ export function usePageWarmup({
       candidates.push({ docInstance, pageNumber, scaleKey: scale.toFixed(3), rotation, dpr, suppressMarkupAnnotations });
     }
 
-    let live = true;
-    let next = 0;
-    let cancelCallback: (() => void) | undefined;
-    let job: ReturnType<typeof scheduleWarmupPage> | undefined;
-    function queueNext() {
-      if (!live) return;
-      while (next < candidates.length) {
-        const key = candidates[next++];
-        // Mounted pages fill their own entries through the foreground renderer.
-        if (active.has(key.pageNumber) || pageRenderCache.hasBitmap(key)) continue;
-        const run = () => {
-          if (!live) return;
-          job = scheduleWarmupPage(pdfDoc, key, scale, 100 + Math.abs(key.pageNumber - center), () => {
-            // Give the pages in this window precedence over pages from earlier windows and scales.
-            for (let index = candidates.length - 1; index >= 0; index--) pageRenderCache.getBitmap(candidates[index]);
-          });
-          void job.promise.then(queueNext, queueNext);
-        };
-        if (typeof window.requestIdleCallback === 'function') {
-          const id = window.requestIdleCallback(run);
-          cancelCallback = () => window.cancelIdleCallback?.(id);
-        } else {
-          const id = window.setTimeout(run, 150);
-          cancelCallback = () => window.clearTimeout(id);
+    let stopWork: (() => void) | undefined;
+    function start() {
+      if (stopWork || idlePaused.current || warmupBlocked()) return;
+      let live = true;
+      let next = 0;
+      let cancelCallback: (() => void) | undefined;
+      let job: ReturnType<typeof scheduleWarmupPage> | undefined;
+      function queueNext() {
+        if (!live) return;
+        while (next < candidates.length) {
+          const key = candidates[next++];
+          // Mounted pages fill their own entries through the foreground renderer.
+          if (active.has(key.pageNumber) || pageRenderCache.hasBitmap(key)) continue;
+          const run = () => {
+            if (!live) return;
+            cancelCallback = undefined;
+            job = scheduleWarmupPage(pdfDoc, key, scale, 100 + Math.abs(key.pageNumber - center), () => {
+              // Give the pages in this window precedence over pages from earlier windows and scales.
+              for (let index = candidates.length - 1; index >= 0; index--) pageRenderCache.getBitmap(candidates[index]);
+            });
+            void job.promise.then(queueNext, queueNext);
+          };
+          if (typeof window.requestIdleCallback === 'function') {
+            const id = window.requestIdleCallback(run);
+            cancelCallback = () => window.cancelIdleCallback?.(id);
+          } else {
+            const id = window.setTimeout(run, 150);
+            cancelCallback = () => window.clearTimeout(id);
+          }
+          return;
         }
-        return;
       }
+      stopWork = () => {
+        live = false;
+        cancelCallback?.();
+        job?.cancel();
+      };
+      queueNext();
     }
-    idleCleanup.current = () => {
-      live = false;
-      cancelCallback?.();
-      job?.cancel();
-    };
-    queueNext();
+    function stop() {
+      stopWork?.();
+      stopWork = undefined;
+    }
+    idleWork.current = { start, stop };
+    const unsubscribe = subscribeWarmupActivity(() => {
+      if (warmupBlocked()) stop();
+      else start();
+    });
     return () => {
-      idleCleanup.current?.();
-      idleCleanup.current = null;
+      unsubscribe();
+      stop();
+      idleWork.current = null;
     };
   }, [supported, pending, hasViewport, deskOpen, isScrolling, reportedPage, currentPage, navigationSequence,
-    docInstance, pdfDoc, pages, budget, openTabCount, scale, rotation, dpr, suppressMarkupAnnotations, active]);
+    docInstance, pdfDoc, pages, budget, openTabCount, windowCount, compactTouchUi, scale, rotation, dpr,
+    suppressMarkupAnnotations, active]);
 
   function skip() {
     pageRenderCache.markWarmedUp(docInstance);
     setDone(total);
   }
 
-  return { pending, blocking, done, total, skip, cancelIdle };
+  return { pending, blocking, done, total, skip, cancelIdle, resumeIdle };
 }

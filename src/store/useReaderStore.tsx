@@ -1,4 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  createContext, use, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState,
+  useSyncExternalStore,
+} from 'react';
 import type { ReactNode } from 'react';
 import { MAX_CACHED_PDF_SIZE, readerStorage } from '../core/storage/db';
 import { isPdfFile, readPageGeometry } from '../core/pdf/document';
@@ -62,7 +65,7 @@ function cancelRequest(request?: PdfRequest | null) {
 }
 
 function viewportKey(windowId: string, tabId: string) {
-  return JSON.stringify([windowId, tabId]);
+  return `${windowId}\0${tabId}`;
 }
 
 function destroyRuntime(runtime?: ActiveRuntime) {
@@ -91,6 +94,8 @@ function useReaderController() {
   const restoreActiveTab = useRef(false);
   const [storageStatus, setStorageStatus] = useState(false);
   const [passwordPrompt, setPasswordPrompt] = useState<PasswordPrompt | null>(null);
+  const passwordPromptRef = useRef(passwordPrompt);
+  useLayoutEffect(() => { passwordPromptRef.current = passwordPrompt; }, [passwordPrompt]);
   const [searchRequest, setSearchRequest] = useState(0);
   const budget = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
   const mobile = useSyncExternalStore(subscribeRuntimeViewport, isMobileViewport);
@@ -100,18 +105,35 @@ function useReaderController() {
   const pending = useRef<PdfRequest | null>(null);
   const backgroundLoads = useRef(new Map<string, PdfRequest & { result: Promise<boolean> }>());
   const liveViewportsRef = useRef(new Map<string, ViewportAnchor>());
+  const viewportReaders = useRef(new Map<string, { read: () => ViewportAnchor | undefined }>());
   const fileBatch = useRef<AbortController | null>(null);
   const activeRuntimes = useRef<Map<string, ActiveRuntime>>(new Map());
   const largeFiles = useRef<Map<string, File>>(new Map());
   const writes = useRef<Promise<unknown>>(Promise.resolve());
   const pendingProgress = useRef<{ docId: string; lastPage: number; scale: number } | null>(null);
   const progressTimer = useRef<number | undefined>(undefined);
+  const pendingPreferences = useRef<ReaderPreferences | null>(null);
+  const preferencesTimer = useRef<number | undefined>(undefined);
 
   const reportViewport = useCallback((windowId: string | undefined, tabId: string | undefined, anchor: ViewportAnchor) => {
     if (windowId && tabId) liveViewportsRef.current.set(viewportKey(windowId, tabId), anchor);
   }, []);
-  const getWindowViewport = useCallback((windowId?: string, tabId?: string) =>
-    windowId && tabId ? liveViewportsRef.current.get(viewportKey(windowId, tabId)) : undefined, []);
+  const registerViewportReader = useCallback((windowId: string, tabId: string, reader: () => ViewportAnchor | undefined) => {
+    const key = viewportKey(windowId, tabId);
+    const entry = { read: reader };
+    viewportReaders.current.set(key, entry);
+    return () => {
+      if (viewportReaders.current.get(key) === entry) viewportReaders.current.delete(key);
+    };
+  }, []);
+  const getWindowViewport = useCallback((windowId?: string, tabId?: string) => {
+    if (!windowId || !tabId) return undefined;
+    const key = viewportKey(windowId, tabId);
+    const current = viewportReaders.current.get(key)?.read();
+    // A replacement viewer may need this snapshot after the live reader unmounts.
+    if (current) liveViewportsRef.current.set(key, current);
+    return current ?? liveViewportsRef.current.get(key);
+  }, []);
 
   const dispatchWithViewports = useCallback((action: Parameters<typeof dispatch>[0], windows?: string) => {
     const { activeWindowId, windowTree } = stateRef.current;
@@ -121,11 +143,11 @@ function useReaderController() {
     const selected = leaves.filter(({ id }) => id !== activeWindowId && (windows === 'all' || windows === id));
     if (active) selected.push(active);
     const snapshots: ViewportSnapshot[] = selected.flatMap(({ id, tabId }) => {
-      const viewport = liveViewportsRef.current.get(viewportKey(id, tabId));
+      const viewport = getWindowViewport(id, tabId);
       return viewport ? [{ windowId: id, tabId, viewport }] : [];
     });
     dispatch({ ...action, snapshots });
-  }, []);
+  }, [getWindowViewport]);
 
   const clearActiveViewport = useCallback(() => {
     const { activeWindowId, activeTabId } = stateRef.current;
@@ -144,7 +166,17 @@ function useReaderController() {
     return writes.current;
   }, []);
 
+  const flushPreferences = useCallback(() => {
+    window.clearTimeout(preferencesTimer.current);
+    preferencesTimer.current = undefined;
+    const preferences = pendingPreferences.current;
+    if (!preferences) return writes.current;
+    pendingPreferences.current = null;
+    return queueWrite(() => readerStorage.writePreferences(preferences));
+  }, [queueWrite]);
+
   const flushProgress = useCallback(() => {
+    void flushPreferences();
     window.clearTimeout(progressTimer.current);
     progressTimer.current = undefined;
     const progress = pendingProgress.current;
@@ -154,7 +186,7 @@ function useReaderController() {
     const viewedAt = Date.now();
     setRecents((entries) => entries.map((entry) => entry.id === docId ? { ...entry, lastPage, scale } : entry));
     return queueWrite(() => readerStorage.updateProgress(docId, lastPage, scale, viewedAt));
-  }, [queueWrite]);
+  }, [flushPreferences, queueWrite]);
 
   const cancel = useCallback(() => {
     fileBatch.current?.abort();
@@ -296,8 +328,12 @@ function useReaderController() {
       ? { ...deferred.preferences, ...Object.fromEntries(changed.map((key) => [key, current[key]])) }
       : current;
     if (deferred) deferred.preferences = preferences;
-    void queueWrite(() => readerStorage.writePreferences(preferences));
-  }, [state.preferences, state.viewDefaults, state.preferencesReady, queueWrite]);
+    pendingPreferences.current = preferences;
+    window.clearTimeout(preferencesTimer.current);
+    preferencesTimer.current = window.setTimeout(flushPreferences, 150);
+  }, [state.preferences, state.viewDefaults, state.preferencesReady, flushPreferences]);
+
+  useEffect(() => () => { void flushPreferences(); }, [flushPreferences]);
 
   useEffect(() => {
     const deferred = deferredPreferences.current;
@@ -797,26 +833,26 @@ function useReaderController() {
     setCachedRecentIds(new Set(ids));
   }, [flushProgress]);
 
-  return {
-    state, recents, cachedRecentIds, storageStatus, passwordPrompt, openFiles, openSample, openRecent, removeRecent,
-    cancel, setPreferences, goToPage, goBack, goForward,
-    canGoBack: canGoBack(state.history),
-    canGoForward: canGoForward(state.history),
+  const actions = useMemo(() => ({
+    openFiles, openSample, openRecent, removeRecent, cancel, setPreferences, goToPage, goBack, goForward,
     switchTab, hydrateTab, closeTab, closeAllDocuments, openDesk, closeDesk,
     splitWindow, closeWindow, onlyWindow, focusWindow, focusWindowDirection, cycleWindow, resizeSplit, equalizeSplits,
-    setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences, reportViewport, getWindowViewport, saveViewportSnapshot,
+    setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
+    reportViewport, getWindowViewport, registerViewportReader, saveViewportSnapshot,
     setVisiblePage, setEffectiveScale, setLeftTab, setRightTab,
     changeQuery, selectMatch, updateOpenedDocMeta, reloadFromStorage, getOpenedDocument, flushProgress,
     submitSearch: () => {
-      if (state.isSearching || state.searchError) {
-        dispatch({ type: 'query', query: state.searchQuery });
+      const { isSearching, searchError, searchQuery, activeMatchIndex, searchMatches } = stateRef.current;
+      if (isSearching || searchError) {
+        dispatch({ type: 'query', query: searchQuery });
         setSearchRequest((request) => request + 1);
       } else {
-        selectMatch(nextMatchIndex(state.activeMatchIndex, 1, state.searchMatches.length));
+        selectMatch(nextMatchIndex(activeMatchIndex, 1, searchMatches.length));
       }
     },
     moveMatch: (step: 1 | -1) => {
-      selectMatch(nextMatchIndex(state.activeMatchIndex, step, state.searchMatches.length));
+      const { activeMatchIndex, searchMatches } = stateRef.current;
+      selectMatch(nextMatchIndex(activeMatchIndex, step, searchMatches.length));
     },
     dismissError: () => dispatch({ type: 'error', message: null }),
     closeDocument: () => {
@@ -827,20 +863,69 @@ function useReaderController() {
       else dispatch({ type: 'closed', all: true });
     },
     submitPassword: (value: string) => {
-      if (!passwordPrompt) return;
-      const submit = passwordPrompt.submit;
+      const prompt = passwordPromptRef.current;
+      if (!prompt) return;
       setPasswordPrompt(null);
-      submit(value);
+      prompt.submit(value);
     },
-  };
+  }), [
+    openFiles, openSample, openRecent, removeRecent, cancel, setPreferences, goToPage, goBack, goForward,
+    switchTab, hydrateTab, closeTab, closeAllDocuments, openDesk, closeDesk,
+    splitWindow, closeWindow, onlyWindow, focusWindow, focusWindowDirection, cycleWindow, resizeSplit, equalizeSplits,
+    setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
+    reportViewport, getWindowViewport, registerViewportReader, saveViewportSnapshot,
+    setVisiblePage, setEffectiveScale, setLeftTab, setRightTab,
+    changeQuery, selectMatch, updateOpenedDocMeta, reloadFromStorage, getOpenedDocument, flushProgress,
+  ]);
+  const store = useMemo(() => ({
+    ...actions, state, recents, cachedRecentIds, storageStatus, passwordPrompt,
+    canGoBack: canGoBack(state.history), canGoForward: canGoForward(state.history),
+  }), [actions, state, recents, cachedRecentIds, storageStatus, passwordPrompt]);
+  return { actions, store };
 }
 
 class MissingCachedPdf extends Error {}
 
-const ReaderContext = createContext<ReturnType<typeof useReaderController> | null>(null);
+export type ReaderStoreValue = ReturnType<typeof useReaderController>['store'];
+type ReaderActions = ReturnType<typeof useReaderController>['actions'] & {
+  getReaderState: () => ReaderStoreValue['state'];
+  getSnapshot: () => ReaderStoreValue;
+};
+
+interface ReaderStoreApi {
+  actions: ReaderActions;
+  getSnapshot: () => ReaderStoreValue;
+  subscribe: (listener: () => void) => () => void;
+}
+
+export const ReaderContext = createContext<ReaderStoreValue | null>(null);
+export const ReaderStoreApiContext = createContext<ReaderStoreApi | null>(null);
 
 export function ReaderProvider({ children }: { children: ReactNode }) {
-  return <ReaderContext.Provider value={useReaderController()}>{children}</ReaderContext.Provider>;
+  const { actions, store } = useReaderController();
+  const snapshot = useRef(store);
+  const listeners = useRef(new Set<() => void>());
+  const api = useMemo<ReaderStoreApi>(() => {
+    const getSnapshot = () => snapshot.current;
+    return {
+      actions: { ...actions, getSnapshot, getReaderState: () => getSnapshot().state },
+      getSnapshot,
+      subscribe(listener) {
+        listeners.current.add(listener);
+        return () => { listeners.current.delete(listener); };
+      },
+    };
+  }, [actions]);
+
+  useLayoutEffect(() => {
+    if (snapshot.current === store) return;
+    snapshot.current = store;
+    for (const listener of listeners.current) listener();
+  }, [store]);
+
+  return <ReaderStoreApiContext.Provider value={api}>
+    <ReaderContext.Provider value={store}>{children}</ReaderContext.Provider>
+  </ReaderStoreApiContext.Provider>;
 }
 
 export function useOptionalReaderStore() {
@@ -851,4 +936,60 @@ export function useReaderStore() {
   const store = useContext(ReaderContext);
   if (!store) throw new Error('ReaderProvider is required.');
   return store;
+}
+
+export function useOptionalReaderActions(): ReaderActions | null {
+  const api = useContext(ReaderStoreApiContext);
+  const legacy = api ? null : use(ReaderContext);
+  return useMemo(() => api?.actions ?? (legacy && {
+    ...legacy, getSnapshot: () => legacy, getReaderState: () => legacy.state,
+  }), [api, legacy]);
+}
+
+export function useReaderActions(): ReaderActions {
+  const actions = useOptionalReaderActions();
+  if (!actions) throw new Error('ReaderProvider is required.');
+  return actions;
+}
+
+const subscribeToLegacyContext = () => () => {};
+
+export function useOptionalReaderSelector<T>(
+  selector: (store: ReaderStoreValue | null) => T, isEqual: (a: T, b: T) => boolean = Object.is,
+): T {
+  const api = useContext(ReaderStoreApiContext);
+  const legacy = api ? null : use(ReaderContext);
+  const committed = useRef<{ value: T }>(undefined);
+  const getSelection = useMemo(() => {
+    let previous: { snapshot: ReaderStoreValue | null; value: T } | undefined;
+    return () => {
+      const snapshot = api?.getSnapshot() ?? legacy;
+      if (previous?.snapshot === snapshot) return previous.value;
+      const next = selector(snapshot);
+      const last = previous ?? committed.current;
+      const value = last && isEqual(last.value, next) ? last.value : next;
+      previous = { snapshot, value };
+      return value;
+    };
+  }, [api, legacy, selector, isEqual]);
+  const selected = useSyncExternalStore(api?.subscribe ?? subscribeToLegacyContext, getSelection, getSelection);
+  useEffect(() => { committed.current = { value: selected }; }, [selected]);
+  return selected;
+}
+
+export function useReaderSelector<T>(
+  selector: (store: ReaderStoreValue) => T, isEqual?: (a: T, b: T) => boolean,
+): T {
+  const selectRequired = useCallback((store: ReaderStoreValue | null) => {
+    if (!store) throw new Error('ReaderProvider is required.');
+    return selector(store);
+  }, [selector]);
+  return useOptionalReaderSelector(selectRequired, isEqual);
+}
+
+export function shallowEqual<T extends object>(a: T, b: T): boolean {
+  if (Object.is(a, b)) return true;
+  const keys = Object.keys(a) as (keyof T)[];
+  return keys.length === Object.keys(b).length
+    && keys.every((key) => Object.hasOwn(b, key) && Object.is(a[key], b[key]));
 }

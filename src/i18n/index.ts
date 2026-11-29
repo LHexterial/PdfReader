@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react';
-import { useReaderStore } from '../store/useReaderStore';
+import { useOptionalReaderActions, useOptionalReaderSelector } from '../store/useReaderStore';
 import type { AnnotationColor, AnnotationKind, ResolvedLocale, TranslationSource, UiLocaleSetting } from '../types';
 import type { MessageKey } from './en';
 import { createTranslator, translate } from './message';
@@ -52,17 +52,12 @@ export function translationSourceLabel(locale: ResolvedLocale, source: Translati
 }
 
 export function useI18n() {
-  let reader: ReturnType<typeof useReaderStore> | undefined;
-  try {
-    reader = useReaderStore();
-  } catch {
-    reader = undefined;
-  }
-  const localeSetting: UiLocaleSetting = reader?.state?.preferences?.locale ?? 'auto';
+  const localeSetting = useOptionalReaderSelector((reader) => reader?.state.preferences.locale ?? 'auto');
+  const setPreferences = useOptionalReaderActions()?.setPreferences;
   const locale = resolveLocale(localeSetting);
   const t = useMemo(() => createTranslator(locale), [locale]);
   const setLocale = useCallback((next: UiLocaleSetting) => {
-    reader?.setPreferences?.({ locale: next });
-  }, [reader]);
+    setPreferences?.({ locale: next });
+  }, [setPreferences]);
   return { locale, localeSetting, setLocale, t };
 }

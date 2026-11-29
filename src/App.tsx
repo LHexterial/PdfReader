@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, DragEvent, FormEvent } from 'react';
 import { ArrowLeft, FileDown, FileText, LoaderCircle, RefreshCw, TriangleAlert, Upload, X } from 'lucide-react';
 import { AnnotationPopover } from './components/annotations/AnnotationPopover';
@@ -25,7 +25,7 @@ import { clampSidebarWidth } from './store/readerState';
 import { AnnotationProvider, useAnnotationActions, useAnnotationStore } from './store/useAnnotationStore';
 import { BookmarkProvider, useBookmarkActions } from './store/useBookmarkStore';
 import { HistoryProvider, useHistoryActions } from './store/useHistoryStore';
-import { ReaderProvider, useReaderStore } from './store/useReaderStore';
+import { ReaderProvider, shallowEqual, useReaderActions, useReaderSelector } from './store/useReaderStore';
 import { TranslationProvider, useTranslationActions, useTranslationState } from './store/useTranslationStore';
 import { VocabProvider, useVocabActions } from './store/useVocabStore';
 import { countLeaves } from './store/windowTree';
@@ -57,19 +57,40 @@ export default function App() {
   </VocabProvider></BookmarkProvider></AnnotationProvider></TranslationProvider></HistoryProvider></ReaderProvider>;
 }
 
+function ChromeProgressBar() {
+  const { currentPage, numPages } = useReaderSelector(({ state }) => ({
+    currentPage: state.currentPage, numPages: state.opened?.docMeta.numPages ?? 0,
+  }), shallowEqual);
+  const progress = Math.min(1, Math.max(0, currentPage / Math.max(1, numPages)));
+  return <div className="chrome-progress" aria-hidden="true">
+    <span style={{ transform: `scaleX(${progress})` }} />
+  </div>;
+}
+
 function Workspace() {
   const {
-    state, openFiles, goToPage, goBack, goForward, canGoBack, switchTab, setLeftTab, setRightTab, setPreferences,
-    cancel, dismissError, passwordPrompt, submitPassword, storageStatus,
+    openFiles, goToPage, goBack, goForward, switchTab, setLeftTab, setRightTab, setPreferences,
+    cancel, dismissError, submitPassword, getReaderState,
     updateOpenedDocMeta, reloadFromStorage, getOpenedDocument, flushProgress, changeQuery, splitWindow,
     focusWindowDirection, cycleWindow, closeWindow, onlyWindow, equalizeSplits,
-  } = useReaderStore();
+  } = useReaderActions();
+  const {
+    opened, preferences, preferencesReady, loading, error, activeTabId, activeWindowId, deskOpen, windowCount,
+    effectiveScale, inspectorOverlay, canGoBack, passwordPrompt, storageStatus,
+  } = useReaderSelector(({ state, canGoBack, passwordPrompt, storageStatus }) => ({
+    opened: state.opened, preferences: state.preferences, preferencesReady: state.preferencesReady,
+    loading: state.loading, error: state.error, activeTabId: state.activeTabId, activeWindowId: state.activeWindowId,
+    deskOpen: state.deskOpen, windowCount: countLeaves(state.windowTree), effectiveScale: state.effectiveScale,
+    inspectorOverlay: state.inspectorOverlay, canGoBack, passwordPrompt, storageStatus,
+  }), shallowEqual);
+  const tabs = useReaderSelector(({ state }) => state.tabs, (a, b) => a === b || (
+    a.length === b.length && a.every(({ tabId, documentId }, index) => (
+      tabId === b[index].tabId && documentId === b[index].documentId
+    ))
+  ));
   const { locale, t } = useI18n();
-  const { opened, preferences, loading, error, tabs, activeTabId, activeWindowId, deskOpen } = state;
-  const windowCount = countLeaves(state.windowTree);
   const hasWorkspace = Boolean(opened) || windowCount > 1;
   const readerOpen = hasWorkspace && !deskOpen;
-  const progress = opened ? Math.min(1, Math.max(0, state.currentPage / Math.max(1, opened.docMeta.numPages))) : 0;
   const mobile = useSyncExternalStore(subscribeRuntimeViewport, isMobileViewport);
   const narrow = useSyncExternalStore(subscribeRuntimeViewport, isNarrowReaderViewport);
   const { compactTouchUi } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
@@ -85,6 +106,10 @@ function Workspace() {
   const resizable = readerOpen && !focused && !narrow;
   const leftWidth = clampSidebarWidth('left', preferences.leftSidebarWidth);
   const rightWidth = clampSidebarWidth('right', preferences.rightInspectorWidth);
+  const leftResizeHandle = useMemo(() => resizable && <SidebarResizeHandle side="left" width={leftWidth}
+    onResize={(leftSidebarWidth) => setPreferences({ leftSidebarWidth })} />, [resizable, leftWidth, setPreferences]);
+  const rightResizeHandle = useMemo(() => resizable && <SidebarResizeHandle side="right" width={rightWidth}
+    onResize={(rightInspectorWidth) => setPreferences({ rightInspectorWidth })} />, [resizable, rightWidth, setPreferences]);
   const workspaceStyle = {
     ...(resizable && panels.leftSidebarOpen ? { '--left-width': `${leftWidth}px` } : {}),
     ...(resizable && panels.rightInspectorOpen ? { '--right-width': `${rightWidth}px` } : {}),
@@ -156,6 +181,15 @@ function Workspace() {
   }, [annotationActions, deskOpen]);
   const shell = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
+    const node = shell.current;
+    if (!readerOpen || !node) return;
+    function onWheel(event: WheelEvent) {
+      if (event.ctrlKey || event.metaKey) event.preventDefault();
+    }
+    node.addEventListener('wheel', onWheel, { passive: false });
+    return () => node.removeEventListener('wheel', onWheel);
+  }, [readerOpen]);
+  useLayoutEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
     const style = shell.current!.style;
@@ -206,33 +240,33 @@ function Workspace() {
     setRightTab('translate', true, true);
     requestAnimationFrame(() => document.getElementById('manual-translation')?.focus({ preventScroll: true }));
   };
-  const openShortcuts = () => {
+  const openShortcuts = useCallback(() => {
     translations.dismissPopover();
     setShortcutsOpen(true);
-  };
-  const openBackup = () => {
+  }, [translations]);
+  const openBackup = useCallback(() => {
     translations.dismissPopover();
     setBackupOpen(true);
-  };
-  const toggleImmersive = () => {
+  }, [translations]);
+  const toggleImmersive = useCallback(() => {
     if (!immersive) setPreferences({ leftSidebarOpen: false, rightInspectorOpen: false });
     setImmersiveChrome(!immersive);
-  };
-  function exitFocusMode() {
+  }, [immersive, setPreferences]);
+  const exitFocusMode = useCallback(() => {
     preFocusPanels.current = null;
     setFocusMode(false);
-  }
-  function toggleFocusMode() {
+  }, []);
+  const { leftSidebarOpen, rightInspectorOpen } = preferences;
+  const toggleFocusMode = useCallback(() => {
     if (focused) {
       exitFocusMode();
     } else if (readerOpen) {
-      const { leftSidebarOpen, rightInspectorOpen } = preferences;
       preFocusPanels.current = { leftSidebarOpen, rightInspectorOpen };
       translations.dismissPopover();
       setImmersiveChrome(false);
       setFocusMode(true);
     }
-  }
+  }, [focused, exitFocusMode, readerOpen, leftSidebarOpen, rightInspectorOpen, translations]);
 
   useEffect(() => registerServiceWorker((handle) => setPwaUpdate(handle)), []);
   useEffect(() => {
@@ -354,6 +388,8 @@ function Workspace() {
       return;
     }
     if (!opened || deskOpen) return;
+    const currentState = getReaderState();
+    const { currentPage, effectiveScale, searchQuery } = currentState;
     if (command === 'highlight') {
       const { ready, activeTool } = annotationActions.getSnapshot();
       if (!ready || activeTool !== 'select' || quickHighlightPending.current) return;
@@ -398,7 +434,7 @@ function Workspace() {
       const selectionWindow = getSelectionReader()?.dataset.windowId;
       const selectedText = (!selectionWindow || selectionWindow === activeWindowId)
         ? readPdfSelection()?.cleanedText.trim().replace(/\s+/g, ' ').slice(0, 200).trimEnd() : undefined;
-      if (selectedText && selectedText !== state.searchQuery) changeQuery(selectedText);
+      if (selectedText && selectedText !== searchQuery) changeQuery(selectedText);
       if (focused) setFocusSearch({ instance: opened.instance });
       else openSearch();
     } else if (command === 'focus-page-input') {
@@ -415,7 +451,7 @@ function Workspace() {
     } else if (command === 'rotate-cw') {
       setPreferences({ rotation: normalizeRotation(preferences.rotation + 90) as Rotation });
     } else if (command === 'previous' || command === 'next') {
-      const page = state.currentPage + (command === 'previous' ? -1 : 1);
+      const page = currentPage + (command === 'previous' ? -1 : 1);
       if (page >= 1 && page <= opened.docMeta.numPages) goToPage(page, undefined, undefined, true);
     } else if (command === 'history-back') {
       goBack();
@@ -424,8 +460,8 @@ function Workspace() {
     } else if (command === 'bookmark') {
       void bookmarkActions.togglePage(
         opened.docMeta.id,
-        state.currentPage,
-        t('bookmarks.defaultTitle', { page: state.currentPage }),
+        currentPage,
+        t('bookmarks.defaultTitle', { page: currentPage }),
       );
     } else if (command === 'gloss') {
       vocab.setInlineGloss(!vocab.getSnapshot().showInlineGloss);
@@ -434,8 +470,9 @@ function Workspace() {
     } else if (command === 'fit-width' || command === 'fit-page') {
       setPreferences({ fitMode: command });
     } else {
-      const scale = command === 'reset-zoom' ? 1 : stepScale(state.effectiveScale, command === 'zoom-in' ? 1 : -1);
-      if (scale !== state.effectiveScale || command === 'reset-zoom') setPreferences({ fitMode: 'manual', scale });
+      const scale = command === 'reset-zoom' ? 1
+        : stepScale(effectiveScale, command === 'zoom-in' ? 1 : -1, currentState.preferences.zoomStepPercent);
+      if (scale !== effectiveScale || command === 'reset-zoom') setPreferences({ fitMode: 'manual', scale });
     }
     event.preventDefault();
   });
@@ -464,9 +501,9 @@ function Workspace() {
     void openFiles(pdfs.length ? pdfs : files.slice(0, 1));
   }
   const popoverLayout = [
-    activeWindowId, openedInstance, state.effectiveScale, preferences.rotation, preferences.viewMode, preferences.doublePageCover,
+    activeWindowId, openedInstance, effectiveScale, preferences.rotation, preferences.viewMode, preferences.doublePageCover,
     panels.leftSidebarOpen,
-    panels.rightInspectorOpen, leftWidth, rightWidth, state.inspectorOverlay, focused, immersive,
+    panels.rightInspectorOpen, leftWidth, rightWidth, inspectorOverlay, focused, immersive,
   ].join(':');
 
   return (
@@ -506,13 +543,11 @@ function Workspace() {
           syncing={syncCount > 0}
         />}
         <DocumentTabs openPicker={openPicker} focusMode={focused} onExitFocusMode={exitFocusMode} />
-        {readerOpen && opened && <div className="chrome-progress" aria-hidden="true">
-          <span style={{ transform: `scaleX(${progress})` }} />
-        </div>}
+        {readerOpen && opened && <ChromeProgressBar />}
       </div>
       {hasWorkspace && <div className="workspace" hidden={deskOpen} style={workspaceStyle}
         data-left={!focused && panels.leftSidebarOpen} data-right={!focused && panels.rightInspectorOpen}
-        data-inspector-overlay={state.inspectorOverlay || undefined}>
+        data-inspector-overlay={inspectorOverlay || undefined}>
         {focusSearchOpen && <FocusSearchBar onClose={closeFocusSearch} />}
         {readerOpen && !focused && activeTool !== 'select' && <div className="tool-mode-banner">
           <span>{t(annotationToolLabels[activeTool])}</span>
@@ -526,8 +561,7 @@ function Workspace() {
             onClick={() => setPreferences({ leftSidebarOpen: false, rightInspectorOpen: false })} />
         )}
         {opened && panels.leftSidebarOpen && <LeftSidebar opened={opened} hidden={focused} key={`navigation-${opened.instance}`}
-          resizeHandle={resizable && <SidebarResizeHandle side="left" width={leftWidth}
-            onResize={(leftSidebarWidth) => setPreferences({ leftSidebarWidth })} />} />}
+          resizeHandle={leftResizeHandle} />}
         <SplitWorkspace immersive={immersive} onImmersiveTap={mobileReader && !focused ? toggleImmersive : undefined} />
         {opened && !focused && nativeAnnotCount > 0 && !nativeBannerDismissed && (
           <div className="native-import-banner" role="status">
@@ -549,8 +583,7 @@ function Workspace() {
           </div>
         )}
         {opened && panels.rightInspectorOpen && <RightInspector opened={opened} hidden={focused} key={`inspector-${opened.instance}`}
-          resizeHandle={resizable && <SidebarResizeHandle side="right" width={rightWidth}
-            onResize={(rightInspectorWidth) => setPreferences({ rightInspectorWidth })} />} />}
+          resizeHandle={rightResizeHandle} />}
       </div>}
       {!readerOpen && <WelcomeScreen openPicker={openPicker} openBackup={openBackup} dragging={dragging} />}
       {mobileReader && !focused && canGoBack && <button className="mobile-history-back" type="button" onClick={goBack}>
@@ -563,7 +596,7 @@ function Workspace() {
         windowId={activeWindowId ?? undefined} layout={popoverLayout} onPin={focused ? undefined : pinTranslation} />
       <AnnotationPopover documentId={readerOpen ? openedId : undefined} layout={popoverLayout} focusMode={focused} />
       <TranslationSettings />
-      <LaunchSync readerReady={state.preferencesReady} runSync={runSync} />
+      <LaunchSync readerReady={preferencesReady} runSync={runSync} />
       {backupOpen && <Suspense fallback={null}>
         <WorkspaceBackupModal
           onClose={() => setBackupOpen(false)}

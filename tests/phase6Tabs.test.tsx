@@ -164,7 +164,7 @@ describe('Desk and focus reading', () => {
     fireEvent.change(page, { target: { value: '4' } });
     fireEvent.submit(page.closest('form')!);
     fireEvent.keyDown(document, { key: '=' });
-    expect(screen.getByRole('button', { name: 'Zoom menu' })).toHaveTextContent('110%');
+    expect(screen.getByRole('button', { name: 'Zoom menu' })).toHaveTextContent('102%');
     const reader = screen.getByRole('main', { name: 'PDF pages' });
 
     const wordmark = screen.getByRole('button', { name: 'LexiPDF' });
@@ -183,7 +183,7 @@ describe('Desk and focus reading', () => {
     fireEvent.click(within(bufferBar).getByRole('tab', { name: 'Alpha.pdf' }));
     expect(screen.getByRole('main', { name: 'PDF pages' })).toBe(reader);
     expect(screen.getByRole('textbox', { name: 'Page number' })).toHaveValue('4');
-    expect(screen.getByRole('button', { name: 'Zoom menu' })).toHaveTextContent('110%');
+    expect(screen.getByRole('button', { name: 'Zoom menu' })).toHaveTextContent('102%');
     expect(screen.getByRole('button', { name: 'Enter focus mode' })).toBeVisible();
 
     await openPdf('Beta.pdf', [2]);
@@ -286,7 +286,7 @@ describe('Desk and focus reading', () => {
     fireEvent.click(openMenu().getByRole('button', { name: 'Actual size (100%)' }));
     expect(zoom).toHaveTextContent('100%');
     expect(fireEvent.keyDown(document, { key: '+', ctrlKey: true, shiftKey: true })).toBe(false);
-    expect(zoom).toHaveTextContent('110%');
+    expect(zoom).toHaveTextContent('102%');
     expect(fireEvent.keyDown(document, { key: '0', metaKey: true })).toBe(false);
     expect(zoom).toHaveTextContent('100%');
 

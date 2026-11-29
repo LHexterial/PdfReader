@@ -2,6 +2,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { LocalizedMessage } from '../i18n';
 import type { IndexedMatch } from '../core/pdf/search';
 import type { PageGeometry } from '../core/pdf/document';
+import { clampZoomStepPercent, DEFAULT_ZOOM_STEP_PERCENT } from '../core/pdf/zoom';
 import type { FitMode, NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences, Rotation, ViewMode } from '../types';
 import { synchronizeDarkPaperPreferences } from '../utils/darkPaperMode';
 import { createHistory, pushHistory, stepHistory } from './navigationHistory';
@@ -46,6 +47,7 @@ export const DEFAULT_PREFERENCES: ReaderPreferences = {
   doublePageCover: false,
   fitMode: 'fit-page',
   scale: 1,
+  zoomStepPercent: DEFAULT_ZOOM_STEP_PERCENT,
   rotation: 0,
   darkPdfInvert: true,
   leftSidebarOpen: true,
@@ -367,6 +369,7 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
       const preferences = { ...state.preferences, ...synchronizeDarkPaperPreferences(patch) };
       preferences.leftSidebarWidth = clampSidebarWidth('left', preferences.leftSidebarWidth);
       preferences.rightInspectorWidth = clampSidebarWidth('right', preferences.rightInspectorWidth);
+      preferences.zoomStepPercent = clampZoomStepPercent(preferences.zoomStepPercent);
       const nextState = {
         ...state,
         preferences,

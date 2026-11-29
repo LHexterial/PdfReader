@@ -25,7 +25,7 @@ export function TranslatePanel({ opened, pageNumber }: { opened?: OpenDocument; 
     </div>}
     <div id="translation-mode-panel" role={opened ? 'tabpanel' : undefined}
       aria-labelledby={opened ? `translation-mode-tab-${inspectorMode}` : undefined}>
-      {opened && pageNumber && inspectorMode === 'bilingual' ? <PageBilingualPanel opened={opened} pageNumber={pageNumber} /> : <>
+      {opened && inspectorMode === 'bilingual' ? <PageBilingualPanel opened={opened} pageNumber={pageNumber} /> : <>
         {visionResult && <AreaVisionCard result={visionResult} />}
         <div className="translate-search-head">
           <label htmlFor="manual-translation">{t('translate.heading')}</label>

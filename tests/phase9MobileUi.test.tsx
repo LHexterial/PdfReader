@@ -4,6 +4,7 @@ import 'fake-indexeddb/auto';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
+import { STAGE_INSET_COMPACT } from '../src/core/pdf/zoom';
 import { annotationStorage, getDatabase, readerStorage, translationStorage, vocabStorage } from '../src/core/storage/db';
 import { defaultTranslationSettings } from '../src/core/translation/settings';
 import { enMessages } from '../src/i18n/en';
@@ -131,7 +132,7 @@ async function openReader() {
   expect(screen.queryByRole('navigation', { name: 'Mobile reading controls' })).toBeNull();
   openFile();
   const reader = await screen.findByRole('main', { name: 'PDF pages' });
-  await waitFor(() => expect(pdf.draw).toHaveBeenCalledOnce());
+  await waitFor(() => expect(pdf.draw).toHaveBeenCalledTimes(2));
   const page = reader.querySelector<HTMLElement>('.pdf-page')!;
   return { reader, page, shell: reader.closest<HTMLElement>('.app-shell')!, canvas: page.querySelector('canvas')! };
 }
@@ -268,7 +269,7 @@ describe('Phase 9 mobile reading workspace', () => {
     const { page, shell } = await openReader();
     const header = shell.querySelector('.reader-chrome')!;
     const bar = await screen.findByRole('navigation', { name: 'Mobile reading controls' });
-    const link = await screen.findByRole('link', { name: /Open external link/ });
+    const link = await within(page).findByRole('link', { name: /Open external link/ });
     const note = await screen.findByRole('button', { name: 'Edit sticky note' });
     tap(link);
     tap(note);
@@ -308,6 +309,9 @@ describe('Phase 9 mobile reading workspace', () => {
 
   it('previews a pinch without redrawing the canvas, then redraws once at the anchored zoom', async () => {
     const { reader, page, shell, canvas } = await openReader();
+    Object.defineProperty(reader, 'scrollWidth', {
+      get: () => Math.max(reader.clientWidth, Math.round(parseFloat(page.style.width) + 2 * STAGE_INSET_COMPACT)),
+    });
     expect(observe).toHaveBeenLastCalledWith('320px 0px');
     expect(canvas.width).toBe(748);
     reader.scrollTop = 100;
@@ -318,11 +322,11 @@ describe('Phase 9 mobile reading workspace', () => {
     fireEvent.touchMove(page, { touches: spread });
     const stack = page.closest<HTMLElement>('.page-stack')!;
     await waitFor(() => expect(stack.style.transform).toBe('translate(0px, 17px) scale(1.5)'));
-    expect(pdf.draw).toHaveBeenCalledOnce();
+    expect(pdf.draw).toHaveBeenCalledTimes(2);
     expect(stack.style.transformOrigin).toBe('180px 332px');
     fireEvent.touchEnd(page, { touches: [spread[0]], changedTouches: [spread[1]] });
     fireEvent.touchEnd(page, { touches: [], changedTouches: [spread[0]] });
-    await waitFor(() => expect(pdf.draw).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(pdf.draw).toHaveBeenCalledTimes(4));
     expect(stack.style.transform).toBe('');
     expect(stack.style.willChange).toBe('');
     const after = page.getBoundingClientRect();
@@ -332,11 +336,11 @@ describe('Phase 9 mobile reading workspace', () => {
 
     tap(page);
     tap(page);
-    await waitFor(() => expect(pdf.draw).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(pdf.draw).toHaveBeenCalledTimes(6));
     expect(page.getBoundingClientRect().width).toBeCloseTo(before.width);
     tap(page);
     tap(page);
-    await waitFor(() => expect(pdf.draw).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(pdf.draw).toHaveBeenCalledTimes(8));
     expect(page.getBoundingClientRect().width).toBeCloseTo(before.width * 1.65);
     await afterTap();
     expect(shell).not.toHaveAttribute('data-immersive');
@@ -359,7 +363,7 @@ describe('Phase 9 mobile reading workspace', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: zhCNMessages['mobile.closeSelection'] }));
     expect(sheet).not.toBeInTheDocument();
     expect(page.querySelector('canvas')).toBe(canvas);
-    expect(pdf.draw).toHaveBeenCalledOnce();
+    expect(pdf.draw).toHaveBeenCalledTimes(2);
   });
 
   it('shrinks the preload window and evicts the background runtime when switching to a narrow viewport', async () => {
