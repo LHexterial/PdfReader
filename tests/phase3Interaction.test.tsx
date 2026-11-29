@@ -4,6 +4,8 @@ import 'fake-indexeddb/auto';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
+import { resetScrollActivity } from '../src/components/viewer/scrollActivity';
+import pageRenderCache from '../src/core/pdf/pageRenderCache';
 import { createSamplePdf } from '../src/core/pdf/samplePdf';
 import { annotationStorage, bookmarkStorage, getDatabase, readerStorage, translationStorage, vocabStorage } from '../src/core/storage/db';
 import { defaultTranslationSettings } from '../src/core/translation/settings';
@@ -77,7 +79,7 @@ beforeEach(async () => {
   vi.stubGlobal('IntersectionObserver', PageObserver);
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
-  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(760);
   HTMLElement.prototype.scrollTo = vi.fn();
   window.localStorage.clear();
   mocks.rasterize.mockClear();
@@ -96,6 +98,8 @@ beforeEach(async () => {
 afterEach(() => {
   window.getSelection()?.removeAllRanges();
   cleanup();
+  resetScrollActivity();
+  pageRenderCache.clearAll();
   Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo');
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -239,7 +243,7 @@ describe('Phase 3 reading workflow', () => {
     fireEvent.click(within(inspector).getByRole('button', { name: 'Jump to highlight on page 2' }));
     expect(screen.getByRole('textbox', { name: 'Page number' })).toHaveValue('2');
     expect(page.querySelector('.annotation-layer .overlay-pulse')).toBeInTheDocument();
-    expect(viewer.scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: 'smooth', top: 348 }));
+    expect(viewer.scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: 'smooth', top: 292 }));
     fireEvent.click(within(inspector).getByRole('button', { name: 'Delete highlight' }));
     await waitFor(() => expect(page.querySelector('.annotation-marker')).not.toBeInTheDocument());
     expect(await annotationStorage.list(meta.id)).toHaveLength(1);
@@ -363,6 +367,53 @@ describe('Phase 3 reading workflow', () => {
   });
 });
 
+describe('Configurable zoom step', () => {
+  it.each([5, 10, 3])('persists a %s percent step and uses it for buttons, shortcuts, and Ctrl+Wheel', async (step) => {
+    const { viewer } = await openEdition();
+    const zoom = screen.getByRole('button', { name: 'Zoom menu' });
+    const expectZoom = (percent: number) => expect(zoom).toHaveTextContent(`${percent}%`);
+    expectZoom(100);
+    fireEvent.click(zoom);
+    const setting = within(screen.getByRole('group', { name: 'Zoom step' }));
+    const custom = setting.getByRole('spinbutton', { name: 'Custom zoom step' });
+    expect(setting.getByRole('button', { name: '2%' })).toHaveAttribute('aria-pressed', 'true');
+    expect(custom).toHaveValue(2);
+
+    if (step === 3) {
+      fireEvent.change(custom, { target: { value: '3' } });
+      fireEvent.click(setting.getByRole('button', { name: 'Apply zoom step' }));
+      expect(setting.queryByRole('button', { pressed: true })).not.toBeInTheDocument();
+    } else {
+      const preset = setting.getByRole('button', { name: `${step}%` });
+      fireEvent.click(preset);
+      expect(preset).toHaveAttribute('aria-pressed', 'true');
+    }
+    expect(custom).toHaveValue(step);
+    expect(zoom).toHaveAttribute('aria-expanded', 'true');
+    expectZoom(100);
+    fireEvent.click(zoom);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    expectZoom(100 + step);
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+    expectZoom(100);
+
+    fireEvent.keyDown(viewer, { key: '-', ctrlKey: true });
+    expectZoom(100 - step);
+    fireEvent.keyDown(viewer, { key: '=', ctrlKey: true });
+    expectZoom(100);
+
+    expect(fireEvent.wheel(viewer, { ctrlKey: true, deltaY: -40 })).toBe(false);
+    fireEvent.keyUp(window, { key: 'Control' });
+    expectZoom(100 + step);
+    expect(fireEvent.wheel(viewer, { ctrlKey: true, deltaY: 120 })).toBe(false);
+    fireEvent.keyUp(window, { key: 'Control' });
+    expectZoom(100);
+
+    await waitFor(async () => expect(await readerStorage.readPreferences()).toMatchObject({ zoomStepPercent: step }));
+  });
+});
+
 describe('Phase 4 keyboard and vocabulary workflow', () => {
   it('navigates and zooms with the reader keys, toggles gloss, and keeps shortcuts out of search fields', async () => {
     const { viewer } = await openEdition();
@@ -378,11 +429,11 @@ describe('Phase 4 keyboard and vocabulary workflow', () => {
     press('[');
     expect(page).toHaveValue('1');
     press('+', { shiftKey: true });
-    expect(zoom).toHaveTextContent('110%');
+    expect(zoom).toHaveTextContent('102%');
     press('=');
-    expect(zoom).toHaveTextContent('125%');
+    expect(zoom).toHaveTextContent('104%');
     press('-');
-    expect(zoom).toHaveTextContent('110%');
+    expect(zoom).toHaveTextContent('102%');
     press('0');
     expect(zoom).toHaveTextContent('100%');
     press('g');
@@ -405,6 +456,9 @@ describe('Phase 4 keyboard and vocabulary workflow', () => {
   });
 
   it('quick-highlights with all five keys only when the open popover matches the live selection', async () => {
+    vi.spyOn(readerStorage, 'readPreferences').mockResolvedValue({
+      ...DEFAULT_PREFERENCES, fitMode: 'manual', viewMode: 'double',
+    });
     const { pages, meta, viewer } = await openEdition();
     expect(fireEvent.keyDown(viewer, { key: '1' })).toBe(true);
     const { popover, selection } = await selectWord(pages[0]);

@@ -3,6 +3,7 @@ import type {
 } from '../../types';
 import { clampSidebarWidth } from '../../store/readerState';
 import { isDarkPaperMode } from '../../utils/darkPaperMode';
+import { clampZoomStepPercent } from '../pdf/zoom';
 import { defaultTranslationSettings } from '../translation/settings';
 import { normalizeVocabWord } from '../text/normalizeVocabWord';
 import {
@@ -134,6 +135,7 @@ function sanitizeReaderPreferences(raw: unknown): ReaderPreferences | undefined 
     ...(typeof raw.doublePageCover === 'boolean' ? { doublePageCover: raw.doublePageCover } : {}),
     fitMode,
     scale: typeof raw.scale === 'number' && Number.isFinite(raw.scale) && raw.scale > 0 ? raw.scale : 1,
+    ...(typeof raw.zoomStepPercent === 'number' ? { zoomStepPercent: clampZoomStepPercent(raw.zoomStepPercent) } : {}),
     rotation,
     darkPdfInvert: darkPaperMode ? darkPaperMode === 'invert' : darkPdfInvert,
     ...(darkPaperMode ? { darkPaperMode } : {}),

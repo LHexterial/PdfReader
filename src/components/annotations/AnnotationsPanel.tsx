@@ -7,7 +7,7 @@ import { annotationColorLabel, annotationKindLabel, formatLocalizedMessage, useI
 import type { MessageKey } from '../../i18n';
 import { isNarrowReaderViewport } from '../../platform/runtime';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
-import { useReaderStore } from '../../store/useReaderStore';
+import { useReaderActions } from '../../store/useReaderStore';
 import { useAreaRecognition } from '../../store/useAreaRecognition';
 import type { OpenDocument } from '../../store/readerState';
 import type { AnnotationColor, AnnotationKind, AnnotationRecord } from '../../types';
@@ -36,7 +36,7 @@ function readSavedPreset(): MarkdownExportPreset {
 }
 
 export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
-  const { goToPage, updateOpenedDocMeta, setPreferences } = useReaderStore();
+  const { goToPage, updateOpenedDocMeta, setPreferences } = useReaderActions();
   const { locale, t } = useI18n();
   const {
     annotations, ready, error, editingId, exporting, focusedAnnotationId, focusSequence,

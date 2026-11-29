@@ -1,6 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { TextLayer } from 'pdfjs-dist';
-import type { PDFDocumentProxy } from 'pdfjs-dist';
+import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
 import pageRenderCache, { supportsBitmapCache } from '../../core/pdf/pageRenderCache';
 import type { PageRenderKey } from '../../core/pdf/pageRenderCache';
@@ -16,6 +17,9 @@ import { AnnotationLayer } from './AnnotationLayer';
 import { GlossLayer } from './GlossLayer';
 import { LinkLayer } from './LinkLayer';
 import { rectStyle } from './overlayPosition';
+import {
+  clearPaneScrolling, isAnyPaneScrolling, isAnyPaneZooming, isPaneScrolling, isPaneZooming, subscribeScrollActivity,
+} from './scrollActivity';
 import { registerTextLayer } from './textSelectionManager';
 
 interface PageProps {
@@ -28,9 +32,9 @@ interface PageProps {
   rotation: number;
   dpr: number;
   active: boolean;
-  isScrolling: boolean;
+  isVisible: boolean;
+  paneScrollKey: string;
   t: ReturnType<typeof useI18n>['t'];
-  deferTextLayer: boolean;
   getRenderPriority: (pageNumber: number) => number;
   suppressMarkupAnnotations?: boolean;
   matches?: IndexedMatch[];
@@ -40,19 +44,58 @@ interface PageProps {
   pulseSequence?: number;
 }
 
-const noMatches: IndexedMatch[] = [];
-const ZOOM_RENDER_DELAY = 60;
+type CanvasProps = Pick<PageProps, 'doc' | 'docInstance' | 'number' | 'scale' | 'rotation' | 'dpr'
+  | 'isVisible' | 'paneScrollKey' | 'getRenderPriority' | 'suppressMarkupAnnotations' | 't'>;
 
-function clearPreview(canvas: HTMLCanvasElement, preview: HTMLCanvasElement) {
-  delete canvas.dataset.rendering;
-  preview.hidden = true;
-  preview.width = 0;
-  preview.height = 0;
+interface CanvasStage {
+  front: HTMLCanvasElement;
+  back: HTMLCanvasElement;
+  drawnKey?: { suppressMarkupAnnotations: boolean; scaleKey?: string; dpr?: number };
+}
+
+const noMatches: IndexedMatch[] = [];
+const BUTTON_ZOOM_RENDER_DELAY = 60;
+
+function clearCanvas(canvas: HTMLCanvasElement) {
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
+function deferBitmapCapture(capture: () => void) {
+  let cancelIdle: (() => void) | undefined;
+  let unsubscribe: (() => void) | undefined;
+
+  function captureWhenIdle() {
+    if (isAnyPaneScrolling() || isAnyPaneZooming()) {
+      unsubscribe ??= subscribeScrollActivity(captureWhenIdle);
+      return;
+    }
+    unsubscribe?.();
+    unsubscribe = undefined;
+    const run = () => {
+      cancelIdle = undefined;
+      if (isAnyPaneScrolling() || isAnyPaneZooming()) captureWhenIdle();
+      else capture();
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(run);
+      cancelIdle = () => window.cancelIdleCallback?.(id);
+    } else {
+      const id = window.setTimeout(run, 50);
+      cancelIdle = () => window.clearTimeout(id);
+    }
+  }
+
+  captureWhenIdle();
+  return () => {
+    cancelIdle?.();
+    unsubscribe?.();
+  };
 }
 
 function blit(canvas: HTMLCanvasElement, source: CanvasImageSource, width: number, height: number) {
   try {
-    const context = canvas.getContext('2d');
+    const context = canvas.getContext('2d', { alpha: false });
     if (!context) return false;
     canvas.width = width;
     canvas.height = height;
@@ -64,23 +107,28 @@ function blit(canvas: HTMLCanvasElement, source: CanvasImageSource, width: numbe
 }
 
 export const PdfPage = memo(function PdfPage(props: PageProps) {
-  const { documentId, geometry, number, scale, rotation, active, t } = props;
+  const { doc, docInstance, documentId, geometry, number, scale, rotation, active, isVisible, paneScrollKey, t,
+    dpr, getRenderPriority, suppressMarkupAnnotations } = props;
   const { width, height } = rotateDimensions(geometry, rotation);
   const effectiveRotation = normalizeRotation(geometry.rotation + rotation);
-  const [pointed, setPointed] = useState(false);
-  const prioritizeLayers = () => setPointed(true);
   return (
     <div
       className="pdf-page"
       data-page-number={number}
       aria-label={t('viewer.pageAria', { page: number })}
-      style={{ width: width * scale, height: height * scale }}
-      onPointerEnter={prioritizeLayers}
-      onPointerDown={prioritizeLayers}
-      onPointerLeave={() => setPointed(false)}
+      style={{
+        width: width * scale,
+        height: height * scale,
+        '--page-w': `${width}px`,
+        '--page-h': `${height}px`,
+      } as CSSProperties}
+      onPointerDownCapture={() => clearPaneScrolling(paneScrollKey)}
     >
+      {active && <RenderedPage doc={doc} docInstance={docInstance} number={number} scale={scale} rotation={rotation}
+        dpr={dpr} isVisible={isVisible} paneScrollKey={paneScrollKey} getRenderPriority={getRenderPriority}
+        suppressMarkupAnnotations={suppressMarkupAnnotations} t={t} />}
+      {isVisible && <VisiblePageLayers {...props} />}
       {active && <>
-        <RenderedPage {...props} deferTextLayer={props.deferTextLayer && !pointed} />
         <AnnotationLayer documentId={documentId} pageNumber={number} rotation={effectiveRotation} />
         <GlossLayer documentId={documentId} pageNumber={number} rotation={effectiveRotation} />
       </>}
@@ -90,78 +138,83 @@ export const PdfPage = memo(function PdfPage(props: PageProps) {
   );
 });
 
-function RenderedPage(props: PageProps) {
-  const {
-    doc, docInstance, number, scale, rotation, dpr, suppressMarkupAnnotations = false, isScrolling, getRenderPriority, t,
-  } = props;
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const previewRef = useRef<HTMLCanvasElement>(null);
+const RenderedPage = memo(function RenderedPage({
+  doc, docInstance, number, scale, rotation, dpr, suppressMarkupAnnotations = false, isVisible, paneScrollKey,
+  getRenderPriority, t,
+}: CanvasProps) {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const canvases = useRef<CanvasStage | null>(null);
+  const visibleRef = useRef(isVisible);
+  visibleRef.current = isVisible;
+  const renderWhenVisible = useRef<(() => void) | null>(null);
   const scaleKey = scale.toFixed(3);
   const key = useMemo<PageRenderKey>(() => ({
     docInstance, pageNumber: number, scaleKey, rotation, dpr, suppressMarkupAnnotations,
   }), [docInstance, number, scaleKey, rotation, dpr, suppressMarkupAnnotations]);
-  const bitmap = useRef<{
-    key?: PageRenderKey;
-    drawnKey?: PageRenderKey;
-    scale: number;
-    zoomPending: boolean;
-  }>({ scale, zoomPending: false });
   const [failed, setFailed] = useState(false);
-  const showLayers = !props.deferTextLayer || Boolean(props.activeMatch);
-  const [layers, setLayers] = useState(() => ({ doc, number, scale, rotation, text: showLayers, links: showLayers }));
-  const samePage = layers.doc === doc && layers.number === number;
-  if (!samePage || layers.scale !== scale || layers.rotation !== rotation || (showLayers && !layers.text)) {
-    // Once admitted, keep the layers for this page while scrolling resumes.
-    setLayers({ doc, number, scale, rotation, text: showLayers, links: showLayers || (samePage && layers.links) });
-  }
-
   useLayoutEffect(() => {
-    const canvas = canvasRef.current!;
-    const preview = previewRef.current!;
-    const previous = bitmap.current;
-    const previousKey = previous.key;
-    previous.key = key;
-    if (previous.drawnKey === key) return;
+    const stage = stageRef.current!;
+    const previous = canvases.current ??= {
+      front: document.createElement('canvas'), back: document.createElement('canvas'),
+    };
+    if (!previous.front.parentNode) {
+      previous.front.className = 'pdf-canvas';
+      previous.back.className = 'pdf-canvas-preview';
+      previous.back.hidden = true;
+      clearCanvas(previous.front);
+      clearCanvas(previous.back);
+      stage.append(previous.front, previous.back);
+    }
+    const drawnKey = previous.drawnKey;
+    if (drawnKey?.scaleKey === scaleKey && drawnKey.dpr === dpr
+      && drawnKey.suppressMarkupAnnotations === suppressMarkupAnnotations) return;
 
     let live = true;
     let timer: number | undefined;
     let scheduled: ReturnType<typeof pdfRenderScheduler.schedule> | undefined;
+    let renderingCanvas: HTMLCanvasElement | undefined;
+    let unsubscribe: (() => void) | undefined;
+    let cancelCapture: (() => void) | undefined;
     setFailed(false);
 
-    const cached = pageRenderCache.getBitmap(key);
-    if (cached && blit(canvas, cached.bitmap, cached.width, cached.height)) {
-      previous.drawnKey = key;
-      previous.scale = scale;
-      previous.zoomPending = false;
-      clearPreview(canvas, preview);
-      return;
-    }
-
-    const updatingBitmap = previousKey?.suppressMarkupAnnotations === suppressMarkupAnnotations
-      && (previous.drawnKey || !preview.hidden);
-    if (!updatingBitmap) {
-      clearPreview(canvas, preview);
+    if (previous.drawnKey && previous.drawnKey.suppressMarkupAnnotations !== suppressMarkupAnnotations) {
+      clearCanvas(previous.front);
       previous.drawnKey = undefined;
-    } else if (preview.hidden && canvas.width && canvas.height && blit(preview, canvas, canvas.width, canvas.height)) {
-      preview.hidden = false;
-      canvas.dataset.rendering = 'true';
     }
-    if (preview.hidden && supportsBitmapCache()) {
-      const fallback = pageRenderCache.findFallbackBitmap(docInstance, number, rotation, suppressMarkupAnnotations);
-      if (fallback && fallback !== cached && blit(preview, fallback.bitmap, fallback.width, fallback.height)) {
-        preview.hidden = false;
-        canvas.dataset.rendering = 'true';
-      }
-    }
-    previous.zoomPending = !preview.hidden && (previous.zoomPending || previous.scale !== scale);
-    previous.scale = scale;
-    if (isScrolling) return;
 
-    async function captureBitmap() {
+    function show(canvas: HTMLCanvasElement) {
+      if (canvas !== previous.front) {
+        const oldFront = previous.front;
+        oldFront.className = 'pdf-canvas-preview';
+        oldFront.hidden = true;
+        clearCanvas(oldFront);
+        canvas.className = 'pdf-canvas';
+        canvas.hidden = false;
+        stage.prepend(canvas);
+        previous.front = canvas;
+        previous.back = oldFront;
+      }
+      previous.drawnKey = key;
+    }
+
+    function drawCached(cached: ReturnType<typeof pageRenderCache.getBitmap>) {
+      if (!cached) return false;
+      const canvas = previous.drawnKey ? previous.back : previous.front;
+      if (!blit(canvas, cached.bitmap, cached.width, cached.height)) {
+        clearCanvas(canvas);
+        return false;
+      }
+      show(canvas);
+      return true;
+    }
+    const hadDrawnCanvas = Boolean(previous.drawnKey);
+
+    async function captureBitmap(canvas: HTMLCanvasElement) {
+      if (!live) return;
       const { width, height } = canvas;
       try {
         const image = await createImageBitmap(canvas);
-        if (bitmap.current.key === key && bitmap.current.drawnKey === key) {
+        if (live && previous.drawnKey === key) {
           pageRenderCache.setBitmap(key, image, width, height);
         } else {
           image.close?.();
@@ -175,17 +228,16 @@ function RenderedPage(props: PageProps) {
       const page = await doc.getPage(number);
       signal.throwIfAborted();
       const viewport = page.getViewport({ scale, rotation: normalizeRotation(page.rotate + rotation) });
-      bitmap.current.drawnKey = undefined;
+      const canvas = renderingCanvas = previous.drawnKey ? previous.back : previous.front;
       const task = renderBitmap(page, canvas, viewport, dpr, suppressMarkupAnnotations);
       const cancel = () => task.cancel();
       signal.addEventListener('abort', cancel, { once: true });
       try {
         await task.promise;
         signal.throwIfAborted();
-        bitmap.current.drawnKey = key;
-        bitmap.current.zoomPending = false;
-        clearPreview(canvas, preview);
-        if (supportsBitmapCache()) void captureBitmap();
+        renderingCanvas = undefined;
+        show(canvas);
+        if (supportsBitmapCache()) cancelCapture = deferBitmapCapture(() => { void captureBitmap(canvas); });
       } finally {
         signal.removeEventListener('abort', cancel);
       }
@@ -194,48 +246,127 @@ function RenderedPage(props: PageProps) {
     function startRender() {
       scheduled = pdfRenderScheduler.schedule({ getPriority: () => getRenderPriority(number), run: renderPage });
       void scheduled.promise.catch((error: unknown) => {
-        if (live && !isCancelled(error)) setFailed(true);
+        if (!live) return;
+        if (renderingCanvas) clearCanvas(renderingCanvas);
+        if (!isCancelled(error)) setFailed(true);
       });
     }
-    if (previous.zoomPending) timer = window.setTimeout(startRender, ZOOM_RENDER_DELAY);
-    else startRender();
+    function renderWhenIdle() {
+      if (isPaneScrolling(paneScrollKey) || isPaneZooming(paneScrollKey)) {
+        unsubscribe ??= subscribeScrollActivity(renderWhenIdle);
+        return;
+      }
+      unsubscribe?.();
+      unsubscribe = undefined;
+      if (drawCached(pageRenderCache.getBitmap(key))) return;
+      if (hadDrawnCanvas && !visibleRef.current) renderWhenVisible.current = prepareRender;
+      else startRender();
+    }
+
+    function prepareRender() {
+      const cached = pageRenderCache.getBitmap(key);
+      if (drawCached(cached)) return;
+      if (hadDrawnCanvas && !visibleRef.current) {
+        renderWhenVisible.current = prepareRender;
+        return;
+      }
+      if (!previous.drawnKey && supportsBitmapCache()) {
+        const fallback = pageRenderCache.findFallbackBitmap(docInstance, number, rotation, suppressMarkupAnnotations);
+        if (fallback && fallback !== cached) {
+          if (blit(previous.front, fallback.bitmap, fallback.width, fallback.height)) {
+            previous.drawnKey = { suppressMarkupAnnotations };
+          } else {
+            clearCanvas(previous.front);
+          }
+        }
+      }
+      if (isPaneScrolling(paneScrollKey) || isPaneZooming(paneScrollKey)) {
+        renderWhenIdle();
+      } else if (hadDrawnCanvas && drawnKey?.scaleKey !== undefined && drawnKey.scaleKey !== scaleKey) {
+        timer = window.setTimeout(renderWhenIdle, BUTTON_ZOOM_RENDER_DELAY);
+      } else {
+        startRender();
+      }
+    }
+    prepareRender();
 
     return () => {
       live = false;
+      renderWhenVisible.current = null;
+      unsubscribe?.();
       window.clearTimeout(timer);
       scheduled?.cancel();
+      cancelCapture?.();
+      if (renderingCanvas) clearCanvas(renderingCanvas);
     };
-  }, [doc, docInstance, number, scale, rotation, dpr, suppressMarkupAnnotations, isScrolling, key, getRenderPriority]);
+  }, [doc, docInstance, number, scale, rotation, dpr, suppressMarkupAnnotations, paneScrollKey, key,
+    scaleKey, getRenderPriority]);
 
   useLayoutEffect(() => {
-    const canvas = canvasRef.current!;
-    const preview = previewRef.current!;
-    return () => {
-      bitmap.current.key = undefined;
-      bitmap.current.drawnKey = undefined;
-      bitmap.current.zoomPending = false;
-      clearPreview(canvas, preview);
-      canvas.width = 0;
-      canvas.height = 0;
-    };
+    if (!isVisible) return;
+    const resume = renderWhenVisible.current;
+    renderWhenVisible.current = null;
+    resume?.();
+  }, [isVisible]);
+
+  useLayoutEffect(() => () => {
+    const previous = canvases.current!;
+    previous.drawnKey = undefined;
+    clearCanvas(previous.front);
+    clearCanvas(previous.back);
   }, [doc, docInstance, number, rotation]);
 
   return (
     <>
-      <canvas className="pdf-canvas" ref={canvasRef} aria-hidden="true" />
-      <canvas className="pdf-canvas-preview" ref={previewRef} aria-hidden="true" hidden />
-      {layers.text && <PageTextLayer {...props} />}
-      {layers.links && <LinkLayer doc={doc} docInstance={docInstance} pageNumber={number}
-        rotation={normalizeRotation(props.geometry.rotation + rotation)} />}
+      <div className="pdf-canvas-stage" ref={stageRef} aria-hidden="true" />
       {failed && <div className="page-error" role="status">{t('error.pageRenderFailed', { page: number })}</div>}
     </>
   );
+});
+
+function VisiblePageLayers(props: PageProps) {
+  const { paneScrollKey, activeMatch, doc, docInstance, number, geometry, rotation } = props;
+  const [admitted, setAdmitted] = useState(() => Boolean(activeMatch) || !isPaneScrolling(paneScrollKey));
+  useLayoutEffect(() => {
+    if (admitted) return;
+    if (activeMatch || !isPaneScrolling(paneScrollKey)) {
+      setAdmitted(true);
+      return;
+    }
+    const unsubscribe = subscribeScrollActivity(() => {
+      if (isPaneScrolling(paneScrollKey)) return;
+      unsubscribe();
+      setAdmitted(true);
+    });
+    return unsubscribe;
+  }, [admitted, activeMatch, paneScrollKey]);
+
+  if (!admitted && !activeMatch) return null;
+  return <>
+    <PageTextLayer {...props} />
+    <LinkLayer doc={doc} docInstance={docInstance} pageNumber={number}
+      rotation={normalizeRotation(geometry.rotation + rotation)} />
+  </>;
+}
+
+function setTextLayerDimensions(text: HTMLDivElement, viewport: ReturnType<PDFPageProxy['getViewport']>) {
+  text.style.setProperty('--scale-factor', String(viewport.scale));
+  text.style.setProperty('--user-unit', String(viewport.userUnit));
+  // TextLayer is sized in unrotated CSS coordinates; CSS rotation maps the bounds.
+  const sideways = viewport.rotation % 180 !== 0;
+  text.style.width = `${sideways ? viewport.height : viewport.width}px`;
+  text.style.height = `${sideways ? viewport.width : viewport.height}px`;
 }
 
 function PageTextLayer({
-  doc, number, scale, rotation, matches = noMatches, activeMatch, onMatchReady,
+  doc, number, scale, rotation, paneScrollKey, matches = noMatches, activeMatch, onMatchReady,
 }: PageProps) {
   const textRef = useRef<HTMLDivElement>(null);
+  const scaleRef = useRef(scale);
+  scaleRef.current = scale;
+  const layerRef = useRef<{
+    layer: TextLayer; page: PDFPageProxy; viewport: ReturnType<PDFPageProxy['getViewport']>; ready: boolean;
+  } | null>(null);
   const [readyLayer, setReadyLayer] = useState<TextLayer | null>(null);
 
   useLayoutEffect(() => {
@@ -247,17 +378,16 @@ function PageTextLayer({
 
     void doc.getPage(number).then(async (page) => {
       if (!live) return;
-      const viewport = page.getViewport({ scale, rotation: normalizeRotation(page.rotate + rotation) });
-      text.style.setProperty('--scale-factor', String(viewport.scale));
-      text.style.setProperty('--user-unit', String(viewport.userUnit));
+      const builtScale = scaleRef.current;
+      const viewport = page.getViewport({ scale: builtScale, rotation: normalizeRotation(page.rotate + rotation) });
       layer = new TextLayer({ container: text, viewport, textContentSource: page.streamTextContent(TEXT_OPTIONS) });
-      // TextLayer is sized in unrotated CSS coordinates. Keep its fractional
-      // dimensions identical to Canvas and let the official rotation map the bounds.
-      const sideways = viewport.rotation % 180 !== 0;
-      text.style.width = `${sideways ? viewport.height : viewport.width}px`;
-      text.style.height = `${sideways ? viewport.width : viewport.height}px`;
+      setTextLayerDimensions(text, viewport);
+      const current = { layer, page, viewport, ready: false };
+      layerRef.current = current;
       await layer.render();
       if (!live) return;
+      if (builtScale !== current.viewport.scale) layer.update?.({ viewport: current.viewport });
+      current.ready = true;
       const end = document.createElement('div');
       end.className = 'end-of-content';
       text.append(end);
@@ -272,10 +402,32 @@ function PageTextLayer({
       live = false;
       layer?.cancel();
       unregisterTextLayer?.();
+      layerRef.current = null;
       text.replaceChildren();
       text.removeAttribute('data-main-rotation');
     };
-  }, [doc, number, scale, rotation]);
+  }, [doc, number, rotation]);
+
+  useLayoutEffect(() => {
+    const applyScale = () => {
+      const current = layerRef.current;
+      if (!current || current.viewport.scale === scale) return;
+      const viewport = current.page.getViewport({ scale, rotation: normalizeRotation(current.page.rotate + rotation) });
+      setTextLayerDimensions(textRef.current!, viewport);
+      if (current.ready) current.layer.update?.({ viewport });
+      current.viewport = viewport;
+    };
+    if (!isPaneZooming(paneScrollKey)) {
+      applyScale();
+      return;
+    }
+    const unsubscribe = subscribeScrollActivity(() => {
+      if (isPaneZooming(paneScrollKey)) return;
+      unsubscribe();
+      applyScale();
+    });
+    return unsubscribe;
+  }, [scale, rotation, paneScrollKey]);
 
   useLayoutEffect(() => {
     if (!readyLayer || !matches.length) return;

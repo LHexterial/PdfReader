@@ -14,6 +14,13 @@ const opened: OpenDocument = {
 };
 
 describe('reader state', () => {
+  it.each([[undefined, 2], [0, 1], [3.7, 4], [80, 50]])('hydrates zoom step %s as %s percent', (stored, expected) => {
+    const state = readerReducer(initialState(), { type: 'hydrate', preferences: { zoomStepPercent: stored } });
+    expect(state.preferences.zoomStepPercent).toBe(expected);
+    expect(readerReducer(state, { type: 'preferences', patch: { theme: 'dark' } }).preferences.zoomStepPercent)
+      .toBe(expected);
+  });
+
   it('restores document progress and clears search when a document changes', () => {
     const querying = readerReducer(initialState(), { type: 'query', query: 'structure' });
     const state = readerReducer(querying, { type: 'opened', document: opened });

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import {
   Bookmark, BookmarkPlus, Check, ChevronDown, ChevronRight, ChevronUp, ChevronsDownUp, ChevronsUpDown, FileText,
@@ -9,14 +9,18 @@ import type { IndexedMatch } from '../../core/pdf/search';
 import { formatLocalizedMessage, useI18n } from '../../i18n';
 import { isMobileViewport, isNarrowReaderViewport } from '../../platform/runtime';
 import { useBookmarkActions, useBookmarkStore } from '../../store/useBookmarkStore';
-import { useReaderStore } from '../../store/useReaderStore';
+import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
 import type { OpenDocument } from '../../store/readerState';
 import type { BookmarkRecord, OutlineItem } from '../../types';
+import { getActiveReader } from '../../utils/readerDom';
 import { Thumbnails } from '../viewer/Thumbnails';
 import { IconButton, SegmentedTabs } from './controls';
 
-export function LeftSidebar({ opened, hidden, resizeHandle }: { opened: OpenDocument; hidden?: boolean; resizeHandle?: ReactNode }) {
-  const { state, setLeftTab, goToPage, setPreferences } = useReaderStore();
+export const LeftSidebar = memo(function LeftSidebar({ opened, hidden, resizeHandle }: {
+  opened: OpenDocument; hidden?: boolean; resizeHandle?: ReactNode;
+}) {
+  const { setLeftTab, goToPage, setPreferences } = useReaderActions();
+  const leftTab = useReaderSelector(({ state }) => state.leftTab);
   const { t } = useI18n();
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const tabs = [
@@ -38,13 +42,12 @@ export function LeftSidebar({ opened, hidden, resizeHandle }: { opened: OpenDocu
           <IconButton className="narrow-panel-close" label={t('nav.close')}
             onClick={() => setPreferences({ leftSidebarOpen: false })}><X /></IconButton>
         </div>
-        <SegmentedTabs name="navigation" ariaLabel={t('nav.title')} tabs={tabs} active={state.leftTab} setTab={setLeftTab} />
+        <SegmentedTabs name="navigation" ariaLabel={t('nav.title')} tabs={tabs} active={leftTab} setTab={setLeftTab} />
       </div>
       <div className="sidebar-content" role="tabpanel" id="navigation-panel"
-        aria-labelledby={`navigation-tab-${state.leftTab}`} key={state.leftTab}>
-        {state.leftTab === 'outline' && (opened.outline.length > 0
-          ? <OutlinePanel items={opened.outline} currentPage={state.currentPage} hidden={hidden || state.deskOpen}
-              navigationSequence={state.navigation.sequence} goToPage={jumpToPage}
+        aria-labelledby={`navigation-tab-${leftTab}`} key={leftTab}>
+        {leftTab === 'outline' && (opened.outline.length > 0
+          ? <OutlinePanel items={opened.outline} hidden={hidden} goToPage={jumpToPage}
               collapsed={collapsed} setCollapsed={setCollapsed} />
           : <div className="panel-empty">
               <span className="panel-icon"><Bookmark /></span>
@@ -52,25 +55,31 @@ export function LeftSidebar({ opened, hidden, resizeHandle }: { opened: OpenDocu
               <p>{t('nav.noOutlineBody')}</p>
               <button type="button" className="text-button" onClick={() => setLeftTab('thumbnails')}>{t('nav.browsePages')} <ChevronRight /></button>
             </div>)}
-        {state.leftTab === 'thumbnails' && <Thumbnails key={opened.instance} opened={opened}
-          currentPage={state.currentPage} rotation={state.preferences.rotation} goToPage={jumpToPage} />}
-        {state.leftTab === 'bookmarks' && <BookmarksPanel opened={opened} goToPage={jumpToPage} />}
-        {state.leftTab === 'search' && <SearchPanel hidden={hidden || state.deskOpen} />}
+        {leftTab === 'thumbnails' && <ThumbnailsPanel key={opened.instance} opened={opened} goToPage={jumpToPage} />}
+        {leftTab === 'bookmarks' && <BookmarksPanel opened={opened} goToPage={jumpToPage} />}
+        {leftTab === 'search' && <SearchPanel hidden={hidden} />}
       </div>
       {resizeHandle}
     </aside>
   );
+});
+
+function ThumbnailsPanel({ opened, goToPage }: { opened: OpenDocument; goToPage: (page: number) => void }) {
+  const { currentPage, rotation } = useReaderSelector(({ state }) => ({
+    currentPage: state.currentPage, rotation: state.preferences.rotation,
+  }), shallowEqual);
+  return <Thumbnails opened={opened} currentPage={currentPage} rotation={rotation} goToPage={goToPage} />;
 }
 
 function BookmarksPanel({ opened, goToPage }: { opened: OpenDocument; goToPage: (page: number) => void }) {
-  const { state } = useReaderStore();
+  const currentPage = useReaderSelector(({ state }) => state.currentPage);
   const { t } = useI18n();
   const { bookmarks, error } = useBookmarkStore();
   const actions = useBookmarkActions();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
 
-  const pageBookmarked = bookmarks.some((b) => b.pageNumber === state.currentPage);
+  const pageBookmarked = bookmarks.some((b) => b.pageNumber === currentPage);
 
   function startEdit(record: BookmarkRecord) {
     setEditingId(record.id);
@@ -92,12 +101,12 @@ function BookmarksPanel({ opened, goToPage }: { opened: OpenDocument; goToPage: 
           className="button secondary bookmarks-add-btn"
           onClick={() => void actions.togglePage(
             opened.docMeta.id,
-            state.currentPage,
-            t('bookmarks.defaultTitle', { page: state.currentPage }),
+            currentPage,
+            t('bookmarks.defaultTitle', { page: currentPage }),
           )}
         >
           <BookmarkPlus />
-          {pageBookmarked ? t('topbar.removeBookmark') : t('bookmarks.addCurrent', { page: state.currentPage })}
+          {pageBookmarked ? t('topbar.removeBookmark') : t('bookmarks.addCurrent', { page: currentPage })}
         </button>
       </div>
       {error && <p className="panel-copy" role="alert">{formatLocalizedMessage(t, error)}</p>}
@@ -110,7 +119,7 @@ function BookmarksPanel({ opened, goToPage }: { opened: OpenDocument; goToPage: 
       ) : (
         <ul className="outline-tree bookmarks-list">
           {bookmarks.map((item) => {
-            const current = state.currentPage === item.pageNumber;
+            const current = currentPage === item.pageNumber;
             const editing = editingId === item.id;
             return (
               <li key={item.id}>
@@ -172,12 +181,14 @@ function filterOutline(items: OutlineItem[], query: string): OutlineItem[] {
   });
 }
 
-function OutlinePanel({ items, currentPage, hidden, navigationSequence, goToPage, collapsed, setCollapsed }: {
-  items: OutlineItem[]; currentPage: number; hidden?: boolean; goToPage: (page: number) => void;
-  navigationSequence: number;
+function OutlinePanel({ items, hidden: sidebarHidden, goToPage, collapsed, setCollapsed }: {
+  items: OutlineItem[]; hidden?: boolean; goToPage: (page: number) => void;
   collapsed: Set<string>; setCollapsed: Dispatch<SetStateAction<Set<string>>>;
 }) {
   const { t } = useI18n();
+  const { currentPage, navigationSequence, hidden } = useReaderSelector(({ state }) => ({
+    currentPage: state.currentPage, navigationSequence: state.navigation.sequence, hidden: sidebarHidden || state.deskOpen,
+  }), shallowEqual);
   const [filter, setFilter] = useState('');
   const filterInput = useRef<HTMLInputElement>(null);
   const tree = useRef<HTMLDivElement>(null);
@@ -282,10 +293,13 @@ function OutlineTree({ items, currentId, ancestors, goToPage, collapsed, toggle,
   </ul>;
 }
 
-function SearchPanel({ hidden }: { hidden?: boolean }) {
-  const { state, changeQuery, submitSearch, moveMatch, selectMatch, setPreferences } = useReaderStore();
+function SearchPanel({ hidden: sidebarHidden }: { hidden?: boolean }) {
+  const { changeQuery, submitSearch, moveMatch, selectMatch, setPreferences } = useReaderActions();
   const { t } = useI18n();
-  const { searchQuery, searchMatches, activeMatchIndex, isSearching, searchError } = state;
+  const { searchQuery, searchMatches, activeMatchIndex, isSearching, searchError, hidden } = useReaderSelector(({ state }) => {
+    const { searchQuery, searchMatches, activeMatchIndex, isSearching, searchError, deskOpen } = state;
+    return { searchQuery, searchMatches, activeMatchIndex, isSearching, searchError, hidden: sidebarHidden || deskOpen };
+  }, shallowEqual);
   const grouped = useMemo(() => groupMatches(searchMatches), [searchMatches]);
   const indices = useMemo(() => new Map(searchMatches.map(({ id }, index) => [id, index])), [searchMatches]);
   const panel = useRef<HTMLDivElement>(null);
@@ -307,7 +321,7 @@ function SearchPanel({ hidden }: { hidden?: boolean }) {
           } else if (event.key === 'Escape') {
             event.preventDefault();
             event.currentTarget.blur();
-            document.querySelector<HTMLElement>('.reader-scroll')?.focus({ preventScroll: true });
+            getActiveReader()?.focus({ preventScroll: true });
           }
         }} />
       {searchQuery && <IconButton label={t('nav.clearSearch')} onClick={() => {

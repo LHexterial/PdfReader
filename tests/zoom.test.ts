@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { rasterSize } from '../src/core/pdf/render';
-import { clampScale, fitScale, MAX_SCALE, MIN_SCALE, normalizeRotation, rotateDimensions, stepScale, ZOOM_PRESETS } from '../src/core/pdf/zoom';
+import { MAX_CANVAS_PIXELS, rasterSize } from '../src/core/pdf/render';
+import {
+  clampScale, clampZoomStepPercent, fitScale, MAX_SCALE, MIN_SCALE, normalizeRotation,
+  rotateDimensions, stepScale, ZOOM_PRESETS, ZOOM_STEP_PRESETS,
+} from '../src/core/pdf/zoom';
 import { intersectionArea, mostVisiblePage } from '../src/components/viewer/geometry';
 
 const letter = { width: 600, height: 800 };
@@ -56,18 +59,34 @@ describe('reader scale', () => {
     expect(fitScale([letter], { width: 0, height: 0 }, 'fit-width', 'single')).toBe(1);
   });
 
-  it('steps through nonlinear presets and skips stops within the zoom tolerance', () => {
+  it('keeps absolute zoom presets separate from step presets', () => {
     expect(ZOOM_PRESETS).toEqual([0.25, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5]);
-    ZOOM_PRESETS.forEach((scale, index) => {
-      expect(stepScale(scale, 1)).toBe(ZOOM_PRESETS[index + 1] ?? MAX_SCALE);
-      expect(stepScale(scale, -1)).toBe(ZOOM_PRESETS[index - 1] ?? MIN_SCALE);
-    });
-    expect(stepScale(0.6, 1)).toBe(0.67);
-    expect(stepScale(0.6, -1)).toBe(0.5);
-    expect(stepScale(0.746, 1)).toBe(0.8);
-    expect(stepScale(0.754, -1)).toBe(0.67);
-    expect(stepScale(0.1, -1)).toBe(MIN_SCALE);
-    expect(stepScale(6, 1)).toBe(MAX_SCALE);
+    expect(ZOOM_STEP_PRESETS).toEqual([2, 5, 10, 25]);
+  });
+
+  it.each([
+    [undefined, 2], [NaN, 2], [Infinity, 2], [-Infinity, 2], [0, 1], [1, 1], [3.49, 3], [3.5, 4],
+    [5, 5], [10, 10], [25, 25], [50, 50], [100, 50],
+  ])('normalizes zoom step %s to %s percent', (input, expected) => {
+    expect(clampZoomStepPercent(input)).toBe(expected);
+  });
+
+  it.each([
+    [undefined, 1.02, 0.98], [5, 1.05, 0.95], [10, 1.1, 0.9], [25, 1.25, 0.75],
+    [0, 1.01, 0.99], [51, 1.5, 0.5],
+  ])('steps from 100%% in both directions with step %s', (percent, up, down) => {
+    expect(stepScale(1, 1, percent)).toBe(up);
+    expect(stepScale(1, -1, percent)).toBe(down);
+  });
+
+  it('steps additively without drift and clamps the starting and ending scales', () => {
+    expect(stepScale(1.25, 1)).toBe(1.27);
+    expect(stepScale(1.083, -1)).toBe(1.063);
+    expect(stepScale(stepScale(1, 1), 1)).toBe(1.04);
+    expect(stepScale(0.26, -1)).toBe(MIN_SCALE);
+    expect(stepScale(4.8, 1, 25)).toBe(MAX_SCALE);
+    expect(stepScale(0.1, 1)).toBe(0.27);
+    expect(stepScale(6, -1)).toBe(4.98);
   });
 });
 
@@ -81,7 +100,7 @@ describe('HiDPI raster geometry', () => {
 
   it('bounds the backing buffer for unusually large page boxes', () => {
     const matrix = rasterSize(24_000, 31_000, 4);
-    expect(matrix.pixelWidth * matrix.pixelHeight).toBeLessThan(34_000_000);
+    expect(matrix.pixelWidth * matrix.pixelHeight).toBeLessThanOrEqual(MAX_CANVAS_PIXELS + 16_384);
     expect(Math.max(matrix.pixelWidth, matrix.pixelHeight)).toBeLessThanOrEqual(16_384);
   });
 });

@@ -7,7 +7,7 @@ import { shortcutsDialogId } from '../../utils/shortcuts';
 import { IconButton, onDialogBackdropClick } from './controls';
 
 const sections: readonly {
-  id: 'nav' | 'translate' | 'annot';
+  id: 'nav' | 'windows' | 'translate' | 'annot';
   titleKey: MessageKey;
   rows: readonly { labelKey: MessageKey; keys: readonly string[]; alternative?: string }[];
 }[] = [
@@ -34,6 +34,19 @@ const sections: readonly {
       { labelKey: 'shortcuts.switchTab', keys: ['Alt', '1–9'] },
       { labelKey: 'shortcuts.cycleTabs', keys: ['Alt', '[ / ]'] },
       { labelKey: 'shortcuts.toggleShortcuts', keys: ['?'] },
+    ],
+  },
+  {
+    id: 'windows',
+    titleKey: 'shortcuts.sectionWindows',
+    rows: [
+      { labelKey: 'windows.splitVertical', keys: ['Alt + W', 'V'] },
+      { labelKey: 'windows.splitHorizontal', keys: ['Alt + W', 'S'] },
+      { labelKey: 'shortcuts.moveWindowFocus', keys: ['Alt + W', 'H / J / K / L'] },
+      { labelKey: 'shortcuts.cycleWindows', keys: ['Alt + W', 'W'], alternative: 'Shift + W' },
+      { labelKey: 'windows.closeWindow', keys: ['Alt + W', 'C'] },
+      { labelKey: 'windows.onlyWindow', keys: ['Alt + W', 'O'] },
+      { labelKey: 'windows.equalize', keys: ['Alt + W', '='] },
     ],
   },
   {

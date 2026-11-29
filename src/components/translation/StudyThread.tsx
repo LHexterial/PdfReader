@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { useAnnotationActions } from '../../store/useAnnotationStore';
+import { useOptionalReaderActions } from '../../store/useReaderStore';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
 import type { StudyPromptPreset } from '../../types';
 import { StudyResponse, StudyResultActions } from './StudyResult';
@@ -17,6 +18,7 @@ export function StudyThread({ documentId, pageNumber }: { documentId?: string; p
   const store = useTranslationActions();
   const { studyTurns, studyPending, query, activeSelection } = useTranslationState();
   const annotations = useAnnotationActions();
+  const reader = useOptionalReaderActions();
   const [input, setInput] = useState('');
   const thread = useRef<HTMLElement>(null);
   const scrollContainer = useRef<HTMLElement>(null);
@@ -70,11 +72,13 @@ export function StudyThread({ documentId, pageNumber }: { documentId?: string; p
               onClick={() => void store.retryFollowUp(turn.id)}>{t('phase7.retry')}</button>}
         </div>}
         {turn.role === 'assistant' && !turn.pending && turn.content && <StudyResultActions content={turn.content}
-          saveLabel="phase7.savePageNote" save={documentId && pageNumber ? async () => {
-            const selectedRect = activeSelection?.pageNumber === pageNumber ? activeSelection.normalizedRects[0] : undefined;
+          saveLabel="phase7.savePageNote" save={documentId && (pageNumber || reader) ? async () => {
+            const targetPage = pageNumber ?? reader?.getReaderState().currentPage;
+            if (!targetPage) return false;
+            const selectedRect = activeSelection?.pageNumber === targetPage ? activeSelection.normalizedRects[0] : undefined;
             const { x, y } = selectedRect ?? { x: .12, y: .12 };
             return Boolean(await annotations.create({
-              documentId, pageNumber, kind: 'note', color: annotations.getSnapshot().activeColor,
+              documentId, pageNumber: targetPage, kind: 'note', color: annotations.getSnapshot().activeColor,
               rects: [{ x, y, width: 0, height: 0 }], quote: query, comment: turn.content,
             }));
           } : undefined} />}

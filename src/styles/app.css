@@ -469,12 +469,12 @@ button.wordmark:is(:hover, [aria-pressed="true"]) { background: var(--hover); }
 .theme-swatch.light { background: #f9f7f0; }
 .theme-swatch.sepia { background: #e7d4ad; }
 .theme-swatch.dark { background: #222429; border-color: #797885; }
-.locale-setting, .paper-setting {
+.locale-setting, .paper-setting, .zoom-step-setting {
   margin-top: 4px;
   border-top: 1px solid var(--line);
   padding-top: 4px;
 }
-.locale-segments, .paper-segments {
+.locale-segments, .paper-segments, .zoom-step-presets {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 2px;
@@ -482,7 +482,9 @@ button.wordmark:is(:hover, [aria-pressed="true"]) { background: var(--hover); }
   border-radius: 7px;
   background: var(--inset);
 }
-.locale-segments button, .paper-segments button {
+.zoom-step-presets { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.zoom-step-setting .zoom-custom { padding-bottom: 4px; }
+.locale-segments button, .paper-segments button, .zoom-step-presets button {
   min-height: 26px;
   justify-content: center;
   padding: 2px 6px;
@@ -492,7 +494,8 @@ button.wordmark:is(:hover, [aria-pressed="true"]) { background: var(--hover); }
   border: 1px solid transparent;
   border-radius: 5px;
 }
-.locale-segments button[aria-pressed="true"], .paper-segments button[aria-pressed="true"] {
+.locale-segments button[aria-pressed="true"], .paper-segments button[aria-pressed="true"],
+.zoom-step-presets button[aria-pressed="true"] {
   color: var(--ink);
   background: var(--raised);
   border-color: var(--line);
@@ -530,11 +533,114 @@ button.wordmark:is(:hover, [aria-pressed="true"]) { background: var(--hover); }
 .tool-mode-banner button[aria-pressed="true"] { background: var(--accent-fill); color: var(--accent-ink); }
 .workspace[hidden], .reader-sidebar[hidden] { display: none; }
 .reader-scroll, .viewer-wait { grid-column: 2; grid-row: var(--reader-row); min-width: 0; min-height: 0; }
+.split-workspace {
+  grid-column: 2;
+  grid-row: var(--reader-row);
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+}
+.split-node, .split-child {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+.split-node { flex: 1 1 0%; }
+.split-node[data-direction="vertical"] { flex-direction: row; }
+.split-node[data-direction="horizontal"] { flex-direction: column; }
+.split-child { overflow: hidden; }
+.split-divider {
+  position: relative;
+  flex: 0 0 6px;
+  background: var(--line);
+  touch-action: none;
+  user-select: none;
+}
+.split-divider[aria-orientation="vertical"] { cursor: col-resize; }
+.split-divider[aria-orientation="horizontal"] { cursor: row-resize; }
+.split-divider:is(:hover, :focus-visible, [data-dragging="true"]) {
+  background: color-mix(in srgb, var(--accent) 45%, var(--line));
+  outline-offset: -2px;
+}
+.window-pane {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.window-pane[data-active="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border: 1px solid color-mix(in srgb, var(--accent) 48%, var(--line));
+}
+.window-pane > :is(.reader-scroll, .viewer-wait) { flex: 1 1 0%; }
+.window-chord-hint {
+  position: fixed;
+  z-index: 21;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(16px + var(--visual-viewport-bottom, 0px) + max(var(--safe-bottom), var(--bottom-chrome-height)));
+  width: max-content;
+  max-width: calc(100% - 2 * max(var(--safe-left), var(--safe-right)) - 32px);
+  padding: 6px 14px;
+  pointer-events: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: var(--float-shadow);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: center;
+}
+.window-winbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 6px 4px;
+  height: 26px;
+  flex: 0 0 26px;
+  min-width: 0;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  user-select: none;
+}
+.window-pane[data-active="true"] .window-winbar {
+  box-shadow: inset 2px 0 var(--accent);
+  color: var(--accent-ink);
+}
+.window-document {
+  flex: 1 1 0%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+.window-document svg, .window-actions .icon-button svg { width: 13px; height: 13px; }
+.window-document span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.window-page { flex: 0 0 auto; white-space: nowrap; }
+.window-actions { display: flex; flex: 0 0 auto; gap: 2px; }
+.window-actions .icon-button { width: 20px; height: 20px; border-radius: 4px; }
 .reader-scroll {
   overflow: auto;
   overflow-anchor: none;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
+  will-change: scroll-position;
   background: var(--desk);
 }
 .reader-scroll:focus-visible { outline-offset: -2px; }
@@ -577,6 +683,12 @@ button.wordmark:is(:hover, [aria-pressed="true"]) { background: var(--hover); }
 .page-stack { display: grid; width: max-content; min-width: 100%; }
 .page-row { display: flex; justify-content: center; align-items: flex-start; contain: layout style; }
 .pdf-page { position: relative; flex: none; background: var(--paper); box-shadow: var(--page-shadow); contain: layout style paint; }
+.reader-scroll[data-zooming="true"] .pdf-page {
+  width: calc(var(--page-w) * var(--zoom-scale)) !important;
+  height: calc(var(--page-h) * var(--zoom-scale)) !important;
+}
+.reader-scroll[data-zooming="true"] .textLayer { display: none; }
+.pdf-canvas-stage { position: absolute; inset: 0; pointer-events: none; }
 .pdf-canvas, .pdf-canvas-preview {
   display: block;
   position: absolute;
@@ -586,7 +698,6 @@ button.wordmark:is(:hover, [aria-pressed="true"]) { background: var(--hover); }
   pointer-events: none;
 }
 .pdf-canvas-preview[hidden] { display: none; }
-.pdf-canvas[data-rendering="true"] { opacity: 0; }
 [data-paper="sepia"] :is(.pdf-canvas, .pdf-canvas-preview),
 [data-theme="sepia"] .thumb-paper canvas { filter: sepia(.32) brightness(.975); }
 [data-paper="sepia"] .pdf-page { background: #f9f2df; }

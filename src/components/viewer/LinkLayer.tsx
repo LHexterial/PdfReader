@@ -1,15 +1,15 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState, useSyncExternalStore } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
 import { extractPageLinks } from '../../core/pdf/links';
 import type { PdfPageLink } from '../../core/pdf/links';
 import pageRenderCache from '../../core/pdf/pageRenderCache';
 import { useI18n } from '../../i18n';
-import { useAnnotationStore } from '../../store/useAnnotationStore';
-import { useReaderStore } from '../../store/useReaderStore';
+import { useAnnotationActions } from '../../store/useAnnotationStore';
+import { useReaderActions } from '../../store/useReaderStore';
 import { rectStyle } from './overlayPosition';
 
-export function LinkLayer({
+export const LinkLayer = memo(function LinkLayer({
   doc,
   docInstance,
   pageNumber,
@@ -21,8 +21,9 @@ export function LinkLayer({
   rotation: number;
 }) {
   const { t } = useI18n();
-  const { goToPage } = useReaderStore();
-  const { activeTool } = useAnnotationStore();
+  const { goToPage } = useReaderActions();
+  const { subscribe, getSnapshot } = useAnnotationActions();
+  const activeTool = useSyncExternalStore(subscribe, () => getSnapshot().activeTool);
   const [links, setLinks] = useState<PdfPageLink[]>([]);
 
   useEffect(() => {
@@ -85,4 +86,4 @@ export function LinkLayer({
       })}
     </div>
   );
-}
+});

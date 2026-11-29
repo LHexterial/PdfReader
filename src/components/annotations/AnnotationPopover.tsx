@@ -11,6 +11,7 @@ import { useAreaRecognition } from '../../store/useAreaRecognition';
 import type { AnnotationRecord } from '../../types';
 import { copyToClipboard } from '../../utils/clipboard';
 import { positionPopover } from '../../utils/positioning';
+import { getActiveReader } from '../../utils/readerDom';
 import { useSheetDragDismiss } from '../../utils/useSheetDragDismiss';
 import { useTransientState } from '../../utils/useTransientState';
 import { IconButton } from '../layout/controls';
@@ -90,7 +91,7 @@ function AnnotationCard({ note, popover, focusMode }: {
 
   useLayoutEffect(() => {
     const card = root.current!;
-    const reader = document.querySelector('.reader-scroll');
+    const reader = getActiveReader();
     const scrollLeft = reader?.scrollLeft ?? 0;
     const scrollTop = reader?.scrollTop ?? 0;
     const outside = (event: Event) => {

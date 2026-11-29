@@ -1,10 +1,10 @@
 import { useAnnotationActions } from './useAnnotationStore';
-import { useReaderStore } from './useReaderStore';
+import { useReaderActions } from './useReaderStore';
 import type { AnnotationRecord } from '../types';
 
 export function useAnnotationEditor() {
   const actions = useAnnotationActions();
-  const { setRightTab } = useReaderStore();
+  const { setRightTab } = useReaderActions();
   return (record: AnnotationRecord) => {
     if (record.documentId !== actions.getSnapshot().documentId) return;
     actions.edit(record.id);

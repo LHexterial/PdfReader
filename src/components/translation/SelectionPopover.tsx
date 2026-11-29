@@ -5,14 +5,16 @@ import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotat
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
 import type { PdfDocumentMeta } from '../../types';
 import { positionPopover } from '../../utils/positioning';
+import { getSelectionReader } from '../../utils/readerDom';
 import { pdfSelectionSignature, readPdfSelection } from '../../utils/selection';
 import { useSheetDragDismiss } from '../../utils/useSheetDragDismiss';
 import { TranslationActions, TranslationCard } from './TranslationCard';
 import { SelectionAnnotationActions } from './SelectionAnnotationActions';
 
-export function SelectionPopover({ documentId, documentMeta, layout, onPin }: {
+export function SelectionPopover({ documentId, documentMeta, windowId, layout, onPin }: {
   documentId?: number;
   documentMeta?: PdfDocumentMeta;
+  windowId?: string;
   layout: string;
   onPin?: () => void;
 }) {
@@ -24,25 +26,35 @@ export function SelectionPopover({ documentId, documentMeta, layout, onPin }: {
   const { activeSelection, popoverOpen, query, result, error, pending, streamPreview, streamStopped } = useTranslationState();
   const root = useRef<HTMLElement>(null);
   const closeSelection = useRef(store.dismissPopover);
+  const pointerReader = useRef<HTMLElement | null>(null);
+  const previousWindow = useRef(windowId);
   const anchor = activeSelection?.anchorRect;
+  const enabled = documentId !== undefined;
 
   useSheetDragDismiss(root, compactTouchUi && documentId !== undefined && Boolean(activeSelection) && popoverOpen,
     () => closeSelection.current());
 
-  useLayoutEffect(() => store.resetPdfSelection(), [documentId, store]);
-  useLayoutEffect(() => closeSelection.current(), [layout, store]);
+  useLayoutEffect(() => store.resetPdfSelection(), [documentId, windowId, store]);
+  useLayoutEffect(() => {
+    const focusedFromPointer = windowId !== previousWindow.current && pointerReader.current
+      && pointerReader.current.dataset.windowId === windowId;
+    previousWindow.current = windowId;
+    // The pointerdown that focuses a pane also starts its selection gesture.
+    if (focusedFromPointer) store.dismissPopover();
+    else closeSelection.current();
+  }, [layout, store, windowId]);
   useLayoutEffect(() => {
     if (activeTool !== 'select' || activePopover) closeSelection.current();
   }, [activeTool, activePopover, store]);
 
   useEffect(() => {
-    if (documentId === undefined) return;
+    if (!enabled) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let frame: number | undefined;
     let held = false;
     let armed = false;
     let signature = '';
-    let reader: Element | null = null;
+    let reader: HTMLElement | null = null;
     let scrollOrigin: { x: number; y: number } | undefined;
 
     const cancelRead = () => {
@@ -54,6 +66,7 @@ export function SelectionPopover({ documentId, documentMeta, layout, onPin }: {
       cancelRead();
       armed = false;
       held = false;
+      pointerReader.current = null;
       scrollOrigin = undefined;
       store.dismissPopover();
     };
@@ -64,7 +77,9 @@ export function SelectionPopover({ documentId, documentMeta, layout, onPin }: {
       const read = () => {
         frame = undefined;
         if (annotations.getSnapshot().activeTool !== 'select') return;
-        const selection = readPdfSelection();
+        const owner = getSelectionReader();
+        if (owner?.dataset.windowId && owner.dataset.activeWindow !== 'true') return;
+        const selection = (!reader || owner === reader) ? readPdfSelection() : undefined;
         if (!selection) {
           if (!compactTouchUi) {
             store.dismissPopover();
@@ -75,6 +90,7 @@ export function SelectionPopover({ documentId, documentMeta, layout, onPin }: {
         const next = pdfSelectionSignature(selection);
         if (next === signature) return;
         signature = next;
+        reader = owner ?? reader;
         if (reader) scrollOrigin = { x: reader.scrollLeft, y: reader.scrollTop };
         store.select(selection);
       };
@@ -90,7 +106,7 @@ export function SelectionPopover({ documentId, documentMeta, layout, onPin }: {
         }
         return;
       }
-      const stage = event.target.closest('.reader-scroll');
+      const stage = event.target.closest<HTMLElement>('.reader-scroll');
       if (event.button !== 0 || stage?.hasAttribute('data-pan')) {
         close();
         return;
@@ -104,9 +120,11 @@ export function SelectionPopover({ documentId, documentMeta, layout, onPin }: {
       reader = stage;
       armed = Boolean(stage && !event.target.closest('.annotation-placement, .annotation-marker, .pdf-link-hotspot'));
       held = armed;
+      pointerReader.current = armed ? stage : null;
       if (!compactTouchUi || window.getSelection()?.isCollapsed) signature = '';
     };
     const pointerUp = () => {
+      pointerReader.current = null;
       held = false;
       schedule(0);
     };
@@ -127,26 +145,24 @@ export function SelectionPopover({ documentId, documentMeta, layout, onPin }: {
       if (event.key === 'Escape' && !document.querySelector('dialog[open]')) close();
       else if (event.shiftKey && /^(Arrow|Home|End|Page)/.test(event.key)
         && !(event.target instanceof Node && root.current?.contains(event.target))) {
-        const anchorNode = window.getSelection()?.anchorNode;
-        if ((event.target instanceof Element && event.target.closest('.reader-scroll'))
-          || anchorNode?.parentElement?.closest('.reader-scroll')) {
-          reader = anchorNode?.parentElement?.closest('.reader-scroll')
-            ?? (event.target instanceof Element ? event.target.closest('.reader-scroll') : null);
+        const targetReader = event.target instanceof Element ? event.target.closest<HTMLElement>('.reader-scroll') : null;
+        const owner = targetReader ?? getSelectionReader();
+        if (owner) {
+          reader = owner;
           armed = true;
           schedule(160);
         }
       }
     };
     const scroll = (event: Event) => {
-      if (!(event.target instanceof Element) || !event.target.matches('.reader-scroll')) return;
-      if (!compactTouchUi) {
-        // Native selection can scroll the reader through the frame that follows pointerup.
-        if (!store.getSnapshot().popoverOpen && !held && frame === undefined) close();
-      }
-      else if (store.getSnapshot().popoverOpen) {
-        const { scrollLeft, scrollTop } = event.target;
+      if (!reader || event.target !== reader) return;
+      if (store.getSnapshot().popoverOpen) {
+        const { scrollLeft, scrollTop } = reader;
         scrollOrigin ??= { x: scrollLeft, y: scrollTop };
-        if (Math.hypot(scrollLeft - scrollOrigin.x, scrollTop - scrollOrigin.y) >= 24) close();
+        if (Math.hypot(scrollLeft - scrollOrigin.x, scrollTop - scrollOrigin.y) >= (compactTouchUi ? 24 : 32)) close();
+      } else if (!compactTouchUi) {
+        // Native selection can scroll the reader through the frame that follows pointerup.
+        if (!held && frame === undefined) close();
       }
     };
     document.addEventListener('pointerdown', pointerDown, true);
@@ -159,6 +175,7 @@ export function SelectionPopover({ documentId, documentMeta, layout, onPin }: {
     if (!compactTouchUi) window.addEventListener('resize', close);
     return () => {
       closeSelection.current = store.dismissPopover;
+      pointerReader.current = null;
       cancelRead();
       document.removeEventListener('pointerdown', pointerDown, true);
       document.removeEventListener('pointerup', pointerUp);
@@ -169,19 +186,11 @@ export function SelectionPopover({ documentId, documentMeta, layout, onPin }: {
       document.removeEventListener('scroll', scroll, true);
       window.removeEventListener('resize', close);
     };
-  }, [documentId, store, annotations, compactTouchUi]);
+  }, [enabled, store, annotations, compactTouchUi]);
 
   useLayoutEffect(() => {
     const card = root.current;
     if (!card || !anchor || !popoverOpen || compactTouchUi) return;
-    const reader = document.querySelector('.reader-scroll');
-    const scrollOrigin = { x: reader?.scrollLeft ?? 0, y: reader?.scrollTop ?? 0 };
-    const scroll = () => {
-      if (reader && Math.hypot(reader.scrollLeft - scrollOrigin.x, reader.scrollTop - scrollOrigin.y) >= 32) {
-        closeSelection.current();
-      }
-    };
-    reader?.addEventListener('scroll', scroll);
     const viewport = window.visualViewport;
     const position = () => {
       const view = {
@@ -205,7 +214,6 @@ export function SelectionPopover({ documentId, documentMeta, layout, onPin }: {
       for (const property of ['left', 'top', 'max-width', 'max-height', 'visibility']) card.style.removeProperty(property);
       delete card.dataset.placement;
       observer?.disconnect();
-      reader?.removeEventListener('scroll', scroll);
       viewport?.removeEventListener('resize', position);
       viewport?.removeEventListener('scroll', position);
     };

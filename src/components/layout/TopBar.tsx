@@ -1,20 +1,31 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { memo, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   ArrowLeft, ArrowRight, Bookmark, BookImage, BookOpen, BookOpenText, Check, ChevronDown, ChevronLeft, ChevronRight, DatabaseBackup, Ellipsis,
-  File, FolderOpen, Keyboard, Maximize2, Minus, Moon, MoveHorizontal, PanelLeft, PanelRight, Plus, RotateCw, Scan, Search, Settings2, Square, Sun, X,
+  Columns2, File, FolderOpen, Keyboard, Maximize2, Minus, Moon, MoveHorizontal, PanelLeft, PanelRight, Plus,
+  RotateCw, Rows2, Scan, Search, Settings2, Square, Sun, X,
 } from 'lucide-react';
-import { clampScale, MAX_SCALE, MIN_SCALE, normalizeRotation, stepScale } from '../../core/pdf/zoom';
+import {
+  clampScale, clampZoomStepPercent, MAX_SCALE, MAX_ZOOM_STEP_PERCENT, MIN_SCALE, MIN_ZOOM_STEP_PERCENT,
+  normalizeRotation, stepScale, ZOOM_STEP_PRESETS,
+} from '../../core/pdf/zoom';
 import { useI18n } from '../../i18n';
-import { useBookmarkActions, useBookmarkStore } from '../../store/useBookmarkStore';
-import { useReaderStore } from '../../store/useReaderStore';
+import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
+import { useBookmarkActions } from '../../store/useBookmarkStore';
+import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
 import { useTranslationActions } from '../../store/useTranslationStore';
+import { countLeaves, MAX_WINDOWS } from '../../store/windowTree';
 import type { DarkPaperMode, ReadingTheme, Rotation, UiLocaleSetting } from '../../types';
 import { resolveDarkPaperMode } from '../../utils/darkPaperMode';
 import { observeHorizontalScroll } from '../../utils/horizontalScroll';
 import { IconButton, Popover } from './controls';
 import { AnnotationTools } from '../annotations/AnnotationTools';
+import { getLiveZoomScale, subscribeLiveZoom } from '../viewer/scrollActivity';
 
 const menuZoomPresets = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4] as const;
+const splitActions = [
+  { direction: 'vertical', label: 'windows.splitVertical', hint: 'Alt+W V', Icon: Columns2 },
+  { direction: 'horizontal', label: 'windows.splitHorizontal', hint: 'Alt+W S', Icon: Rows2 },
+] as const;
 
 const themes = [
   { id: 'light', key: 'topbar.themeLight', Icon: Sun },
@@ -34,33 +45,36 @@ export function BrandMark() {
   return <span className="brand-mark" aria-hidden="true"><BookOpen size={18} /></span>;
 }
 
-export function TopBar({ openPicker, openSearch, openShortcuts, openBackup, onToggleFocusMode, syncing }: {
+export const TopBar = memo(function TopBar({ openPicker, openSearch, openShortcuts, openBackup, onToggleFocusMode, syncing }: {
   openPicker: () => void; openSearch: () => void; openShortcuts: () => void; openBackup: () => void;
   onToggleFocusMode: () => void; syncing?: boolean;
 }) {
   const {
-    state, setPreferences, goToPage, goBack, goForward, canGoBack, canGoForward, closeDocument, openDesk, closeDesk, setLeftTab,
-  } = useReaderStore();
+    setPreferences, goBack, goForward, closeDocument, openDesk, closeDesk, setLeftTab, splitWindow,
+  } = useReaderActions();
+  const {
+    opened, deskOpen, showDocumentChip, splitDisabled, canGoBack, canGoForward, searchOpen,
+    leftSidebarOpen, rightInspectorOpen, theme, fitMode, viewMode, rotation, darkPaperMode, coverPage,
+  } = useReaderSelector(({ state, canGoBack, canGoForward }) => {
+    const { opened, deskOpen, preferences } = state;
+    const { leftSidebarOpen, rightInspectorOpen, theme, fitMode, viewMode, rotation } = preferences;
+    return {
+      opened, deskOpen, showDocumentChip: state.tabs.length < 2, canGoBack, canGoForward,
+      splitDisabled: countLeaves(state.windowTree) >= MAX_WINDOWS,
+      searchOpen: leftSidebarOpen && state.leftTab === 'search',
+      leftSidebarOpen, rightInspectorOpen, theme, fitMode, viewMode, rotation,
+      darkPaperMode: resolveDarkPaperMode(preferences), coverPage: Boolean(preferences.doublePageCover),
+    };
+  }, shallowEqual);
   const { localeSetting, setLocale, t } = useI18n();
   const translations = useTranslationActions();
-  const bookmarkActions = useBookmarkActions();
-  const { bookmarks } = useBookmarkStore();
-  const { preferences, currentPage, effectiveScale, opened, tabs, deskOpen } = state;
+  const { compactTouchUi } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
   const reader = deskOpen ? null : opened;
   const readerOpen = Boolean(reader);
   const toolbar = useRef<HTMLElement>(null);
   const toolbarScroll = useRef<HTMLDivElement>(null);
-  const pageBookmarked = Boolean(opened && bookmarks.some((b) => b.pageNumber === currentPage));
-  const { leftSidebarOpen, rightInspectorOpen, theme, fitMode, viewMode, rotation } = preferences;
-  const darkPaperMode = resolveDarkPaperMode(preferences);
-  const coverPage = Boolean(preferences.doublePageCover);
-  const count = opened?.docMeta.numPages ?? 1;
   const activeTheme = themes.find(({ id }) => id === theme) ?? themes[0];
   const ThemeIcon = activeTheme.Icon;
-  const searchOpen = leftSidebarOpen && state.leftTab === 'search';
-  const zoom = (direction: 1 | -1) => setPreferences({
-    fitMode: 'manual', scale: stepScale(effectiveScale, direction),
-  });
   const toggleSpread = () => setPreferences({ viewMode: viewMode === 'single' ? 'double' : 'single' });
   const toggleCover = () => setPreferences({ doublePageCover: !coverPage });
   const turn = () => setPreferences({ rotation: normalizeRotation(rotation + 90) as Rotation });
@@ -89,7 +103,7 @@ export function TopBar({ openPicker, openSearch, openShortcuts, openBackup, onTo
                   <BrandMark /><span>{t('app.name')}</span>
                 </button>
               : <div className="wordmark"><BrandMark /><span>{t('app.name')}</span></div>}
-            {reader && tabs.length < 2 && <>
+            {reader && showDocumentChip && <>
               <span className="toolbar-divider document-divider" />
               <span className="document-chip" title={reader.docMeta.name}>
                 <File /><span>{reader.docMeta.name}</span>
@@ -104,31 +118,9 @@ export function TopBar({ openPicker, openSearch, openShortcuts, openBackup, onTo
               <IconButton label={t('topbar.historyBack')} disabled={!canGoBack} onClick={goBack}><ArrowLeft /></IconButton>
               <IconButton label={t('topbar.historyForward')} disabled={!canGoForward} onClick={goForward}><ArrowRight /></IconButton>
             </div>
-            <div className="page-navigation">
-              <IconButton label={t('topbar.prevPage')} shortcutHint="[" className="page-arrow" disabled={currentPage <= 1}
-                onClick={() => goToPage(currentPage - 1, undefined, undefined, true)}><ChevronLeft /></IconButton>
-              <PageNumber current={currentPage} count={count} go={goToPage} />
-              <IconButton label={t('topbar.nextPage')} shortcutHint="]" className="page-arrow" disabled={currentPage >= count}
-                onClick={() => goToPage(currentPage + 1, undefined, undefined, true)}><ChevronRight /></IconButton>
-              <IconButton
-                label={pageBookmarked ? t('topbar.removeBookmark') : t('topbar.bookmarkPage')}
-                shortcutHint="B"
-                aria-pressed={pageBookmarked}
-                onClick={() => void bookmarkActions.togglePage(
-                  reader.docMeta.id,
-                  currentPage,
-                  t('bookmarks.defaultTitle', { page: currentPage }),
-                )}
-              >
-                <Bookmark fill={pageBookmarked ? 'currentColor' : 'none'} />
-              </IconButton>
-            </div>
+            <TopBarPageNav documentId={reader.docMeta.id} count={reader.docMeta.numPages} />
             <span className="toolbar-divider" />
-            <div className="zoom-controls">
-              <IconButton label={t('topbar.zoomOut')} shortcutHint="−" disabled={effectiveScale <= MIN_SCALE} onClick={() => zoom(-1)}><Minus /></IconButton>
-              <ZoomMenu />
-              <IconButton label={t('topbar.zoomIn')} shortcutHint="+" disabled={effectiveScale >= MAX_SCALE} onClick={() => zoom(1)}><Plus /></IconButton>
-            </div>
+            <ZoomControls />
             <div className="wide-view-controls">
               <IconButton label={t('topbar.fitWidth')} shortcutHint="W" aria-pressed={fitMode === 'fit-width'} onClick={() => setPreferences({ fitMode: 'fit-width' })}>
                 <MoveHorizontal />
@@ -141,6 +133,9 @@ export function TopBar({ openPicker, openSearch, openShortcuts, openBackup, onTo
               {viewMode === 'double' && <IconButton label={t('topbar.separateCover')} aria-pressed={coverPage}
                 onClick={toggleCover}><BookImage /></IconButton>}
               <IconButton label={t('topbar.rotateCw')} shortcutHint="R" aria-keyshortcuts="R" onClick={turn}><RotateCw /></IconButton>
+              {!compactTouchUi && splitActions.map(({ direction, label, hint, Icon }) =>
+                <IconButton key={direction} label={t(label)} shortcutHint={hint} disabled={splitDisabled}
+                  onClick={() => splitWindow(direction)}><Icon /></IconButton>)}
             </div>
             <Popover className="compact-view-controls" label={t('topbar.viewOptions')} trigger={<Ellipsis />}>
               {(dismiss) => <>
@@ -164,6 +159,9 @@ export function TopBar({ openPicker, openSearch, openShortcuts, openBackup, onTo
                 }}><BookImage /> {t('topbar.separateCover')}</button>}
                 <button type="button" aria-keyshortcuts="R" title={`${t('topbar.rotateCw')} (R)`}
                   onClick={() => { turn(); dismiss(); }}><RotateCw /> {t('topbar.rotateCw')}</button>
+                {!compactTouchUi && splitActions.map(({ direction, label, hint, Icon }) =>
+                  <button key={direction} type="button" title={`${t(label)} (${hint})`} disabled={splitDisabled}
+                    onClick={() => { splitWindow(direction); dismiss(); }}><Icon /> {t(label)}</button>)}
                 <button type="button" onClick={() => { closeDocument(); dismiss(); }}>
                   <X /> {t('topbar.closeDoc')}
                 </button>
@@ -227,14 +225,67 @@ export function TopBar({ openPicker, openSearch, openShortcuts, openBackup, onTo
       </div>}
     </header>
   );
-}
+});
 
-function ZoomMenu() {
-  const { state: { effectiveScale, preferences: { fitMode, scale } }, setPreferences } = useReaderStore();
+const TopBarPageNav = memo(function TopBarPageNav({ documentId, count }: { documentId: string; count: number }) {
+  const { t } = useI18n();
+  const { goToPage } = useReaderActions();
+  const currentPage = useReaderSelector(({ state }) => state.currentPage);
+  const bookmarkActions = useBookmarkActions();
+  const readBookmarked = () => bookmarkActions.hasPage(currentPage);
+  const pageBookmarked = useSyncExternalStore(bookmarkActions.subscribe, readBookmarked, readBookmarked);
+
+  return <div className="page-navigation">
+    <IconButton label={t('topbar.prevPage')} shortcutHint="[" className="page-arrow" disabled={currentPage <= 1}
+      onClick={() => goToPage(currentPage - 1, undefined, undefined, true)}><ChevronLeft /></IconButton>
+    <PageNumber current={currentPage} count={count} go={goToPage} />
+    <IconButton label={t('topbar.nextPage')} shortcutHint="]" className="page-arrow" disabled={currentPage >= count}
+      onClick={() => goToPage(currentPage + 1, undefined, undefined, true)}><ChevronRight /></IconButton>
+    <IconButton label={t(pageBookmarked ? 'topbar.removeBookmark' : 'topbar.bookmarkPage')}
+      shortcutHint="B" aria-pressed={pageBookmarked}
+      onClick={() => void bookmarkActions.togglePage(documentId, currentPage, t('bookmarks.defaultTitle', { page: currentPage }))}>
+      <Bookmark fill={pageBookmarked ? 'currentColor' : 'none'} />
+    </IconButton>
+  </div>;
+});
+
+const ZoomControls = memo(function ZoomControls() {
+  const { t } = useI18n();
+  const { setPreferences, getReaderState } = useReaderActions();
+  const { atMinimum, atMaximum } = useReaderSelector(({ state }) => ({
+    atMinimum: state.effectiveScale <= MIN_SCALE, atMaximum: state.effectiveScale >= MAX_SCALE,
+  }), shallowEqual);
+  const zoom = (direction: 1 | -1) => {
+    const { effectiveScale, preferences } = getReaderState();
+    setPreferences({ fitMode: 'manual', scale: stepScale(effectiveScale, direction, preferences.zoomStepPercent) });
+  };
+  return <div className="zoom-controls">
+    <IconButton label={t('topbar.zoomOut')} shortcutHint="−" disabled={atMinimum} onClick={() => zoom(-1)}><Minus /></IconButton>
+    <ZoomMenu />
+    <IconButton label={t('topbar.zoomIn')} shortcutHint="+" disabled={atMaximum} onClick={() => zoom(1)}><Plus /></IconButton>
+  </div>;
+});
+
+const ZoomPercentLabel = memo(function ZoomPercentLabel({ activeWindowId, effectiveScale }: {
+  activeWindowId: string | null;
+  effectiveScale: number;
+}) {
+  const liveScale = useSyncExternalStore(subscribeLiveZoom, () => getLiveZoomScale(activeWindowId));
+  return <>{Math.round((liveScale ?? effectiveScale) * 100)}%</>;
+});
+
+const ZoomMenu = memo(function ZoomMenu() {
+  const { setPreferences } = useReaderActions();
+  const { activeWindowId, effectiveScale, fitMode, scale, zoomStepPercent } = useReaderSelector(({ state }) => ({
+    activeWindowId: state.activeWindowId,
+    effectiveScale: state.effectiveScale, fitMode: state.preferences.fitMode,
+    scale: state.preferences.scale, zoomStepPercent: state.preferences.zoomStepPercent,
+  }), shallowEqual);
   const { t } = useI18n();
   const actualSize = fitMode === 'manual' && scale === 1;
 
-  return <Popover className="zoom-menu" label={t('topbar.zoomMenu')} trigger={`${Math.round(effectiveScale * 100)}%`}>
+  return <Popover className="zoom-menu" label={t('topbar.zoomMenu')}
+    trigger={<ZoomPercentLabel activeWindowId={activeWindowId} effectiveScale={effectiveScale} />}>
     {(dismiss) => {
       const setScale = (next: number) => {
         setPreferences({ fitMode: 'manual', scale: clampScale(next) });
@@ -276,9 +327,45 @@ function ZoomMenu() {
             </button>;
           })}
         </div>
+        <ZoomStepSetting zoomStep={clampZoomStepPercent(zoomStepPercent)}
+          onChange={(percent) => setPreferences({ zoomStepPercent: percent })} />
       </>;
     }}
   </Popover>;
+});
+
+function ZoomStepSetting({ zoomStep, onChange }: { zoomStep: number; onChange: (percent: number) => void }) {
+  const { t } = useI18n();
+  const id = useId();
+  const [draft, setDraft] = useState<string | null>(null);
+  const selectStep = (percent: number) => {
+    onChange(clampZoomStepPercent(percent));
+    setDraft(null);
+  };
+
+  return <div className="zoom-step-setting" role="group" aria-labelledby={`${id}-heading`}>
+    <div className="popover-heading" id={`${id}-heading`}>{t('topbar.zoomStep')}</div>
+    <div className="zoom-step-presets">
+      {ZOOM_STEP_PRESETS.map((preset) => <button key={preset} type="button" aria-pressed={zoomStep === preset}
+        onClick={() => selectStep(preset)}>{preset}%</button>)}
+    </div>
+    <form className="zoom-custom" noValidate onSubmit={(event) => {
+      event.preventDefault();
+      const percent = event.currentTarget.querySelector('input')!.valueAsNumber;
+      if (Number.isFinite(percent)) selectStep(percent);
+    }}>
+      <label htmlFor={id}>{t('topbar.customZoomStep')}</label>
+      <div className="zoom-custom-controls">
+        <div className="zoom-percent-field">
+          <input id={id} type="number" inputMode="numeric" min={MIN_ZOOM_STEP_PERCENT} max={MAX_ZOOM_STEP_PERCENT} step={1}
+            value={draft ?? zoomStep} onChange={(event) => setDraft(event.currentTarget.value)}
+            onFocus={(event) => event.currentTarget.select()} />
+          <span aria-hidden="true">%</span>
+        </div>
+        <button type="submit" aria-label={t('topbar.applyZoomStep')}>{t('topbar.applyZoom')}</button>
+      </div>
+    </form>
+  </div>;
 }
 
 function PageNumber({ current, count, go }: { current: number; count: number; go: (page: number) => void }) {

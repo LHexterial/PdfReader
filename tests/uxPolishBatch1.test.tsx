@@ -232,7 +232,7 @@ describe('Batch 1 reader navigation', () => {
     expect(list.scrollLeft).toBe(30);
     fireEvent.scroll(list);
     expect(list.dataset).toMatchObject({ overflowLeft: 'true', overflowRight: 'true' });
-    expect(fireEvent.wheel(list, { deltaY: 100, ctrlKey: true })).toBe(true);
+    expect(fireEvent.wheel(list, { deltaY: 100, ctrlKey: true })).toBe(false);
     expect(fireEvent.wheel(list, { deltaY: 10, deltaX: 30 })).toBe(true);
     expect(list.scrollLeft).toBe(30);
     list.scrollLeft = 100;
