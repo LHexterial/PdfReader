@@ -1,0 +1,14 @@
+const requiredBundles = [
+  { name: 'pdf.worker', pattern: /^pdf\.worker(?:\.min)?(?:-[\w-]+)?\.m?js$/ },
+  { name: 'pdf.renderer', pattern: /^pdf\.renderer(?:\.min)?(?:-[\w-]+)?\.m?js$/ },
+];
+
+/** @param {readonly string[]} filenames */
+export function verifyWebAssets(filenames) {
+  const missing = requiredBundles
+    .filter(({ pattern }) => !filenames.some((filename) => pattern.test(filename)))
+    .map(({ name }) => name);
+  if (missing.length > 0) {
+    throw new Error(`Missing PDF bundle(s) in staging/assets/: ${missing.join(', ')}. Rebuild the Web project before syncing Android.`);
+  }
+}

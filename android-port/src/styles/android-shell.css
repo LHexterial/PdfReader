@@ -3,6 +3,45 @@ html.lexipdf-android body {
   overscroll-behavior: none;
 }
 
+html.lexipdf-android .zoom-menu-panel {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+html.lexipdf-android .zoom-step-presets button,
+html.lexipdf-android .zoom-presets button {
+  min-height: 32px;
+}
+
+html.lexipdf-android .split-divider {
+  /* Place the hit area above the panes and below the drawer backdrop. */
+  z-index: 1;
+}
+
+html.lexipdf-android .split-divider::after {
+  content: "";
+  position: absolute;
+  background: transparent;
+}
+
+html.lexipdf-android .split-divider[aria-orientation="vertical"]::after {
+  inset: 0 -7px;
+}
+
+html.lexipdf-android .split-divider[aria-orientation="horizontal"]::after {
+  inset: -7px 0;
+}
+
+html.lexipdf-android .window-winbar {
+  height: 32px;
+  flex-basis: 32px;
+}
+
+html.lexipdf-android .window-actions .icon-button {
+  width: 28px;
+  height: 28px;
+}
+
 /* Keep the Android phone top bar free of desktop-only or bottom-bar-duplicated controls
    even on stylus / ROM WebViews that report pointer: fine. */
 @media (max-width: 760px) {

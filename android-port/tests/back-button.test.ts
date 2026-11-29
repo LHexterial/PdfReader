@@ -12,6 +12,13 @@ vi.mock('@capacitor/app', () => ({ App: { addListener, exitApp } }));
 const drawerMarkup = '<nav class="mobile-bottom-bar"><button aria-expanded="true">Outline</button></nav>';
 const getToast = () => document.querySelector('.lexipdf-android-exit-toast');
 
+function stubViewportWidth(width: number): void {
+  vi.stubGlobal('matchMedia', (query: string) => {
+    const maxWidth = /^\(max-width: (\d+)px\)$/.exec(query)?.[1];
+    return { matches: width <= Number(maxWidth) };
+  });
+}
+
 let back: () => void;
 let stop: () => Promise<void>;
 let escape: ReturnType<typeof vi.fn>;
@@ -36,6 +43,7 @@ afterEach(async () => {
   await stop();
   document.removeEventListener('keydown', escape);
   document.body.replaceChildren();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -83,6 +91,7 @@ describe('Android backButton', () => {
     '<div class="popover-panel"></div>',
     '<form class="focus-search-bar"></form>',
     '<div class="tool-mode-banner"></div>',
+    '<div class="window-chord-hint" role="status"></div>',
     '<main class="app-shell" data-immersive="true"></main>',
   ])('dispatches a bubbling Escape to document listeners for %s before the drawer', (layer) => {
     document.body.innerHTML = `<input>${layer}${drawerMarkup}`;
@@ -143,6 +152,31 @@ describe('Android backButton', () => {
     expect(getToast()).toBeNull();
   });
 
+  it('skips warmup in the active split pane first', () => {
+    document.body.innerHTML = `
+      <main class="reader-scroll">
+        <div class="viewer-warmup-overlay"><button id="inactive-skip">Skip</button></div>
+      </main>
+      <main class="reader-scroll" data-active-window="true">
+        <div class="viewer-warmup-overlay">
+          <button disabled>Skip</button>
+          <button hidden>Skip</button>
+          <button id="active-skip">Skip</button>
+        </div>
+      </main>`;
+    const activeSkip = vi.fn();
+    const inactiveSkip = vi.fn();
+    document.querySelector('#active-skip')!.addEventListener('click', activeSkip);
+    document.querySelector('#inactive-skip')!.addEventListener('click', inactiveSkip);
+
+    back();
+
+    expect(activeSkip).toHaveBeenCalledOnce();
+    expect(inactiveSkip).not.toHaveBeenCalled();
+    expect(exitApp).not.toHaveBeenCalled();
+    expect(getToast()).toBeNull();
+  });
+
   it('exits focus mode via its restore button when no overlay or focus search is open', () => {
     document.body.innerHTML = `
       <main class="app-shell" data-focus-mode="true">
@@ -187,6 +221,61 @@ describe('Android backButton', () => {
     back();
     expect(close).toHaveBeenCalledOnce();
     expect(getToast()).toBeNull();
+  });
+
+  it.each([761, 950])('closes an overlay drawer at %ipx without the mobile reader', (width) => {
+    stubViewportWidth(width);
+    document.body.innerHTML = `
+      <main class="app-shell">
+        <div class="workspace" data-left="true">
+          <aside id="navigation-sidebar"><button class="narrow-panel-close">Close</button></aside>
+        </div>
+      </main>`;
+    const close = vi.fn();
+    document.querySelector('.narrow-panel-close')!.addEventListener('click', close);
+
+    back();
+
+    expect(close).toHaveBeenCalledOnce();
+    expect(escape).not.toHaveBeenCalled();
+    expect(exitApp).not.toHaveBeenCalled();
+    expect(getToast()).toBeNull();
+  });
+
+  it('closes the overlay inspector at 1200px without the mobile reader', () => {
+    stubViewportWidth(1200);
+    document.body.innerHTML = `
+      <main class="app-shell">
+        <div class="workspace" data-right="true" data-inspector-overlay="true">
+          <aside id="reader-inspector"><button class="narrow-panel-close">Close</button></aside>
+        </div>
+      </main>`;
+    const close = vi.fn();
+    document.querySelector('#reader-inspector button.narrow-panel-close')!.addEventListener('click', close);
+
+    back();
+
+    expect(close).toHaveBeenCalledOnce();
+    expect(exitApp).not.toHaveBeenCalled();
+    expect(getToast()).toBeNull();
+  });
+
+  it('leaves the docked inspector open and shows the exit toast at 1200px', () => {
+    stubViewportWidth(1200);
+    document.body.innerHTML = `
+      <main class="app-shell">
+        <div class="workspace" data-right="true">
+          <aside id="reader-inspector"><button class="narrow-panel-close">Close</button></aside>
+        </div>
+      </main>`;
+    const close = vi.fn();
+    document.querySelector('#reader-inspector button.narrow-panel-close')!.addEventListener('click', close);
+
+    back();
+
+    expect(close).not.toHaveBeenCalled();
+    expect(exitApp).not.toHaveBeenCalled();
+    expect(getToast()?.textContent).toBe('Press back again to exit LexiPDF');
   });
 
   it.each([

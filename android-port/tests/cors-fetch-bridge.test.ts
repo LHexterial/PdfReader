@@ -31,6 +31,22 @@ describe('corsFetchBridge', () => {
     expect(http.request).not.toHaveBeenCalled();
   });
 
+  it.each([
+    'https://localhost/assets/pdf.renderer.min-test.mjs',
+    'https://localhost/assets/pdf.worker.min-test.mjs',
+  ])('passes the local PDF bundle %s directly to native fetch', async (url) => {
+    const response = new Response('bundle');
+    const nativeFetch = vi.fn().mockResolvedValue(response);
+    window.fetch = nativeFetch;
+    const http: CapacitorHttpLike = { request: vi.fn() };
+
+    cleanup = installCorsFetchBridge({ http, origin: 'https://localhost' });
+
+    expect(await window.fetch(url)).toBe(response);
+    expect(nativeFetch).toHaveBeenCalledExactlyOnceWith(url, undefined);
+    expect(http.request).not.toHaveBeenCalled();
+  });
+
   it('routes cross-origin WebDAV OPTIONS with Authorization and PROPFIND directly to CapacitorHttp and handles 204', async () => {
     const nativeFetch = vi.fn();
     window.fetch = nativeFetch;

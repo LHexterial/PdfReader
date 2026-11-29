@@ -4,6 +4,7 @@ const escapeLayers = [
   '.popover-panel',
   '.focus-search-bar',
   '.tool-mode-banner',
+  '.window-chord-hint',
   '.app-shell[data-immersive="true"]',
 ].join(', ');
 
@@ -40,21 +41,25 @@ export function findFocusModeExitButton(): HTMLButtonElement | undefined {
 }
 
 export function findWarmupSkipButton(): HTMLButtonElement | undefined {
+  const skipButtonSelector = '.viewer-warmup-overlay button:not(:disabled)';
   return Array.from(document.querySelectorAll<HTMLButtonElement>(
-    '.viewer-warmup-overlay button:not(:disabled)',
+    `.reader-scroll[data-active-window="true"] ${skipButtonSelector}`,
+  )).find(isVisible) ?? Array.from(document.querySelectorAll<HTMLButtonElement>(
+    skipButtonSelector,
   )).find(isVisible);
 }
 
 export function findExpandedDrawerButton(): HTMLButtonElement | undefined {
-  const mobile = document.querySelector('.app-shell[data-mobile-reader="true"]')
-    || window.matchMedia?.('(max-width: 760px)').matches;
-  if (mobile) {
-    const close = Array.from(document.querySelectorAll<HTMLButtonElement>([
+  const narrow = document.querySelector('.app-shell[data-mobile-reader="true"]')
+    || window.matchMedia?.('(max-width: 950px)').matches;
+  const closeSelector = narrow
+    ? [
       '.workspace[data-left="true"] #navigation-sidebar button.narrow-panel-close:not(:disabled)',
       '.workspace[data-right="true"] #reader-inspector button.narrow-panel-close:not(:disabled)',
-    ].join(', '))).find(isVisible);
-    if (close) return close;
-  }
+    ].join(', ')
+    : '.workspace[data-right="true"][data-inspector-overlay="true"] #reader-inspector button.narrow-panel-close:not(:disabled)';
+  const close = Array.from(document.querySelectorAll<HTMLButtonElement>(closeSelector)).find(isVisible);
+  if (close) return close;
 
   return Array.from(document.querySelectorAll<HTMLButtonElement>(
     '.mobile-bottom-bar button[aria-expanded="true"]:not(:disabled)',

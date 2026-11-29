@@ -1,8 +1,9 @@
-import { cp, copyFile, lstat, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, copyFile, lstat, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { injectAndroidBridge } from './html-injector.mjs';
+import { verifyWebAssets } from './verify-web-assets.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const source = join(root, '../dist');
@@ -30,6 +31,12 @@ try {
     if (await readFile(index, 'utf8') !== sourceHtml || await readFile(sourceIndex, 'utf8') !== sourceHtml) {
       throw new Error('The Web build changed during sync. Retry after the Web build finishes.');
     }
+    const assets = await readdir(join(staging, 'assets'), { withFileTypes: true }).catch((error) => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    });
+    verifyWebAssets(assets.filter((asset) => asset.isFile()).map((asset) => asset.name));
+
     const html = injectAndroidBridge(sourceHtml);
     await build({
       entryPoints: [join(root, 'src/bridge/index.ts')],
