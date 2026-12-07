@@ -31,7 +31,7 @@ beforeEach(async () => { await Promise.all([customDictionary.clear(), translatio
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('layered translation router', () => {
-  it('emits the lemmatized offline result synchronously and enriches it through L1', async () => {
+  it('emits the lemmatized offline result before enriching it through L1', async () => {
     const fetchResponse = deferred<Response>();
     const fetch = vi.fn<typeof globalThis.fetch>().mockReturnValue(fetchResponse.promise);
     vi.stubGlobal('fetch', fetch);
@@ -39,7 +39,7 @@ describe('layered translation router', () => {
     router.setCustomCount(0);
     const onResult = resultSpy();
     const running = router.translate({ text: ' RAN ', settings: online }, { onResult });
-    expect(onResult).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(onResult).toHaveBeenCalledTimes(1));
     expect(onResult.mock.calls[0][0]).toMatchObject({ cleanedText: 'RAN', lemma: 'run', source: 'offline' });
     await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(String(fetch.mock.calls[0][0])).toMatch(/entries\/en\/run$/);

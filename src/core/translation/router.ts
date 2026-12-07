@@ -5,7 +5,6 @@ import { cleanPdfText, isSingleWord, wordQuery } from '../text/cleanPdfText';
 import { getLemmaCandidates } from '../text/lemmatizer';
 import { translationStorage } from '../storage/db';
 import { aiEndpoint, isAiConfigured, translateWithAi } from './aiProvider';
-import { lookupCoreWord } from './coreLexicon';
 import { customDictionary } from './customDict';
 import { fetchMachineTranslation, fetchOnlineDictionary } from './onlineProviders';
 
@@ -27,6 +26,12 @@ export interface TranslationObserver {
 const CACHE_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
 const MEMORY_LIMIT = 250;
 const english = createTranslator('en');
+
+let lexiconPromise: Promise<typeof import('./coreLexicon')> | undefined;
+const loadCoreLexicon = () => (lexiconPromise ??= import('./coreLexicon').catch((error) => {
+  lexiconPromise = undefined;
+  throw error;
+}));
 
 function asCached(value: TranslationResult): TranslationResult {
   const cachedSource = value.source === 'cache' ? value.cachedSource : value.source;
@@ -159,7 +164,12 @@ export class TranslationRouter {
             ? await customDictionary.lookup(candidates).catch(() => undefined)
             : undefined;
           signal.throwIfAborted();
-          const entry = custom ?? candidates.map(lookupCoreWord).find((word) => word !== undefined);
+          let entry = custom;
+          if (!entry) {
+            const { lookupCoreWord } = await loadCoreLexicon();
+            signal.throwIfAborted();
+            entry = candidates.map(lookupCoreWord).find((word) => word !== undefined);
+          }
           if (entry) {
             local = {
               ...common, source: custom ? 'custom-dict' : 'offline',

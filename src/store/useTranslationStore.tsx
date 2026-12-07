@@ -15,6 +15,7 @@ import type {
 } from '../types';
 import { createBilingualActions, initialBilingualState } from './bilingualTranslation';
 import type { BilingualState } from './bilingualTranslation';
+import { noteGlossLookup } from './glossExposure';
 import { createId } from '../utils/id';
 
 interface HistoryEntry {
@@ -297,12 +298,14 @@ export function createTranslationStore() {
       return load();
     },
     select(selection: SelectionPayload) {
+      noteGlossLookup(selection.text);
       clearStudyThread();
       clearVision();
       run({ text: selection.text, contextSentence: selection.contextSentence || undefined }, selection);
     },
     lookup(text: string) {
       if (!cleanPdfText(text)) return;
+      noteGlossLookup(text);
       clearStudyThread();
       clearVision();
       run({ text });

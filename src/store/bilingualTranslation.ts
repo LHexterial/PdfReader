@@ -1,3 +1,4 @@
+import { loadHashedPageParagraphs } from '../core/pdf/paragraphCache';
 import { isAiConfigured } from '../core/translation/aiProvider';
 import type { PageParagraph, ParagraphTranslation, TranslationSettings } from '../types';
 import type { OpenDocument } from './readerState';
@@ -21,7 +22,6 @@ export function createBilingualActions(
   patch: (change: Partial<BilingualState>) => void,
   loadSettings: () => Promise<void>,
 ) {
-  const extractedPages = new WeakMap<OpenDocument['pdfDoc'], Map<number, Promise<PageParagraph[]>>>();
   let pageRequest = 0;
   let cacheRevision = 0;
   let documentId: string | undefined;
@@ -121,16 +121,7 @@ export function createBilingualActions(
       documentId = id;
       patch({ bilingualPageKey: pageKey, paragraphs: [], paragraphTranslations: {}, bilingualLoading: true,
         bilingualError: undefined });
-      let pages = extractedPages.get(opened.pdfDoc);
-      if (!pages) {
-        pages = new Map();
-        extractedPages.set(opened.pdfDoc, pages);
-      }
-      const extraction = pages.get(pageNumber) ?? Promise.all([
-        opened.pdfDoc.getPage(pageNumber), import('../core/pdf/extractParagraphs'),
-      ]).then(([page, { extractPageParagraphs }]) => extractPageParagraphs(page, pageNumber))
-        .catch((error) => { pages.delete(pageNumber); throw error; });
-      pages.set(pageNumber, extraction);
+      const extraction = loadHashedPageParagraphs(opened.pdfDoc, opened.instance, pageNumber);
       try {
         const [paragraphs, , { readCachedParagraphTranslation }] = await Promise.all([
           extraction, loadSettings(), import('../core/translation/paragraphTranslation'),

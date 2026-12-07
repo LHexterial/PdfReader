@@ -2,6 +2,20 @@
 
 LexiPDF is a browser-based PDF reading desk for close reading and vocabulary study, with full **English and Simplified Chinese (简体中文)** UI support and offline PWA installation. Open a local PDF, drop one onto the desk, or try the built-in four-page sample.
 
+## New in v0.5 — immersive reading
+
+- **Pick up exactly where you left off.** LexiPDF remembers the position within the page, not just the page number. When you reopen a PDF, it scrolls back to that line and briefly marks it. The position syncs with your reading progress.
+- **Know where you are in a chapter.** If a PDF has an outline, a small card shows the chapter name when you scroll into a new chapter. The progress bar shows the current chapter and chapter boundaries. After a few pages, hover over the bar to see how much of the chapter is left at your usual reading pace. Your reading pace stays on this device.
+- **Small touches.** Bookmarked pages show a ribbon on the page corner. New highlights and underlines are drawn in like ink. Saved words fly into the vocabulary notebook. Changing the reading theme spreads out from the Reading theme button.
+- **Reading ambience settings.** Open **Reading theme → Reading ambience** to set motion (System, Reduced, or Full), turn the small touches on or off, keep the screen on while reading, and set chapter progress and chapter cards (Off, Chapters, or With sections). The screen-on lock is released after 10 minutes without scrolling, tapping, or typing.
+- **Focus and atmosphere.** Choose **Reading theme → More ambience settings…** for optional reading aids. All of them are off by default.
+  - **Reading lamp** (**L**): softly dims everything except the paragraph you are reading. It can follow the reading line or the mouse pointer. In two-column papers it lights one column at a time. On scanned pages without text it lights a band around the reading line. With split windows, only the active window is lit and the others are dimmed.
+  - **Reading ruler** (**Shift + L**): a translucent band one to three lines tall that keeps your place in dense text. With a mouse it follows the pointer. On touch screens it stays in place and you drag its handle to move it.
+  - **Evening warmth**: the page colour warms gradually in the evening and returns to normal in the morning. You set the hours; your location is never used. It only tints the reading area, not exports or thumbnails.
+  - **Paper texture and page depth**: a faint paper grain on light and sepia paper, and a slightly raised shadow on the page you are reading.
+  - **Fading glosses**: a saved word's inline gloss (**G**) fades a little each day you see it without looking the word up. After about twelve days it hides, and it peeks back when you hover or long-press the word. Looking the word up again restores it. These counts stay on this device.
+  - **Focus mode** (**Shift + F**) can switch the reading lamp on for you. Lamp changes you make in focus mode are undone when you leave.
+
 ## New in v0.4
 
 - **Sync across devices.** Use a GitHub secret Gist or a WebDAV file to sync reading progress, notes, bookmarks, vocabulary, and preferences. Open **Backup & sync** to connect a provider or export a local snapshot.
@@ -99,6 +113,8 @@ Press **?** or use the keyboard button in the top bar for the full reference:
 - **Alt + 1–9**: Switch open document tab
 - **+** (or **=**) / **-** / **0**: Zoom in / out / reset to 100%
 - **G**: Toggle inline word glosses
+- **L** / **Shift + L**: Toggle the reading lamp / reading ruler
+- **Shift + F**: Toggle focus reading mode
 - **1–5** (with selection popover open): Apply Amber, Mint, Sky, Rose, or Violet highlight
 - **Esc**: Dismiss active dialog/popover or exit an annotation placement tool
 

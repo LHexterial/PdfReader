@@ -1,10 +1,17 @@
 // @vitest-environment jsdom
 
-import type { PDFPageProxy } from 'pdfjs-dist';
+import 'fake-indexeddb/auto';
+import { createHash, webcrypto } from 'node:crypto';
+import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { denormalizeRect } from '../src/core/pdf/annotationCoords';
 import { cropPdfAreaToDataUrl } from '../src/core/pdf/cropAreaImage';
 import { extractPageParagraphs } from '../src/core/pdf/extractParagraphs';
+import { loadPageLayout } from '../src/core/pdf/paragraphCache';
+import { translationStorage } from '../src/core/storage/db';
+import { defaultTranslationSettings } from '../src/core/translation/settings';
+import { createBilingualActions, initialBilingualState } from '../src/store/bilingualTranslation';
+import type { OpenDocument } from '../src/store/readerState';
 import { normalizeSelectionRect } from '../src/utils/selection';
 
 const fixture = {
@@ -17,7 +24,10 @@ const run = (str: string, x: number, y: number, width: number, hasEOL = true) =>
   str, transform: [10, 0, 0, 10, x, y], width, height: 10, hasEOL,
 });
 const canonical = { x: .125, y: .25, width: .5, height: .25 };
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe('Phase 7 PDF text extraction', () => {
   it('joins text runs and hyphenated lines, splits paragraph/column jumps, and maps the CropBox bounds', async () => {
@@ -58,6 +68,50 @@ describe('Phase 7 PDF text extraction', () => {
     expect(result.map(({ text }) => text)).toEqual(['研究段落', '研究段落']);
     expect(new Set(result.map(({ id }) => id)).size).toBe(2);
     await expect(extractPageParagraphs(page, 2)).resolves.toEqual([]);
+  });
+
+  it('shares geometry without hashing and hydrates the same IDs once for bilingual translation', async () => {
+    const digest = vi.fn(webcrypto.subtle.digest.bind(webcrypto.subtle));
+    vi.stubGlobal('crypto', { subtle: { digest } });
+    const text = 'Repeated paragraph.';
+    const hash = createHash('sha256').update(text).digest('hex');
+    const ids = [`7:${hash}:0`, `7:${hash}:1`];
+    const page = {
+      getViewport: () => fixture,
+      getTextContent: vi.fn(async () => ({ items: [run(text, 90, 230, 100), run(text, 90, 194, 100)] })),
+    } as unknown as PDFPageProxy;
+    const pdfDoc = { getPage: async () => page } as unknown as PDFDocumentProxy;
+    const opened: OpenDocument = {
+      pdfDoc, instance: 1, rawBytes: new Uint8Array(), pages: [], outline: [],
+      docMeta: { id: 'paper', name: 'Paper', size: 0, numPages: 7, lastOpenedAt: 0, lastPage: 7 },
+    };
+    const layout = await loadPageLayout(pdfDoc, opened.instance, 7);
+    expect(layout.lineHeight).toBeCloseTo(12 / fixture.height);
+    expect(layout.paragraphs).toEqual([0, 1].map((index) => ({
+      text, pageNumber: 7, index, rect: expect.any(Object),
+    })));
+    expect(digest).not.toHaveBeenCalled();
+    const direct = await extractPageParagraphs(page, 7);
+    expect(direct.map(({ id }) => id)).toEqual(ids);
+    expect(digest).toHaveBeenCalledTimes(2);
+
+    await translationStorage.writeCache(JSON.stringify(['paragraph-v1', 'paper', 7, hash, 'zh-CN', ['mymemory']]), {
+      query: text, cleanedText: text, summaryZh: '译文', meanings: [], source: 'online-mt', isWord: false, timestamp: Date.now(),
+    });
+    let state = { ...initialBilingualState, settings: defaultTranslationSettings };
+    const bilingual = createBilingualActions(() => state, (change) => { state = { ...state, ...change }; }, async () => {});
+    await bilingual.loadPageParagraphs(opened, 7);
+    expect(state.paragraphs).toEqual(direct);
+    expect(Object.keys(state.paragraphTranslations)).toEqual(ids);
+    expect(page.getTextContent).toHaveBeenCalledTimes(2);
+    expect(digest).toHaveBeenCalledTimes(4);
+
+    bilingual.resetPage();
+    await bilingual.loadPageParagraphs(opened, 7);
+    expect(state.paragraphs).toEqual(direct);
+    expect(Object.keys(state.paragraphTranslations)).toEqual(ids);
+    expect(page.getTextContent).toHaveBeenCalledTimes(2);
+    expect(digest).toHaveBeenCalledTimes(4);
   });
 
   it('keeps paragraph lines together when the PDF alternates columns', async () => {

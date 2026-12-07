@@ -9,7 +9,7 @@ type Command = 'open' | 'search' | 'previous' | 'next' | 'zoom-in' | 'zoom-out'
   | 'focus-page-input' | 'rotate-cw' | 'toggle-left-sidebar' | 'toggle-right-inspector'
   | 'prev-tab' | 'next-tab' | 'window-prefix' | 'split-vertical' | 'split-horizontal'
   | 'window-left' | 'window-down' | 'window-up' | 'window-right' | 'window-next' | 'window-prev'
-  | 'window-close' | 'window-only' | 'window-equalize';
+  | 'window-close' | 'window-only' | 'window-equalize' | 'toggle-lamp' | 'toggle-ruler';
 
 export type ReaderShortcut =
   | { command: Command }
@@ -107,7 +107,12 @@ export function getReaderShortcut(event: KeyboardEvent, windowPrefix = false): R
     if (key === '\\') return { command: 'toggle-left-sidebar' };
     return;
   }
-  if (event.shiftKey) return key === 'f' && !event.repeat ? { command: 'toggle-focus-mode' } : undefined;
+  if (event.shiftKey) {
+    if (event.repeat) return;
+    if (key === 'f') return { command: 'toggle-focus-mode' };
+    if (key === 'l') return { command: 'toggle-ruler' };
+    return;
+  }
   switch (key) {
     case '[': return { command: 'previous' };
     case ']': return { command: 'next' };
@@ -116,6 +121,7 @@ export function getReaderShortcut(event: KeyboardEvent, windowPrefix = false): R
     case 'g': return event.repeat ? undefined : { command: 'gloss' };
     case 'b': return event.repeat ? undefined : { command: 'bookmark' };
     case 'r': return event.repeat ? undefined : { command: 'rotate-cw' };
+    case 'l': return event.repeat ? undefined : { command: 'toggle-lamp' };
   }
   if (!event.repeat && /^[1-5]$/.test(key)) {
     return { command: 'highlight', color: annotationColorOptions[Number(key) - 1] };

@@ -1,4 +1,4 @@
-import type { PdfDocumentMeta, ReaderPreferences } from '../types';
+import type { PdfDocumentMeta, ReaderPreferences, ReadingAnchor } from '../types';
 
 export interface StorageAdapter {
   listDocuments(): Promise<PdfDocumentMeta[]>;
@@ -8,9 +8,11 @@ export interface StorageAdapter {
   saveDocument(
     meta: PdfDocumentMeta,
     bytes: Uint8Array<ArrayBuffer>,
-    options?: { preserveNativeAnnotationMetadata: boolean },
+    options?: { preserveNativeAnnotationMetadata?: boolean; maxTotalBytes?: number },
   ): Promise<void>;
-  updateProgress(id: string, lastPage: number, scale: number, updatedAt?: number): Promise<void>;
+  updateProgress(
+    id: string, lastPage: number, scale: number, updatedAt?: number, anchor?: ReadingAnchor | null,
+  ): Promise<void>;
   updateDocumentMeta(
     id: string,
     patch: Partial<Pick<PdfDocumentMeta, 'importedPdfAnnotIds' | 'pdfAnnotationsSuppressed'>>,

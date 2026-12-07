@@ -3,7 +3,10 @@ import type { LocalizedMessage } from '../i18n';
 import type { IndexedMatch } from '../core/pdf/search';
 import type { PageGeometry } from '../core/pdf/document';
 import { clampZoomStepPercent, DEFAULT_ZOOM_STEP_PERCENT } from '../core/pdf/zoom';
-import type { FitMode, NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences, Rotation, ViewMode } from '../types';
+import { isReadingAnchor } from '../core/reading/anchor';
+import type {
+  FitMode, NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences, ResolvedAmbience, Rotation, ViewMode,
+} from '../types';
 import { synchronizeDarkPaperPreferences } from '../utils/darkPaperMode';
 import { createHistory, pushHistory, stepHistory } from './navigationHistory';
 import type { NavigationHistory } from './navigationHistory';
@@ -56,6 +59,91 @@ export const DEFAULT_PREFERENCES: ReaderPreferences = {
   rightInspectorWidth: SIDEBAR_WIDTHS.right.defaultWidth,
   locale: 'auto',
 };
+
+export const LAMP_DIM_RANGE = { min: 0.25, max: 0.7 } as const;
+
+export const DEFAULT_AMBIENCE: ResolvedAmbience = {
+  motion: 'system',
+  delights: true,
+  keepAwake: true,
+  chapterCardDepth: 1,
+  sectionProgress: true,
+  lamp: { mode: 'off', dim: 0.45 },
+  ruler: { enabled: false, lines: 1, tint: 'neutral' },
+  warmth: { schedule: 'off', strength: 0.5, startMinutes: 19 * 60, endMinutes: 7 * 60 },
+  paperTexture: false,
+  fadingGloss: false,
+  focusPreset: { lamp: true },
+};
+
+function isRecord(raw: unknown): raw is Record<string, unknown> {
+  return typeof raw === 'object' && raw !== null && !Array.isArray(raw);
+}
+
+function oneOf<T>(value: unknown, options: readonly T[], fallback: T): T {
+  return options.includes(value as T) ? value as T : fallback;
+}
+
+function boundedNumber(value: unknown, min: number, max: number, fallback: number) {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+}
+
+function booleanOr(value: unknown, fallback: boolean) {
+  return typeof value === 'boolean' ? value : fallback;
+}
+
+const MINUTES_PER_DAY = 24 * 60;
+
+function sanitizeMinutes(value: unknown, fallback: number) {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < MINUTES_PER_DAY ? value : fallback;
+}
+
+/** Validates stored or imported ambience fields one by one, falling back to the defaults. */
+export function sanitizeAmbience(raw: unknown): ResolvedAmbience | undefined {
+  if (!isRecord(raw)) return undefined;
+  const value = raw;
+  const defaults = DEFAULT_AMBIENCE;
+  const motion = oneOf(value.motion, ['system', 'reduced', 'full'] as const, defaults.motion);
+  const depth = oneOf(value.chapterCardDepth, [0, 1, 2] as const, defaults.chapterCardDepth);
+  const flag = (key: 'delights' | 'keepAwake' | 'sectionProgress' | 'paperTexture' | 'fadingGloss') =>
+    booleanOr(value[key], defaults[key]);
+  const lamp = isRecord(value.lamp) ? value.lamp : {};
+  const ruler = isRecord(value.ruler) ? value.ruler : {};
+  const warmth = isRecord(value.warmth) ? value.warmth : {};
+  const preset = isRecord(value.focusPreset) ? value.focusPreset : {};
+  return {
+    motion,
+    delights: flag('delights'),
+    keepAwake: flag('keepAwake'),
+    chapterCardDepth: depth,
+    sectionProgress: flag('sectionProgress'),
+    lamp: {
+      mode: oneOf(lamp.mode, ['off', 'follow-scroll', 'follow-pointer'] as const, defaults.lamp.mode),
+      dim: boundedNumber(lamp.dim, LAMP_DIM_RANGE.min, LAMP_DIM_RANGE.max, defaults.lamp.dim),
+    },
+    ruler: {
+      enabled: booleanOr(ruler.enabled, defaults.ruler.enabled),
+      lines: oneOf(ruler.lines, [1, 2, 3] as const, defaults.ruler.lines),
+      tint: oneOf(ruler.tint, ['neutral', 'accent', 'amber'] as const, defaults.ruler.tint),
+    },
+    warmth: {
+      schedule: oneOf(warmth.schedule, ['off', 'evening', 'always'] as const, defaults.warmth.schedule),
+      strength: boundedNumber(warmth.strength, 0, 1, defaults.warmth.strength),
+      startMinutes: sanitizeMinutes(warmth.startMinutes, defaults.warmth.startMinutes),
+      endMinutes: sanitizeMinutes(warmth.endMinutes, defaults.warmth.endMinutes),
+    },
+    paperTexture: flag('paperTexture'),
+    fadingGloss: flag('fadingGloss'),
+    focusPreset: {
+      lamp: booleanOr(preset.lamp, defaults.focusPreset.lamp),
+    },
+  };
+}
+
+export function resolveAmbience(preferences: Pick<ReaderPreferences, 'ambience'>): ResolvedAmbience {
+  return sanitizeAmbience(preferences.ambience) ?? DEFAULT_AMBIENCE;
+}
+
 
 const emptySearch = {
   searchQuery: '',
@@ -194,10 +282,21 @@ export function clampPage(page: number, count: number) {
   return Number.isFinite(page) ? Math.min(Math.max(1, Math.trunc(page)), Math.max(1, count)) : 1;
 }
 
+function resumeViewport(docMeta: PdfDocumentMeta): ViewportAnchor | undefined {
+  const anchor = docMeta.lastAnchor;
+  // On mixed-height PDFs the 38% reading line can sit more than one page away from the tallest visible page;
+  // stale anchors are already cleared on page-only updates and sync merges, so any valid saved anchor is trusted.
+  return isReadingAnchor(anchor, docMeta.numPages)
+    ? { page: anchor.page, y: anchor.y, x: 0.5, resume: true } : undefined;
+}
+
 function createReaderTab(
   docMeta: PdfDocumentMeta, preferences: ReaderPreferences, currentPage: number, runtime: OpenDocument | null,
+  resume = false,
 ): ReaderTab {
+  const viewport = resume ? resumeViewport(docMeta) : undefined;
   return {
+    ...(viewport ? { viewport } : {}),
     tabId: `tab-${docMeta.id}`,
     documentId: docMeta.id,
     docMeta,
@@ -391,7 +490,7 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
     case 'restore-session': {
       if (state.tabs.length || state.loading) return state;
       const tabs = action.documents.map((docMeta) => createReaderTab(
-        docMeta, state.preferences, clampPage(docMeta.lastPage, docMeta.numPages), null,
+        docMeta, state.preferences, clampPage(docMeta.lastPage, docMeta.numPages), null, true,
       ));
       const active = tabs.find((tab) => tab.documentId === action.activeDocumentId) ?? tabs[0];
       return active ? activateTab({ ...state, deskOpen: action.deskOpen }, tabs, active) : state;
@@ -402,7 +501,7 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
       const tab = existing
         ? { ...existing, docMeta, runtime: action.document, search: emptySearch }
         : createReaderTab(docMeta, state.preferences, clampPage(action.target?.page ?? docMeta.lastPage, docMeta.numPages),
-          action.document);
+          action.document, !action.target);
       const tabs = existing
         ? replaceTab(state.tabs, existing.tabId, () => tab)
         : [...state.tabs, tab];

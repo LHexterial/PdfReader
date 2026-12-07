@@ -8,20 +8,34 @@ import { createId } from '../utils/id';
 import { useOptionalHistoryActions } from './useHistoryStore';
 import type { HistoryActions } from './useHistoryStore';
 
+export interface BookmarkToggleEvent {
+  documentId: string;
+  pageNumber: number;
+  kind: 'added' | 'removed';
+  sequence: number;
+}
+
 interface BookmarkState {
   documentId?: string;
   bookmarks: BookmarkRecord[];
+  /** Per-document bookmark lists so inactive split-screen panes still render their static corner ribbons. */
+  bookmarksByDoc: Readonly<Record<string, readonly BookmarkRecord[]>>;
   ready: boolean;
   error?: LocalizedMessage;
+  /** Emitted only on explicit user bookmark add/remove actions (never on load, sync reload, or undo/redo). */
+  lastEvent?: BookmarkToggleEvent;
 }
 
 export function createBookmarkStore(history?: HistoryActions) {
   const external = createExternalState<BookmarkState>({
     bookmarks: [],
+    bookmarksByDoc: {},
     ready: false,
   });
   const { getSnapshot, patch, enqueue } = external;
   let revision = 0;
+  let eventSequence = 0;
+  const loadingDocs = new Set<string>();
 
   async function write(documentId: string, job: () => Promise<void>) {
     try {
@@ -42,10 +56,26 @@ export function createBookmarkStore(history?: HistoryActions) {
     return [...list].sort((a, b) => a.pageNumber - b.pageNumber || a.createdAt - b.createdAt);
   }
 
-  function upsertBookmark(record: BookmarkRecord) {
-    if (getSnapshot().documentId === record.documentId) {
-      patch({ bookmarks: sortBookmarks([...getSnapshot().bookmarks.filter(({ id }) => id !== record.id), record]) });
-    }
+  function patchDocBookmarks(documentId: string, list: BookmarkRecord[], extra?: Partial<BookmarkState>) {
+    const sorted = sortBookmarks(list);
+    const snapshot = getSnapshot();
+    patch({
+      bookmarksByDoc: { ...snapshot.bookmarksByDoc, [documentId]: sorted },
+      ...(snapshot.documentId === documentId ? { bookmarks: sorted } : {}),
+      ...extra,
+    });
+  }
+
+  function upsertBookmark(record: BookmarkRecord, event?: 'added') {
+    const snapshot = getSnapshot();
+    const existing = snapshot.bookmarksByDoc[record.documentId]
+      ?? (snapshot.documentId === record.documentId ? snapshot.bookmarks : []);
+    const next = [...existing.filter(({ id }) => id !== record.id), record];
+    patchDocBookmarks(
+      record.documentId,
+      next,
+      event ? { lastEvent: { documentId: record.documentId, pageNumber: record.pageNumber, kind: event, sequence: ++eventSequence } } : undefined,
+    );
   }
 
   async function restoreRecord(record: BookmarkRecord) {
@@ -53,16 +83,22 @@ export function createBookmarkStore(history?: HistoryActions) {
     upsertBookmark(saved);
   }
 
-  async function removeById(record: BookmarkRecord) {
+  async function removeById(record: BookmarkRecord, event?: 'removed') {
     await bookmarkStorage.remove(record.id);
-    if (getSnapshot().documentId === record.documentId) {
-      patch({ bookmarks: getSnapshot().bookmarks.filter(({ id }) => id !== record.id) });
-    }
+    const snapshot = getSnapshot();
+    const existing = snapshot.bookmarksByDoc[record.documentId]
+      ?? (snapshot.documentId === record.documentId ? snapshot.bookmarks : []);
+    const next = existing.filter(({ id }) => id !== record.id);
+    patchDocBookmarks(
+      record.documentId,
+      next,
+      event ? { lastEvent: { documentId: record.documentId, pageNumber: record.pageNumber, kind: event, sequence: ++eventSequence } } : undefined,
+    );
   }
 
   type Recorder = ReturnType<HistoryActions['captureRecord']>;
-  async function deleteBookmark(record: BookmarkRecord, recordHistory?: Recorder) {
-    await removeById(record);
+  async function deleteBookmark(record: BookmarkRecord, recordHistory?: Recorder, emitEvent = false) {
+    await removeById(record, emitEvent ? 'removed' : undefined);
     recordHistory?.({
       labelKey: 'history.actionDeleteBookmark',
       undo: () => enqueue(() => restoreRecord(record)),
@@ -82,22 +118,57 @@ export function createBookmarkStore(history?: HistoryActions) {
     async openDocument(documentId?: string) {
       if (documentId === getSnapshot().documentId) return;
       const request = ++revision;
-      patch({ documentId, bookmarks: [], ready: false, error: undefined });
+      const cached = documentId ? getSnapshot().bookmarksByDoc[documentId] : undefined;
+      patch({ documentId, bookmarks: cached ? [...cached] : [], ready: false, error: undefined });
       if (!documentId) return;
       try {
         const bookmarks = await enqueue(() => bookmarkStorage.list(documentId));
-        if (request === revision) patch({ bookmarks: sortBookmarks(bookmarks), ready: true });
+        const sorted = sortBookmarks(bookmarks);
+        const snapshot = getSnapshot();
+        const nextByDoc = { ...snapshot.bookmarksByDoc, [documentId]: sorted };
+        if (request === revision) patch({ bookmarks: sorted, bookmarksByDoc: nextByDoc, ready: true });
+        else patch({ bookmarksByDoc: nextByDoc });
       } catch {
         if (request === revision) patch({ error: { key: 'bookmarks.saveError' }, ready: true });
       }
     },
+    ensureDocument(documentId: string) {
+      if (!documentId || Object.hasOwn(getSnapshot().bookmarksByDoc, documentId) || loadingDocs.has(documentId)) return;
+      loadingDocs.add(documentId);
+      void enqueue(() => bookmarkStorage.list(documentId)).then((bookmarks) => {
+        const sorted = sortBookmarks(bookmarks);
+        const snapshot = getSnapshot();
+        patch({
+          bookmarksByDoc: { ...snapshot.bookmarksByDoc, [documentId]: sorted },
+          ...(snapshot.documentId === documentId ? { bookmarks: sorted } : {}),
+        });
+      }).catch(() => undefined).finally(() => {
+        loadingDocs.delete(documentId);
+      });
+    },
     async reload() {
-      const documentId = getSnapshot().documentId;
-      if (!documentId) return;
+      const snapshot = getSnapshot();
+      const docIds = new Set(Object.keys(snapshot.bookmarksByDoc));
+      if (snapshot.documentId) docIds.add(snapshot.documentId);
+      if (!docIds.size) return;
       const request = revision;
       try {
-        const bookmarks = await enqueue(() => bookmarkStorage.list(documentId));
-        if (request === revision) patch({ bookmarks: sortBookmarks(bookmarks), ready: true, error: undefined });
+        const entries = await enqueue(() => Promise.all(
+          [...docIds].map(async (id) => [id, sortBookmarks(await bookmarkStorage.list(id))] as const),
+        ));
+        const current = getSnapshot();
+        const nextByDoc: Record<string, readonly BookmarkRecord[]> = { ...current.bookmarksByDoc };
+        for (const [id, list] of entries) nextByDoc[id] = list;
+        if (request === revision && current.documentId) {
+          patch({
+            bookmarks: [...(nextByDoc[current.documentId] ?? [])],
+            bookmarksByDoc: nextByDoc,
+            ready: true,
+            error: undefined,
+          });
+        } else {
+          patch({ bookmarksByDoc: nextByDoc });
+        }
       } catch {
         if (request === revision) patch({ error: { key: 'bookmarks.saveError' } });
       }
@@ -111,7 +182,7 @@ export function createBookmarkStore(history?: HistoryActions) {
       const ok = await write(documentId, async () => {
         const existing = (await bookmarkStorage.list(documentId)).find((b) => b.pageNumber === pageNumber);
         if (existing) {
-          await deleteBookmark(existing, recordHistory);
+          await deleteBookmark(existing, recordHistory, true);
           return;
         }
         const now = Date.now();
@@ -119,7 +190,7 @@ export function createBookmarkStore(history?: HistoryActions) {
           id: createId(), documentId, pageNumber, title: defaultTitle.trim() || `Page ${pageNumber}`,
           createdAt: now, updatedAt: now,
         });
-        upsertBookmark(record);
+        upsertBookmark(record, 'added');
         saved = record;
         recordHistory?.({
           labelKey: 'history.actionAddBookmark',
@@ -148,7 +219,7 @@ export function createBookmarkStore(history?: HistoryActions) {
       const recordHistory = history?.captureRecord(record.documentId);
       return write(record.documentId, async () => {
         const saved = await bookmarkStorage.get(record.id);
-        if (saved) await deleteBookmark(saved, recordHistory);
+        if (saved) await deleteBookmark(saved, recordHistory, true);
       });
     },
   };

@@ -433,7 +433,7 @@ button.vocab-source { color: var(--accent-ink); }
 .sync-fields select { width: 100%; }
 .sync-active { animation: sync-pulse 1.5s ease-in-out infinite alternate; }
 @keyframes sync-pulse { to { opacity: .45; } }
-@media (prefers-reduced-motion: reduce) { .sync-active { animation: none; } }
+@media (prefers-reduced-motion: reduce) { html:not([data-motion="full"]) .sync-active { animation: none; } }
 .backup-stats { font-weight: 600; color: var(--ink); font-size: 12px; }
 .backup-preview {
   display: grid;
@@ -799,7 +799,76 @@ button.vocab-source { color: var(--accent-ink); }
   to { opacity: 0; box-shadow: 0 0 0 6px transparent; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .history-toast-host[data-visible="true"] { animation: none; }
-  .paragraph-pulse { animation: paragraph-highlight 1.3s step-end; }
+  html:not([data-motion="full"]) .history-toast-host[data-visible="true"] { animation: none; }
+  html:not([data-motion="full"]) .paragraph-pulse { animation: paragraph-highlight 1.3s step-end; }
   @keyframes paragraph-highlight { from { opacity: 1; } to { opacity: 0; } }
+}
+
+/* Phase 11 · ink strokes for annotations the reader just created */
+.annotation-mark[data-fresh]::before {
+  animation: var(--motion-fast) var(--ease-out-soft) calc(var(--stroke-index, 0) * 40ms) both ink-stroke;
+}
+.annotation-mark:is(.mark-underline, .mark-strikethrough)[data-fresh]::before {
+  transform-origin: left center;
+  animation-name: ink-line;
+}
+:is([data-rotation="90"], [data-rotation="270"]) .annotation-mark:is(.mark-underline, .mark-strikethrough)[data-fresh]::before {
+  transform-origin: center top;
+  animation-name: ink-line-vertical;
+}
+.annotation-mark.mark-area[data-fresh] {
+  border-color: transparent;
+  animation: ink-area-fill var(--motion-base) var(--ease-out-soft) both;
+}
+.ink-area-frame {
+  position: absolute;
+  inset: -1.5px;
+  width: calc(100% + 3px);
+  height: calc(100% + 3px);
+  overflow: visible;
+  pointer-events: none;
+}
+.ink-area-frame rect {
+  fill: none;
+  stroke: rgb(var(--annotation-rgb) / .92);
+  stroke-width: 1.5px;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: ink-area-stroke var(--motion-base) var(--ease-out-soft) both;
+}
+.annotation-markers .annotation-marker[data-fresh] {
+  animation: note-pop var(--motion-fast) var(--ease-out-soft) both;
+}
+html[data-delights="off"] .annotation-mark[data-fresh]::before,
+html[data-delights="off"] .annotation-markers .annotation-marker[data-fresh] { animation: none; }
+html[data-delights="off"] .annotation-mark.mark-area[data-fresh],
+html[data-motion="reduced"] .annotation-mark.mark-area[data-fresh] {
+  border-color: rgb(var(--annotation-rgb) / .92);
+  animation: none;
+}
+html[data-delights="off"] .ink-area-frame,
+html[data-motion="reduced"] .ink-area-frame { display: none; }
+@keyframes ink-stroke {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@keyframes ink-line {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes ink-line-vertical {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+@keyframes ink-area-stroke {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes ink-area-fill {
+  from { background-color: transparent; }
+  to { background-color: rgb(var(--annotation-rgb) / .16); }
+}
+@keyframes note-pop {
+  from { opacity: 0; transform: translate(-50%, -75%) scale(.85); }
+  to { opacity: 1; transform: translate(-50%, -75%) scale(1); }
 }

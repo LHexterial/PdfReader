@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/dm-sans/wght.css';
 import '@fontsource-variable/newsreader/wght.css';
 import './styles/app.css';
+import './styles/ambience.css';
 import './styles/textLayer.css';
 import './styles/annotations.css';
 import App from './App';

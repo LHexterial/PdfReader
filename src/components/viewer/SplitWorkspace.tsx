@@ -6,6 +6,7 @@ import { useReaderActions, useReaderSelector } from '../../store/useReaderStore'
 import type { OpenDocument, WindowPreferencesPatch } from '../../store/readerState';
 import { countLeaves, findLeaf, MAX_SPLIT_RATIO, MAX_WINDOWS, MIN_SPLIT_RATIO } from '../../store/windowTree';
 import type { ViewportAnchor, WindowLeaf, WindowNode, WindowSplit } from '../../store/windowTree';
+import type { ReadingAnchor } from '../../types';
 import { IconButton } from '../layout/controls';
 import { isSplitResizing, setSplitResizing } from './scrollActivity';
 
@@ -100,8 +101,10 @@ const Pane = memo(function Pane({
     [setWindowEffectiveScale, id]);
   const patchPreferences = useCallback((patch: WindowPreferencesPatch) => setWindowPreferences(id, patch),
     [setWindowPreferences, id]);
-  const publishViewport = useCallback((anchor: ViewportAnchor) => reportViewport(id, tabId, anchor),
-    [reportViewport, id, tabId]);
+  const publishViewport = useCallback(
+    (anchor: ViewportAnchor, readingAnchor?: ReadingAnchor) => reportViewport(id, tabId, anchor, readingAnchor),
+    [reportViewport, id, tabId],
+  );
 
   useEffect(() => {
     if (!runtime) void hydrateTab(tabId);

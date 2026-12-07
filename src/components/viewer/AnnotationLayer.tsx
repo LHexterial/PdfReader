@@ -1,5 +1,5 @@
 import { memo, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { MessageSquare } from 'lucide-react';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
 import { useI18n } from '../../i18n';
@@ -19,6 +19,8 @@ interface LayerProps {
 }
 
 const HIT_PADDING = 4;
+/** Lines after the sixth draw together, so long highlights do not take ages to appear. */
+const MAX_STROKE_STAGGER = 6;
 const INTERACTIVE = '.reader-scroll[data-pan], .annotation-placement, .annotation-marker, .pdf-link-hotspot, .annotation-popover';
 
 function hitAnnotation(notes: AnnotationRecord[], bounds: DOMRect, rotation: number, x: number, y: number) {
@@ -52,8 +54,10 @@ function hitAnnotation(notes: AnnotationRecord[], bounds: DOMRect, rotation: num
 
 export const AnnotationLayer = memo(function AnnotationLayer({ documentId, pageNumber, rotation }: LayerProps) {
   const { t } = useI18n();
-  const { documentId: currentId, annotations, activeTool, activePopover, ready, activeColor, focusedAnnotationId, focusSequence } =
-    useAnnotationStore();
+  const {
+    documentId: currentId, annotations, activeTool, activePopover, ready, activeColor, focusedAnnotationId, focusSequence,
+    freshAnnotationIds,
+  } = useAnnotationStore();
   const actions = useAnnotationActions();
   const edit = useAnnotationEditor();
   const recognizeArea = useAreaRecognition();
@@ -103,8 +107,13 @@ export const AnnotationLayer = memo(function AnnotationLayer({ documentId, pageN
     <div ref={layer} className="annotation-layer" data-rotation={rotation} aria-hidden="true">
       {notes.flatMap((note) => note.rects.map((rect, i) => {
         const box = denormalizeRect(rect, rotation);
+        const fresh = freshAnnotationIds.includes(note.id);
         return <div className={`annotation-mark mark-${note.kind}`} data-color={note.color}
-          key={`${note.id}:${i}`} style={rectStyle(box)}>
+          data-fresh={fresh || undefined}
+          key={`${note.id}:${i}`} style={fresh ? { ...rectStyle(box), '--stroke-index': Math.min(i, MAX_STROKE_STAGGER) } as CSSProperties : rectStyle(box)}>
+          {fresh && note.kind === 'area' && <svg className="ink-area-frame" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <rect x="1" y="1" width="98" height="98" rx="4" pathLength="100" vectorEffect="non-scaling-stroke" />
+          </svg>}
           {note.id === focusedAnnotationId && <div className="overlay-pulse" key={focusSequence} />}
         </div>;
       }))}
@@ -113,7 +122,9 @@ export const AnnotationLayer = memo(function AnnotationLayer({ documentId, pageN
       {notes.map((note) => {
         if (!(note.kind === 'note' || note.comment.trim()) || !note.rects[0]) return null;
         const { x, y, width } = denormalizeRect(note.rects[0], rotation);
+        const fresh = freshAnnotationIds.includes(note.id);
         return <IconButton key={note.id} className="annotation-marker" data-color={note.color}
+          data-fresh={fresh || undefined}
           style={{ left: `clamp(10px, ${(x + width) * 100}%, calc(100% - 10px))`,
             top: `clamp(10px, ${y * 100}%, calc(100% - 10px))` }}
           label={note.kind === 'note' ? t('annot.editSticky') : t('annot.editComment')}

@@ -1,5 +1,5 @@
 import type { PDFPageProxy } from 'pdfjs-dist';
-import type { PageParagraph } from '../../types';
+import type { NormalizedRect, PageParagraph } from '../../types';
 import { sha256 } from '../../utils/sha256';
 import { cleanPdfText } from '../text/cleanPdfText';
 
@@ -37,7 +37,54 @@ export function paragraphHash(text: string) {
   return sha256(new TextEncoder().encode(text));
 }
 
+const hydratedHashes = new WeakMap<PageParagraph, { text: string; hash: string }>();
+
+export function getParagraphHash(paragraph: PageParagraph) {
+  const cached = hydratedHashes.get(paragraph);
+  return cached?.text === paragraph.text ? cached.hash : paragraphHash(paragraph.text);
+}
+
+function median(values: number[]) {
+  if (!values.length) return undefined;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+export interface LayoutParagraph {
+  pageNumber: number;
+  index: number;
+  text: string;
+  rect: NormalizedRect;
+}
+
+export interface PageTextLayout {
+  paragraphs: LayoutParagraph[];
+  /** Median baseline-to-baseline distance as a fraction of the unrotated page height. */
+  lineHeight?: number;
+}
+
 export async function extractPageParagraphs(page: PDFPageProxy, pageNumber: number): Promise<PageParagraph[]> {
+  const { paragraphs } = await extractPageLayout(page, pageNumber);
+  return hydratePageParagraphs(paragraphs, pageNumber);
+}
+
+export async function hydratePageParagraphs(
+  paragraphs: readonly LayoutParagraph[], pageNumber: number,
+): Promise<PageParagraph[]> {
+  const hashes = await Promise.all(paragraphs.map(({ text }) => paragraphHash(text)));
+  const duplicates = new Map<string, number>();
+  return paragraphs.map((paragraph, index) => {
+    const hash = hashes[index];
+    const occurrence = duplicates.get(hash) ?? 0;
+    duplicates.set(hash, occurrence + 1);
+    const hydrated = { ...paragraph, id: `${pageNumber}:${hash}:${occurrence}`, pageNumber };
+    hydratedHashes.set(hydrated, { text: paragraph.text, hash });
+    return hydrated;
+  });
+}
+
+export async function extractPageLayout(page: PDFPageProxy, pageNumber: number): Promise<PageTextLayout> {
   const { items } = await page.getTextContent();
   const viewport = page.getViewport({ scale: 1, rotation: 0 });
   const point = (x: number, y: number) => viewport.convertToViewportPoint(x, y);
@@ -79,6 +126,7 @@ export async function extractPageParagraphs(page: PDFPageProxy, pageNumber: numb
   }
 
   const groups: { lines: Line[]; box: Line; last: number }[] = [];
+  const pitches: number[] = [];
   for (const [index, next] of lines.entries()) {
     if (isNoise(next.text)) continue;
     // A PDF can alternate columns in its text stream. Follow the latest line in
@@ -100,6 +148,7 @@ export async function extractPageParagraphs(page: PDFPageProxy, pageNumber: numb
       if (spacing > height * .25 && spacing <= height * 1.45
         && (indent <= height * .85 || firstLineOutdent)) {
         group.lines.push(next);
+        pitches.push(spacing);
         group.last = index;
         Object.assign(group.box, bounds(group.box, next));
         continue;
@@ -117,12 +166,9 @@ export async function extractPageParagraphs(page: PDFPageProxy, pageNumber: numb
     const height = clamp(box.bottom / viewport.height) - y;
     return text && width > 0 && height > 0 ? [{ text, rect: { x, y, width, height } }] : [];
   });
-  const hashes = await Promise.all(paragraphs.map(({ text }) => paragraphHash(text)));
-  const duplicates = new Map<string, number>();
-  return paragraphs.map((paragraph, index) => {
-    const hash = hashes[index];
-    const occurrence = duplicates.get(hash) ?? 0;
-    duplicates.set(hash, occurrence + 1);
-    return { ...paragraph, id: `${pageNumber}:${hash}:${occurrence}`, pageNumber, index };
-  });
+  const pitch = median(pitches) ?? (lines.length ? median(lines.map(({ height }) => height))! * 1.2 : undefined);
+  return {
+    paragraphs: paragraphs.map((paragraph, index) => ({ ...paragraph, pageNumber, index })),
+    lineHeight: pitch && viewport.height > 0 ? Math.min(0.2, pitch / viewport.height) : undefined,
+  };
 }

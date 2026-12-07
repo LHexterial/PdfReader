@@ -261,6 +261,22 @@ describe('Batch 1 reader navigation', () => {
 });
 
 describe('Batch 1 tab session', () => {
+  it('keeps evicted PDFs in history while omitting them from the saved tab session', async () => {
+    const saveDocument = readerStorage.saveDocument;
+    vi.spyOn(readerStorage, 'saveDocument').mockImplementation((meta, bytes, options) =>
+      saveDocument(meta, bytes, { ...options, maxTotalBytes: 1 }));
+    const app = renderReader();
+    await act(async () => {
+      await app.reader.openFiles([pdfFile('Alpha.pdf', 1), pdfFile('Beta.pdf', 2)]);
+      await app.reader.flushProgress();
+    });
+    const [alpha, beta] = app.reader.state.tabs.map(({ documentId }) => documentId);
+    expect(app.reader.recents.map(({ id }) => id)).toEqual(expect.arrayContaining([alpha, beta]));
+    expect(await readerStorage.getDocument(alpha)).toMatchObject({ name: 'Alpha.pdf' });
+    expect(app.reader.cachedRecentIds).toEqual(new Set([beta]));
+    expect(savedSession()).toEqual({ documentIds: [beta], activeDocumentId: beta, deskOpen: false });
+  });
+
   it('persists tabs across remounts, loads only the active PDF, and removes the session when all tabs close', async () => {
     const first = renderReader();
     await act(async () => {
@@ -395,7 +411,7 @@ describe('Batch 1 search workflow', () => {
     await openPdf('Alpha.pdf', 1);
     selectPdfText('signal');
     fireEvent.keyDown(document, { key: 'f', ctrlKey: true });
-    const input = screen.getByRole<HTMLInputElement>('searchbox');
+    const input = await screen.findByRole<HTMLInputElement>('searchbox', { name: 'Search this PDF' });
     await waitFor(() => expect(input).toHaveFocus());
     expect(input).toHaveValue('signal');
     expect([input.selectionStart, input.selectionEnd]).toEqual([0, 6]);
@@ -422,12 +438,11 @@ describe('Batch 1 search workflow', () => {
     const staysFocused = () => expect(app.container.querySelector('.app-shell')).toHaveAttribute('data-focus-mode', 'true');
     selectPdfText('signal');
     fireEvent.keyDown(document, { key: 'f', ctrlKey: true });
-    const bar = within(screen.getByRole('search', { name: 'Find in document' }));
+    const bar = within(await screen.findByRole('search', { name: 'Find in document' }));
     const input = bar.getByRole<HTMLInputElement>('searchbox');
     expect(input).toHaveFocus();
     expect(input).toHaveValue('signal');
     expect([input.selectionStart, input.selectionEnd]).toEqual([0, 6]);
-    expect(bar.getByRole('status')).toHaveTextContent('Searching…');
     await waitFor(() => expect(bar.getByRole('status')).toHaveTextContent('2 matches'));
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(bar.getByRole('status')).toHaveTextContent('1 of 2 matches');
@@ -450,6 +465,7 @@ describe('Batch 1 search workflow', () => {
     expect(input).toHaveFocus();
     expect(bar.getByRole('button', { name: 'Next match' })).toBeDisabled();
     fireEvent.change(input, { target: { value: 'missing' } });
+    expect(bar.getByRole('status')).toHaveTextContent('Searching…');
     await waitFor(() => expect(bar.getByRole('status')).toHaveTextContent('0 matches'));
 
     fireEvent.keyDown(input, { key: 'Escape' });
@@ -479,7 +495,7 @@ describe('Batch 1 search workflow', () => {
     const openSearch = () => fireEvent.keyDown(document, { key: 'f', ctrlKey: true });
     const searchBar = () => screen.queryByRole('search', { name: 'Find in document' });
     openSearch();
-    expect(searchBar()).toBeVisible();
+    expect(await screen.findByRole('search', { name: 'Find in document' })).toBeVisible();
     fireEvent.click(screen.getByRole('tab', { name: 'Alpha.pdf' }));
     expect(searchBar()).not.toBeInTheDocument();
     openSearch();

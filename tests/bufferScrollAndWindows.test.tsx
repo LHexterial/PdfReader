@@ -313,7 +313,7 @@ it('keeps split panes and their 26px winbars in Focus mode and still handles cho
   expect(readFileSync('src/styles/app.css', 'utf8')).toMatch(/\.window-winbar\s*\{[^}]*height:\s*26px\b/);
 
   press('f', { ctrlKey: true });
-  const search = screen.getByRole('searchbox');
+  const search = await screen.findByRole('searchbox');
   act(() => activeReader().focus());
   chord('Escape', activeReader());
   expect(hint()).toBeNull();

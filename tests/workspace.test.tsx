@@ -74,8 +74,8 @@ describe('reader workbench', () => {
     expect(screen.getByRole('heading', { name: 'Your reading desk.' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Open sample' }));
     await screen.findByRole('main', { name: 'PDF pages' });
-    expect(screen.getByRole('heading', { name: 'Document details' })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: /Retrieval and context/ }));
+    expect(await screen.findByRole('heading', { name: 'Document details' })).toBeVisible();
+    fireEvent.click(await screen.findByRole('button', { name: /Retrieval and context/ }));
     const page = screen.getByRole('textbox', { name: 'Page number' });
     expect(page).toHaveValue('3');
 

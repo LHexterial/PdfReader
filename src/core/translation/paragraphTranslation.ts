@@ -1,5 +1,5 @@
 import type { PageParagraph, ParagraphTranslation, TranslationSettings } from '../../types';
-import { paragraphHash } from '../pdf/extractParagraphs';
+import { getParagraphHash } from '../pdf/extractParagraphs';
 import { translationStorage } from '../storage/db';
 import { aiEndpoint, isAiConfigured, streamParagraphTranslation } from './aiProvider';
 import { fetchMachineTranslation } from './onlineProviders';
@@ -12,7 +12,7 @@ async function paragraphCacheKey(paragraph: PageParagraph, documentId: string, s
   const source = useAi ? 'ai' : 'online-mt';
   const model = useAi ? [aiEndpoint(ai.baseUrl), ai.model.trim()] : ['mymemory'];
   const key = JSON.stringify([
-    'paragraph-v1', documentId, paragraph.pageNumber, await paragraphHash(paragraph.text), targetLang, model,
+    'paragraph-v1', documentId, paragraph.pageNumber, await getParagraphHash(paragraph), targetLang, model,
   ]);
   return { key, source } as const;
 }

@@ -1,6 +1,9 @@
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { BookOpen, Languages, ListTree, Maximize, NotebookPen } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { useReaderStore } from '../../store/useReaderStore';
+import { useVocabActions } from '../../store/useVocabStore';
+import { consumePendingVocabBump } from '../../utils/flyTo';
 
 const inspectorTabs = [
   { tab: 'translate', label: 'inspector.tabTranslate', icon: Languages },
@@ -14,6 +17,13 @@ export function MobileBottomBar({ immersive, onToggleImmersive }: {
 }) {
   const { state, setLeftTab, setRightTab, setPreferences } = useReaderStore();
   const { t } = useI18n();
+  const vocab = useVocabActions();
+  const readVocabCount = () => vocab.getSnapshot().entries.length;
+  const vocabCount = useSyncExternalStore(vocab.subscribe, readVocabCount, readVocabCount);
+  const vocabButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!immersive && state.opened) consumePendingVocabBump(vocabButtonRef.current);
+  }, [immersive, state.opened, vocabCount]);
   if (!state.opened) return null;
   const { currentPage, leftTab, rightTab, preferences } = state;
   const total = state.opened.docMeta.numPages;
@@ -28,13 +38,17 @@ export function MobileBottomBar({ immersive, onToggleImmersive }: {
     </button>
     {inspectorTabs.map(({ tab, label, icon: Icon }) => {
       const expanded = preferences.rightInspectorOpen && rightTab === tab;
-      return <button key={tab} type="button"
+      return <button key={tab} ref={tab === 'vocab' ? vocabButtonRef : undefined}
+        type="button" data-vocab-target={tab === 'vocab' || undefined}
         aria-controls="reader-inspector" aria-expanded={expanded}
         onClick={() => {
           if (expanded) setPreferences({ rightInspectorOpen: false });
           else setRightTab(tab, true);
         }}>
         <Icon aria-hidden="true" />{t(label)}
+        {tab === 'vocab' && vocabCount > 0 && (
+          <span className="vocab-count-badge" aria-hidden="true">{vocabCount > 99 ? '99+' : vocabCount}</span>
+        )}
       </button>;
     })}
     <button type="button" aria-label={t('mobile.immerseAtPage', { page: currentPage, total })}

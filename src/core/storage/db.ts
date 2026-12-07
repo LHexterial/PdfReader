@@ -1,5 +1,5 @@
 import { openDB } from 'idb';
-import type { DBSchema, IDBPDatabase } from 'idb';
+import type { DBSchema, IDBPDatabase, IDBPTransaction } from 'idb';
 import type {
   AnnotationRecord, BookmarkRecord, DictEntry, NormalizedRect, PdfDocumentMeta,
   ReaderPreferences, SyncSettings, SyncTombstones, TranslationResult, TranslationSettings, VocabEntry,
@@ -8,6 +8,12 @@ import type { StorageAdapter } from '../../platform/storage';
 import { annotationColors, annotationLabels } from '../pdf/annotationStyles';
 import { normalizeVocabWord } from '../text/normalizeVocabWord';
 import { pruneTombstones } from './tombstones';
+import { anchorsClose, isReadingAnchor } from '../reading/anchor';
+import { isReadingPace } from '../reading/pace';
+import type { ReadingPace } from '../reading/pace';
+import { sanitizeExposureMap } from '../vocab/glossExposure';
+import type { GlossExposureMap } from '../vocab/glossExposure';
+import { sanitizeAmbience } from '../../store/readerState';
 
 export interface LocalSyncSettings extends SyncSettings {
   workspaceSettingsUpdatedAt?: number;
@@ -26,14 +32,15 @@ interface LexiDatabase extends DBSchema {
   translationCache: { key: string; value: TranslationResult };
   customDict: { key: string; value: DictEntry };
   settings: {
-    key: 'reader' | 'translation' | 'sync' | 'tombstones';
-    value: ReaderPreferences | TranslationSettings | LocalSyncSettings | SyncTombstones;
+    key: 'reader' | 'translation' | 'sync' | 'tombstones' | 'readingPace' | 'glossExposure';
+    value: ReaderPreferences | TranslationSettings | LocalSyncSettings | SyncTombstones | ReadingPace | GlossExposureMap;
   };
 }
 
 export const DB_NAME = 'lexipdf-db';
 export const DB_VERSION = 4;
 export const MAX_CACHED_PDF_SIZE = 40 * 1024 * 1024;
+export const MAX_TOTAL_CACHED_PDF_BYTES = 250 * 1024 * 1024;
 let connection: Promise<IDBPDatabase<LexiDatabase>> | undefined;
 
 export const defaultSyncSettings: LocalSyncSettings = {
@@ -79,6 +86,25 @@ export function getDatabase() {
   });
   return connection;
 }
+
+/** Device-local reading statistics. Never part of backups or sync snapshots. */
+export const readingStatsStorage = {
+  async readPace(): Promise<ReadingPace | undefined> {
+    const pace = await (await getDatabase()).get('settings', 'readingPace');
+    return isReadingPace(pace) ? pace : undefined;
+  },
+  async writePace(pace: ReadingPace) {
+    if (!isReadingPace(pace)) return;
+    await (await getDatabase()).put('settings', pace, 'readingPace');
+  },
+  /** Fading-gloss exposure counts. Device-local, so frequent counting never touches synced vocabulary. */
+  async readGlossExposure(): Promise<GlossExposureMap> {
+    return sanitizeExposureMap(await (await getDatabase()).get('settings', 'glossExposure'));
+  },
+  async writeGlossExposure(map: GlossExposureMap) {
+    await (await getDatabase()).put('settings', sanitizeExposureMap(map), 'glossExposure');
+  },
+};
 
 export const syncStorage = {
   async readSettings(): Promise<SyncSettings> {
@@ -198,10 +224,60 @@ function mergeImportedIds(a?: readonly string[], b?: readonly string[]) {
   return Array.from(new Set([...(a ?? []), ...(b ?? [])]));
 }
 
+export function sanitizeDocumentMeta(meta: PdfDocumentMeta): PdfDocumentMeta {
+  if (meta.lastAnchor === undefined || isReadingAnchor(meta.lastAnchor, meta.numPages)) return meta;
+  const { lastAnchor: _invalid, ...rest } = meta;
+  return rest;
+}
+
+function sanitizeStoredPreferences(raw: ReaderPreferences | undefined): ReaderPreferences | undefined {
+  if (!raw || raw.ambience === undefined) return raw;
+  const ambience = sanitizeAmbience(raw.ambience);
+  if (ambience) return { ...raw, ambience };
+  const { ambience: _invalid, ...rest } = raw;
+  return rest;
+}
+
+async function enforceBlobBudget(
+  tx: IDBPTransaction<LexiDatabase, ['documents', 'documentBlobs'], 'readwrite'>,
+  savedId: string,
+  savedBytes: number,
+  maxTotalBytes = MAX_TOTAL_CACHED_PDF_BYTES,
+) {
+  const blobs = tx.objectStore('documentBlobs');
+  const budget = Math.min(maxTotalBytes, MAX_TOTAL_CACHED_PDF_BYTES);
+  const candidates: { id: string; bytes: number }[] = [];
+  let total = savedBytes;
+  // Use stored byte lengths because imported metadata can differ and orphan blobs have no metadata.
+  for (let cursor = await blobs.openCursor(); cursor; cursor = await cursor.continue()) {
+    if (cursor.key === savedId) continue;
+    const bytes = cursor.value.byteLength;
+    total += bytes;
+    candidates.push({ id: cursor.key, bytes });
+  }
+  if (total <= budget) return;
+
+  const documents = await tx.objectStore('documents').getAll();
+  const lastOpened = new Map(documents.map(({ id, lastOpenedAt }) => [id, lastOpenedAt]));
+  candidates.sort((a, b) => {
+    const timeA = lastOpened.get(a.id);
+    const timeB = lastOpened.get(b.id);
+    if (timeA === undefined) return timeB === undefined ? 0 : -1;
+    if (timeB === undefined) return 1;
+    return timeA - timeB;
+  });
+  // The incoming blob stays cached even when a custom budget is smaller than that blob alone.
+  for (const { id, bytes } of candidates) {
+    if (total <= budget) break;
+    await blobs.delete(id);
+    total -= bytes;
+  }
+}
+
 export const readerStorage: StorageAdapter = {
   async listDocuments() {
     const db = await getDatabase();
-    return (await db.getAllFromIndex('documents', 'byLastOpened')).reverse();
+    return (await db.getAllFromIndex('documents', 'byLastOpened')).reverse().map(sanitizeDocumentMeta);
   },
 
   async listCachedDocumentIds() {
@@ -209,7 +285,8 @@ export const readerStorage: StorageAdapter = {
   },
 
   async getDocument(id) {
-    return (await getDatabase()).get('documents', id);
+    const meta = await (await getDatabase()).get('documents', id);
+    return meta ? sanitizeDocumentMeta(meta) : undefined;
   },
 
   async getDocumentBytes(id) {
@@ -218,28 +295,66 @@ export const readerStorage: StorageAdapter = {
   },
 
   async saveDocument(meta, bytes, options) {
+    const clean = sanitizeDocumentMeta(meta);
     const db = await getDatabase();
-    const tx = db.transaction(['documents', 'documentBlobs'], 'readwrite');
-    const documents = tx.objectStore('documents');
-    const blobs = tx.objectStore('documentBlobs');
-    const existing = options?.preserveNativeAnnotationMetadata ? await documents.get(meta.id) : undefined;
-    await Promise.all([
-      documents.put(existing ? {
-        ...meta,
-        importedPdfAnnotIds: existing.importedPdfAnnotIds,
-        pdfAnnotationsSuppressed: existing.pdfAnnotationsSuppressed,
-      } : meta),
-      bytes.byteLength <= MAX_CACHED_PDF_SIZE ? blobs.put(bytes, meta.id) : blobs.delete(meta.id),
-      tx.done,
-    ]);
+    const cacheable = bytes.byteLength <= MAX_CACHED_PDF_SIZE;
+    const save = async (writeBlob: boolean) => {
+      const tx = db.transaction(['documents', 'documentBlobs'], 'readwrite');
+      const documents = tx.objectStore('documents');
+      const blobs = tx.objectStore('documentBlobs');
+      const write = async () => {
+        if (writeBlob && cacheable) {
+          await enforceBlobBudget(tx, clean.id, bytes.byteLength, options?.maxTotalBytes);
+          await blobs.put(bytes, clean.id);
+        } else if (writeBlob) {
+          await blobs.delete(clean.id);
+        }
+        const existing = options?.preserveNativeAnnotationMetadata ? await documents.get(clean.id) : undefined;
+        await documents.put(existing ? {
+          ...clean,
+          importedPdfAnnotIds: existing.importedPdfAnnotIds,
+          pdfAnnotationsSuppressed: existing.pdfAnnotationsSuppressed,
+        } : clean);
+      };
+      const [operation, completion] = await Promise.allSettled([write().catch((error: unknown) => {
+        try { tx.abort(); } catch { /* A failed request may have already aborted the transaction. */ }
+        throw error;
+      }), tx.done]);
+      if (operation.status === 'rejected') throw operation.reason;
+      if (completion.status === 'rejected') throw completion.reason;
+    };
+    try {
+      await save(true);
+    } catch (error) {
+      if (!cacheable || !(error instanceof DOMException) || error.name !== 'QuotaExceededError') throw error;
+      // The failed transaction rolls back evictions. Keep the reading history even if the cache is full.
+      await save(false);
+    }
   },
 
-  async updateProgress(id, lastPage, scale, updatedAt) {
+  async updateProgress(id, lastPage, scale, updatedAt, anchor) {
     const db = await getDatabase();
     const tx = db.transaction('documents', 'readwrite');
-    const meta = await tx.store.get(id);
-    if (meta && (meta.lastPage !== lastPage || meta.scale !== scale)) {
-      await tx.store.put({ ...meta, lastPage, scale,
+    const stored = await tx.store.get(id);
+    if (!stored) {
+      await tx.done;
+      return;
+    }
+    const meta = sanitizeDocumentMeta(stored);
+    const pageChanged = meta.lastPage !== lastPage;
+    const validAnchor = anchor && isReadingAnchor(anchor, meta.numPages) ? anchor : undefined;
+    const shouldClearAnchor = anchor === null || (!validAnchor && pageChanged);
+    const anchorChanged = validAnchor !== undefined
+      ? !anchorsClose(meta.lastAnchor, validAnchor)
+      : shouldClearAnchor && meta.lastAnchor !== undefined;
+    if (pageChanged || meta.scale !== scale || anchorChanged) {
+      const { lastAnchor: previousAnchor, ...rest } = meta;
+      const nextAnchor = validAnchor ?? (shouldClearAnchor ? undefined : previousAnchor);
+      await tx.store.put({
+        ...rest,
+        lastPage,
+        scale,
+        ...(nextAnchor ? { lastAnchor: nextAnchor } : {}),
         lastOpenedAt: updatedAt === undefined ? meta.lastOpenedAt : Math.max(updatedAt, meta.lastOpenedAt),
       });
     }
@@ -266,21 +381,22 @@ export const readerStorage: StorageAdapter = {
   },
 
   async mergeDocuments(metas) {
-    const valid = metas.filter(isDocumentMeta);
+    const valid = metas.filter(isDocumentMeta).map(sanitizeDocumentMeta);
     const db = await getDatabase();
     const tx = db.transaction('documents', 'readwrite');
     let count = 0;
     for (const incoming of valid) {
-      const existing = await tx.store.get(incoming.id);
-      if (!existing) {
+      const stored = await tx.store.get(incoming.id);
+      if (!stored) {
         await tx.store.put(incoming);
         count++;
         continue;
       }
+      const existing = sanitizeDocumentMeta(stored);
       const newer = incoming.lastOpenedAt >= existing.lastOpenedAt ? incoming : existing;
+      const { importedPdfAnnotIds: _ids, pdfAnnotationsSuppressed: _suppressed, ...winner } = newer;
       const merged: PdfDocumentMeta = {
-        ...existing,
-        ...newer,
+        ...winner,
         importedPdfAnnotIds: mergeImportedIds(existing.importedPdfAnnotIds, incoming.importedPdfAnnotIds),
         pdfAnnotationsSuppressed: Boolean(existing.pdfAnnotationsSuppressed || incoming.pdfAnnotationsSuppressed) || undefined,
       };
@@ -292,7 +408,7 @@ export const readerStorage: StorageAdapter = {
   },
 
   async replaceDocuments(metas) {
-    const valid = metas.filter(isDocumentMeta);
+    const valid = metas.filter(isDocumentMeta).map(sanitizeDocumentMeta);
     const db = await getDatabase();
     const tx = db.transaction('documents', 'readwrite');
     await tx.store.clear();
@@ -312,11 +428,13 @@ export const readerStorage: StorageAdapter = {
   },
 
   async readPreferences() {
-    return await (await getDatabase()).get('settings', 'reader') as ReaderPreferences | undefined;
+    const stored = await (await getDatabase()).get('settings', 'reader') as ReaderPreferences | undefined;
+    return sanitizeStoredPreferences(stored);
   },
 
   async writePreferences(preferences) {
-    await writeWorkspaceSetting('reader', preferences);
+    const clean = sanitizeStoredPreferences(preferences) ?? preferences;
+    await writeWorkspaceSetting('reader', clean);
   },
 };
 

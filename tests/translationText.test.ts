@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { cleanPdfText, extractContextSentence, isSingleWord, selectionMatches } from '../src/core/text/cleanPdfText';
+import {
+  cleanPdfText, compoundPrefixes, compoundSuffixes, extractContextSentence, hyphenatedCompounds,
+  isSingleWord, joinedPrefixOrSuffixWords, selectionMatches,
+} from '../src/core/text/cleanPdfText';
 import { getLemmaCandidates } from '../src/core/text/lemmatizer';
 import { coreLexicon, lookupCoreWord } from '../src/core/translation/coreLexicon';
 
@@ -16,6 +19,30 @@ describe('PDF reading text', () => {
     expect(cleanPdfText('real-\n time; well-\nknown; evidence-\nbased; self‑contained'))
       .toBe('real-time; well-known; evidence-based; self-contained');
     expect(cleanPdfText('A dashed-\n\nNew paragraph')).toBe('A dashed-\n\nNew paragraph');
+  });
+
+  it('keeps the wrap exceptions and their behavior in sync with the built-in lexicon', () => {
+    const hyphenated = new Set<string>();
+    const joined = new Set<string>();
+
+    for (const word of coreLexicon.keys()) {
+      if (word.includes('-')) {
+        hyphenated.add(word);
+        expect(cleanPdfText(word.replaceAll('-', '-\n '))).toBe(word);
+      } else {
+        for (let split = 1; split < word.length; split++) {
+          const left = word.slice(0, split);
+          const right = word.slice(split);
+          if (compoundPrefixes.has(left) || compoundSuffixes.has(right)) {
+            joined.add(word);
+            expect(cleanPdfText(`${left}-\n ${right}`)).toBe(word);
+          }
+        }
+      }
+    }
+
+    expect(hyphenatedCompounds).toEqual(hyphenated);
+    expect(joinedPrefixOrSuffixWords).toEqual(joined);
   });
 
   it('distinguishes words and compounds from punctuation, numbers, and passages', () => {

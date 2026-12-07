@@ -16,6 +16,8 @@ export interface ViewportAnchor {
   scrollTop?: number;
   scrollLeft?: number;
   layoutSignature?: string;
+  /** Set only on a position restored from storage, where (page, y) is the 38% reading line. */
+  resume?: boolean;
 }
 
 export interface WindowLeaf {

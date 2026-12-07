@@ -4,6 +4,7 @@ import {
 } from 'react';
 import type { ReactNode } from 'react';
 import { MAX_CACHED_PDF_SIZE, readerStorage } from '../core/storage/db';
+import { anchorsClose, isReadingAnchor } from '../core/reading/anchor';
 import { isPdfFile, readPageGeometry } from '../core/pdf/document';
 import type { loadPdf } from '../core/pdf/loadPdf';
 import { readOutline } from '../core/pdf/outline';
@@ -12,7 +13,7 @@ import { SAMPLE_TITLE } from '../core/pdf/sampleTitle';
 import { nextMatchIndex, searchDocument } from '../core/pdf/search';
 import type { LocalizedMessage } from '../i18n';
 import { getRenderBudget, isMobileViewport, isNarrowReaderViewport, subscribeRuntimeViewport } from '../platform/runtime';
-import type { NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences } from '../types';
+import type { NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences, ReadingAnchor } from '../types';
 import { synchronizeDarkPaperPreferences } from '../utils/darkPaperMode';
 import { canGoBack, canGoForward } from './navigationHistory';
 import { clampPage, DEFAULT_PREFERENCES, initialState, readerReducer } from './readerState';
@@ -64,6 +65,25 @@ function cancelRequest(request?: PdfRequest | null) {
   destroyTask(request?.task);
 }
 
+const PROGRESS_DELAY_MS = 400;
+
+export interface LiveProgressSnapshot {
+  page: number;
+  scale: number;
+  anchor?: ReadingAnchor;
+  /** True when the live DOM scroll position moved since the last frame reported to React state. */
+  moved?: boolean;
+}
+
+interface PendingProgress {
+  docId: string;
+  windowId?: string;
+  tabId?: string;
+  lastPage: number;
+  scale: number;
+  anchor?: ReadingAnchor | null;
+}
+
 function viewportKey(windowId: string, tabId: string) {
   return `${windowId}\0${tabId}`;
 }
@@ -106,17 +126,45 @@ function useReaderController() {
   const backgroundLoads = useRef(new Map<string, PdfRequest & { result: Promise<boolean> }>());
   const liveViewportsRef = useRef(new Map<string, ViewportAnchor>());
   const viewportReaders = useRef(new Map<string, { read: () => ViewportAnchor | undefined }>());
+  const liveProgressRef = useRef(new Map<string, LiveProgressSnapshot>());
+  const progressReaders = useRef(new Map<string, { read: () => LiveProgressSnapshot | undefined }>());
   const fileBatch = useRef<AbortController | null>(null);
   const activeRuntimes = useRef<Map<string, ActiveRuntime>>(new Map());
   const largeFiles = useRef<Map<string, File>>(new Map());
   const writes = useRef<Promise<unknown>>(Promise.resolve());
-  const pendingProgress = useRef<{ docId: string; lastPage: number; scale: number } | null>(null);
+  const pendingProgress = useRef<PendingProgress | null>(null);
+  const lastPersistedProgress = useRef(new Map<string, { lastPage: number; scale: number; anchor?: ReadingAnchor }>());
   const progressTimer = useRef<number | undefined>(undefined);
   const pendingPreferences = useRef<ReaderPreferences | null>(null);
   const preferencesTimer = useRef<number | undefined>(undefined);
 
-  const reportViewport = useCallback((windowId: string | undefined, tabId: string | undefined, anchor: ViewportAnchor) => {
-    if (windowId && tabId) liveViewportsRef.current.set(viewportKey(windowId, tabId), anchor);
+  const reportViewport = useCallback((
+    windowId: string | undefined, tabId: string | undefined, anchor: ViewportAnchor, readingAnchor?: ReadingAnchor,
+  ) => {
+    if (!windowId || !tabId) return;
+    const key = viewportKey(windowId, tabId);
+    liveViewportsRef.current.set(key, anchor);
+    const { activeWindowId, activeTabId, opened, deskOpen, effectiveScale } = stateRef.current;
+    if (readingAnchor) {
+      liveProgressRef.current.set(key, { page: anchor.page, scale: effectiveScale, anchor: readingAnchor });
+    }
+    if (deskOpen || windowId !== activeWindowId || tabId !== activeTabId || !opened || !readingAnchor) return;
+    // Pre-filter sub-epsilon scroll movements before allocating or resetting the flush timer.
+    const docId = opened.docMeta.id;
+    const previous = pendingProgress.current;
+    const samePane = previous?.docId === docId && previous.windowId === windowId && previous.tabId === tabId;
+    const baseline = samePane ? previous.anchor ?? undefined : lastPersistedProgress.current.get(docId)?.anchor;
+    if (anchorsClose(baseline, readingAnchor)) return;
+    pendingProgress.current = {
+      docId,
+      windowId,
+      tabId,
+      lastPage: anchor.page,
+      scale: effectiveScale,
+      anchor: readingAnchor,
+    };
+    window.clearTimeout(progressTimer.current);
+    progressTimer.current = window.setTimeout(() => void flushProgressRef.current(), PROGRESS_DELAY_MS);
   }, []);
   const registerViewportReader = useCallback((windowId: string, tabId: string, reader: () => ViewportAnchor | undefined) => {
     const key = viewportKey(windowId, tabId);
@@ -125,6 +173,21 @@ function useReaderController() {
     return () => {
       if (viewportReaders.current.get(key) === entry) viewportReaders.current.delete(key);
     };
+  }, []);
+  const registerProgressReader = useCallback((windowId: string, tabId: string, reader: () => LiveProgressSnapshot | undefined) => {
+    const key = viewportKey(windowId, tabId);
+    const entry = { read: reader };
+    progressReaders.current.set(key, entry);
+    return () => {
+      if (progressReaders.current.get(key) === entry) progressReaders.current.delete(key);
+    };
+  }, []);
+  const getWindowProgress = useCallback((windowId?: string, tabId?: string) => {
+    if (!windowId || !tabId) return undefined;
+    const key = viewportKey(windowId, tabId);
+    const current = progressReaders.current.get(key)?.read();
+    if (current) liveProgressRef.current.set(key, current);
+    return current ?? liveProgressRef.current.get(key);
   }, []);
   const getWindowViewport = useCallback((windowId?: string, tabId?: string) => {
     if (!windowId || !tabId) return undefined;
@@ -151,13 +214,20 @@ function useReaderController() {
 
   const clearActiveViewport = useCallback(() => {
     const { activeWindowId, activeTabId } = stateRef.current;
-    if (activeWindowId && activeTabId) liveViewportsRef.current.delete(viewportKey(activeWindowId, activeTabId));
+    if (activeWindowId && activeTabId) {
+      const key = viewportKey(activeWindowId, activeTabId);
+      liveViewportsRef.current.delete(key);
+      liveProgressRef.current.delete(key);
+    }
   }, []);
 
   useEffect(() => {
     const visible = new Set(listLeaves(state.windowTree).map(({ id, tabId }) => viewportKey(id, tabId)));
     for (const key of liveViewportsRef.current.keys()) {
       if (!visible.has(key)) liveViewportsRef.current.delete(key);
+    }
+    for (const key of liveProgressRef.current.keys()) {
+      if (!visible.has(key)) liveProgressRef.current.delete(key);
     }
   }, [state.windowTree]);
 
@@ -179,14 +249,66 @@ function useReaderController() {
     void flushPreferences();
     window.clearTimeout(progressTimer.current);
     progressTimer.current = undefined;
-    const progress = pendingProgress.current;
-    if (!progress) return writes.current;
+    let progress = pendingProgress.current;
     pendingProgress.current = null;
-    const { docId, lastPage, scale } = progress;
+    const { activeWindowId, activeTabId, opened, deskOpen } = stateRef.current;
+    if (!deskOpen && opened && activeWindowId && activeTabId) {
+      const liveDocId = opened.docMeta.id;
+      const matchesActive = !progress || (progress.docId === liveDocId
+        && progress.windowId === activeWindowId && progress.tabId === activeTabId);
+      if (matchesActive) {
+        // Read page, scale and 38% reading anchor atomically from the same live DOM snapshot.
+        const live = getWindowProgress(activeWindowId, activeTabId);
+        if (live) {
+          if (progress) {
+            if (live.moved) {
+              progress = {
+                ...progress,
+                lastPage: live.page,
+                scale: live.scale,
+                ...(live.anchor ? { anchor: live.anchor } : {}),
+              };
+            } else if (live.page === progress.lastPage && live.anchor) {
+              progress = { ...progress, anchor: live.anchor };
+            }
+          } else {
+            const prev = lastPersistedProgress.current.get(liveDocId);
+            const changed = !prev || prev.lastPage !== live.page || prev.scale !== live.scale
+              || (live.anchor !== undefined && !anchorsClose(prev.anchor, live.anchor));
+            if (changed) {
+              progress = {
+                docId: liveDocId, windowId: activeWindowId, tabId: activeTabId,
+                lastPage: live.page, scale: live.scale,
+                ...(live.anchor ? { anchor: live.anchor } : {}),
+              };
+            }
+          }
+        }
+      }
+    }
+    if (!progress) return writes.current;
+    const { docId, lastPage, scale, anchor } = progress;
+    const previousSaved = lastPersistedProgress.current.get(docId);
+    const persistedAnchor = anchor ?? (anchor === null || previousSaved?.lastPage !== lastPage ? undefined : previousSaved?.anchor);
+    lastPersistedProgress.current.set(docId, { lastPage, scale, anchor: persistedAnchor });
     const viewedAt = Date.now();
-    setRecents((entries) => entries.map((entry) => entry.id === docId ? { ...entry, lastPage, scale } : entry));
-    return queueWrite(() => readerStorage.updateProgress(docId, lastPage, scale, viewedAt));
-  }, [flushPreferences, queueWrite]);
+    setRecents((entries) => entries.some((entry) => entry.id === docId)
+      ? entries.map((entry) => {
+        if (entry.id !== docId) return entry;
+        if (anchor) return { ...entry, lastPage, scale, lastAnchor: anchor };
+        if (anchor === null || entry.lastPage !== lastPage) {
+          const { lastAnchor: _stale, ...rest } = entry;
+          return { ...rest, lastPage, scale };
+        }
+        return { ...entry, lastPage, scale };
+      })
+      : entries);
+    return queueWrite(() => anchor !== undefined
+      ? readerStorage.updateProgress(docId, lastPage, scale, viewedAt, anchor)
+      : readerStorage.updateProgress(docId, lastPage, scale, viewedAt));
+  }, [flushPreferences, getWindowProgress, queueWrite]);
+  const flushProgressRef = useRef(flushProgress);
+  flushProgressRef.current = flushProgress;
 
   const cancel = useCallback(() => {
     fileBatch.current?.abort();
@@ -348,14 +470,29 @@ function useReaderController() {
   }, [state.opened?.instance, mobile]);
 
   const docId = state.opened?.docMeta.id;
-  useEffect(() => () => { void flushProgress(); }, [docId, flushProgress]);
+  const activeWindowId = state.activeWindowId;
+  const activeTabId = state.activeTabId;
+  useEffect(() => () => { void flushProgress(); }, [docId, activeWindowId, activeTabId, flushProgress]);
 
   useEffect(() => {
-    if (!docId) return;
-    pendingProgress.current = { docId, lastPage: state.currentPage, scale: state.effectiveScale };
+    if (!docId || state.deskOpen) return;
+    const live = activeWindowId && activeTabId ? getWindowProgress(activeWindowId, activeTabId) : undefined;
+    const liveAnchor = live && live.page === state.currentPage ? live.anchor : undefined;
+    const previous = pendingProgress.current;
+    const samePane = previous?.docId === docId && previous.windowId === activeWindowId && previous.tabId === activeTabId;
+    const carried = samePane && previous.lastPage === state.currentPage ? previous.anchor ?? undefined : undefined;
+    const anchor = liveAnchor ?? carried;
+    pendingProgress.current = {
+      docId,
+      windowId: activeWindowId ?? undefined,
+      tabId: activeTabId ?? undefined,
+      lastPage: state.currentPage,
+      scale: state.effectiveScale,
+      ...(anchor ? { anchor } : {}),
+    };
     window.clearTimeout(progressTimer.current);
-    progressTimer.current = window.setTimeout(flushProgress, 400);
-  }, [docId, state.currentPage, state.effectiveScale, flushProgress]);
+    progressTimer.current = window.setTimeout(flushProgress, PROGRESS_DELAY_MS);
+  }, [docId, activeWindowId, activeTabId, state.deskOpen, state.currentPage, state.effectiveScale, getWindowProgress, flushProgress]);
 
   useEffect(() => {
     const onVisibilityChange = () => {
@@ -455,6 +592,7 @@ function useReaderController() {
         scale: previous?.scale,
         ...(previous?.importedPdfAnnotIds ? { importedPdfAnnotIds: previous.importedPdfAnnotIds } : {}),
         ...(previous?.pdfAnnotationsSuppressed ? { pdfAnnotationsSuppressed: previous.pdfAnnotationsSuppressed } : {}),
+        ...(isReadingAnchor(previous?.lastAnchor, pdfDoc.numPages) ? { lastAnchor: previous.lastAnchor } : {}),
       };
 
       const cacheable = bytes.byteLength <= MAX_CACHED_PDF_SIZE;
@@ -463,7 +601,10 @@ function useReaderController() {
       void queueWrite(async () => {
         try {
           await readerStorage.saveDocument(docMeta, bytes, { preserveNativeAnnotationMetadata: true });
-          if (cacheable) setCachedRecentIds((ids) => ids.has(id) ? ids : new Set(ids).add(id));
+          const cachedIds = new Set(await readerStorage.listCachedDocumentIds());
+          setCachedRecentIds((current) => (
+            current.size === cachedIds.size && [...cachedIds].every((cachedId) => current.has(cachedId)) ? current : cachedIds
+          ));
         } finally {
           if (cacheable) setPendingCacheIds((ids) => {
             const remaining = new Set(ids);
@@ -838,7 +979,7 @@ function useReaderController() {
     switchTab, hydrateTab, closeTab, closeAllDocuments, openDesk, closeDesk,
     splitWindow, closeWindow, onlyWindow, focusWindow, focusWindowDirection, cycleWindow, resizeSplit, equalizeSplits,
     setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
-    reportViewport, getWindowViewport, registerViewportReader, saveViewportSnapshot,
+    reportViewport, getWindowViewport, registerViewportReader, registerProgressReader, saveViewportSnapshot,
     setVisiblePage, setEffectiveScale, setLeftTab, setRightTab,
     changeQuery, selectMatch, updateOpenedDocMeta, reloadFromStorage, getOpenedDocument, flushProgress,
     submitSearch: () => {
@@ -873,7 +1014,7 @@ function useReaderController() {
     switchTab, hydrateTab, closeTab, closeAllDocuments, openDesk, closeDesk,
     splitWindow, closeWindow, onlyWindow, focusWindow, focusWindowDirection, cycleWindow, resizeSplit, equalizeSplits,
     setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
-    reportViewport, getWindowViewport, registerViewportReader, saveViewportSnapshot,
+    reportViewport, getWindowViewport, registerViewportReader, registerProgressReader, saveViewportSnapshot,
     setVisiblePage, setEffectiveScale, setLeftTab, setRightTab,
     changeQuery, selectMatch, updateOpenedDocMeta, reloadFromStorage, getOpenedDocument, flushProgress,
   ]);
