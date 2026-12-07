@@ -261,6 +261,22 @@ describe('Batch 1 reader navigation', () => {
 });
 
 describe('Batch 1 tab session', () => {
+  it('keeps evicted PDFs in history while omitting them from the saved tab session', async () => {
+    const saveDocument = readerStorage.saveDocument;
+    vi.spyOn(readerStorage, 'saveDocument').mockImplementation((meta, bytes, options) =>
+      saveDocument(meta, bytes, { ...options, maxTotalBytes: 1 }));
+    const app = renderReader();
+    await act(async () => {
+      await app.reader.openFiles([pdfFile('Alpha.pdf', 1), pdfFile('Beta.pdf', 2)]);
+      await app.reader.flushProgress();
+    });
+    const [alpha, beta] = app.reader.state.tabs.map(({ documentId }) => documentId);
+    expect(app.reader.recents.map(({ id }) => id)).toEqual(expect.arrayContaining([alpha, beta]));
+    expect(await readerStorage.getDocument(alpha)).toMatchObject({ name: 'Alpha.pdf' });
+    expect(app.reader.cachedRecentIds).toEqual(new Set([beta]));
+    expect(savedSession()).toEqual({ documentIds: [beta], activeDocumentId: beta, deskOpen: false });
+  });
+
   it('persists tabs across remounts, loads only the active PDF, and removes the session when all tabs close', async () => {
     const first = renderReader();
     await act(async () => {

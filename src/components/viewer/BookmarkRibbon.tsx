@@ -1,9 +1,11 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Trash2 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { useBookmarkActions } from '../../store/useBookmarkStore';
+import type { BookmarkToggleEvent } from '../../store/useBookmarkStore';
+import type { BookmarkRecord } from '../../types';
 
 /** Match the ribbon's drop and lift-away animations in app.css (--motion-slow and 240ms). */
 const RIBBON_DROP_MS = 320;
@@ -25,17 +27,34 @@ export const BookmarkRibbon = memo(function BookmarkRibbon({ documentId, pageNum
   const { t } = useI18n();
   const bookmarks = useBookmarkActions();
 
-  const snapshot = useSyncExternalStore(bookmarks.subscribe, bookmarks.getSnapshot, bookmarks.getSnapshot);
+  const getPageSnapshot = useMemo(() => {
+    let previous: {
+      bookmark?: BookmarkRecord;
+      matchingEvent?: BookmarkToggleEvent;
+      ensureFrom?: string;
+    } | undefined;
+    return () => {
+      const snapshot = bookmarks.getSnapshot();
+      const docBookmarks = snapshot.bookmarksByDoc[documentId]
+        ?? (snapshot.documentId === documentId && snapshot.ready ? snapshot.bookmarks : undefined);
+      const bookmark = docBookmarks?.find((mark) => mark.pageNumber === pageNumber);
+      const matchingEvent = snapshot.lastEvent?.documentId === documentId && snapshot.lastEvent.pageNumber === pageNumber
+        ? snapshot.lastEvent : undefined;
+      const ensureFrom = snapshot.documentId !== documentId && !Object.hasOwn(snapshot.bookmarksByDoc, documentId)
+        ? snapshot.documentId : undefined;
+      if (!previous || previous.bookmark !== bookmark || previous.matchingEvent !== matchingEvent
+        || previous.ensureFrom !== ensureFrom) {
+        previous = { bookmark, matchingEvent, ensureFrom };
+      }
+      return previous;
+    };
+  }, [bookmarks, documentId, pageNumber]);
+  const { bookmark, matchingEvent, ensureFrom } = useSyncExternalStore(bookmarks.subscribe, getPageSnapshot, getPageSnapshot);
 
   useEffect(() => {
     // Only lazy-load inactive split-pane documents once the bookmark store has opened a document.
-    if (snapshot.documentId && snapshot.documentId !== documentId) bookmarks.ensureDocument(documentId);
-  }, [bookmarks, documentId, snapshot.documentId]);
-  const docBookmarks = snapshot.bookmarksByDoc[documentId]
-    ?? (snapshot.documentId === documentId && snapshot.ready ? snapshot.bookmarks : undefined);
-  const bookmark = docBookmarks?.find((mark) => mark.pageNumber === pageNumber);
-  const matchingEvent = snapshot.lastEvent?.documentId === documentId && snapshot.lastEvent.pageNumber === pageNumber
-    ? snapshot.lastEvent : undefined;
+    if (ensureFrom) bookmarks.ensureDocument(documentId);
+  }, [bookmarks, documentId, ensureFrom]);
 
   const handledSequence = useRef(matchingEvent?.sequence ?? 0);
   const [ribbon, setRibbon] = useState<RibbonState | null>(bookmark ? 'resting' : null);

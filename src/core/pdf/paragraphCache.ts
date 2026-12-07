@@ -1,6 +1,7 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { isAnyPaneScrolling, isAnyPaneZooming, subscribeScrollActivity } from '../../components/viewer/scrollActivity';
 import type { PageTextLayout } from './extractParagraphs';
+import type { PageParagraph } from '../../types';
 
 export type { PageTextLayout } from './extractParagraphs';
 
@@ -129,6 +130,24 @@ export const peekPageLayout: (doc: PDFDocumentProxy, docInstance: number, pageNu
 export const loadPageLayout: (
   doc: PDFDocumentProxy, docInstance: number, pageNumber: number, options?: { idle?: boolean },
 ) => Promise<PageTextLayout> = layouts.load;
+
+// Hydrated IDs share the layout's lifetime and are computed only for bilingual requests.
+const hydrated = new WeakMap<PageTextLayout, Promise<PageParagraph[]>>();
+
+export async function loadHashedPageParagraphs(doc: PDFDocumentProxy, docInstance: number, pageNumber: number) {
+  const layout = await loadPageLayout(doc, docInstance, pageNumber);
+  let paragraphs = hydrated.get(layout);
+  if (!paragraphs) {
+    paragraphs = import('./extractParagraphs')
+      .then(({ hydratePageParagraphs }) => hydratePageParagraphs(layout.paragraphs, pageNumber))
+      .catch((error: unknown) => {
+        hydrated.delete(layout);
+        throw error;
+      });
+    hydrated.set(layout, paragraphs);
+  }
+  return paragraphs;
+}
 
 export const peekPageDrawings = drawings.peek;
 export const loadPageDrawings = drawings.load;

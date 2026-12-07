@@ -1,4 +1,4 @@
-import { loadPageLayout } from '../core/pdf/paragraphCache';
+import { loadHashedPageParagraphs } from '../core/pdf/paragraphCache';
 import { isAiConfigured } from '../core/translation/aiProvider';
 import type { PageParagraph, ParagraphTranslation, TranslationSettings } from '../types';
 import type { OpenDocument } from './readerState';
@@ -121,9 +121,7 @@ export function createBilingualActions(
       documentId = id;
       patch({ bilingualPageKey: pageKey, paragraphs: [], paragraphTranslations: {}, bilingualLoading: true,
         bilingualError: undefined });
-      // Shared with the reading lamp, so each page's text layer is parsed once.
-      const extraction = loadPageLayout(opened.pdfDoc, opened.instance, pageNumber)
-        .then(({ paragraphs }) => paragraphs);
+      const extraction = loadHashedPageParagraphs(opened.pdfDoc, opened.instance, pageNumber);
       try {
         const [paragraphs, , { readCachedParagraphTranslation }] = await Promise.all([
           extraction, loadSettings(), import('../core/translation/paragraphTranslation'),

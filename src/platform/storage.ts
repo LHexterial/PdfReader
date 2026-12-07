@@ -8,7 +8,7 @@ export interface StorageAdapter {
   saveDocument(
     meta: PdfDocumentMeta,
     bytes: Uint8Array<ArrayBuffer>,
-    options?: { preserveNativeAnnotationMetadata: boolean },
+    options?: { preserveNativeAnnotationMetadata?: boolean; maxTotalBytes?: number },
   ): Promise<void>;
   updateProgress(
     id: string, lastPage: number, scale: number, updatedAt?: number, anchor?: ReadingAnchor | null,

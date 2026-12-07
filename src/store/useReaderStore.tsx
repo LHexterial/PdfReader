@@ -601,7 +601,10 @@ function useReaderController() {
       void queueWrite(async () => {
         try {
           await readerStorage.saveDocument(docMeta, bytes, { preserveNativeAnnotationMetadata: true });
-          if (cacheable) setCachedRecentIds((ids) => ids.has(id) ? ids : new Set(ids).add(id));
+          const cachedIds = new Set(await readerStorage.listCachedDocumentIds());
+          setCachedRecentIds((current) => (
+            current.size === cachedIds.size && [...cachedIds].every((cachedId) => current.has(cachedId)) ? current : cachedIds
+          ));
         } finally {
           if (cacheable) setPendingCacheIds((ids) => {
             const remaining = new Set(ids);

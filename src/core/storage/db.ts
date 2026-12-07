@@ -1,5 +1,5 @@
 import { openDB } from 'idb';
-import type { DBSchema, IDBPDatabase } from 'idb';
+import type { DBSchema, IDBPDatabase, IDBPTransaction } from 'idb';
 import type {
   AnnotationRecord, BookmarkRecord, DictEntry, NormalizedRect, PdfDocumentMeta,
   ReaderPreferences, SyncSettings, SyncTombstones, TranslationResult, TranslationSettings, VocabEntry,
@@ -40,6 +40,7 @@ interface LexiDatabase extends DBSchema {
 export const DB_NAME = 'lexipdf-db';
 export const DB_VERSION = 4;
 export const MAX_CACHED_PDF_SIZE = 40 * 1024 * 1024;
+export const MAX_TOTAL_CACHED_PDF_BYTES = 250 * 1024 * 1024;
 let connection: Promise<IDBPDatabase<LexiDatabase>> | undefined;
 
 export const defaultSyncSettings: LocalSyncSettings = {
@@ -237,6 +238,42 @@ function sanitizeStoredPreferences(raw: ReaderPreferences | undefined): ReaderPr
   return rest;
 }
 
+async function enforceBlobBudget(
+  tx: IDBPTransaction<LexiDatabase, ['documents', 'documentBlobs'], 'readwrite'>,
+  savedId: string,
+  savedBytes: number,
+  maxTotalBytes = MAX_TOTAL_CACHED_PDF_BYTES,
+) {
+  const blobs = tx.objectStore('documentBlobs');
+  const budget = Math.min(maxTotalBytes, MAX_TOTAL_CACHED_PDF_BYTES);
+  const candidates: { id: string; bytes: number }[] = [];
+  let total = savedBytes;
+  // Use stored byte lengths because imported metadata can differ and orphan blobs have no metadata.
+  for (let cursor = await blobs.openCursor(); cursor; cursor = await cursor.continue()) {
+    if (cursor.key === savedId) continue;
+    const bytes = cursor.value.byteLength;
+    total += bytes;
+    candidates.push({ id: cursor.key, bytes });
+  }
+  if (total <= budget) return;
+
+  const documents = await tx.objectStore('documents').getAll();
+  const lastOpened = new Map(documents.map(({ id, lastOpenedAt }) => [id, lastOpenedAt]));
+  candidates.sort((a, b) => {
+    const timeA = lastOpened.get(a.id);
+    const timeB = lastOpened.get(b.id);
+    if (timeA === undefined) return timeB === undefined ? 0 : -1;
+    if (timeB === undefined) return 1;
+    return timeA - timeB;
+  });
+  // The incoming blob stays cached even when a custom budget is smaller than that blob alone.
+  for (const { id, bytes } of candidates) {
+    if (total <= budget) break;
+    await blobs.delete(id);
+    total -= bytes;
+  }
+}
+
 export const readerStorage: StorageAdapter = {
   async listDocuments() {
     const db = await getDatabase();
@@ -260,19 +297,39 @@ export const readerStorage: StorageAdapter = {
   async saveDocument(meta, bytes, options) {
     const clean = sanitizeDocumentMeta(meta);
     const db = await getDatabase();
-    const tx = db.transaction(['documents', 'documentBlobs'], 'readwrite');
-    const documents = tx.objectStore('documents');
-    const blobs = tx.objectStore('documentBlobs');
-    const existing = options?.preserveNativeAnnotationMetadata ? await documents.get(clean.id) : undefined;
-    await Promise.all([
-      documents.put(existing ? {
-        ...clean,
-        importedPdfAnnotIds: existing.importedPdfAnnotIds,
-        pdfAnnotationsSuppressed: existing.pdfAnnotationsSuppressed,
-      } : clean),
-      bytes.byteLength <= MAX_CACHED_PDF_SIZE ? blobs.put(bytes, clean.id) : blobs.delete(clean.id),
-      tx.done,
-    ]);
+    const cacheable = bytes.byteLength <= MAX_CACHED_PDF_SIZE;
+    const save = async (writeBlob: boolean) => {
+      const tx = db.transaction(['documents', 'documentBlobs'], 'readwrite');
+      const documents = tx.objectStore('documents');
+      const blobs = tx.objectStore('documentBlobs');
+      const write = async () => {
+        if (writeBlob && cacheable) {
+          await enforceBlobBudget(tx, clean.id, bytes.byteLength, options?.maxTotalBytes);
+          await blobs.put(bytes, clean.id);
+        } else if (writeBlob) {
+          await blobs.delete(clean.id);
+        }
+        const existing = options?.preserveNativeAnnotationMetadata ? await documents.get(clean.id) : undefined;
+        await documents.put(existing ? {
+          ...clean,
+          importedPdfAnnotIds: existing.importedPdfAnnotIds,
+          pdfAnnotationsSuppressed: existing.pdfAnnotationsSuppressed,
+        } : clean);
+      };
+      const [operation, completion] = await Promise.allSettled([write().catch((error: unknown) => {
+        try { tx.abort(); } catch { /* A failed request may have already aborted the transaction. */ }
+        throw error;
+      }), tx.done]);
+      if (operation.status === 'rejected') throw operation.reason;
+      if (completion.status === 'rejected') throw completion.reason;
+    };
+    try {
+      await save(true);
+    } catch (error) {
+      if (!cacheable || !(error instanceof DOMException) || error.name !== 'QuotaExceededError') throw error;
+      // The failed transaction rolls back evictions. Keep the reading history even if the cache is full.
+      await save(false);
+    }
   },
 
   async updateProgress(id, lastPage, scale, updatedAt, anchor) {

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import 'fake-indexeddb/auto';
+import { Profiler } from 'react';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GlossLayer, LONG_PRESS_MS, LONG_PRESS_SLOP_PX, PEEK_LINGER_MS } from '../src/components/viewer/GlossLayer';
@@ -10,7 +11,7 @@ import {
 } from '../src/core/vocab/glossExposure';
 import type { GlossExposureMap } from '../src/core/vocab/glossExposure';
 import { getGlossExposureSnapshot, noteGlossLookup, resetGlossExposureForTests } from '../src/store/glossExposure';
-import { VocabProvider } from '../src/store/useVocabStore';
+import { useVocabActions, VocabProvider } from '../src/store/useVocabStore';
 import type { VocabEntry } from '../src/types';
 
 /** A controllable IntersectionObserver: tests decide when chips enter or leave the viewport. */
@@ -85,6 +86,45 @@ afterEach(() => {
 });
 
 describe('fading glosses in the page', () => {
+  it('updates added, edited, and focused vocabulary only on the affected page', async () => {
+    const second = { ...entry, id: 'v-inertia', word: 'inertia', normalized: 'inertia', summaryZh: '惯性', pageNumber: 2 };
+    await (await getDatabase()).put('vocab', second, second.id);
+    let actions!: ReturnType<typeof useVocabActions>;
+    function Probe() {
+      actions = useVocabActions();
+      return null;
+    }
+    const renderSecond = vi.fn();
+    const { getByTestId } = render(<VocabProvider>
+      <Probe />
+      <div data-testid="first"><GlossLayer documentId="doc-1" pageNumber={1} rotation={0} /></div>
+      <div data-testid="second"><Profiler id="page-2" onRender={renderSecond}>
+        <GlossLayer documentId="doc-1" pageNumber={2} rotation={0} />
+      </Profiler></div>
+    </VocabProvider>);
+    const first = getByTestId('first');
+    const secondPage = getByTestId('second');
+    await waitFor(() => expect(secondPage).toHaveTextContent('惯性'));
+    expect(renderSecond).toHaveBeenCalled();
+    renderSecond.mockClear();
+
+    await act(async () => {
+      await actions.save({ documentId: 'doc-1', pageNumber: 1, word: 'energy', summaryZh: '能量', rects: [WORD] });
+    });
+    expect(first).toHaveTextContent('能量');
+    const saved = actions.getSnapshot().entries.find(({ word }) => word === 'energy')!;
+    await act(async () => { await actions.update(saved, { summaryZh: '能量和功' }); });
+    expect(first).toHaveTextContent('能量和功');
+    act(() => actions.focus(saved.id));
+    const pulse = first.querySelector('.overlay-pulse');
+    expect(pulse).toBeInTheDocument();
+    act(() => actions.focus(saved.id));
+    expect(pulse).not.toBeInTheDocument();
+    expect(first.querySelector('.overlay-pulse')).toBeInTheDocument();
+    expect(secondPage.querySelector('.overlay-pulse')).toBeNull();
+    expect(renderSecond).not.toHaveBeenCalled();
+  });
+
   it('leaves glosses at full strength and untracked while fading is off', async () => {
     await renderGloss(false, { entropy: { count: 8, lastCountedDay: '2026-01-01' } });
     expect(chip()).toHaveTextContent('熵；无序程度');

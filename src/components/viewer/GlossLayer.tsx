@@ -1,10 +1,10 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
 import { GLOSS_EXPOSURE_DWELL_MS, GLOSS_PEEK_OPACITY, glossOpacity } from '../../core/vocab/glossExposure';
 import { noteGlossSeen, useGlossExposure } from '../../store/glossExposure';
-import { useVocabStore } from '../../store/useVocabStore';
-import type { NormalizedRect } from '../../types';
+import { useVocabActions } from '../../store/useVocabStore';
+import type { NormalizedRect, VocabEntry } from '../../types';
 import { rectStyle } from './overlayPosition';
 
 export const LONG_PRESS_MS = 450;
@@ -26,16 +26,45 @@ export const GlossLayer = memo(function GlossLayer({ documentId, pageNumber, rot
   /** Fade each saved word's gloss as it is seen without being looked up again. */
   fading?: boolean;
 }) {
-  const { entries, showInlineGloss, focusedEntryId, focusSequence } = useVocabStore();
+  const vocab = useVocabActions();
+  const getPageSnapshot = useMemo(() => {
+    let previousEntries: VocabEntry[] | undefined;
+    let selection: {
+      entries: VocabEntry[];
+      showInlineGloss: boolean;
+      focusedEntryId?: string;
+      focusSequence?: number;
+    } | undefined;
+    return () => {
+      const snapshot = vocab.getSnapshot();
+      let entries = selection?.entries ?? [];
+      if (snapshot.entries !== previousEntries) {
+        previousEntries = snapshot.entries;
+        const pageEntries = snapshot.entries.filter((entry) => entry.documentId === documentId && entry.pageNumber === pageNumber);
+        if (pageEntries.length !== entries.length || pageEntries.some((entry, index) => entry !== entries[index])) {
+          entries = pageEntries;
+        }
+      }
+      const focusedEntryId = snapshot.focusedEntryId && entries.some((entry) => entry.id === snapshot.focusedEntryId)
+        ? snapshot.focusedEntryId : undefined;
+      const focusSequence = focusedEntryId ? snapshot.focusSequence : undefined;
+      if (!selection || selection.entries !== entries || selection.showInlineGloss !== snapshot.showInlineGloss
+        || selection.focusedEntryId !== focusedEntryId || selection.focusSequence !== focusSequence) {
+        selection = { entries, showInlineGloss: snapshot.showInlineGloss, focusedEntryId, focusSequence };
+      }
+      return selection;
+    };
+  }, [vocab, documentId, pageNumber]);
+  const { entries, showInlineGloss, focusedEntryId, focusSequence } = useSyncExternalStore(vocab.subscribe, getPageSnapshot, getPageSnapshot);
   const visible = showInlineGloss || Boolean(focusedEntryId);
   const tracking = fading && showInlineGloss;
   const exposure = useGlossExposure(tracking);
   const layer = useRef<HTMLDivElement>(null);
   const [peek, setPeek] = useState<string>();
-  const placed = useMemo(() => visible ? entries.filter((entry) => entry.documentId === documentId
-    && entry.pageNumber === pageNumber && entry.rects?.[0]).map((entry) => ({
-    entry, rect: denormalizeRect(entry.rects![0], rotation),
-  })) : [], [entries, documentId, pageNumber, visible, rotation]);
+  const placed = useMemo(() => visible ? entries.flatMap((entry) => {
+    const rect = entry.rects?.[0];
+    return rect ? [{ entry, rect: denormalizeRect(rect, rotation) }] : [];
+  }) : [], [entries, visible, rotation]);
   const opacities = useMemo(() => new Map(placed.map(({ entry }) => [
     entry.id, tracking ? glossOpacity(exposure[entry.normalized]) : 1,
   ])), [placed, tracking, exposure]);

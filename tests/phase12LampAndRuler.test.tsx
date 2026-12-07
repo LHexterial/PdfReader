@@ -533,6 +533,20 @@ describe('phase 12 overlay CSS', () => {
   };
   const zIndex = (selector: string) => Number(/z-index:\s*(\d+)/.exec(rule(selector))?.[1]);
 
+  it('paints paper grain with a static 64px RGBA PNG tile', () => {
+    const paper = rule('.app-shell[data-paper-texture] .reader-scroll:is([data-paper="light"], [data-paper="sepia"]) .pdf-page::after');
+    const base64 = /background-image:\s*url\("data:image\/png;base64,([A-Za-z0-9+/=]+)"\)/.exec(paper)?.[1];
+    expect(base64).toBeDefined();
+    const png = Buffer.from(base64!, 'base64');
+    expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+    expect([png.readUInt32BE(16), png.readUInt32BE(20), png[24], png[25]]).toEqual([64, 64, 8, 6]);
+    expect(paper).toMatch(/background-size:\s*96px 96px/);
+    expect(paper).toMatch(/mix-blend-mode:\s*multiply/);
+    expect(paper).toMatch(/opacity:\s*\.035/);
+    expect(rule('.app-shell[data-paper-texture] .reader-scroll[data-paper="sepia"] .pdf-page::after')).toMatch(/opacity:\s*\.05/);
+    expect(css).not.toContain('feTurbulence');
+  });
+
   it('contains the lamp inside the page stack and puts the inactive-pane veil above every in-pane overlay', () => {
     expect(rule('.page-stack')).toMatch(/position:\s*relative/);
     const clip = rule('.reading-lamp-clip');

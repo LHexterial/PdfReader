@@ -2,7 +2,7 @@
 
 import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
-import { StrictMode } from 'react';
+import { Profiler, StrictMode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
@@ -140,6 +140,37 @@ describe('chapter card', () => {
 });
 
 describe('bookmark ribbon', () => {
+  it('updates a changed bookmark without rendering the ribbon on another page', async () => {
+    await bookmarkStorage.save({ id: 'other', documentId: 'doc', pageNumber: 2, title: 'Page 2', createdAt: 1, updatedAt: 1 });
+    let actions!: ReturnType<typeof useBookmarkActions>;
+    function Probe() {
+      actions = useBookmarkActions();
+      return null;
+    }
+    const renderSecond = vi.fn();
+    render(<StrictMode><BookmarkProvider>
+      <Probe />
+      <BookmarkRibbon documentId="doc" pageNumber={1} />
+      <Profiler id="page-2" onRender={renderSecond}>
+        <BookmarkRibbon documentId="doc" pageNumber={2} />
+      </Profiler>
+    </BookmarkProvider></StrictMode>);
+    await act(async () => actions.openDocument('doc'));
+    const second = screen.getByRole('button', { name: 'Page 2 bookmark' });
+    expect(renderSecond).toHaveBeenCalled();
+    renderSecond.mockClear();
+
+    const first = await act(async () => actions.togglePage('doc', 1, 'Page 1'));
+    const ribbon = screen.getByRole('button', { name: 'Page 1 bookmark' });
+    expect(ribbon).toHaveAttribute('data-state', 'dropping');
+    await act(async () => { await actions.rename(first!, 'New title'); });
+    expect(ribbon).toHaveAttribute('title', 'New title');
+    await act(async () => { await actions.remove(first!); });
+    expect(document.querySelector('.bookmark-ribbon[data-state="leaving"]')).toBeInTheDocument();
+    expect(second).toHaveAttribute('data-state', 'resting');
+    expect(renderSecond).not.toHaveBeenCalled();
+  });
+
   it('animates only on explicit toggles, supports interactive rename/delete, stays at rest on reload/undo, and renders for inactive split docs', async () => {
     await bookmarkStorage.save({ id: 'b-other', documentId: 'doc-b', pageNumber: 3, title: 'Other Doc', createdAt: 1, updatedAt: 1 });
     let actions!: ReturnType<typeof useBookmarkActions>;
