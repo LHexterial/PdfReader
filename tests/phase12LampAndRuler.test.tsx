@@ -12,7 +12,7 @@ import { INACTIVE_PANE_DIM_FACTOR, LAMP_PADDING, LAMP_SETTLE_MS, POPOVER_DIM_FAC
 import { READING_LINE_RATIO } from '../src/components/viewer/geometry';
 import { ReadingRuler } from '../src/components/viewer/ReadingRuler';
 import { clearParagraphCache, peekPageLayout } from '../src/core/pdf/paragraphCache';
-import { PAGE_GAP, STAGE_INSET } from '../src/core/pdf/zoom';
+import { PAGE_GAP, STAGE_INSET, STAGE_INSET_COMPACT } from '../src/core/pdf/zoom';
 import { getDatabase, readerStorage } from '../src/core/storage/db';
 import { resetAmbienceRuntimeForTests } from '../src/store/ambienceRuntime';
 import { DEFAULT_AMBIENCE, DEFAULT_PREFERENCES } from '../src/store/readerState';
@@ -220,6 +220,30 @@ describe('reading lamp', () => {
     fireEvent.keyDown(activeReader(), { key: 'l' });
     await waitFor(() => expect(lamp()).toBeNull());
     expect(document.querySelector('.app-shell')).not.toHaveAttribute('data-lamp');
+  });
+
+  it('follows mouse events on hybrid touch devices where only any-pointer is fine', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(pointer: coarse)' || query === '(any-pointer: fine)',
+      addEventListener() {}, removeEventListener() {},
+    }));
+    await storeAmbience({ lamp: { mode: 'follow-pointer', dim: 0.45 } });
+    render(<App />);
+    await openPdf('HybridPointer.pdf', 125);
+    fireEvent(activeReader(), new Event('scrollend'));
+    await waitFor(() => expect(lamp()).toHaveAttribute('data-lamp-page', '1'), { timeout: 2000 });
+    const page = document.querySelector('.pdf-page')!.getBoundingClientRect();
+    const stack = document.querySelector('.page-stack')!.getBoundingClientRect();
+    const at = (x: number, y: number) => ({
+      left: `${page.left - stack.left + x - LAMP_PADDING}px`,
+      top: `${STAGE_INSET_COMPACT + y - LAMP_PADDING}px`,
+    });
+    const box = () => ({ left: lamp()!.style.left, top: lamp()!.style.top });
+    fireEvent.pointerMove(activeReader(), { pointerType: 'mouse', clientX: page.left + 400, clientY: page.top + 310 });
+    await waitFor(() => expect(box()).toEqual(at(330, 290)));
+    fireEvent.pointerMove(activeReader(), { pointerType: 'touch', clientX: page.left + 100, clientY: page.top + 110 });
+    await wait(40);
+    expect(box()).toEqual(at(330, 290));
   });
 
   it('follows the mouse paragraph by paragraph, holds over the margins, and is never stranded after a scroll', async () => {

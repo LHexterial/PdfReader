@@ -327,6 +327,11 @@ describe('lamp targeting and ruler sizing', () => {
     expect(pickLampParagraph(page, 0.13, { x: 0.96, column: rightTop })).toBe(rightTop);
     // Grazing whitespace just outside the currently lit block holds it steadily (hysteresis).
     expect(pickLampParagraph(page, 0.175, { x: 0.7, column: rightTop, current: rightTop })).toBe(rightTop);
+    // Across a wide gap (0.16..0.36, midpoint 0.26), `current` keeps a steady deadband around the midpoint.
+    expect(pickLampParagraph(page, 0.264, { x: 0.7, column: rightTop, current: rightTop })).toBe(rightTop);
+    expect(pickLampParagraph(page, 0.27, { x: 0.7, column: rightTop, current: rightTop })).toBe(rightBottom);
+    expect(pickLampParagraph(page, 0.256, { x: 0.7, column: rightBottom, current: rightBottom })).toBe(rightBottom);
+    expect(pickLampParagraph(page, 0.25, { x: 0.7, column: rightBottom, current: rightBottom })).toBe(rightTop);
     // Overlapping blocks hold `current` so borders never flicker.
     const overlapA: NormalizedRect = { x: 0.1, y: 0.2, width: 0.5, height: 0.2 };
     const overlapB: NormalizedRect = { x: 0.3, y: 0.25, width: 0.4, height: 0.2 };

@@ -45,6 +45,8 @@ function sameRect(a: NormalizedRect, b: NormalizedRect) {
 
 /** Small hysteresis slack so grazing whitespace right outside a lit block does not bounce the lamp away. */
 const POINTER_HOLD_SLACK = 0.018;
+/** Tie-break hysteresis for the currently lit block across wide gaps so midpoint jitter never oscillates. */
+const POINTER_CURRENT_BONUS = 0.012;
 
 /**
  * Picks the paragraph or figure the lamp should light. `y` (and `x`, for the pointer) are fractions of the displayed
@@ -80,7 +82,8 @@ export function pickLampParagraph(
       const hd = horizontalDistance(rect, x);
       // Weight horizontal distance higher so a cursor in a column gutter or right margin stays on its own column.
       const columnBonus = column && sameColumn(rect, column) ? -0.005 : 0;
-      const score = vd + hd * 1.5 + columnBonus;
+      const currentBonus = current && sameRect(rect, current) ? -POINTER_CURRENT_BONUS : 0;
+      const score = vd + hd * 1.5 + columnBonus + currentBonus;
       if (score < bestScore) {
         best = rect;
         bestScore = score;

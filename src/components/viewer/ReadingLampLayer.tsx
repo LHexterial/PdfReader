@@ -28,7 +28,8 @@ interface LampTarget extends LampBox {
 }
 
 function hasFinePointer() {
-  return typeof window.matchMedia === 'function' && Boolean(window.matchMedia('(pointer: fine)')?.matches);
+  return typeof window.matchMedia === 'function'
+    && Boolean(window.matchMedia('(pointer: fine)')?.matches || window.matchMedia('(any-pointer: fine)')?.matches);
 }
 
 /** True while a selection bubble or annotation popover is open, so the lamp steps back. */
