@@ -5,11 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { minutesToTime, timeToMinutes } from '../src/components/layout/AmbienceSettingsPanel';
 import {
-  bandBox, LAMP_BAND_RATIO, LAMP_PADDING, paragraphBox, pickLampParagraph, rulerHeight, sameColumn,
+  bandBox, LAMP_BAND_RATIO, LAMP_PADDING, lampBlocks, paragraphBox, pickLampParagraph, rulerHeight, sameColumn,
 } from '../src/components/viewer/lampTarget';
 import { clearPaneScrolling, markPaneScrolling, resetScrollActivity } from '../src/components/viewer/scrollActivity';
 import { warmthAt } from '../src/core/ambience/warmth';
 import { extractPageLayout } from '../src/core/pdf/extractParagraphs';
+import { extractPageFigures, FIGURE_PROBE_OPS, FIGURE_PROBE_WIDTH, figureRects } from '../src/core/pdf/pageFigures';
+import { renderBitmap } from '../src/core/pdf/render';
 import { clearParagraphCache, loadPageLayout, PARAGRAPH_CACHE_LIMIT, peekPageLayout } from '../src/core/pdf/paragraphCache';
 import { createWorkspaceBackup, parseWorkspaceBackup } from '../src/core/storage/backup';
 import { getDatabase, readingStatsStorage } from '../src/core/storage/db';
@@ -339,4 +341,95 @@ describe('lamp targeting and ruler sizing', () => {
 
 beforeEach(() => {
   resetGlossExposureForTests();
+});
+
+describe('figures for the reading lamp', () => {
+  /** PDF.js image coordinates for an axis-aligned image: shared corner, then one corner along each edge. */
+  const image = (x: number, y: number, width: number, height: number) => [x, y + height, x, y, x + width, y + height];
+
+  it('keeps real images, drops icons and page backgrounds, and merges image strips into one figure', () => {
+    const rects = figureRects([
+      ...image(0.1, 0.2, 0.8, 0.1),
+      ...image(0.1, 0.305, 0.8, 0.1), // a second strip of the same picture, 0.005 below
+      ...image(0.5, 0.7, 0.02, 0.02), // an icon
+      ...image(0, 0, 1, 1), // a scanned page or background
+      ...image(0.6, 0.6, 0.3, 0.2),
+    ]);
+    expect(rects).toHaveLength(2);
+    expect(rects[0].x).toBeCloseTo(0.1);
+    expect(rects[0].y).toBeCloseTo(0.2);
+    expect(rects[0].width).toBeCloseTo(0.8);
+    expect(rects[0].height).toBeCloseTo(0.205);
+    expect(rects[1]).toMatchObject({ x: expect.closeTo(0.6), y: expect.closeTo(0.6) });
+    expect(figureRects(null)).toEqual([]);
+    expect(figureRects(image(0.1, 0.1, 0.5, 0)).length).toBe(0);
+  });
+
+  it('bounds rotated images and corrects for the probe canvas being rounded to whole pixels', () => {
+    // A square rotated 45° around (0.5, 0.5): corners at (0.5, 0.3), (0.3, 0.5), (0.7, 0.5).
+    const [rotated] = figureRects([0.5, 0.3, 0.3, 0.5, 0.7, 0.5]);
+    expect(rotated.x).toBeCloseTo(0.3);
+    expect(rotated.y).toBeCloseTo(0.3);
+    expect(rotated.width).toBeCloseTo(0.4);
+    expect(rotated.height).toBeCloseTo(0.4);
+    const [scaled] = figureRects(image(0.1, 0.1, 0.5, 0.5), 1, 1.01);
+    expect(scaled.y).toBeCloseTo(0.101);
+    expect(scaled.height).toBeCloseTo(0.505);
+  });
+
+  it('probes with an image-only render on a small offscreen canvas, reusing the page’s annotation mode', async () => {
+    const calls: Array<{ canvas: HTMLCanvasElement; viewport: { width: number; rotation: number }; annotationMode: number;
+      recordImages: boolean; operationsFilter: (index: number, list: { fnArray: number[] }) => boolean }> = [];
+    const page = {
+      imageCoordinates: null as number[] | null,
+      getViewport: ({ scale = 1, rotation = 0 }: { scale?: number; rotation?: number }) => ({ width: 600 * scale, height: 800 * scale, rotation }),
+      render(params: (typeof calls)[number]) {
+        calls.push(params);
+        if (params.recordImages) this.imageCoordinates = image(0.1, 0.25, 0.8, 0.2);
+        return { promise: Promise.resolve(), cancel() {} };
+      },
+    };
+    // The page was last drawn without markup annotations (AnnotationMode.ENABLE_FORMS).
+    void renderBitmap(page as never, document.createElement('canvas'), page.getViewport({ scale: 1 }) as never, 1, true);
+
+    const figures = await extractPageFigures(page as never);
+    expect(figures).toHaveLength(1);
+    expect(figures[0].y).toBeCloseTo(0.25);
+    const probe = calls.at(-1)!;
+    expect(probe.recordImages).toBe(true);
+    expect(probe.annotationMode).toBe(2);
+    expect(probe.viewport.rotation).toBe(0);
+    expect(probe.canvas.isConnected).toBe(false);
+    expect(probe.viewport.width).toBe(FIGURE_PROBE_WIDTH);
+
+    // dependency, save, transform, showText, constructPath, paintImageXObject, beginAnnotation, paintImageXObject,
+    // endAnnotation, paintInlineImageXObject, form begin/end, restore.
+    const fnArray = [1, 10, 12, 44, 91, 85, 80, 85, 81, 86, 74, 75, 11];
+    expect(fnArray.map((_, index) => probe.operationsFilter(index, { fnArray })))
+      .toEqual([true, true, true, false, false, true, false, false, false, true, true, true, true]);
+
+    // Recorded coordinates are reused without another render, and a failed probe lights text only.
+    const renders = calls.length;
+    expect(await extractPageFigures(page as never)).toEqual(figures);
+    expect(calls).toHaveLength(renders);
+    const failing = { ...page, imageCoordinates: null, render: () => ({ promise: Promise.reject(new Error('cancelled')), cancel() {} }) };
+    expect(await extractPageFigures(failing as never)).toEqual([]);
+  });
+
+  it('uses the operator codes of the installed PDF.js', async () => {
+    const { OPS } = await import('pdfjs-dist');
+    for (const [name, code] of Object.entries(FIGURE_PROBE_OPS)) expect(OPS[name as keyof typeof OPS], name).toBe(code);
+  });
+
+  it('lights figures as blocks and folds text that sits inside them', () => {
+    const paragraph: NormalizedRect = { x: 0.1, y: 0.1, width: 0.8, height: 0.08 };
+    const figure: NormalizedRect = { x: 0.1, y: 0.2, width: 0.8, height: 0.3 };
+    const label: NormalizedRect = { x: 0.3, y: 0.3, width: 0.2, height: 0.02 };
+    const caption: NormalizedRect = { x: 0.1, y: 0.51, width: 0.8, height: 0.04 };
+    const blocks = lampBlocks([paragraph, label, caption], [figure]);
+    expect(blocks).toEqual([paragraph, caption, figure]);
+    expect(pickLampParagraph(blocks, 0.31)).toBe(figure);
+    expect(pickLampParagraph(blocks, 0.53)).toBe(caption);
+    expect(lampBlocks([paragraph])).toEqual([paragraph]);
+  });
 });

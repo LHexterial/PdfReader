@@ -5,6 +5,18 @@ import { getRenderBudget } from '../../platform/runtime';
 const ANNOTATION_MODE_ENABLE_FORMS = 2;
 
 export const MAX_CANVAS_PIXELS = 16_777_216;
+/** PDF.js AnnotationMode.ENABLE, its render default. */
+const ANNOTATION_MODE_ENABLE = 1;
+
+const annotationModes = new WeakMap<PDFPageProxy, number>();
+
+/**
+ * The annotation mode the page was last drawn with. A later render with the same mode reuses the operator list
+ * PDF.js already holds for the page instead of asking the worker to parse the page (and decode its images) again.
+ */
+export function renderedAnnotationMode(page: PDFPageProxy) {
+  return annotationModes.get(page) ?? ANNOTATION_MODE_ENABLE;
+}
 
 export function rasterSize(width: number, height: number, dpr: number) {
   // Guard Canvas limits for unusually large PDFs while retaining native DPR for normal pages.
@@ -27,6 +39,7 @@ export function renderBitmap(
   canvas.width = pixelWidth;
   canvas.height = pixelHeight;
   canvas.getContext('2d', { alpha: false });
+  annotationModes.set(page, suppressMarkupAnnotations ? ANNOTATION_MODE_ENABLE_FORMS : ANNOTATION_MODE_ENABLE);
   return page.render({
     canvas,
     viewport,

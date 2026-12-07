@@ -18,7 +18,20 @@ import { resetAmbienceRuntimeForTests } from '../src/store/ambienceRuntime';
 import { DEFAULT_AMBIENCE, DEFAULT_PREFERENCES } from '../src/store/readerState';
 import type { ResolvedAmbience } from '../src/types';
 
-const pageRender = vi.hoisted(() => vi.fn(() => ({ promise: Promise.resolve(), cancel() {} })));
+interface RenderCall { canvas?: HTMLCanvasElement; recordImages?: boolean; operationsFilter?: unknown }
+const pageRender = vi.hoisted(() => vi.fn((_params?: RenderCall) => ({ promise: Promise.resolve(), cancel() {} })));
+/** Page draws only; the lamp's image probe also calls render, but on its own offscreen canvas. */
+const pageDraws = () => pageRender.mock.calls.filter(([params]) => !params?.recordImages);
+
+/**
+ * Page 3 carries one embedded image across the gap between its opening and second paragraphs (page y 160–270,
+ * x 50–550), with an axis label inside it. PDF.js reports images as three corners normalized to the canvas.
+ */
+const figurePage = vi.hoisted(() => ({
+  page: 3,
+  coordinates: [50 / 600, 270 / 800, 50 / 600, 160 / 800, 550 / 600, 270 / 800],
+  label: { str: 'Throughput in requests per second', transform: [10, 0, 0, 10, 120, 800 - 200], width: 220, height: 10, hasEOL: true },
+}));
 
 /** Two columns, two paragraphs each, 14pt line pitch; baselines measured from the top of an 800pt page. */
 const textItems = vi.hoisted(() => {
@@ -48,13 +61,17 @@ vi.mock('../src/core/pdf/loadPdf', () => ({
           width: 600 * scale, height: 800 * scale, scale, rotation, userUnit: 1,
           convertToViewportPoint: (x: number, y: number) => [x * scale, (800 - y) * scale],
         }),
-        render: pageRender,
+        render(this: { imageCoordinates?: unknown }, params: RenderCall) {
+          if (params?.recordImages) this.imageCoordinates = pageNumber === figurePage.page ? figurePage.coordinates : null;
+          return pageRender(params);
+        },
         streamTextContent: () => new ReadableStream(),
         // Page 2 is a scanned page without a text layer.
         getTextContent: async () => {
           textGate.calls.push(pageNumber);
           await textGate.wait;
-          return { items: pageNumber === 2 ? [] : textItems };
+          if (pageNumber === 2) return { items: [] };
+          return { items: pageNumber === figurePage.page ? [...textItems, figurePage.label] : textItems };
         },
         getAnnotations: async () => [],
       }),
@@ -237,6 +254,43 @@ describe('reading lamp', () => {
     }, { timeout: 2000 });
   });
 
+  it('lights an embedded image at the reading line, folding the text inside it into the figure', async () => {
+    await storeAmbience({ lamp: { mode: 'follow-scroll', dim: 0.45 } });
+    render(<App />);
+    await openPdf('Figure.pdf', 127);
+    fireEvent(activeReader(), new Event('scrollend'));
+    await waitFor(() => expect(lamp()).toHaveAttribute('data-lamp-page', '1'), { timeout: 2000 });
+
+    // The reading line lands 200px into page 3: inside the image, on its axis label, far from both paragraphs.
+    const pageTop = STAGE_INSET + 2 * (800 + PAGE_GAP);
+    const scrollTop = pageTop + 200 - LINE;
+    scrollTo(scrollTop);
+    const pageLeft = STAGE_INSET - activeReader().scrollLeft;
+    await waitFor(() => {
+      expect(lamp()).toHaveAttribute('data-lamp-page', '3');
+      expect(parseFloat(lamp()!.style.top)).toBeCloseTo(pageTop - scrollTop + 160 - LAMP_PADDING);
+      expect(parseFloat(lamp()!.style.height)).toBeCloseTo(110 + 2 * LAMP_PADDING);
+    }, { timeout: 2000 });
+    expect(parseFloat(lamp()!.style.left)).toBeCloseTo(pageLeft + 50 - LAMP_PADDING);
+    expect(parseFloat(lamp()!.style.width)).toBeCloseTo(500 + 2 * LAMP_PADDING);
+    expect(lamp()).not.toHaveAttribute('data-band');
+
+    // The image positions came from a filtered render on a throwaway canvas, never a page canvas.
+    const pageCanvases = new Set(pageDraws().map(([params]) => params?.canvas));
+    const probes = pageRender.mock.calls.filter(([params]) => params?.recordImages).map(([params]) => params!);
+    expect(probes.length).toBeGreaterThan(0);
+    for (const probe of probes) {
+      expect(probe.canvas?.isConnected).toBe(false);
+      expect(probe.operationsFilter).toEqual(expect.any(Function));
+      expect(pageCanvases.has(probe.canvas)).toBe(false);
+    }
+
+    // Below the image, the second paragraph is lit as before.
+    const below = pageTop + 310 - LINE;
+    scrollTo(below);
+    await waitFor(() => expect(parseFloat(lamp()!.style.top)).toBeCloseTo(pageTop - below + 290 - LAMP_PADDING), { timeout: 2000 });
+  });
+
   it('ignores an extraction that finishes after the lamp was switched off, then reuses its cached result', async () => {
     let release!: () => void;
     textGate.wait = new Promise((resolve) => { release = resolve; });
@@ -320,9 +374,9 @@ describe('reading ruler and atmosphere settings', () => {
     render(<App />);
     await openPdf('Ruler.pdf', 124);
     fireEvent(activeReader(), new Event('scrollend'));
-    await waitFor(() => expect(pageRender).toHaveBeenCalled());
+    await waitFor(() => expect(pageDraws().length).toBeGreaterThan(0));
     await wait(450);
-    const drawn = pageRender.mock.calls.length;
+    const drawn = pageDraws().length;
 
     fireEvent.keyDown(activeReader(), { key: 'L', shiftKey: true });
     const ruler = () => document.querySelector<HTMLElement>('.reading-ruler');
@@ -368,7 +422,7 @@ describe('reading ruler and atmosphere settings', () => {
       fadingGloss: true,
     }));
     await wait(450);
-    expect(pageRender).toHaveBeenCalledTimes(drawn);
+    expect(pageDraws()).toHaveLength(drawn);
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close reading ambience settings' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Reading ambience' })).toBeNull());

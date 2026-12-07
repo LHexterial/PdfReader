@@ -1,5 +1,6 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { isAnyPaneScrolling, isAnyPaneZooming, subscribeScrollActivity } from '../../components/viewer/scrollActivity';
+import type { NormalizedRect } from '../../types';
 import type { PageTextLayout } from './extractParagraphs';
 
 export type { PageTextLayout } from './extractParagraphs';
@@ -7,14 +8,12 @@ export type { PageTextLayout } from './extractParagraphs';
 /** Pages of paragraph geometry kept for the bilingual panel and the reading lamp. */
 export const PARAGRAPH_CACHE_LIMIT = 24;
 
-interface Entry {
-  promise: Promise<PageTextLayout>;
-  value?: PageTextLayout;
+interface Entry<T> {
+  promise: Promise<T>;
+  value?: T;
   /** Starts a deferred extraction immediately; a no-op once it has started. */
   start: () => void;
 }
-
-const entries = new Map<string, Entry>();
 
 const documentIds = new WeakMap<PDFDocumentProxy, number>();
 let nextDocumentId = 0;
@@ -24,12 +23,6 @@ function keyOf(doc: PDFDocumentProxy, docInstance: number, pageNumber: number) {
   let id = documentIds.get(doc);
   if (id === undefined) documentIds.set(doc, id = ++nextDocumentId);
   return `${docInstance}:${id}:${pageNumber}`;
-}
-
-function touch(key: string, entry: Entry) {
-  entries.delete(key);
-  entries.set(key, entry);
-  while (entries.size > PARAGRAPH_CACHE_LIMIT) entries.delete(entries.keys().next().value!);
 }
 
 /** Resolves once no pane is scrolling or zooming and the browser is idle. */
@@ -69,53 +62,84 @@ function whenIdle(run: () => void): () => void {
   };
 }
 
-export function peekPageLayout(
-  doc: PDFDocumentProxy, docInstance: number, pageNumber: number,
-): PageTextLayout | undefined {
-  return entries.get(keyOf(doc, docInstance, pageNumber))?.value;
-}
+function createPageCache<T>(extract: (doc: PDFDocumentProxy, pageNumber: number) => Promise<T>) {
+  const entries = new Map<string, Entry<T>>();
 
-/**
- * Paragraphs and line pitch for one page, shared by every consumer. `idle` extractions wait until scrolling and
- * zooming settle and the main thread is idle; a later immediate request for the same page starts it at once.
- */
-export function loadPageLayout(
-  doc: PDFDocumentProxy, docInstance: number, pageNumber: number, { idle = false }: { idle?: boolean } = {},
-): Promise<PageTextLayout> {
-  const key = keyOf(doc, docInstance, pageNumber);
-  const existing = entries.get(key);
-  if (existing) {
-    touch(key, existing);
-    if (!idle) existing.start();
-    return existing.promise;
+  function touch(key: string, entry: Entry<T>) {
+    entries.delete(key);
+    entries.set(key, entry);
+    while (entries.size > PARAGRAPH_CACHE_LIMIT) entries.delete(entries.keys().next().value!);
   }
-  let begin!: () => void;
-  let cancelWait: (() => void) | undefined;
-  const ready = new Promise<void>((resolve) => { begin = resolve; });
-  let started = false;
-  const entry: Entry = {
-    start() {
-      if (started) return;
-      started = true;
-      cancelWait?.();
-      begin();
-    },
-    promise: ready.then(() => Promise.all([doc.getPage(pageNumber), import('./extractParagraphs')]))
-      .then(([page, { extractPageLayout }]) => extractPageLayout(page, pageNumber))
-      .then((value) => {
+
+  function peek(doc: PDFDocumentProxy, docInstance: number, pageNumber: number): T | undefined {
+    return entries.get(keyOf(doc, docInstance, pageNumber))?.value;
+  }
+
+  function load(
+    doc: PDFDocumentProxy, docInstance: number, pageNumber: number, { idle = false }: { idle?: boolean } = {},
+  ): Promise<T> {
+    const key = keyOf(doc, docInstance, pageNumber);
+    const existing = entries.get(key);
+    if (existing) {
+      touch(key, existing);
+      if (!idle) existing.start();
+      return existing.promise;
+    }
+    let begin!: () => void;
+    let cancelWait: (() => void) | undefined;
+    const ready = new Promise<void>((resolve) => { begin = resolve; });
+    let started = false;
+    const entry: Entry<T> = {
+      start() {
+        if (started) return;
+        started = true;
+        cancelWait?.();
+        begin();
+      },
+      promise: ready.then(() => extract(doc, pageNumber)).then((value) => {
         entry.value = value;
         return value;
       }, (error: unknown) => {
         if (entries.get(key) === entry) entries.delete(key);
         throw error;
       }),
-  };
-  touch(key, entry);
-  if (idle) cancelWait = whenIdle(() => entry.start());
-  else entry.start();
-  return entry.promise;
+    };
+    touch(key, entry);
+    if (idle) cancelWait = whenIdle(() => entry.start());
+    else entry.start();
+    return entry.promise;
+  }
+
+  return { peek, load, clear: () => entries.clear() };
 }
 
+const layouts = createPageCache((doc, pageNumber) => Promise.all([doc.getPage(pageNumber), import('./extractParagraphs')])
+  .then(([page, { extractPageLayout }]) => extractPageLayout(page, pageNumber)));
+
+/** Image regions, probed only for the reading lamp: the bilingual panel and the ruler never pay for them. */
+const figures = createPageCache((doc, pageNumber) => Promise.all([doc.getPage(pageNumber), import('./pageFigures')])
+  .then(([page, { extractPageFigures }]) => extractPageFigures(page)));
+
+export const peekPageLayout: (doc: PDFDocumentProxy, docInstance: number, pageNumber: number) => PageTextLayout | undefined
+  = layouts.peek;
+
+/**
+ * Paragraphs and line pitch for one page, shared by every consumer. `idle` extractions wait until scrolling and
+ * zooming settle and the main thread is idle; a later immediate request for the same page starts it at once.
+ */
+export const loadPageLayout: (
+  doc: PDFDocumentProxy, docInstance: number, pageNumber: number, options?: { idle?: boolean },
+) => Promise<PageTextLayout> = layouts.load;
+
+export const peekPageFigures: (doc: PDFDocumentProxy, docInstance: number, pageNumber: number) => NormalizedRect[] | undefined
+  = figures.peek;
+
+/** Where the page's images sit, in unrotated page fractions (see `extractPageFigures`). */
+export const loadPageFigures: (
+  doc: PDFDocumentProxy, docInstance: number, pageNumber: number, options?: { idle?: boolean },
+) => Promise<NormalizedRect[]> = figures.load;
+
 export function clearParagraphCache() {
-  entries.clear();
+  layouts.clear();
+  figures.clear();
 }

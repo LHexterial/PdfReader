@@ -58,6 +58,26 @@ export function pickLampParagraph(
   return best;
 }
 
+/** A text paragraph mostly inside a figure is one of its labels; the figure is lit as a whole instead. */
+export const FIGURE_LABEL_OVERLAP = 0.6;
+
+function overlapArea(a: NormalizedRect, b: NormalizedRect) {
+  const width = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const height = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  return width > 0 && height > 0 ? width * height : 0;
+}
+
+/**
+ * Everything the lamp can light on a page: text paragraphs plus figures (embedded images), in one list for
+ * `pickLampParagraph`. Axis labels, legends and other text sitting inside a figure are folded into the figure.
+ */
+export function lampBlocks(paragraphs: readonly NormalizedRect[], figures: readonly NormalizedRect[] = []): NormalizedRect[] {
+  if (!figures.length) return [...paragraphs];
+  const label = (rect: NormalizedRect) => figures.some((figure) =>
+    overlapArea(rect, figure) >= FIGURE_LABEL_OVERLAP * rect.width * rect.height);
+  return [...paragraphs.filter((rect) => !label(rect)), ...figures];
+}
+
 /** The lit box in page-stack pixels for a paragraph on a page box (both relative to the same origin). */
 export function paragraphBox(page: LampBox, rect: NormalizedRect, padding = LAMP_PADDING): LampBox {
   return {

@@ -3,13 +3,13 @@ import type { CSSProperties, RefObject } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
 import type { PageGeometry } from '../../core/pdf/document';
-import { loadPageLayout, peekPageLayout } from '../../core/pdf/paragraphCache';
+import { loadPageFigures, loadPageLayout, peekPageFigures, peekPageLayout } from '../../core/pdf/paragraphCache';
 import { useAnnotationActions } from '../../store/useAnnotationStore';
 import { useOptionalTranslationActions } from '../../store/useTranslationStore';
 import type { LampMode, NormalizedRect } from '../../types';
 import { READING_LINE_RATIO } from './geometry';
 import {
-  bandBox, LAMP_SETTLE_MS, paragraphBox, pickLampParagraph, POPOVER_DIM_FACTOR, sameColumn,
+  bandBox, LAMP_SETTLE_MS, lampBlocks, paragraphBox, pickLampParagraph, POPOVER_DIM_FACTOR, sameColumn,
 } from './lampTarget';
 import type { LampBox } from './lampTarget';
 
@@ -61,8 +61,8 @@ export function locatePage(
 }
 
 /**
- * Reading lamp: one element whose 200vmax box-shadow shades everything except the paragraph being read. It lives
- * in the page stack, so it scrolls with the pages; follow-scroll re-targets only once scrolling has settled.
+ * Reading lamp: one element whose 200vmax box-shadow shades everything except the paragraph or figure being read.
+ * It lives in the page stack, so it scrolls with the pages; follow-scroll re-targets only once scrolling has settled.
  * pointer-events: none keeps selection, annotation and links untouched. Never redraws a page canvas.
  */
 export const ReadingLampLayer = memo(function ReadingLampLayer({
@@ -89,11 +89,30 @@ export const ReadingLampLayer = memo(function ReadingLampLayer({
   /** Bumped on unmount and on document change, so extractions that finish late never touch a gone or stale lamp. */
   const generation = useRef(0);
 
-  /** Paragraph rectangles on a page in display coordinates, or undefined while the page is still being extracted. */
-  const paragraphsOn = (page: number) => {
+  /**
+   * What the lamp can light on a page (paragraphs and figures) in display coordinates, or undefined while the
+   * page's text is still being extracted. Figures join in once their probe finishes.
+   */
+  const blocksOn = (page: number) => {
     const layout = peekPageLayout(doc, docInstance, page);
+    if (!layout) return undefined;
     const effectiveRotation = (pages[page - 1]?.rotation ?? 0) + rotation;
-    return layout?.paragraphs.map(({ rect }) => denormalizeRect(rect, effectiveRotation));
+    return lampBlocks(layout.paragraphs.map(({ rect }) => rect), peekPageFigures(doc, docInstance, page))
+      .map((rect) => denormalizeRect(rect, effectiveRotation));
+  };
+
+  /** Starts any missing extraction for `page` (when idle) and recomputes once it lands, unless the lamp moved on. */
+  const requestBlocks = (page: number) => {
+    const requested = generation.current;
+    const refresh = () => {
+      if (generation.current === requested) compute('refresh');
+    };
+    if (!peekPageLayout(doc, docInstance, page)) {
+      void loadPageLayout(doc, docInstance, page, { idle: true }).then(refresh).catch(() => undefined);
+    }
+    if (!peekPageFigures(doc, docInstance, page)) {
+      void loadPageFigures(doc, docInstance, page, { idle: true }).then(refresh).catch(() => undefined);
+    }
   };
 
   /**
@@ -119,13 +138,8 @@ export const ReadingLampLayer = memo(function ReadingLampLayer({
     const { page, rect, at, clientY } = located;
     const stackRect = stackNode.getBoundingClientRect();
     const pageBox = { left: rect.left - stackRect.left, top: rect.top - stackRect.top, width: rect.width, height: rect.height };
-    const rects = paragraphsOn(page);
-    if (!rects) {
-      const requested = generation.current;
-      void loadPageLayout(doc, docInstance, page, { idle: true }).then(() => {
-        if (generation.current === requested) compute('refresh');
-      }).catch(() => undefined);
-    }
+    const rects = blocksOn(page);
+    requestBlocks(page);
     const y = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
     const x = at ? (at.x - rect.left) / rect.width : undefined;
     const column = last.current?.page === page ? last.current.rect : undefined;
@@ -143,7 +157,7 @@ export const ReadingLampLayer = memo(function ReadingLampLayer({
     const node = root.current;
     if (!node) return;
     const located = locatePage(locator, clientY - node.getBoundingClientRect().top, { pointerX: clientX, pointerY: clientY });
-    const rects = located && paragraphsOn(located.page);
+    const rects = located && blocksOn(located.page);
     if (!located || !rects) return;
     const { page, rect } = located;
     const paragraph = pickLampParagraph(rects, (clientY - rect.top) / rect.height, { x: (clientX - rect.left) / rect.width });
