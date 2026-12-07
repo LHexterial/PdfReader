@@ -6,7 +6,7 @@ import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { denormalizeRect } from '../src/core/pdf/annotationCoords';
 import { cropPdfAreaToDataUrl } from '../src/core/pdf/cropAreaImage';
-import { extractPageParagraphs } from '../src/core/pdf/extractParagraphs';
+import { extractPageLayout, extractPageParagraphs } from '../src/core/pdf/extractParagraphs';
 import { loadPageLayout } from '../src/core/pdf/paragraphCache';
 import { translationStorage } from '../src/core/storage/db';
 import { defaultTranslationSettings } from '../src/core/translation/settings';
@@ -23,6 +23,12 @@ const fixture = {
 const run = (str: string, x: number, y: number, width: number, hasEOL = true) => ({
   str, transform: [10, 0, 0, 10, x, y], width, height: 10, hasEOL,
 });
+const smallRun = (str: string, x: number, y: number, width: number) => ({
+  ...run(str, x, y, width), transform: [5, 0, 0, 5, x, y], height: 5,
+});
+const pageWithRuns = (...items: ReturnType<typeof run>[]) => ({
+  getViewport: () => fixture, getTextContent: async () => ({ items }),
+}) as unknown as PDFPageProxy;
 const canonical = { x: .125, y: .25, width: .5, height: .25 };
 afterEach(() => {
   vi.restoreAllMocks();
@@ -68,6 +74,20 @@ describe('Phase 7 PDF text extraction', () => {
     expect(result.map(({ text }) => text)).toEqual(['研究段落', '研究段落']);
     expect(new Set(result.map(({ id }) => id)).size).toBe(2);
     await expect(extractPageParagraphs(page, 2)).resolves.toEqual([]);
+  });
+
+  it('uses the transform height to retain and join PDF.js runs with zero reported height', async () => {
+    const layout = await extractPageLayout(pageWithRuns(
+      run('The value', 90, 230, 45, false),
+      { ...run(' x =', 135, 230, 18, false), height: 0 },
+      { ...run(' y', 153, 230, 8), height: 0 },
+      run(' stays fixed.', 161, 230, 52),
+    ), 1);
+
+    expect(layout.visualLines).toHaveLength(1);
+    expect(layout.visualLines![0].text).toBe('The value x = y stays fixed.');
+    expect(layout.visualLines![0].rect.height).toBeCloseTo(10 / 300);
+    expect(layout.paragraphs.map(({ text }) => text)).toEqual(['The value x = y stays fixed.']);
   });
 
   it('shares geometry without hashing and hydrates the same IDs once for bilingual translation', async () => {
@@ -127,6 +147,129 @@ describe('Phase 7 PDF text extraction', () => {
       'Left column begins and ends here.', 'Right column begins and ends there.',
     ]);
     expect(paragraphs[0].rect.x + paragraphs[0].rect.width).toBeLessThan(paragraphs[1].rect.x);
+  });
+
+  it('attaches inline powers, subscripts, citations and both summation limits without shifting the body baseline', async () => {
+    const layout = await extractPageLayout(pageWithRuns(
+      smallRun('n', 212, 242, 3), run(' gives the result', 226, 230, 83),
+      run('The values ', 90, 230, 55), smallRun('2', 151, 236, 3), run('x', 145, 230, 6),
+      run(' and x', 154, 230, 27), smallRun('i', 181, 226, 2), run(' in ∑', 183, 230, 32),
+      smallRun('i=1', 216, 224, 9), smallRun('[12]', 309, 237, 10),
+    ), 1);
+    expect(layout.visualLines).toHaveLength(1);
+    const [line] = layout.visualLines!;
+    expect(line).toMatchObject({ text: 'The values x2 and xi in ∑n i=1 gives the result[12]', mathLike: true, noise: false });
+    expect(line.baseline).toBeCloseTo(30 / 300);
+    expect(line.fontHeight).toBeCloseTo(10 / 300);
+    expect(line.rect.y).toBeCloseTo(13 / 300);
+    expect(line.rect.height).toBeCloseTo(23 / 300);
+    expect(layout.paragraphs).toHaveLength(1);
+    expect(layout.paragraphs[0].text).toBe(line.text);
+  });
+
+  it('uses visual order when stream order and mid-line end markers disagree', async () => {
+    const layout = await extractPageLayout(pageWithRuns(
+      run('earlier line.', 160, 230, 60), run('A visual line', 90, 230, 64),
+      run('with its continuation.', 90, 215, 107), run('fits', 230, 230, 18),
+      run('into one', 252, 230, 40), run('paragraph', 295, 230, 55),
+    ), 1);
+    expect(layout.visualLines?.map(({ text }) => text)).toEqual([
+      'A visual line earlier line. fits into one paragraph', 'with its continuation.',
+    ]);
+    expect(layout.paragraphs.map(({ text }) => text)).toEqual([
+      'A visual line earlier line. fits into one paragraph with its continuation.',
+    ]);
+    expect(layout.lineHeight).toBeCloseTo(15 / 300);
+  });
+
+  it.each(['[1]', '•', '1.'])('groups 1.5× leading and follows the hanging body margin for %s', async (marker) => {
+    const layout = await extractPageLayout(pageWithRuns(
+      run(`${marker} Author and title`, 90, 230, 110),
+      run('indented continuation', 110, 215, 100),
+      run('ending at the same margin.', 110, 200, 125),
+      run('A separate paragraph.', 90, 174, 120),
+    ), 1);
+    expect(layout.paragraphs.map(({ text }) => text)).toEqual([
+      `${marker} Author and title indented continuation ending at the same margin.`, 'A separate paragraph.',
+    ]);
+    expect(layout.lineHeight).toBeCloseTo(15 / 300);
+  });
+
+  it('retains detached small text, page numbers and equation tags in visual geometry without polluting bilingual text', async () => {
+    const layout = await extractPageLayout(pageWithRuns(
+      run('An opening paragraph', 90, 230, 137), run('continues to this line.', 90, 215, 140),
+      run('(1)', 360, 230, 14), run('(A2.3b)', 360, 215, 39), run('[2.3]', 360, 195, 26),
+      smallRun('A small note.', 100, 145, 52), run('42', 230, -20, 12), run('·', 75, -5, 3),
+    ), 1);
+    expect(layout.paragraphs.map(({ text }) => text)).toEqual([
+      'An opening paragraph continues to this line.', 'A small note.',
+    ]);
+    expect(layout.visualLines?.filter(({ noise }) => noise).map(({ text }) => text)).toEqual(['(1)', '(A2.3b)', '[2.3]', '·', '42']);
+    expect(layout.visualLines?.find(({ text }) => text === 'A small note.')?.fontHeight).toBeCloseTo(5 / 300);
+  });
+
+  it('keeps a detached tag within the visual math gap and preserves an inline equation reference in prose', async () => {
+    const layout = await extractPageLayout(pageWithRuns(
+      run('a = b', 160, 230, 40), run('(1)', 239, 230, 14),
+      run('The proof refers to equation', 90, 195, 137), run('(1).', 230, 195, 18),
+    ), 1);
+    expect(layout.visualLines?.map(({ text }) => text)).toEqual(['a = b (1)', 'The proof refers to equation (1).']);
+    expect(layout.paragraphs.map(({ text }) => text)).toEqual(['a = b', 'The proof refers to equation (1).']);
+  });
+
+  it('splits a narrow gutter only within the paired prose span and keeps wide rows intact above and below', async () => {
+    const layout = await extractPageLayout(pageWithRuns(
+      run('Wide title spanning across the center', 110, 245, 280),
+      ...[216, 201, 186].flatMap((y) => [
+        run('Right column continues', 251, y, 133), run('Left column continues', 90, y, 150),
+      ]),
+      run('Full-width content', 90, 167, 155), run('across the center', 254, 167, 147),
+    ), 1);
+    expect(layout.columnGutters).toHaveLength(1);
+    const [gutter] = layout.columnGutters!;
+    expect(gutter.top).toBeCloseTo(34 / 300);
+    expect(gutter.bottom).toBeCloseTo(74 / 300);
+    expect(layout.visualLines?.map(({ text }) => text)).toEqual([
+      'Wide title spanning across the center',
+      ...Array.from({ length: 3 }, () => ['Left column continues', 'Right column continues']).flat(),
+      'Full-width content across the center',
+    ]);
+    expect(layout.paragraphs).toHaveLength(4);
+  });
+
+  it('partitions two narrow prose columns around an intervening full-width equation', async () => {
+    const columns = (y: number) => [
+      run('Left text', 90, y, 150), run('Right text', 251, y, 133),
+    ];
+    const layout = await extractPageLayout(pageWithRuns(
+      ...[242, 230, 218].flatMap(columns), run('∑ x = ∞', 191, 203, 127), ...[188, 176, 164].flatMap(columns),
+    ), 1);
+    expect(layout.columnGutters).toHaveLength(2);
+    expect(layout.visualLines?.map(({ text }) => text)).toEqual([
+      'Left text', 'Right text', 'Left text', 'Right text', 'Left text', 'Right text',
+      '∑ x = ∞',
+      'Left text', 'Right text', 'Left text', 'Right text', 'Left text', 'Right text',
+    ]);
+    expect(layout.visualLines?.[6]).toMatchObject({ noise: true, mathLike: true });
+    expect(layout.paragraphs.map(({ text }) => text)).toEqual([
+      'Left text Left text Left text', 'Right text Right text Right text',
+      'Left text Left text Left text', 'Right text Right text Right text',
+    ]);
+  });
+
+  it('groups a centered heading across lines with different widths', async () => {
+    const heading = (text: string, x: number, y: number, width: number) => ({
+      ...run(text, x, y, width), height: 15,
+    });
+    const layout = await extractPageLayout(pageWithRuns(
+      heading('A centered heading', 150, 235, 140), heading('Second line', 174, 216, 92),
+      run('Several longer lines of regular text preserve the dominant body font.', 90, 180, 310),
+      run('This second body line continues the previous line.', 90, 165, 280),
+    ), 1);
+    expect(layout.paragraphs.map(({ text }) => text)).toEqual([
+      'A centered heading Second line',
+      'Several longer lines of regular text preserve the dominant body font. This second body line continues the previous line.',
+    ]);
   });
 });
 

@@ -14,6 +14,8 @@ interface AmbienceRuntime {
 }
 
 const lastLampKey = 'lexipdf-last-lamp-mode';
+/** Inactive split panes dim by half the active lamp shade. */
+export const INACTIVE_PANE_DIM_FACTOR = 0.5;
 let state: AmbienceRuntime = { lampOverride: null, rulerRatio: READING_LINE_RATIO };
 const listeners = new Set<() => void>();
 

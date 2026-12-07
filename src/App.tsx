@@ -19,8 +19,9 @@ import { clampSidebarWidth, resolveAmbience } from './store/readerState';
 import { useReadingPace, useReadingPaceTracker } from './store/readingPace';
 import { flattenSections, sectionEntryAt } from './core/pdf/outlineSections';
 import { estimateRemainingSeconds } from './core/reading/pace';
-import { INACTIVE_PANE_DIM_FACTOR } from './components/viewer/lampTarget';
-import { effectiveLampMode, lastLampMode, rememberLampMode, setLampOverride } from './store/ambienceRuntime';
+import {
+  effectiveLampMode, INACTIVE_PANE_DIM_FACTOR, lastLampMode, rememberLampMode, setLampOverride,
+} from './store/ambienceRuntime';
 import { useAmbienceEffects } from './store/useAmbienceEffects';
 import { AnnotationProvider, useAnnotationActions, useAnnotationStore } from './store/useAnnotationStore';
 import { BookmarkProvider, useBookmarkActions } from './store/useBookmarkStore';

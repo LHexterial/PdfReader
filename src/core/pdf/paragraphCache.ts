@@ -1,6 +1,7 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { isAnyPaneScrolling, isAnyPaneZooming, subscribeScrollActivity } from '../../components/viewer/scrollActivity';
 import type { PageTextLayout } from './extractParagraphs';
+import { extractPageDrawings } from './pageFigures';
 import type { PageParagraph } from '../../types';
 
 export type { PageTextLayout } from './extractParagraphs';
@@ -117,8 +118,7 @@ const layouts = createPageCache((doc, pageNumber) => Promise.all([doc.getPage(pa
   .then(([page, { extractPageLayout }]) => extractPageLayout(page, pageNumber)));
 
 /** Drawing geometry is loaded independently of text, only for the reading lamp. */
-const drawings = createPageCache((doc, pageNumber) => Promise.all([doc.getPage(pageNumber), import('./pageFigures')])
-  .then(([page, { extractPageDrawings }]) => extractPageDrawings(page)));
+const drawings = createPageCache((doc, pageNumber) => doc.getPage(pageNumber).then(extractPageDrawings));
 
 export const peekPageLayout: (doc: PDFDocumentProxy, docInstance: number, pageNumber: number) => PageTextLayout | undefined
   = layouts.peek;

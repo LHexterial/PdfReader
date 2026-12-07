@@ -42,6 +42,10 @@ export function cleanPdfText(text: string) {
     .trim();
 }
 
+export function isEquationNumber(text: string) {
+  return /^\s*(?:\(\s*[A-Za-z]?\d+(?:\.\d+)*[a-z]?\s*\)|\[\s*\d+(?:\.\d+)*\s*\])\s*$/.test(text);
+}
+
 export function isSingleWord(text: string) {
   return /^[a-z]+(?:[-'][a-z]+)*$/i.test(text.trim());
 }

@@ -14,7 +14,7 @@ import { ReadingRuler } from '../src/components/viewer/ReadingRuler';
 import { clearParagraphCache, peekPageLayout } from '../src/core/pdf/paragraphCache';
 import { PAGE_GAP, STAGE_INSET, STAGE_INSET_COMPACT } from '../src/core/pdf/zoom';
 import { getDatabase, readerStorage } from '../src/core/storage/db';
-import { resetAmbienceRuntimeForTests } from '../src/store/ambienceRuntime';
+import { rememberLampMode, resetAmbienceRuntimeForTests } from '../src/store/ambienceRuntime';
 import { DEFAULT_AMBIENCE, DEFAULT_PREFERENCES } from '../src/store/readerState';
 import type { ResolvedAmbience } from '../src/types';
 
@@ -40,6 +40,36 @@ const figurePage = vi.hoisted(() => ({
   label: { str: 'Throughput in requests per second', transform: [10, 0, 0, 10, 120, 800 - 200], width: 220, height: 10, hasEOL: true },
   caption: { str: 'Fig. 1. Throughput by configuration', transform: [10, 0, 0, 10, 120, 800 - 282], width: 230, height: 10, hasEOL: true },
 }));
+
+const mathAndRuledBlocksPage = vi.hoisted(() => {
+  const item = (str: string, left: number, baseline: number, width: number, height = 10) => ({
+    str, transform: [height, 0, 0, height, left, 800 - baseline], width, height, hasEOL: true,
+  });
+  const rules = [356, 390, 462, 486, 516, 576];
+  return {
+    enabled: false,
+    page: 1,
+    operatorList: {
+      fnArray: Array(rules.length + 1).fill(91),
+      argsArray: [
+        [20, [], [138, 800 - 264, 208, 800 - 264]],
+        ...rules.map((y) => [20, [], [50, 800 - y, 550, 800 - y]]),
+      ],
+    },
+    filterResults: [] as boolean[][],
+    items: [
+      item('= z', 239, 270, 24), item('(1)', 521, 270, 16),
+      item('c', 162, 279, 21, 7), item('a + b', 158, 257, 32, 7),
+      item('Table 1: Measured results', 65, 340, 180),
+      item('Operations', 65, 386, 70),
+      ...[[372, 'Sequential', 'Score', 'Recall'], [416, 'Baseline', '92.4', '-'], [445, 'Extended', '94.1', '93.0']]
+        .flatMap(([y, ...values]) => values.map((value, i) => item(String(value), [65, 230, 455][i], Number(y), [70, 36, 52][i]))),
+      item('Algorithm 1: Update the running result', 65, 507, 260),
+      item('1:', 65, 537, 12), item('set the initial result', 98, 537, 120),
+      item('2:', 65, 557, 12), item('update the running result', 98, 557, 165),
+    ],
+  };
+});
 
 /** Two columns, two paragraphs each, 14pt line pitch; baselines measured from the top of an 800pt page. */
 const textItems = vi.hoisted(() => {
@@ -71,9 +101,11 @@ vi.mock('../src/core/pdf/loadPdf', () => ({
           convertToViewportPoint: (x: number, y: number) => [x * scale, (800 - y) * scale],
         }),
         render(params: RenderCall) {
-          if (params.operationsFilter && pageNumber === figurePage.page) {
+          const probe = mathAndRuledBlocksPage.enabled && pageNumber === mathAndRuledBlocksPage.page ? mathAndRuledBlocksPage
+            : pageNumber === figurePage.page ? figurePage : undefined;
+          if (params.operationsFilter && probe) {
             const filter = params.operationsFilter;
-            figurePage.filterResults.push(figurePage.operatorList.fnArray.map((_, i) => filter(i, figurePage.operatorList)));
+            probe.filterResults.push(probe.operatorList.fnArray.map((_, i) => filter(i, probe.operatorList)));
           }
           return pageRender(params);
         },
@@ -83,6 +115,7 @@ vi.mock('../src/core/pdf/loadPdf', () => ({
           textGate.calls.push(pageNumber);
           await textGate.wait;
           if (pageNumber === 2) return { items: [] };
+          if (mathAndRuledBlocksPage.enabled && pageNumber === mathAndRuledBlocksPage.page) return { items: mathAndRuledBlocksPage.items };
           return { items: pageNumber === figurePage.page ? [...textItems, figurePage.label, figurePage.caption] : textItems };
         },
         getAnnotations: async () => [],
@@ -131,6 +164,8 @@ function scrollTo(top: number) {
 beforeEach(async () => {
   pageRender.mockClear();
   figurePage.filterResults.length = 0;
+  mathAndRuledBlocksPage.enabled = false;
+  mathAndRuledBlocksPage.filterResults.length = 0;
   textGate.wait = undefined;
   textGate.calls.length = 0;
   localStorage.clear();
@@ -335,6 +370,55 @@ describe('reading lamp', () => {
     await waitFor(() => expect(parseFloat(lamp()!.style.top)).toBeCloseTo(pageTop - below + 290 - LAMP_PADDING), { timeout: 2000 });
     expect(pageDraws().filter(([params]) => params?.canvas?.closest('.pdf-page'))).toHaveLength(drawsBeforeLamp);
     expect(figurePage.filterResults).toHaveLength(1);
+  });
+
+  it('lights a tagged fraction, a whole table and a whole algorithm without extra canvas draws or text passes', async () => {
+    mathAndRuledBlocksPage.enabled = true;
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(pointer: fine)', addEventListener() {}, removeEventListener() {},
+    }));
+    render(<App />);
+    await openPdf('MathAndTable.pdf', 128);
+    fireEvent(activeReader(), new Event('scrollend'));
+    const page = activeReader().querySelector('[data-page-number="1"]')!;
+    const canvas = page.querySelector('canvas.pdf-canvas');
+    await waitFor(() => expect(pageDraws().some(([params]) => params?.canvas === canvas)).toBe(true));
+    await wait(450);
+    const drawsBeforeLamp = pageDraws().length;
+    rememberLampMode('follow-pointer');
+    fireEvent.keyDown(activeReader(), { key: 'l' });
+    const { left, top } = page.getBoundingClientRect();
+    const pointAt = (x: number, y: number) => fireEvent.pointerMove(activeReader(), {
+      pointerType: 'mouse', clientX: left + x, clientY: top + y,
+    });
+    const expectLampBox = (x: number, y: number, width: number, height: number) => {
+      expect(lamp()).toHaveAttribute('data-lamp-page', '1');
+      expect(lamp()).not.toHaveAttribute('data-band');
+      expect(parseFloat(lamp()!.style.left)).toBeCloseTo(left + x - LAMP_PADDING);
+      expect(parseFloat(lamp()!.style.top)).toBeCloseTo(top + y - LAMP_PADDING);
+      expect(parseFloat(lamp()!.style.width)).toBeCloseTo(width + 2 * LAMP_PADDING);
+      expect(parseFloat(lamp()!.style.height)).toBeCloseTo(height + 2 * LAMP_PADDING);
+    };
+
+    await waitFor(() => expect(mathAndRuledBlocksPage.filterResults).toEqual([[false, false, false, false, false, false, false]]));
+    pointAt(151, 264); // The fraction bar extends to the left of the text.
+    await waitFor(() => expectLampBox(138, 250, 399, 29));
+
+    pointAt(83, 335);
+    await waitFor(() => expectLampBox(65, 330, 180, 10));
+    for (const [x, y] of [[53, 356], [88, 380], [247, 412], [476, 441], [547, 462]]) {
+      pointAt(x, y);
+      await waitFor(() => expectLampBox(50, 356, 500, 106));
+    }
+
+    for (const [x, y] of [[53, 486], [80, 502], [545, 516], [70, 533], [130, 553], [547, 576]]) {
+      pointAt(x, y);
+      await waitFor(() => expectLampBox(50, 486, 500, 90));
+    }
+
+    expect(pageDraws()).toHaveLength(drawsBeforeLamp);
+    expect(textGate.calls.filter((page) => page === 1)).toHaveLength(1);
+    expect(mathAndRuledBlocksPage.filterResults).toHaveLength(1);
   });
 
   it('ignores an extraction that finishes after the lamp was switched off, then reuses its cached result', async () => {

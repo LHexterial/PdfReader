@@ -114,7 +114,12 @@ export const ReadingLampLayer = memo(function ReadingLampLayer({
       return cached.blocks;
     }
     const figures = drawings ? detectPageFigures(drawings, layout.paragraphs) : [];
-    const blocks = lampBlocks(layout.paragraphs.map(({ rect }) => rect), figures)
+    const blocks = lampBlocks(layout.paragraphs.map(({ rect }) => rect), figures, {
+      visualLines: layout.visualLines,
+      shapes: drawings?.shapes,
+      lineHeight: layout.lineHeight,
+      columnGutters: layout.columnGutters,
+    })
       .map((rect) => denormalizeRect(rect, effectiveRotation));
     if (blockCache.current.size >= 16) blockCache.current.delete(blockCache.current.keys().next().value!);
     blockCache.current.set(page, { layout, drawings, rotation: effectiveRotation, blocks });

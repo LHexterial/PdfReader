@@ -10,6 +10,7 @@ import {
 import { clearPaneScrolling, clearPaneZooming, markPaneScrolling, markPaneZooming, resetScrollActivity } from '../src/components/viewer/scrollActivity';
 import { warmthAt } from '../src/core/ambience/warmth';
 import { extractPageLayout } from '../src/core/pdf/extractParagraphs';
+import type { LayoutLine } from '../src/core/pdf/extractParagraphs';
 import {
   detectPageFigures, extractPageDrawings, extractPageDrawingsFromOperatorList, FIGURE_PROBE_OPS, isCaptionParagraph,
 } from '../src/core/pdf/pageFigures';
@@ -355,6 +356,352 @@ describe('lamp targeting and ruler sizing', () => {
     expect(rulerHeight(14, 2, 1)).toBe(28);
     expect(rulerHeight(undefined, 1, 1)).toBeCloseTo(25.6);
     expect(rulerHeight(undefined, 3, 1.5)).toBeCloseTo(25.6 * 1.5 * 3);
+  });
+});
+
+describe('lamp visual blocks', () => {
+  const rect = (x: number, y: number, width: number, height = .012): NormalizedRect => ({ x, y, width, height });
+  const line = (text: string, bounds: NormalizedRect, flags: Partial<Pick<LayoutLine, 'noise' | 'mathLike'>> = {}): LayoutLine => ({
+    text, rect: bounds, baseline: bounds.y + bounds.height, fontHeight: bounds.height, noise: false, mathLike: false, ...flags,
+  });
+  const shape = (rect: NormalizedRect) => ({ rect, weight: 1 });
+  const expectBounds = (actual: NormalizedRect, expected: NormalizedRect) => {
+    for (const key of ['x', 'y', 'width', 'height'] as const) expect(actual[key]).toBeCloseTo(expected[key], 8);
+  };
+  const expectBlocks = (actual: NormalizedRect[], expected: NormalizedRect[]) => {
+    expect(actual).toHaveLength(expected.length);
+    expected.forEach((bounds, index) => expectBounds(actual[index], bounds));
+  };
+
+  it('lights a fraction, all same-row equation fragments, its right tag, and vector paths as one block', () => {
+    const visualLines = [
+      line('f(x) =', rect(.22, .317, .09), { mathLike: true }),
+      line('a + b', rect(.34, .302, .045, .009), { mathLike: true }),
+      line('c', rect(.35, .331, .018, .009), { noise: true }),
+      line('+ z', rect(.43, .318, .050), { mathLike: true }),
+      line('(1)', rect(.86, .319, .027), { noise: true }),
+    ];
+    const shapes = [shape(rect(.323, .321, .082, 0)), shape(rect(.214, .301, .007, .042))];
+    const unrelatedFigure = rect(.1, .6, .8, .2);
+    const blocks = lampBlocks(visualLines.filter(({ noise }) => !noise).map(({ rect }) => rect), [unrelatedFigure], {
+      visualLines, shapes, lineHeight: .016,
+    });
+    expect(blocks).toHaveLength(2);
+    expectBounds(blocks[0], rect(.214, .301, .673, .042));
+    expect(pickLampParagraph(blocks, .321, { x: .36 })).toBe(blocks[0]);
+    expect(pickLampParagraph(blocks, .321, { x: .878 })).toBe(blocks[0]);
+    expect(blocks[1]).toBe(unrelatedFigure);
+  });
+
+  it('unifies an align group and leaves the surrounding prose paragraphs independent', () => {
+    const intro = line('The solution follows from these identities.', rect(.08, .21, .79));
+    const conclusion = line('These relations hold for the entire sample.', rect(.08, .327, .76));
+    const equations = [
+      line('f(x) = ax', rect(.24, .24, .19), { mathLike: true }),
+      line('g(x) = bx', rect(.22, .264, .22), { mathLike: true }),
+      line('h(x) = cx', rect(.24, .288, .19), { mathLike: true }),
+      line('(2.3)', rect(.88, .288, .038), { noise: true }),
+    ];
+    const visualLines = [intro, ...equations, conclusion];
+    const blocks = lampBlocks(visualLines.filter(({ noise }) => !noise).map(({ rect }) => rect), [], {
+      visualLines, lineHeight: .018,
+    });
+    expect(blocks).toHaveLength(3);
+    expect(blocks[0]).toBe(intro.rect);
+    expectBounds(blocks[1], rect(.22, .24, .698, .06));
+    expect(blocks[2]).toBe(conclusion.rect);
+  });
+
+  it('includes separated cases conditions and the vector brace in the equation block', () => {
+    const visualLines = [
+      line('f(x) = 0', rect(.30, .24, .12), { mathLike: true }),
+      line('when the sample is empty', rect(.468, .24, .24)),
+      line('f(x) = n', rect(.30, .263, .12), { mathLike: true }),
+      line('when the sample contains values', rect(.468, .263, .27)),
+    ];
+    const blocks = lampBlocks(visualLines.map(({ rect }) => rect), [], {
+      visualLines, shapes: [shape(rect(.285, .234, .011, .046))], lineHeight: .018,
+    });
+    expect(blocks).toHaveLength(1);
+    expectBounds(blocks[0], rect(.285, .234, .453, .046));
+  });
+
+  it('leaves inline math in its prose paragraph and keeps equations on either side separate', () => {
+    const visualLines = [
+      line('a = b', rect(.28, .175, .12), { mathLike: true }),
+      line('The average α applies to these measurements', rect(.1, .196, .76), { mathLike: true }),
+      line('in both components of this model.', rect(.1, .212, .68)),
+      line('c = d', rect(.3, .232, .12), { mathLike: true }),
+    ];
+    const prose = rect(.1, .196, .76, .028);
+    const blocks = lampBlocks([visualLines[0].rect, prose, visualLines[3].rect], [], { visualLines, lineHeight: .04 });
+    expect(blocks).toEqual([visualLines[0].rect, prose, visualLines[3].rect]);
+  });
+
+  it('keeps a full prose sentence with an inline formula in its paragraph', () => {
+    const visualLines = [
+      line('In dense prose, setting x_i^2 = f(x) preserves the paragraph.', rect(.1, .196, .76), { mathLike: true }),
+      line('The following line continues the explanation.', rect(.1, .212, .68)),
+    ];
+    const prose = rect(.1, .196, .76, .028);
+    expect(lampBlocks([prose], [], { visualLines, lineHeight: .016 })).toEqual([prose]);
+  });
+
+  it.each([
+    'MultiHead(Q, K, V) = Concat(head_1, ..., head_h) W^O',
+    'Loss(x) - Regularizer(w) - Entropy(p)',
+  ])('assembles multi-letter function calls with their tag beside left-aligned prose (%s)', (formula) => {
+    const intro = line('The next lines define the composite function.', rect(.08, .20, .61));
+    const conclusion = line('The expression applies to any valid input.', rect(.08, .27, .58));
+    const visualLines = [
+      intro,
+      line(formula, rect(.08, .222, .60)),
+      line('where head_i = Attention(Q_i, K_i, V_i)', rect(.08, .246, .49), { mathLike: true }),
+      line('(2)', rect(.86, .245, .021), { noise: true }),
+      conclusion,
+    ];
+    const blocks = lampBlocks([rect(.08, .20, .81, .082)], [], { visualLines, lineHeight: .02 });
+    expectBlocks(blocks, [intro.rect, rect(.08, .222, .801, .036), conclusion.rect]);
+    expect(pickLampParagraph(blocks, .25, { x: .87 })).toBe(blocks[1]);
+  });
+
+  it('absorbs vertically offset fraction companions, tall delimiters, the radical overline and the equation tag', () => {
+    const visualLines = [
+      line('Attention(Q, K, V) = softmax(', rect(.13, .312, .30)),
+      line('Q K^T', rect(.49, .296, .045, .009), { mathLike: true }),
+      line('√d_k', rect(.49, .337, .05, .010), { mathLike: true }),
+      line(') V', rect(.595, .312, .025, .009)),
+      line('(1)', rect(.875, .315, .021), { noise: true }),
+    ];
+    const shapes = [
+      shape(rect(.47, .323, .09, 0)),
+      shape(rect(.51, .331, .045, 0)),
+      shape(rect(.124, .287, .006, .071)),
+      shape(rect(.577, .291, .008, .068)),
+    ];
+    const blocks = lampBlocks(visualLines.filter(({ noise }) => !noise).map(({ rect }) => rect), [], {
+      visualLines, shapes, lineHeight: .016,
+    });
+    expectBlocks(blocks, [rect(.124, .287, .772, .072)]);
+    expect(pickLampParagraph(blocks, .331, { x: .55 })).toBe(blocks[0]);
+    expect(pickLampParagraph(blocks, .32, { x: .885 })).toBe(blocks[0]);
+  });
+
+  it('includes an adjacent overline through its connecting path regardless of vector order', () => {
+    const formula = line('f(x) = √', rect(.30, .310, .152), { mathLike: true });
+    const shapes = [shape(rect(.463, .298, .04, 0)), shape(rect(.455, .303, .006, .047))];
+    for (const ordered of [shapes, [...shapes].reverse()]) {
+      const blocks = lampBlocks([formula.rect], [], { visualLines: [formula], shapes: ordered });
+      expectBlocks(blocks, [rect(.30, .298, .203, .052)]);
+    }
+  });
+
+  const tableCells = (y: number, values: (string | undefined)[]) => values.flatMap((value, i) =>
+    value ? [line(value, rect(.13 + i * .23, y, .13))] : []);
+  const tableRules = (...positions: number[]) => positions.map((y) => shape(rect(.1, y, .75, 0)));
+  const tableBlocks = (visualLines: LayoutLine[], shapes: ReturnType<typeof shape>[] = []) =>
+    lampBlocks(visualLines.filter(({ noise }) => !noise).map(({ rect }) => rect), [], { visualLines, shapes, lineHeight: .02 });
+
+  it.each([true, false])('lights all of booktabs Table 1 with its wrapped header and a separate caption (above: %s)', (above) => {
+    const caption = line('Table 1: Complexity by layer type', rect(.13, above ? .27 : .445, .43));
+    const visualLines = [
+      caption,
+      ...tableCells(.315, ['Sequential', 'Parallel', 'Memory']),
+      line('Operations', rect(.13, .330, .15)),
+      ...tableCells(.375, ['Linear', '12', '32']),
+      ...tableCells(.400, ['Circular', '27', '48']),
+    ];
+    const blocks = tableBlocks(visualLines, tableRules(.3, .353, .428));
+    const table = blocks[above ? 1 : 0];
+    expect(blocks).toHaveLength(2);
+    expect(blocks[above ? 0 : 1]).toBe(caption.rect);
+    expectBounds(table, rect(.1, .3, .75, .128));
+    for (const [x, y] of [[.11, .3], [.16, .335], [.63, .404], [.84, .428]]) {
+      expect(pickLampParagraph(blocks, y, { x })).toBe(table);
+    }
+  });
+
+  it('lights grouped booktabs Table 2 across partial, double and thick rules and sparse cells', () => {
+    const caption = line('Table 2: Comparison of model results', rect(.13, .568, .55));
+    const visualLines = [
+      line('Test conditions', rect(.15, .312, .25)),
+      line('Measurements', rect(.595, .314, .16)),
+      ...tableCells(.343, ['Baseline', 'Variant', 'Average']),
+      ...tableCells(.385, ['Original', undefined, '42']),
+      ...tableCells(.419, ['Repeat', '2', '45']),
+      ...tableCells(.445, [undefined, '6', '54']),
+      ...tableCells(.494, ['Extended', '8', undefined]),
+      ...tableCells(.520, ['Final', undefined, '56']),
+      caption,
+    ];
+    const shapes = [
+      ...tableRules(.3, .369, .406, .47, .474),
+      shape(rect(.1, .552, .75, .003)),
+      shape(rect(.118, .333, .304, 0)),
+      shape(rect(.45, .333, .21, 0)),
+      shape(rect(.69, .333, .145, 0)),
+    ];
+    const blocks = tableBlocks(visualLines, shapes);
+    expectBlocks(blocks, [rect(.1, .3, .75, .255), caption.rect]);
+    for (const [x, y] of [[.8, .301], [.53, .39], [.8, .408], [.81, .473], [.13, .554]]) {
+      expect(pickLampParagraph(blocks, y, { x })).toBe(blocks[0]);
+    }
+    expect(pickLampParagraph(blocks, .574, { x: .15 })).toBe(caption.rect);
+  });
+
+  it('keeps two stacked ruled tables separate when Table 2 has a caption between them', () => {
+    const firstCaption = line('Table 1: Baseline results', rect(.13, .265, .27));
+    const secondCaption = line('Table 2: Follow-up results', rect(.13, .426, .28));
+    const visualLines = [
+      firstCaption,
+      ...tableCells(.31, ['Model', 'Score', 'Rank']),
+      ...tableCells(.365, ['Base', '12', '2']),
+      secondCaption,
+      ...tableCells(.473, ['Model', 'Score', 'Rank']),
+      ...tableCells(.524, ['Repeat', '18', '1']),
+    ];
+    expectBlocks(tableBlocks(visualLines, tableRules(.3, .343, .394, .456, .492, .55)), [
+      firstCaption.rect, rect(.1, .3, .75, .094), secondCaption.rect, rect(.1, .456, .75, .094),
+    ]);
+  });
+
+  it('keeps a single-column ruled table within its rules and the neighboring prose independent', () => {
+    const caption = line('Table 1: Results by configuration', rect(.52, .365, .32));
+    const cells = (y: number, values: string[]) => values.map((text, i) =>
+      line(text, rect(.54 + i * .13, y + i * .001, .055), { noise: y !== .415 && i > 0 }));
+    const prose = [
+      line('The left column continues alongside these data.', rect(.08, .415, .39)),
+      line('The running text stays in its own column.', rect(.08, .449, .365)),
+      line('This paragraph extends beyond the last record.', rect(.08, .485, .38)),
+    ];
+    const proseBounds = rect(.08, .415, .39, .082);
+    const gutterFragment = line('0', rect(.51, .464, .065), { noise: true });
+    const visualLines = [caption, ...prose, ...cells(.415, ['Model', 'Accuracy', 'Recall']),
+      gutterFragment,
+      ...cells(.449, ['Base', '92.4', '-']), ...cells(.477, ['Large', '94.1', '91.0'])];
+    const shapes = [.4, .435, .503].map((y) => shape(rect(.52, y, .38, .001)));
+    const blocks = lampBlocks([caption.rect, proseBounds, rect(.54, .415, .055, .074),
+      ...visualLines.slice(5, 7).map(({ rect }) => rect)], [], {
+      visualLines, shapes, columnGutters: [{ left: .48, right: .52, top: .4, bottom: .51 }],
+    });
+    expectBlocks(blocks, [caption.rect, rect(.52, .4, .38, .104), proseBounds]);
+    expect(pickLampParagraph(blocks, .453, { x: .82 })).toBe(blocks[1]);
+    expect(pickLampParagraph(blocks, .453, { x: .45 })).toBe(proseBounds);
+  });
+
+  it('lights a full horizontal-grid table with wrapped cells as one block', () => {
+    const visualLines = [
+      ...tableCells(.315, ['Description', 'Group', 'Result']),
+      ...tableCells(.365, ['A long description', 'Control', 'Measured']),
+      ...tableCells(.38, ['continued here', 'comparison', 'in triplicate']),
+      ...tableCells(.422, ['Short description', 'Repeat', 'Stable']),
+    ];
+    expectBlocks(tableBlocks(visualLines, tableRules(.3, .345, .407, .448)), [rect(.1, .3, .75, .148)]);
+  });
+
+  it('lights a ruled algorithm with its embedded title, detached step numbers and continuation', () => {
+    const visualLines = [
+      line('Algorithm 1: Update the running result', rect(.12, .509, .34)),
+      line('Input: A sample', rect(.12, .547, .28)),
+      line('1:', rect(.12, .567, .02), { noise: true }),
+      line('set the initial result', rect(.21, .568, .26)),
+      line('from the supplied value', rect(.23, .583, .31)),
+      line('2:', rect(.12, .605, .02), { noise: true }),
+      line('update the running result', rect(.23, .604, .40)),
+    ];
+    const shapes = [.5, .532, .632].map((y) => shape(rect(.1, y, .57, .001)));
+    const blocks = tableBlocks(visualLines, shapes);
+    expectBlocks(blocks, [rect(.1, .5, .57, .133)]);
+    for (const [x, y] of [[.11, .5], [.22, .515], [.64, .532], [.13, .573], [.4, .589], [.66, .632]]) {
+      expect(pickLampParagraph(blocks, y, { x })).toBe(blocks[0]);
+    }
+  });
+
+  it.each([true, false])('keeps stacked ruled algorithms separate (second title embedded: %s)', (embedded) => {
+    const secondCaption = line('Algorithm 2: Store results', rect(.12, embedded ? .664 : .625, .26));
+    const visualLines = [
+      line('Algorithm 1: Initialize state', rect(.12, .510, .30)),
+      line('1: read the supplied value', rect(.12, .551, .30)),
+      line('2: update the state', rect(.12, .577, .23)),
+      secondCaption,
+      line('1: store the result', rect(.12, .698, .26)),
+      line('2: return the result', rect(.12, .724, .27)),
+    ];
+    const blocks = tableBlocks(visualLines, tableRules(.5, .532, .605, .65, .685, .76));
+    expectBlocks(blocks, [
+      rect(.1, .5, .75, .105), ...(embedded ? [] : [secondCaption.rect]), rect(.1, .65, .75, .11),
+    ]);
+    const second = blocks.at(-1);
+    expect(pickLampParagraph(blocks, .652, { x: .81 })).toBe(second);
+    expect(pickLampParagraph(blocks, secondCaption.rect.y + .006, { x: .17 })).toBe(embedded ? second : secondCaption.rect);
+  });
+
+  it('recognizes a captionless algorithm from its numbered steps', () => {
+    const visualLines = [
+      line('1: initialize the running state', rect(.12, .51, .30)),
+      line('from the supplied initial value', rect(.16, .527, .32)),
+      line('2: store the result', rect(.12, .544, .26)),
+    ];
+    expectBlocks(tableBlocks(visualLines, tableRules(.5, .57)), [rect(.1, .5, .75, .07)]);
+  });
+
+  it.each([true, false])('lights all rows of an unruled table including wrapped cells (caption above: %s)', (above) => {
+    const caption = line('Table 1: Summary', rect(.13, above ? .27 : .408, .30));
+    const visualLines = [caption, ...tableCells(.31, ['Base', '12', 'Initial description']),
+      ...tableCells(.345, ['Repeat', undefined, 'Long description']),
+      line('continued here', rect(.59, .361, .12)), line('and here', rect(.59, .377, .09))];
+    const blocks = tableBlocks(visualLines);
+    const table = rect(.13, .31, .59, .079);
+    expectBlocks(blocks, above ? [caption.rect, table] : [table, caption.rect]);
+    expect(pickLampParagraph(blocks, caption.rect.y + .006, { x: .15 })).toBe(caption.rect);
+    expect(pickLampParagraph(blocks, .381, { x: .62 })).toBe(blocks[above ? 1 : 0]);
+  });
+
+  it.each([true, false])('lights aligned unruled cells in their own column next to a 表 caption (above: %s)', (above) => {
+    const caption = line('表 1. Summary', rect(.14, above ? .269 : .367, .22));
+    const cells = [.3, .328].flatMap((y) => [
+      line('Variant', rect(.14, y, .075)), line('92.4', rect(.29, y, .05), { noise: true }),
+    ]);
+    const proseLines = [
+      line('The neighboring column has a paragraph.', rect(.51, .303, .38)),
+      line('It continues beside the second table row.', rect(.51, .331, .36)),
+    ];
+    const prose = rect(.51, .303, .38, .04);
+    const blocks = lampBlocks([caption.rect, cells[0].rect, cells[2].rect, prose], [], {
+      visualLines: [caption, ...cells, ...proseLines], lineHeight: .02,
+      columnGutters: [{ left: .48, right: .51, top: .25, bottom: .4 }],
+    });
+    const table = rect(.14, .3, .2, .04);
+    expectBlocks(blocks, above ? [caption.rect, table, prose] : [table, prose, caption.rect]);
+    expect(pickLampParagraph(blocks, .334, { x: .53 })).toBe(prose);
+  });
+
+  it('keeps a ruled figure and its caption independent when its labels resemble table cells', () => {
+    const caption = line('Fig. 3. Range of values', rect(.1, .37, .22));
+    const cells = [.3, .328].flatMap((y) => [
+      line('Variant', rect(.14, y, .075)), line('92.4', rect(.29, y, .05), { noise: true }),
+    ]);
+    const figure = rect(.1, .28, .7, .075);
+    expect(lampBlocks([cells[0].rect, cells[2].rect, caption.rect], [figure], {
+      visualLines: [...cells, caption], shapes: [.29, .35].map((y) => shape(rect(.1, y, .7, 0))),
+    })).toEqual([caption.rect, figure]);
+  });
+
+  it('merges prose fragments only inside their column and keeps opposite-column tags out of equations', () => {
+    const visualLines = [
+      line('The opening fragment', rect(.08, .25, .20)),
+      line('has a continuation.', rect(.306, .251, .174)),
+      line('Text in the right column.', rect(.51, .25, .39)),
+      line('x = y', rect(.24, .286, .14), { mathLike: true }),
+      line('(1)', rect(.9, .286, .02), { noise: true }),
+    ];
+    const blocks = lampBlocks(visualLines.filter(({ noise }) => !noise).map(({ rect }) => rect), [], {
+      visualLines, columnGutters: [{ left: .48, right: .51, top: .2, bottom: .4 }],
+    });
+    expect(blocks).toHaveLength(3);
+    expectBounds(blocks[0], rect(.08, .25, .40, .013));
+    expectBounds(blocks[1], rect(.51, .25, .39));
+    expectBounds(blocks[2], rect(.24, .286, .14));
   });
 });
 

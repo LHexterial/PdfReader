@@ -1,25 +1,50 @@
 import type { PDFPageProxy } from 'pdfjs-dist';
 import type { NormalizedRect, PageParagraph } from '../../types';
 import { sha256 } from '../../utils/sha256';
-import { cleanPdfText } from '../text/cleanPdfText';
+import { cleanPdfText, isEquationNumber } from '../text/cleanPdfText';
 
-interface Line {
-  text: string;
+interface Bounds {
   left: number;
   right: number;
   top: number;
   bottom: number;
+}
+
+interface TextRun extends Bounds {
+  text: string;
   baseline: number;
   height: number;
+  order: number;
+  characters: number;
+  mathLike: boolean;
 }
 
-function joinRuns(left: Line, right: Line) {
+interface Line extends Bounds {
+  text: string;
+  proseText: string;
+  baseline: number;
+  height: number;
+  noise: boolean;
+  mathLike: boolean;
+}
+
+interface Row {
+  runs: TextRun[];
+  scripts: Set<TextRun>;
+  coreBaseline: number;
+  coreHeight: number;
+  coreTop: number;
+  coreBottom: number;
+  characters: number;
+}
+
+function joinRuns(text: string, left: TextRun, right: TextRun) {
   const gap = right.left - left.right;
-  return left.text + (gap > Math.max(left.height, right.height) * .14
-    && !/\s$/u.test(left.text) && !/^\s/u.test(right.text) ? ' ' : '') + right.text;
+  return text + (gap > Math.max(left.height, right.height) * .14
+    && !/\s$/u.test(text) && !/^\s/u.test(right.text) ? ' ' : '') + right.text;
 }
 
-function bounds(a: Line, b: Line) {
+function bounds(a: Bounds, b: Bounds): Bounds {
   return {
     left: Math.min(a.left, b.left), right: Math.max(a.right, b.right),
     top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom),
@@ -28,7 +53,7 @@ function bounds(a: Line, b: Line) {
 
 function isNoise(text: string) {
   const cleaned = cleanPdfText(text);
-  return /^[\s\p{P}]*\d+[\s\p{P}]*$/u.test(cleaned)
+  return isEquationNumber(cleaned) || /^[\s\p{P}]*\d+(?:[.,]\d+)*[\s\p{P}]*$/u.test(cleaned)
     || (!/\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|\p{Script=Hangul}/u.test(cleaned)
       && (cleaned.match(/[\p{L}\p{N}]/gu)?.length ?? 0) < 2);
 }
@@ -51,6 +76,186 @@ function median(values: number[]) {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
+function bodyFontHeight(runs: readonly TextRun[]) {
+  const sorted = [...runs].sort((a, b) => a.height - b.height);
+  const middle = sorted.reduce((sum, run) => sum + run.characters, 0) / 2;
+  let cumulative = 0;
+  for (const [index, run] of sorted.entries()) {
+    cumulative += run.characters;
+    if (cumulative > middle) return run.height;
+    if (cumulative === middle) return (run.height + sorted[index + 1].height) / 2;
+  }
+  return median(runs.map(({ height }) => height)) ?? 0;
+}
+
+const MATH_SYMBOL = /[=+−×÷±≤≥≠≈∞∑∫∂∇√∈∉⊂⊆∪∩→↔∀∃α-ωΑ-Ω]/u;
+const HANGING_MARKER = /^\s*(?:\[\d+\]|\(\d+\)|\d+[.)]|[•●▪◦–—-])\s+/u;
+
+/** Cluster the body and detached small runs separately so scripts never shift body metrics. */
+function clusterRows(runs: readonly TextRun[]): Row[] {
+  const rows: Row[] = [];
+  for (const run of [...runs].sort((a, b) => a.baseline - b.baseline || b.height - a.height || a.left - b.left || a.order - b.order)) {
+    let closest: Row | undefined;
+    let distance = Infinity;
+    for (const row of rows) {
+      const shift = Math.abs(run.baseline - row.coreBaseline);
+      const overlap = Math.min(run.bottom, row.coreBottom) - Math.max(run.top, row.coreTop);
+      if (shift < distance && (shift <= Math.max(row.coreHeight, run.height) * .45
+        || overlap >= Math.min(run.bottom - run.top, row.coreBottom - row.coreTop) * .55)) {
+        closest = row;
+        distance = shift;
+      }
+    }
+    if (!closest) {
+      rows.push({
+        runs: [run], scripts: new Set(), coreBaseline: run.baseline, coreHeight: run.height,
+        coreTop: run.top, coreBottom: run.bottom, characters: run.characters,
+      });
+      continue;
+    }
+    const total = closest.characters + run.characters;
+    const weight = run.characters / total;
+    closest.coreBaseline += (run.baseline - closest.coreBaseline) * weight;
+    closest.coreHeight += (run.height - closest.coreHeight) * weight;
+    closest.coreTop += (run.top - closest.coreTop) * weight;
+    closest.coreBottom += (run.bottom - closest.coreBottom) * weight;
+    closest.characters = total;
+    closest.runs.push(run);
+  }
+  return rows;
+}
+
+const byLeft = (a: TextRun, b: TextRun) => a.left - b.left || a.baseline - b.baseline || a.order - b.order;
+
+function detectColumnGutters(rows: readonly Row[], width: number, bodyHeight: number): Bounds[] {
+  const gutters: Bounds[] = [];
+  const minimum = width * .018;
+  let span: Bounds | undefined;
+  let paired = 0;
+  let last = -Infinity;
+  const finish = () => {
+    if (span && paired >= 3) gutters.push(span);
+    span = undefined;
+    paired = 0;
+  };
+  for (const row of rows) {
+    // Use prose on both sides as evidence. A lone equation tag or a column of
+    // short table values should not establish a page column.
+    const runs = [...row.runs].sort(byLeft);
+    const prose = (side: TextRun[]) => side.some(({ text, mathLike }) => !isNoise(text)
+      && (mathLike ? /\p{L}{2,}.*\p{L}{2,}/u.test(text) : /\p{L}/u.test(text)))
+      && (side.length === 1 || side.some((run) => run.right - run.left >= width * .12)
+        || side.every((run, index) => index === 0 || run.left - side[index - 1].right <= row.coreHeight * 3.5));
+    let gap: { left: number; right: number } | undefined;
+    let edge = runs[0].right;
+    for (let index = 1; index < runs.length; index++) {
+      const left = Math.max(edge, width * .4);
+      const right = Math.min(runs[index].left, width * .6);
+      if (right - left >= minimum && (!gap || right - left > gap.right - gap.left)
+        && prose(runs.slice(0, index)) && prose(runs.slice(index))) gap = { left, right };
+      edge = Math.max(edge, runs[index].right);
+    }
+    if (row.coreBaseline - last > bodyHeight * 2.2) finish();
+    if (span && !gap) {
+      const { left, right } = span;
+      if (runs.some((run) => run.left < right && run.right > left)) finish();
+    }
+    if (gap) {
+      const left = Math.max(gap.left, span?.left ?? gap.left);
+      const right = Math.min(gap.right, span?.right ?? gap.right);
+      if (right - left < minimum) finish();
+      span = span ? { ...span, left, right, bottom: row.coreBottom }
+        : { ...gap, top: row.coreTop, bottom: row.coreBottom };
+      paired++;
+    }
+    last = row.coreBaseline;
+  }
+  finish();
+  return gutters;
+}
+
+function attachScripts(rows: readonly Row[], scripts: readonly TextRun[]) {
+  const attach = (run: TextRun) => {
+    const center = (run.top + run.bottom) / 2;
+    let closest: Row | undefined;
+    let distance = Infinity;
+    for (const row of rows) {
+      const padding = row.coreHeight * .78;
+      const shift = Math.abs(center - (row.coreTop + row.coreBottom) / 2);
+      if (center < row.coreTop - padding || center > row.coreBottom + padding || shift >= distance) continue;
+      if (row.runs.some((other) => Math.max(run.left - other.right, other.left - run.right) <= row.coreHeight * 1.5)) {
+        closest = row;
+        distance = shift;
+      }
+    }
+    if (!closest) return false;
+    closest.runs.push(run);
+    closest.scripts.add(run);
+    return true;
+  };
+  let detached = [...scripts].sort(byLeft);
+  while (detached.length) {
+    // A limit can be within reach of a script that was attached later in the pass.
+    const remaining = detached.filter((run) => !attach(run));
+    if (remaining.length === detached.length) break;
+    detached = remaining;
+  }
+  return detached;
+}
+
+function splitRow(row: Row, gutters: readonly Bounds[]): Line[] {
+  const runs = [...row.runs].sort(byLeft);
+  const gutter = gutters.find(({ top, bottom }) => row.coreBaseline >= top && row.coreBaseline <= bottom);
+  const lines: Line[] = [];
+  let box: Bounds = runs[0];
+  let text = runs[0].text;
+  let tagOffset: number | undefined;
+  const looksMathLike = (run: TextRun, index: number) => run.mathLike || row.scripts.has(run)
+    || (/^\s*\p{L}\s*$/u.test(run.text) && [runs[index - 1], runs[index + 1]].some((neighbor) =>
+      neighbor?.mathLike && Math.max(run.left - neighbor.right, neighbor.left - run.right) <= row.coreHeight * 5));
+  let mathLike = looksMathLike(runs[0], 0);
+  const finish = () => {
+    const { left, right, top, bottom } = box;
+    lines.push({
+      left, right, top, bottom, text: text.trim(), proseText: text.slice(0, tagOffset).trim(),
+      baseline: row.coreBaseline, height: row.coreHeight, noise: isNoise(text), mathLike,
+    });
+  };
+  for (let index = 1; index < runs.length; index++) {
+    const previous = runs[index - 1];
+    const next = runs[index];
+    const nextMath = looksMathLike(next, index);
+    const gap = next.left - box.right;
+    const crossesGutter = gutter && box.right <= gutter.left && next.left >= gutter.right;
+    if (crossesGutter || gap > Math.max(previous.height, next.height, row.coreHeight)
+      * (looksMathLike(previous, index - 1) || nextMath ? 5 : 3.5)) {
+      finish();
+      box = next;
+      text = next.text;
+      tagOffset = undefined;
+      mathLike = nextMath;
+    } else {
+      // A detached tag can sit within the math join distance on a narrow column.
+      // Keep it in the visual segment and leave it out of the semantic text.
+      const trailingTag = gap > row.coreHeight * 1.5
+        && !row.scripts.has(next) && isEquationNumber(next.text);
+      tagOffset = trailingTag ? text.length : undefined;
+      text = joinRuns(text, previous, next);
+      box = bounds(box, next);
+      mathLike ||= nextMath;
+    }
+  }
+  finish();
+  return lines;
+}
+
+function sameHorizontalBand(a: Bounds, b: Bounds, gutters: readonly Bounds[]) {
+  const side = (box: Bounds, gutter: Bounds) => box.right <= gutter.left ? -1 : box.left >= gutter.right ? 1 : 0;
+  return a.left < b.right && b.left < a.right && !gutters.some((gutter) =>
+    Math.min(a.top, b.top) < gutter.bottom && Math.max(a.bottom, b.bottom) > gutter.top
+      && side(a, gutter) !== side(b, gutter));
+}
+
 export interface LayoutParagraph {
   pageNumber: number;
   index: number;
@@ -58,10 +263,25 @@ export interface LayoutParagraph {
   rect: NormalizedRect;
 }
 
+export interface LayoutLine {
+  text: string;
+  rect: NormalizedRect;
+  /** Dominant body baseline as a fraction of the unrotated page height. */
+  baseline: number;
+  /** Dominant body font height as a fraction of the unrotated page height. */
+  fontHeight: number;
+  /** A segment retained for the lamp but omitted from bilingual paragraphs. */
+  noise: boolean;
+  /** Contains math symbols or attached scripts. */
+  mathLike: boolean;
+}
+
 export interface PageTextLayout {
   paragraphs: LayoutParagraph[];
   /** Median baseline-to-baseline distance as a fraction of the unrotated page height. */
   lineHeight?: number;
+  visualLines?: LayoutLine[];
+  columnGutters?: Bounds[];
 }
 
 export async function extractPageParagraphs(page: PDFPageProxy, pageNumber: number): Promise<PageParagraph[]> {
@@ -88,87 +308,111 @@ export async function extractPageLayout(page: PDFPageProxy, pageNumber: number):
   const { items } = await page.getTextContent();
   const viewport = page.getViewport({ scale: 1, rotation: 0 });
   const point = (x: number, y: number) => viewport.convertToViewportPoint(x, y);
-  const lines: Line[] = [];
-  let line: Line | undefined;
+  const runs: TextRun[] = [];
 
-  for (const item of items) {
-    if (!('str' in item)) continue;
+  for (const [order, item] of items.entries()) {
+    if (!('str' in item) || !item.str.trim()) continue;
     const [a, b, c, d, x, y] = item.transform;
-    const origin = point(x, y);
-    const advance = Math.hypot(a, b) || 1;
-    const rise = Math.hypot(c, d) || 1;
+    const rise = Math.hypot(c, d);
     const width = Math.abs(item.width);
     const height = Math.abs(item.height) || rise;
+    if (!(width > 0 && height > 0)) continue;
+    const origin = point(x, y);
+    const advance = Math.hypot(a, b) || 1;
     const dx = width * (a || b ? a / advance : 1);
     const dy = width * b / advance;
-    const ux = height * c / rise;
-    const uy = height * (c || d ? d / rise : 1);
-    const corners = [origin, point(x + dx, y + dy), point(x + ux, y + uy), point(x + dx + ux, y + dy + uy)];
+    const ux = rise ? height * c / rise : 0;
+    const uy = rise ? height * d / rise : height;
+    const upper = point(x + ux, y + uy);
+    const corners = [origin, point(x + dx, y + dy), upper, point(x + dx + ux, y + dy + uy)];
     const xs = corners.map(([px]) => px);
     const ys = corners.map(([, py]) => py);
-    const run = {
+    const left = Math.min(...xs), right = Math.max(...xs);
+    const top = Math.min(...ys), bottom = Math.max(...ys);
+    if (!(right > left && bottom > top)) continue;
+    runs.push({
       text: item.str,
-      left: Math.min(...xs), right: Math.max(...xs),
-      top: Math.min(...ys), bottom: Math.max(...ys),
-      baseline: origin[1], height: height * viewport.userUnit,
-    };
-    if (item.str) {
-      if (line && Math.abs(run.baseline - line.baseline) <= Math.max(line.height, run.height) * .45
-        && run.left >= line.left - run.height
-        && run.left - line.right <= Math.max(line.height, run.height) * 2.5) {
-        Object.assign(line, bounds(line, run), { text: joinRuns(line, run) });
-      } else if (item.str.trim()) {
-        line = run;
-        lines.push(line);
-      }
-    }
-    if (item.hasEOL) line = undefined;
+      left, right, top, bottom, baseline: origin[1], height: Math.hypot(upper[0] - origin[0], upper[1] - origin[1]), order,
+      characters: [...item.str.trim()].length, mathLike: MATH_SYMBOL.test(item.str),
+    });
   }
 
-  const groups: { lines: Line[]; box: Line; last: number }[] = [];
+  const bodyHeight = bodyFontHeight(runs);
+  const rows = clusterRows(runs.filter(({ height }) => height >= bodyHeight * .76));
+  const gutters = detectColumnGutters(rows, viewport.width, bodyHeight);
+  const detached = attachScripts(rows, runs.filter(({ height }) => height < bodyHeight * .76));
+  const lines = [...rows, ...clusterRows(detached)]
+    .sort((a, b) => a.coreBaseline - b.coreBaseline)
+    .flatMap((row) => splitRow(row, gutters));
+  const prose = lines.filter(({ noise, text, proseText }) => !noise && (text === proseText || !isNoise(proseText)));
   const pitches: number[] = [];
-  for (const [index, next] of lines.entries()) {
-    if (isNoise(next.text)) continue;
-    // A PDF can alternate columns in its text stream. Follow the latest line in
-    // the same horizontal band while keeping the blocks in their original order.
+  for (const [index, next] of prose.entries()) {
+    for (let i = index - 1; i >= 0; i--) {
+      const previous = prose[i];
+      const spacing = next.baseline - previous.baseline;
+      if (spacing > bodyHeight * 2.2) break;
+      if (spacing > 0 && sameHorizontalBand(next, previous, gutters)) {
+        pitches.push(spacing);
+        break;
+      }
+    }
+  }
+  const pagePitch = median(pitches);
+  const groups: { lines: Line[]; box: Bounds; last: number; bodyLeft: number }[] = [];
+  for (const [index, next] of prose.entries()) {
+    // Follow the most recent group in this column, including a short last line.
     let group: (typeof groups)[number] | undefined;
     for (const candidate of groups) {
-      const previous = lines[candidate.last];
-      if ((!group || candidate.last > group.last) && next.left < previous.right && previous.left < next.right) {
+      if ((!group || candidate.last > group.last) && sameHorizontalBand(next, candidate.box, gutters)) {
         group = candidate;
       }
     }
-    const previous = group ? lines[group.last] : undefined;
+    const previous = group?.lines.at(-1);
     if (group && previous) {
       const height = Math.max(previous.height, next.height);
       const spacing = next.baseline - previous.baseline;
-      const indent = Math.abs(next.left - previous.left);
-      const firstLineOutdent = group.lines.length === 1 && next.left < previous.left
-        && indent <= height * 3 && !/[.!?。！？:]$/.test(previous.text.trim());
-      if (spacing > height * .25 && spacing <= height * 1.45
-        && (indent <= height * .85 || firstLineOutdent)) {
+      const indent = next.left - previous.left;
+      const firstLine = group.lines.length === 1;
+      const firstLineOutdent = firstLine && indent < 0
+        && -indent <= height * 3 && !/[.!?。！？:]$/.test(previous.proseText);
+      const hangingIndent = firstLine && indent > 0 && indent <= height * 3.5 && HANGING_MARKER.test(previous.proseText);
+      const centeredHeading = Math.min(previous.height, next.height) >= bodyHeight * 1.15
+        && Math.abs(previous.height - next.height) <= height * .15
+        && Math.abs(next.left + next.right - previous.left - previous.right) <= height * 2.4;
+      if (spacing > height * .2 && spacing <= Math.max(height * 1.65, (pagePitch ?? height * 1.2) * 1.38)
+        && (Math.abs(next.left - group.bodyLeft) <= height * .85 || firstLineOutdent || hangingIndent || centeredHeading)) {
         group.lines.push(next);
-        pitches.push(spacing);
         group.last = index;
-        Object.assign(group.box, bounds(group.box, next));
+        group.box = bounds(group.box, next);
+        if (firstLineOutdent || hangingIndent) group.bodyLeft = next.left;
         continue;
       }
     }
-    groups.push({ lines: [next], box: { ...next }, last: index });
+    groups.push({ lines: [next], box: next, last: index, bodyLeft: next.left });
   }
 
   const clamp = (fraction: number) => Math.max(0, Math.min(1, fraction));
-  const paragraphs = groups.flatMap(({ lines: group, box }) => {
-    const text = cleanPdfText(group.map((entry) => entry.text).join('\n'));
-    const x = clamp(box.left / viewport.width);
-    const y = clamp(box.top / viewport.height);
-    const width = clamp(box.right / viewport.width) - x;
-    const height = clamp(box.bottom / viewport.height) - y;
-    return text && width > 0 && height > 0 ? [{ text, rect: { x, y, width, height } }] : [];
+  const normalizedBounds = ({ left, right, top, bottom }: Bounds) => ({
+    left: clamp(left / viewport.width), right: clamp(right / viewport.width),
+    top: clamp(top / viewport.height), bottom: clamp(bottom / viewport.height),
   });
-  const pitch = median(pitches) ?? (lines.length ? median(lines.map(({ height }) => height))! * 1.2 : undefined);
+  const normalizedRect = (box: Bounds) => {
+    const { left, right, top, bottom } = normalizedBounds(box);
+    return { x: left, y: top, width: right - left, height: bottom - top };
+  };
+  const paragraphs = groups.flatMap(({ lines: group, box }) => {
+    const text = cleanPdfText(group.map((entry) => entry.proseText).join('\n'));
+    const rect = normalizedRect(box);
+    return text && rect.width > 0 && rect.height > 0 ? [{ text, rect }] : [];
+  });
+  const pitch = pagePitch ?? bodyHeight * 1.2;
   return {
     paragraphs: paragraphs.map((paragraph, index) => ({ ...paragraph, pageNumber, index })),
     lineHeight: pitch && viewport.height > 0 ? Math.min(0.2, pitch / viewport.height) : undefined,
+    visualLines: lines.map(({ text, baseline, height, noise, mathLike, ...box }) => ({
+      text, rect: normalizedRect(box), baseline: clamp(baseline / viewport.height),
+      fontHeight: height / viewport.height, noise, mathLike,
+    })),
+    columnGutters: gutters.map(normalizedBounds),
   };
 }
