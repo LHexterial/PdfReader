@@ -14,11 +14,11 @@ Phase 12 按 [Phase 12 计划](../plans/12-phase12-focus-atmosphere.md) 交付�
 1. **偏好与运行时状态 (`src/types/pdf.ts`, `src/store/readerState.ts`, `src/store/ambienceRuntime.ts`)**：
    - `AmbiencePreferences` 新增可选 `lamp` / `ruler` / `warmth` / `paperTexture` / `fadingGloss` / `focusPreset`，`sanitizeAmbience` 逐字段清洗并钳制取值范围（台灯暗度 `0.25–0.7`、标尺 1–3 行、暖光强度 `0–1`；时刻须为 `0–1439` 的整数分钟，否则回退默认值），Phase 11 旧快照零迁移；`resolveAmbience` 返回填满默认值的 `ResolvedAmbience`；
    - 专注模式的临时台灯覆盖（`lampOverride`）与触屏标尺位置（`rulerRatio`，钳制在 8%–92%）属于运行时状态，不写入偏好；最近一次非 `off` 的台灯模式记在 `localStorage['lexipdf-last-lamp-mode']`，供 `L` 键与专注预设恢复。
-2. **共享段落缓存 (`src/core/pdf/extractParagraphs.ts`, `src/core/pdf/paragraphCache.ts`)**：`extractPageLayout` 一次返回段落矩形与基线间距中位数（`lineHeight`，相对页高，上限 0.2）；台灯、标尺与双语面板共用 24 页 LRU 缓存，以 `WeakMap` 文档 id + 打开实例号为键，滚动或缩放期间的 `idle` 请求延后执行，即时请求可提前启动已排队的提取。
-3. **阅读台灯 (`ReadingLampLayer.tsx`, `lampTarget.ts`, `app.css`)**：4 块零模糊纯色遮罩板（上/下/左/右）覆盖外围视口，仅在紧贴段落/图表的小型 `.reading-lamp-hole` 内绘制 24px 羽化阴影（去除 `200vmax` 巨型模糊 `box-shadow` 并加 `contain: layout style`），避免移动与滚动时的整屏阴影重光栅化；元素位于 `.page-stack` 的 `.reading-lamp-clip` 内随页面滚动，`follow-scroll` 在滚动停止 120ms 后按 38% 阅读线重新定位，`follow-pointer` 在精确指针设备上逐帧跟随鼠标并带栏缝/空隙迟滞与 2D 最近块选择（不再弹回左栏）；页缝滚动停稳时若当前亮页仍清晰可见则保持不瞬移；无段落和图表的页面退化为 22% 视口高的横带；浮层（选区气泡、批注弹层）打开时暗度降至 40%；分屏时只有活动窗格亮灯，其余窗格以半强度整体遮罩。
+2. **共享段落缓存 (`src/core/pdf/extractParagraphs.ts`, `src/core/pdf/paragraphCache.ts`)**：`extractPageLayout` 一次返回无哈希的轻量段落矩形（`LayoutParagraph`）与基线间距中位数（`lineHeight`，相对页高，上限 0.2），台灯与标尺完全跳过 SHA-256 计算；双语面板通过 `loadHashedPageParagraphs` 按需水合并按 `WeakMap<PageTextLayout, Promise<PageParagraph[]>>` 复用哈希。三者共用 24 页 LRU 缓存，以 `WeakMap` 文档 id + 打开实例号为键，滚动或缩放期间的 `idle` 请求延后执行，即时请求可提前启动已排队的提取。
+3. **阅读台灯 (`ReadingLampLayer.tsx`, `lampTarget.ts`, `ambience.css`)**：4 块零模糊纯色遮罩板（上/下/左/右）覆盖外围视口，仅在紧贴段落/图表的小型 `.reading-lamp-hole` 内绘制 24px 羽化阴影（去除 `200vmax` 巨型模糊 `box-shadow` 并加 `contain: layout style`），避免移动与滚动时的整屏阴影重光栅化；元素位于 `.page-stack` 的 `.reading-lamp-clip` 内随页面滚动，`follow-scroll` 在滚动停止 120ms 后按 38% 阅读线重新定位，`follow-pointer` 在精确指针设备上逐帧跟随鼠标并带栏缝/空隙迟滞与 2D 最近块选择（不再弹回左栏）；页缝滚动停稳时若当前亮页仍清晰可见则保持不瞬移；无段落和图表的页面退化为 22% 视口高的横带；浮层（选区气泡、批注弹层）打开时暗度降至 40%；分屏时只有活动窗格亮灯，其余窗格以半强度整体遮罩。
 4. **阅读标尺 (`ReadingRuler.tsx`)**：零高度 sticky 锚点内的半透明横带，高度 = 行距 × 行数（无法测得时退回 `1.6em × scale`），鼠标移动只改写 `transform`；触屏时提供可拖动、可键盘操作的 `role="slider"` 手柄。
-5. **傍晚暖光 (`src/core/ambience/warmth.ts`, `src/App.tsx`)**：`warmthAt(date, settings)` 在开始/结束时刻各 ±60 分钟线性过渡，可跨午夜；`App` 每分钟把 `--paper-warmth` 写到 `.app-shell`，由 `.pdf-canvas-stage::after` 的 `multiply` 叠加层着色（夜间反色纸改用 `soft-light`）。
-6. **纸张纹理与纵深**：仅在浅色/棕褐纸面、非低性能触屏设备上为 `.pdf-page::after` 叠加纹理；当前阅读页通过 `PdfViewer` 的 `track` 直接写 DOM 属性 `data-reading-page` 加深阴影，不触发 React 重渲染。
+5. **傍晚暖光 (`src/core/ambience/warmth.ts`, `src/store/useAmbienceEffects.ts`)**：`warmthAt(date, settings)` 在开始/结束时刻各 ±60 分钟线性过渡，可跨午夜；`useAmbienceEffects` 每分钟把 `--paper-warmth` 写到 `.app-shell`，由 `.pdf-canvas-stage::after` 的 `multiply` 叠加层着色（夜间反色纸改用 `soft-light`）。
+6. **纸张纹理与纵深 (`src/styles/ambience.css`)**：仅在浅色/棕褐纸面、非低性能触屏设备上为 `.pdf-page::after` 叠加预渲染的 64×64 静态暖纸纹 RGBA PNG 瓦片（替代实时 SVG `<feTurbulence>` 滤镜）；当前阅读页通过 `PdfViewer` 的 `track` 直接写 DOM 属性 `data-reading-page` 加深阴影，不触发 React 重渲染。
 7. **渐隐注音 (`src/core/vocab/glossExposure.ts`, `src/store/glossExposure.ts`, `GlossLayer.tsx`)**：注音芯片完整可见 1.5s 计一次曝光，每词每天最多计一次；不透明度从 1 线性降到 11 次时的 0.3，12 次起隐藏；隐藏后鼠标悬停或触屏长按 450ms 以 0.6 透出，触屏松手后保留 1.2s；再次查词恢复全不透明。
 8. **快捷键与专注预设**：`L` 切换台灯、`Shift+L` 切换标尺（均忽略按键重复与修饰键，不与 `Alt+W, L` 窗口导航冲突）；`Shift+F` 进入专注模式时若 `focusPreset.lamp` 开启且台灯为 `off`，以运行时覆盖点亮上次使用的台灯模式，退出时完整恢复，专注期间按 `L` 只改覆盖值、不改偏好。
 
@@ -51,6 +51,24 @@ Phase 12 按 [Phase 12 计划](../plans/12-phase12-focus-atmosphere.md) 交付�
 - 同步遍历算子时，以未旋转视口的仿射矩阵为起点，用轴对齐包围盒模拟路径、裁剪、透明组与嵌套 Form XObject。注释外观和软遮罩排除，图像、有效路径和着色分别计入图形几何。普通页面保留单个图元，超过 320 条后按 32×32 网格合并，保留每格精确外边界及路径权重。局部裁剪以包围盒近似，提取器不读取 PDF 可选内容图层的可见性设置。
 - `paragraphCache.ts` 独立缓存每页的几何与文本，滚动和缩放期间延后探测。`ReadingLampLayer` 根据英文、中文图注及图形尺寸、权重筛选图表，合并相邻的位图与矢量图元。图内标签随图点亮，图外相邻图注保留独立灯框。整页背景、细线及大面积纯轮廓文字页面使用段落或 22% 横带回退。
 
+### 1.5 全项目性能与模块化结构收口（Stage 1–3）
+
+在 Phase 12 合并入 `main` 前，分三阶段完成了面向 Phase 13–14 的首屏体积、运行时性能与代码结构收口：
+
+1. **Stage 1（首屏与构建提速 · `be213a5`）**：
+   - 将 `cleanPdfText.ts` 与 `coreLexicon.ts`（70.43 kB）解耦，`router.ts` 按需动态加载离线词典并在瞬时加载失败时清空 promise 缓存以支持离线转在线恢复；
+   - `App.tsx` 对 `LeftSidebar`、`RightInspector`、`SelectionPopover`、`AnnotationPopover`、`FocusSearchBar` 启用 `React.lazy()` 代码分割；
+   - 全仓库静态类名审计确认零 Tailwind 工具类使用，移除 `@tailwindcss/vite` 扫描并以等价 `@layer base` Preflight 替代，构建提速约 4.6×。
+2. **Stage 2（运行时与存储健壮性 · `42c4044`）**：
+   - 将纸张纹理从实时 SVG `<feTurbulence>` 滤镜替换为预渲染的 64×64 静态暖纸纹 RGBA PNG 瓦片（3.1 kB），消除滚动期每页滤镜重算；
+   - `extractPageLayout` 跳过 SHA-256 哈希，双语翻译通过 `loadHashedPageParagraphs` 与 `getParagraphHash` 按需计算并按 `WeakMap` 复用；
+   - `db.ts` 为 `documentBlobs` 增加 `MAX_TOTAL_CACHED_PDF_BYTES`（250 MiB）全局预算，按「孤儿 blob 优先 → 最久未打开 `lastOpenedAt`」淘汰，保护新写入文档并完整保留元数据/批注/书签/生词本；遇 `QuotaExceededError` 回滚淘汰并保留阅读历史，同时 `useReaderStore.tsx` 同步刷新 `cachedRecentIds`；
+   - `BookmarkRibbon.tsx` 与 `GlossLayer.tsx` 改为按 `(documentId, pageNumber)` 缓存切片的 `useSyncExternalStore` 精准订阅，跨页修改/聚焦书签与生词不再触发其他已挂载页重渲染。
+3. **Stage 3（模块化结构治理 · `fd0d254`）**：
+   - 从 `src/styles/app.css`（2,271 → 1,711 行）拆分出独立的 `src/styles/ambience.css`（559 行），在 `src/main.tsx` 紧随 `app.css` 引入，生产 CSS 字节级一致、零重复规则；
+   - 从 `src/App.tsx`（894 → 649 行）抽出 `src/store/useAmbienceEffects.ts`（88 行）与 `src/store/useReaderShortcuts.ts`（236 行），保持所有 effect 与键盘监听顺序完全不变；
+   - 从 `src/components/viewer/PdfViewer.tsx`（1,240 → 1,131 行）抽出纯无状态多页/双页布局几何模块 `src/components/viewer/viewerLayout.ts`（153 行），不改动滚动/缩放/预热状态机。
+
 ---
 
 ## 2. 与计划的偏差说明
@@ -64,23 +82,24 @@ Phase 12 按 [Phase 12 计划](../plans/12-phase12-focus-atmosphere.md) 交付�
 
 ---
 
-## 3. 自动化验证与人工待验项
+## 3. 自动化验证与最终签收状态
 
 - `npm run typecheck`（`tsc --noEmit`）：零错误
-- `npm run test` 共 **55 个测试文件、598 项测试全部通过**，包含 Phase 6 PWA 构建测试。Phase 12 的四个测试文件共 46 项。
+- `npm run test` 共 **55 个测试文件、608 项测试全部通过**（较审查整改后新增 10 项回归测试），包含 Phase 6 PWA 构建测试。Phase 12 的四个测试文件共 48 项：
   - `phase12AmbienceEngine` 共 26 项，覆盖暖光连续性、渐隐注音曝光、偏好与备份、段落和图形缓存、台灯与标尺尺寸。图表测试核对全部 PDF.js 算子编号，覆盖裁剪后的位图条带、成组和重复图像、软遮罩、嵌套 Form、带图注的小型矢量图、混合图表及文本轮廓回退。
-  - `phase12LampAndRuler` 共 11 项，覆盖滚动与指针跟随、扫描页横带、迟到的提取结果、分屏、浮层让位、标尺控件、氛围设置和 CSS。图表集成测试验证灯框覆盖矢量图、图注可单独点亮、每条算子均被滤除、记录选项未传入，以及零 `PdfPage` Canvas 重绘。
-  - `phase12FadingGloss` 6 项（新增，`GlossLayer` DOM 集成）：关闭时不追踪；1.5s 完整可见才计数、部分可见或提前离开不计、同日不重复；12 次隐藏且停止追踪；**鼠标悬停透出且点击后保持**；**触屏长按透出与 1.2s 余留、8px 内抖动仍算长按、滑动超过阈值取消**；**查词恢复全不透明且同日曝光不再淡化**
-  - `phase12FocusPreset` 3 项：专注预设点亮/恢复台灯（含专注期间按 `L`）
-  - `shortcuts` 新增 1 项：`L` / `Shift+L` 映射、重复与修饰键忽略、`Alt+W, L` 仍为 `window-right`
-  - 回归测试经变异验证：分别撤销 M2 阅读线回退、M4 鼠标 `pointerup` 忽略与触屏滑动阈值后，对应测试均失败
+  - `phase12LampAndRuler` 共 12 项，覆盖滚动与指针跟随、扫描页横带、迟到的提取结果、分屏、浮层让位、标尺控件、氛围设置与 CSS（含 64×64 静态 RGBA PNG 纸纹校验与零 `feTurbulence` 断言）。图表集成测试验证灯框覆盖矢量图、图注可单独点亮、每条算子均被滤除、记录选项未传入，以及零 `PdfPage` Canvas 重绘。
+  - `phase12FadingGloss` 7 项（`GlossLayer` DOM 集成）：关闭时不追踪；1.5s 完整可见才计数、部分可见或提前离开不计、同日不重复；12 次隐藏且停止追踪；**鼠标悬停透出且点击后保持**；**触屏长按透出与 1.2s 余留、8px 内抖动仍算长按、滑动超过阈值取消**；**查词恢复全不透明且同日曝光不再淡化**；**跨页增改/聚焦生词零额外重渲染（Profiler 验证）**。
+  - `phase12FocusPreset` 3 项：专注预设点亮/恢复台灯（含专注期间按 `L`）。
+  - 其他新增回归：`phase11Delights`（跨页书签变更零额外重渲染）、`phase7Paragraphs`（`loadPageLayout` 跳过 SHA-256 与双语按需水合复用）、`storage` 与 `uxPolishBatch1`（250 MiB LRU 淘汰顺序、工作区记录保留、`QuotaExceededError` 回滚及会话同步）、`translationText`（`cleanPdfText` 与 `coreLexicon` 词形集合一致性）、`shortcuts`（`L` / `Shift+L` 与 `Alt+W, L` 隔离）。
+  - 回归测试经变异验证：分别撤销 M2 阅读线回退、M4 鼠标 `pointerup` 忽略与触屏滑动阈值后，对应测试均失败。
 - 20,000 点散点图在 Node.js 26.13.1 下预热 5 次后测量 7 次，遍历耗时中位数 **1.21 ms**，输出不超过 1,344 个形状，保留全部点的权重及精确外边界。
 - 使用已安装的 PDF.js 6.5.438 对生成的 Form XObject 与相邻 PNG 进行冒烟验证。预先绘制页面后，探测复用算子表，将二者合为一个图表，页面记录字段保持原有状态。
-- `npm run build`：零错误、零体积警告。与审查提交 `a8b57b0` 对比：
-  - 主入口 `index-*.js` **`285.60 kB`（gzip `92.08 kB`）**，原 `283.94 kB`，+1.66 kB，远低于 500 kB 上限
-  - `AmbienceSettingsPanel-*.js` 独立按需分块 **`5.40 kB`（gzip `1.69 kB`）**，不变
-  - `pageFigures-*.js` 图表探测分块 **`7.55 kB`（gzip `3.29 kB`）**；`PdfViewer-*.js` `66.08 kB` → `68.80 kB`（+2.72 kB）；`en-*.js` `66.58 kB` → `66.78 kB`（+0.20 kB）
+- `npm run build`：零错误、零体积警告，构建耗时 **`326 ms`**（原 `1.51 s`，提速 4.6×）。最终产物体积（与优化前 `cacd678` 对比）：
+  - 主入口 `index-*.js`：**`150.57 kB`（gzip `49.39 kB`）**（原 `285.60 kB` / gzip `92.08 kB`，**-47.3%**，远低于 500 kB 上限）
+  - 首屏初始加载 JS 总量：**`510.9 kB`**（原 `646.1 kB`，**-20.9%**）
+  - 主样式 `index-*.css`：**`101.71 kB`（gzip `23.78 kB`）**（原 `111.95 kB`，**-9.1%**，含 3.1 kB 静态纸纹 PNG）
+  - 独立按需分块：`AmbienceSettingsPanel-*.js` **`5.43 kB`**、`pageFigures-*.js` **`7.55 kB`**、`coreLexicon-*.js` **`70.43 kB`**、`LeftSidebar-*.js` **`13.53 kB`**、`RightInspector-*.js` **`35.53 kB`**
 - `git diff --check`：通过
-- **人工浏览器待验项（发布前烟雾检查）**：真实 Chromium 中台灯羽化边缘与 18px 圆角观感、200vmax 阴影在长文档快速滚动时的帧率（Performance 轨迹）、分屏遮罩在暗色主题下的对比度、真实触屏设备上标尺手柄拖动与注音长按/滑动区分、笔记本休眠唤醒后暖光即时刷新，以及 `follow-pointer` 在双栏论文上的跟随手感
+- **人工浏览器待验项（发布前烟雾检查）**：真实 Chromium 中台灯 4 块遮罩板与 `.reading-lamp-hole` 18px 羽化圆角观感及长文档快速滚动帧率、分屏遮罩在暗色主题下的对比度、真实触屏设备上标尺手柄拖动与注音长按/滑动区分、笔记本休眠唤醒后暖光即时刷新，以及 `follow-pointer` 在双栏论文与矢量图表上的跟随手感。
 
-**当前状态**：M1–M4 与次要问题已整改，回归测试与全量验证通过；待发布前完成上述人工浏览器烟雾检查。
+**最终签收状态**：**架构签收通过（APPROVED）**，已随 Phase 11 书签丝带修复与 Stage 1–3 全项目优化一并合并至 `main` 分支（Phase 13 待后续启动）。
