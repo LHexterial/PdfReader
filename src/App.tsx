@@ -29,6 +29,11 @@ import { createReadingWakeLock } from './platform/wakeLock';
 import { clearPendingVocabBump } from './utils/flyTo';
 import { prefersReducedMotion, setMotionPreference, subscribeReducedMotion } from './utils/motion';
 import { subscribeScrollActivity } from './components/viewer/scrollActivity';
+import { INACTIVE_PANE_DIM_FACTOR } from './components/viewer/lampTarget';
+import { WARMTH_TICK_MS, warmthAt } from './core/ambience/warmth';
+import {
+  effectiveLampMode, lastLampMode, rememberLampMode, setLampOverride, useAmbienceRuntime,
+} from './store/ambienceRuntime';
 import { AnnotationProvider, useAnnotationActions, useAnnotationStore } from './store/useAnnotationStore';
 import { BookmarkProvider, useBookmarkActions } from './store/useBookmarkStore';
 import { HistoryProvider, useHistoryActions } from './store/useHistoryStore';
@@ -49,6 +54,8 @@ const ShortcutsModal = lazy(() => import('./components/layout/ShortcutsModal')
   .then(({ ShortcutsModal }) => ({ default: ShortcutsModal })));
 const WorkspaceBackupModal = lazy(() => import('./components/layout/WorkspaceBackupModal')
   .then(({ WorkspaceBackupModal }) => ({ default: WorkspaceBackupModal })));
+const AmbienceSettingsPanel = lazy(() => import('./components/layout/AmbienceSettingsPanel')
+  .then(({ AmbienceSettingsPanel }) => ({ default: AmbienceSettingsPanel })));
 const TranslationSettingsModal = lazy(() => import('./components/translation/TranslationSettingsModal')
   .then(({ TranslationSettingsModal }) => ({ default: TranslationSettingsModal })));
 
@@ -174,7 +181,30 @@ function Workspace() {
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
-  const { motion, delights, keepAwake } = resolveAmbience(preferences);
+  const ambience = resolveAmbience(preferences);
+  const { motion, delights, keepAwake, warmth, lamp, paperTexture } = ambience;
+  const ambienceRuntime = useAmbienceRuntime();
+  const lampMode = effectiveLampMode(lamp.mode, ambienceRuntime);
+  const { schedule: warmthSchedule, strength: warmthStrength, startMinutes, endMinutes } = warmth;
+  useEffect(() => {
+    const node = shell.current;
+    if (!node) return;
+    if (warmthSchedule === 'off') {
+      node.style.removeProperty('--paper-warmth');
+      return;
+    }
+    const settings = { schedule: warmthSchedule, strength: warmthStrength, startMinutes, endMinutes };
+    const apply = () => node.style.setProperty('--paper-warmth', warmthAt(new Date(), settings).toFixed(3));
+    // A settings change shows at once; the scheduled minute ticks glide over a full minute.
+    node.style.setProperty('--warmth-transition', '600ms');
+    apply();
+    const settle = window.setTimeout(() => node.style.setProperty('--warmth-transition', `${WARMTH_TICK_MS}ms`), 700);
+    const tick = window.setInterval(apply, WARMTH_TICK_MS);
+    return () => {
+      window.clearTimeout(settle);
+      window.clearInterval(tick);
+    };
+  }, [warmthSchedule, warmthStrength, startMinutes, endMinutes]);
   useEffect(() => {
     setMotionPreference(motion);
     const root = document.documentElement;
@@ -328,6 +358,8 @@ function Workspace() {
   }, [immersive, setPreferences]);
   const exitFocusMode = useCallback(() => {
     preFocusPanels.current = null;
+    // Lamp changes made in focus mode were session-only, so leaving restores the stored state exactly.
+    setLampOverride(null);
     setFocusMode(false);
   }, []);
   const { leftSidebarOpen, rightInspectorOpen } = preferences;
@@ -338,9 +370,25 @@ function Workspace() {
       preFocusPanels.current = { leftSidebarOpen, rightInspectorOpen };
       translations.dismissPopover();
       setImmersiveChrome(false);
+      setLampOverride(ambience.focusPreset.lamp && ambience.lamp.mode === 'off' ? lastLampMode() : null);
       setFocusMode(true);
     }
-  }, [focused, exitFocusMode, readerOpen, leftSidebarOpen, rightInspectorOpen, translations]);
+  }, [focused, exitFocusMode, readerOpen, leftSidebarOpen, rightInspectorOpen, translations, ambience]);
+  const toggleLamp = useCallback(() => {
+    const current = effectiveLampMode(ambience.lamp.mode);
+    const next = current === 'off' ? lastLampMode() : 'off';
+    rememberLampMode(current);
+    if (focused) setLampOverride(next);
+    else setPreferences({ ambience: { ...ambience, lamp: { ...ambience.lamp, mode: next } } });
+  }, [ambience, focused, setPreferences]);
+  const toggleRuler = useCallback(() => {
+    setPreferences({ ambience: { ...ambience, ruler: { ...ambience.ruler, enabled: !ambience.ruler.enabled } } });
+  }, [ambience, setPreferences]);
+  const [ambiencePanelOpen, setAmbiencePanelOpen] = useState(false);
+  const openAmbiencePanel = useCallback(() => {
+    translations.dismissPopover();
+    setAmbiencePanelOpen(true);
+  }, [translations]);
 
   useEffect(() => registerServiceWorker((handle) => setPwaUpdate(handle)), []);
   useEffect(() => {
@@ -541,6 +589,10 @@ function Workspace() {
       vocab.setInlineGloss(!vocab.getSnapshot().showInlineGloss);
     } else if (command === 'toggle-focus-mode') {
       toggleFocusMode();
+    } else if (command === 'toggle-lamp') {
+      toggleLamp();
+    } else if (command === 'toggle-ruler') {
+      toggleRuler();
     } else if (command === 'fit-width' || command === 'fit-page') {
       setPreferences({ fitMode: command });
     } else {
@@ -581,8 +633,11 @@ function Workspace() {
   ].join(':');
 
   return (
-    <div className="app-shell" ref={shell} data-theme={preferences.theme} data-tabs={showTabs}
+    <div className="app-shell" ref={shell} style={{ '--lamp-pane-dim': lamp.dim * INACTIVE_PANE_DIM_FACTOR } as CSSProperties} data-theme={preferences.theme} data-tabs={showTabs}
       data-focus-mode={focused || undefined}
+      data-lamp={readerOpen && lampMode !== 'off' ? lampMode : undefined}
+      data-warmth={warmthSchedule !== 'off' || undefined}
+      data-paper-texture={paperTexture && !compactTouchUi || undefined}
       data-mobile-reader={mobileReader || undefined} data-immersive={immersive || undefined} onDrop={handleDrop}
       onDragEnter={(event) => {
         if (!isFileDrag(event)) return;
@@ -614,6 +669,7 @@ function Workspace() {
           openShortcuts={openShortcuts}
           openBackup={openBackup}
           onToggleFocusMode={toggleFocusMode}
+          openAmbienceSettings={openAmbiencePanel}
           syncing={syncCount > 0}
         />}
         <DocumentTabs openPicker={openPicker} focusMode={focused} onExitFocusMode={exitFocusMode} />
@@ -678,6 +734,9 @@ function Workspace() {
           onSync={runSync}
           syncing={syncCount > 0}
         />
+      </Suspense>}
+      {ambiencePanelOpen && <Suspense fallback={null}>
+        <AmbienceSettingsPanel onClose={() => setAmbiencePanelOpen(false)} />
       </Suspense>}
       {shortcutsOpen && <Suspense fallback={null}>
         <ShortcutsModal onClose={() => setShortcutsOpen(false)} />

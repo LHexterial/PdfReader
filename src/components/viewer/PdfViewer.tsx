@@ -24,6 +24,10 @@ import { intersectionArea, mostVisiblePage, READING_LINE_RATIO, viewportBounds }
 import type { Bounds } from './geometry';
 import { ChapterCard } from './ChapterCard';
 import { PdfPage } from './PdfPage';
+import { ReadingLampLayer } from './ReadingLampLayer';
+import type { PageLocator } from './ReadingLampLayer';
+import { ReadingRuler } from './ReadingRuler';
+import { effectiveLampMode, useAmbienceRuntime } from '../../store/ambienceRuntime';
 import {
   clearPaneScrolling, clearPaneZooming, isPaneScrolling, isPaneZooming, isSplitResizing,
   markPaneScrolling, markPaneZooming, setLiveZoomScale, subscribeScrollActivity, subscribeSplitResizing,
@@ -101,6 +105,15 @@ function chapterCardDepth(preferences: ReaderPreferences) {
   return delights ? depth : 0;
 }
 
+/** Lamp, ruler and fading-gloss settings, flattened so the selector stays shallow-comparable. */
+function focusAmbience(preferences: ReaderPreferences) {
+  const { lamp, ruler, fadingGloss } = resolveAmbience(preferences);
+  return {
+    storedLampMode: lamp.mode, lampDim: lamp.dim, fadingGloss,
+    rulerEnabled: ruler.enabled, rulerLines: ruler.lines, rulerTint: ruler.tint,
+  };
+}
+
 interface PdfViewerProps {
   opened: OpenDocument;
   openTabCount?: number;
@@ -135,6 +148,7 @@ export const PdfViewer = memo(function PdfViewer({
   const {
     deskOpen, id, tabId, activeWindow, navigation, currentPage, savedViewport, visibleMatches, activeMatchIndex,
     paper, fitMode, rotation, viewMode, doublePageCover, zoomStepPercent, scale: preferredScale, chapterCardDepth: cardDepth,
+    storedLampMode, lampDim, rulerEnabled, rulerLines, rulerTint, fadingGloss,
   } = useReaderSelector(({ state }) => {
     const id = windowId ?? state.activeWindowId ?? undefined;
     const leaf = id ? findLeaf(state.windowTree, id) : undefined;
@@ -166,8 +180,13 @@ export const PdfViewer = memo(function PdfViewer({
       viewMode: panePreferences?.viewMode ?? leafView?.viewMode ?? preferences.viewMode,
       doublePageCover: cover,
       chapterCardDepth: chapterCardDepth(preferences),
+      ...focusAmbience(preferences),
     };
   }, shallowEqual);
+  const ambienceRuntime = useAmbienceRuntime();
+  const lampMode = effectiveLampMode(storedLampMode, ambienceRuntime);
+  const ruler = useMemo(() => ({ enabled: rulerEnabled, lines: rulerLines, tint: rulerTint }),
+    [rulerEnabled, rulerLines, rulerTint]);
 
   const visiblePageChanged = useCallback((page: number) => {
     if (onVisiblePage) onVisiblePage(page);
@@ -729,6 +748,28 @@ export const PdfViewer = memo(function PdfViewer({
 
   const dpr = Math.min(view.dpr, maxDpr);
   const hasViewport = view.width > 0 && view.height > 0;
+  const pageLocator = useMemo<PageLocator>(() => ({
+    rowPagesAt(offsetY) {
+      const node = root.current;
+      const { metrics: current, view: currentView } = renderLayout.current;
+      if (!node) return [];
+      const { rowMetrics } = current;
+      const index = Math.min(rowMetrics.length - 1,
+        firstIntersectingRow(rowMetrics, node.scrollTop + offsetY - currentView.topInset));
+      return index >= 0 ? rowMetrics[index].pages.map(({ number }) => number) : [];
+    },
+    getPageElement: (pageNumber) => slots.current[pageNumber - 1],
+  }), []);
+  const ambienceLayoutKey = `${scale}:${rotation}:${viewMode}:${coverPage}:${view.width}x${view.height}:${view.topInset}`;
+  const readingPageMark = useRef<HTMLElement | undefined>(undefined);
+  /** Marks the page under the reading line for the paper-depth shadow (a DOM attribute, no React render). */
+  const markReadingPage = (pageNumber: number) => {
+    const element = slots.current[pageNumber - 1];
+    if (element === readingPageMark.current) return;
+    readingPageMark.current?.removeAttribute('data-reading-page');
+    element?.setAttribute('data-reading-page', '');
+    readingPageMark.current = element;
+  };
   const { pending, blocking, done, total, skip, cancelIdle, resumeIdle } = usePageWarmup({
     opened, openTabCount, windowCount, scale, rotation, dpr, compactTouchUi, hasViewport,
     deskOpen, isScrolling: false, currentPage, reportedPage, navigationSequence: navigation.sequence, active: canvasPages,
@@ -917,6 +958,7 @@ export const PdfViewer = memo(function PdfViewer({
       visiblePageChanged(page);
     }
     anchor.current = { page, x, y };
+    markReadingPage(readingAnchor?.page ?? page);
     if (canReportViewport) publishViewport(viewport, readingAnchor);
   });
 
@@ -1135,12 +1177,16 @@ export const PdfViewer = memo(function PdfViewer({
           pulseSequence={navigation.pulsePage === number ? navigation.sequence : undefined}
           resumeMarkerY={resumeMarker?.page === number ? resumeMarker.y : undefined}
           resumeMarkerKey={resumeMarker?.page === number ? resumeMarker.key : undefined}
+          fadingGloss={fadingGloss}
         />;
       })}
     </div>
   )), [rows, opened.pdfDoc, opened.instance, opened.docMeta.id, opened.docMeta.pdfAnnotationsSuppressed, scale, rotation, dpr,
     hasViewport, pending, canvasPages, visiblePages, t, paneScrollKey, getRenderPriority, matches, activeMatch,
-    onMatchReady, navigation, pageGap, resumeMarker]);
+    onMatchReady, navigation, pageGap, resumeMarker, fadingGloss]);
+
+  // Lamp and ruler belong to the active window only; inactive panes are shaded by CSS instead.
+  const focusLayers = activeWindow && hasViewport && !pending && !blocking && !deskOpen;
 
   return (
     <main
@@ -1162,6 +1208,9 @@ export const PdfViewer = memo(function PdfViewer({
       <div className="visually-hidden" aria-live="polite">
         {resumeMarker && <span role="status">{t('progress.resumedHere', { page: resumeMarker.page })}</span>}
       </div>
+      {focusLayers && ruler.enabled && <ReadingRuler root={root} locator={pageLocator} doc={opened.pdfDoc}
+        docInstance={opened.instance} scale={scale} rotation={rotation} ruler={ruler} touch={compactTouchUi}
+        withLamp={lampMode !== 'off'} layoutKey={ambienceLayoutKey} />}
       <div
         className="page-stack"
         ref={stack}
@@ -1169,6 +1218,9 @@ export const PdfViewer = memo(function PdfViewer({
         style={{ padding: stageInset, gap: pageGap, visibility: view.width && !blocking ? undefined : 'hidden' }}
       >
         {pageRows}
+        {focusLayers && lampMode !== 'off' && <ReadingLampLayer root={root} stack={stack} locator={pageLocator}
+          doc={opened.pdfDoc} docInstance={opened.instance} pages={opened.pages} rotation={rotation} mode={lampMode}
+          dim={lampDim} layoutKey={ambienceLayoutKey} />}
       </div>
       {blocking && (
         <div className="viewer-warmup-overlay" role="status">

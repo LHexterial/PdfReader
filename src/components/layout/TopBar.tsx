@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import {
   ArrowLeft, ArrowRight, Bookmark, BookImage, BookOpen, BookOpenText, Check, ChevronDown, ChevronLeft, ChevronRight, DatabaseBackup, Ellipsis,
   Columns2, File, FolderOpen, Keyboard, Maximize2, Minus, Moon, MoveHorizontal, PanelLeft, PanelRight, Plus,
-  RotateCw, Rows2, Scan, Search, Settings2, Square, Sun, X,
+  RotateCw, Rows2, Scan, Search, Settings2, SlidersHorizontal, Square, Sun, X,
 } from 'lucide-react';
 import {
   clampScale, clampZoomStepPercent, MAX_SCALE, MAX_ZOOM_STEP_PERCENT, MIN_SCALE, MIN_ZOOM_STEP_PERCENT,
@@ -60,9 +60,10 @@ const ambienceToggles = [
   { id: 'sectionProgress', key: 'ambience.sectionProgress' },
 ] as const satisfies readonly { id: keyof AmbiencePreferences; key: string }[];
 
-function AmbienceSettings({ ambience, onChange }: {
+function AmbienceSettings({ ambience, onChange, onMore }: {
   ambience: AmbiencePreferences;
   onChange: (patch: Partial<AmbiencePreferences>) => void;
+  onMore?: () => void;
 }) {
   const { t } = useI18n();
   return <div className="ambience-setting">
@@ -85,6 +86,9 @@ function AmbienceSettings({ ambience, onChange }: {
           aria-pressed={ambience.chapterCardDepth === id} onClick={() => onChange({ chapterCardDepth: id })}>{t(key)}</button>)}
       </div>
     </div>
+    {onMore && <button type="button" className="ambience-more" aria-haspopup="dialog" onClick={onMore}>
+      <SlidersHorizontal aria-hidden="true" />{t('ambience.more')}
+    </button>}
   </div>;
 }
 
@@ -92,9 +96,11 @@ export function BrandMark() {
   return <span className="brand-mark" aria-hidden="true"><BookOpen size={18} /></span>;
 }
 
-export const TopBar = memo(function TopBar({ openPicker, openSearch, openShortcuts, openBackup, onToggleFocusMode, syncing }: {
+export const TopBar = memo(function TopBar({
+  openPicker, openSearch, openShortcuts, openBackup, onToggleFocusMode, openAmbienceSettings, syncing,
+}: {
   openPicker: () => void; openSearch: () => void; openShortcuts: () => void; openBackup: () => void;
-  onToggleFocusMode: () => void; syncing?: boolean;
+  onToggleFocusMode: () => void; openAmbienceSettings?: () => void; syncing?: boolean;
 }) {
   const {
     setPreferences, goBack, goForward, closeDocument, openDesk, closeDesk, setLeftTab, splitWindow,
@@ -243,7 +249,7 @@ export const TopBar = memo(function TopBar({ openPicker, openSearch, openShortcu
               onClick={searchOpen ? () => setLeftTab('outline') : openSearch}><Search /></IconButton>}
             <Popover label={t('topbar.readingTheme')} trigger={<><ThemeIcon /><span className="theme-label">{t(activeTheme.key)}</span>
               <ChevronDown className="theme-chevron" /></>}>
-              {(_dismiss, getTrigger) => <>
+              {(dismiss, getTrigger) => <>
                 <div className="popover-heading">{t('topbar.readingTheme')}</div>
                 {themes.map(({ id, key }) => (
                   <button key={id} type="button" aria-pressed={theme === id}
@@ -263,7 +269,10 @@ export const TopBar = memo(function TopBar({ openPicker, openSearch, openShortcu
                     ))}
                   </div>
                 </div>}
-                <AmbienceSettings ambience={ambience} onChange={setAmbience} />
+                <AmbienceSettings ambience={ambience} onChange={setAmbience} onMore={openAmbienceSettings && (() => {
+                  dismiss();
+                  openAmbienceSettings();
+                })} />
                 <div className="locale-setting">
                   <div className="popover-heading">{t('topbar.interfaceLanguage')}</div>
                   <div className="locale-segments" role="group" aria-label={t('topbar.interfaceLanguage')}>

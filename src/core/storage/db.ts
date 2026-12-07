@@ -11,6 +11,8 @@ import { pruneTombstones } from './tombstones';
 import { anchorsClose, isReadingAnchor } from '../reading/anchor';
 import { isReadingPace } from '../reading/pace';
 import type { ReadingPace } from '../reading/pace';
+import { sanitizeExposureMap } from '../vocab/glossExposure';
+import type { GlossExposureMap } from '../vocab/glossExposure';
 import { sanitizeAmbience } from '../../store/readerState';
 
 export interface LocalSyncSettings extends SyncSettings {
@@ -30,8 +32,8 @@ interface LexiDatabase extends DBSchema {
   translationCache: { key: string; value: TranslationResult };
   customDict: { key: string; value: DictEntry };
   settings: {
-    key: 'reader' | 'translation' | 'sync' | 'tombstones' | 'readingPace';
-    value: ReaderPreferences | TranslationSettings | LocalSyncSettings | SyncTombstones | ReadingPace;
+    key: 'reader' | 'translation' | 'sync' | 'tombstones' | 'readingPace' | 'glossExposure';
+    value: ReaderPreferences | TranslationSettings | LocalSyncSettings | SyncTombstones | ReadingPace | GlossExposureMap;
   };
 }
 
@@ -93,6 +95,13 @@ export const readingStatsStorage = {
   async writePace(pace: ReadingPace) {
     if (!isReadingPace(pace)) return;
     await (await getDatabase()).put('settings', pace, 'readingPace');
+  },
+  /** Fading-gloss exposure counts. Device-local, so frequent counting never touches synced vocabulary. */
+  async readGlossExposure(): Promise<GlossExposureMap> {
+    return sanitizeExposureMap(await (await getDatabase()).get('settings', 'glossExposure'));
+  },
+  async writeGlossExposure(map: GlossExposureMap) {
+    await (await getDatabase()).put('settings', sanitizeExposureMap(map), 'glossExposure');
   },
 };
 

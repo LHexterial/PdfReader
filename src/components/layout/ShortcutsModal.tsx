@@ -31,6 +31,8 @@ const sections: readonly {
       { labelKey: 'topbar.fitPage', keys: ['F'] },
       { labelKey: 'topbar.rotateCw', keys: ['R'] },
       { labelKey: 'shortcuts.focusMode', keys: ['Shift', 'F'] },
+      { labelKey: 'shortcuts.toggleLamp', keys: ['L'] },
+      { labelKey: 'shortcuts.toggleRuler', keys: ['Shift', 'L'] },
       { labelKey: 'shortcuts.switchTab', keys: ['Alt', '1–9'] },
       { labelKey: 'shortcuts.cycleTabs', keys: ['Alt', '[ / ]'] },
       { labelKey: 'shortcuts.toggleShortcuts', keys: ['?'] },

@@ -46,6 +46,8 @@ interface PageProps {
   /** Normalized vertical position of the "you were here" line, shown once after resuming. */
   resumeMarkerY?: number;
   resumeMarkerKey?: number;
+  /** Saved-word glosses fade with repeated exposure (Phase 12). */
+  fadingGloss?: boolean;
 }
 
 type CanvasProps = Pick<PageProps, 'doc' | 'docInstance' | 'number' | 'scale' | 'rotation' | 'dpr'
@@ -134,7 +136,8 @@ export const PdfPage = memo(function PdfPage(props: PageProps) {
       {isVisible && <VisiblePageLayers {...props} />}
       {active && <>
         <AnnotationLayer documentId={documentId} pageNumber={number} rotation={effectiveRotation} />
-        <GlossLayer documentId={documentId} pageNumber={number} rotation={effectiveRotation} />
+        <GlossLayer documentId={documentId} pageNumber={number} rotation={effectiveRotation}
+          fading={Boolean(props.fadingGloss)} />
         <BookmarkRibbon documentId={documentId} pageNumber={number} />
       </>}
       {props.resumeMarkerY !== undefined && <div className="resume-marker" aria-hidden="true" key={props.resumeMarkerKey}

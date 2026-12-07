@@ -40,3 +40,8 @@ export function viewportBounds(root: HTMLElement) {
 
 /** Fraction of the viewport height where the eye usually rests while reading; shared by resume and focus overlays. */
 export const READING_LINE_RATIO = 0.38;
+
+/** The reading line in the scroll element's content coordinates (scrollTop plus 38% of the visible height). */
+export function readingLineY(scrollEl: HTMLElement): number {
+  return scrollEl.scrollTop + scrollEl.clientHeight * READING_LINE_RATIO;
+}

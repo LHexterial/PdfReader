@@ -6,6 +6,31 @@ export type Rotation = 0 | 90 | 180 | 270;
 export type UiLocaleSetting = 'auto' | 'zh-CN' | 'en';
 export type ResolvedLocale = 'zh-CN' | 'en';
 export type MotionPreference = 'system' | 'reduced' | 'full';
+export type LampMode = 'off' | 'follow-scroll' | 'follow-pointer';
+export type WarmthSchedule = 'off' | 'evening' | 'always';
+export type RulerTint = 'neutral' | 'accent' | 'amber';
+
+export interface LampPreferences {
+  mode: LampMode;
+  /** Shade opacity outside the lit paragraph, 0.25–0.7. */
+  dim: number;
+}
+
+export interface RulerPreferences {
+  enabled: boolean;
+  lines: 1 | 2 | 3;
+  tint: RulerTint;
+}
+
+export interface WarmthPreferences {
+  schedule: WarmthSchedule;
+  /** 0–1. */
+  strength: number;
+  /** Minutes after local midnight when the evening ramp is centred (default 19:00). */
+  startMinutes: number;
+  /** Minutes after local midnight when the morning ramp is centred (default 07:00). */
+  endMinutes: number;
+}
 
 /** Device-independent reading ambience settings, stored with the reader preferences. */
 export interface AmbiencePreferences {
@@ -19,7 +44,17 @@ export interface AmbiencePreferences {
   chapterCardDepth: 0 | 1 | 2;
   /** Section ticks and the time-left estimate on the reading progress bar. */
   sectionProgress: boolean;
+  /** Phase 12 focus and atmosphere settings. Older snapshots omit them; resolveAmbience fills the defaults. */
+  lamp?: LampPreferences;
+  ruler?: RulerPreferences;
+  warmth?: WarmthPreferences;
+  paperTexture?: boolean;
+  fadingGloss?: boolean;
+  /** What focus mode switches on when it starts, restored when it ends. */
+  focusPreset?: { lamp: boolean };
 }
+
+export type ResolvedAmbience = Required<AmbiencePreferences>;
 
 /** A precise reading position: page plus the normalized page offset at the viewport's 38% reading line. */
 export interface ReadingAnchor {

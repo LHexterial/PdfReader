@@ -1,0 +1,121 @@
+import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { isAnyPaneScrolling, isAnyPaneZooming, subscribeScrollActivity } from '../../components/viewer/scrollActivity';
+import type { PageTextLayout } from './extractParagraphs';
+
+export type { PageTextLayout } from './extractParagraphs';
+
+/** Pages of paragraph geometry kept for the bilingual panel and the reading lamp. */
+export const PARAGRAPH_CACHE_LIMIT = 24;
+
+interface Entry {
+  promise: Promise<PageTextLayout>;
+  value?: PageTextLayout;
+  /** Starts a deferred extraction immediately; a no-op once it has started. */
+  start: () => void;
+}
+
+const entries = new Map<string, Entry>();
+
+const documentIds = new WeakMap<PDFDocumentProxy, number>();
+let nextDocumentId = 0;
+
+/** Keyed by the open-document instance and the PDF.js proxy, so a reused instance number never aliases. */
+function keyOf(doc: PDFDocumentProxy, docInstance: number, pageNumber: number) {
+  let id = documentIds.get(doc);
+  if (id === undefined) documentIds.set(doc, id = ++nextDocumentId);
+  return `${docInstance}:${id}:${pageNumber}`;
+}
+
+function touch(key: string, entry: Entry) {
+  entries.delete(key);
+  entries.set(key, entry);
+  while (entries.size > PARAGRAPH_CACHE_LIMIT) entries.delete(entries.keys().next().value!);
+}
+
+/** Resolves once no pane is scrolling or zooming and the browser is idle. */
+function whenIdle(run: () => void): () => void {
+  let cancelIdle: (() => void) | undefined;
+  let unsubscribe: (() => void) | undefined;
+  let done = false;
+  const attempt = () => {
+    if (done) return;
+    if (isAnyPaneScrolling() || isAnyPaneZooming()) {
+      unsubscribe ??= subscribeScrollActivity(attempt);
+      return;
+    }
+    unsubscribe?.();
+    unsubscribe = undefined;
+    const fire = () => {
+      cancelIdle = undefined;
+      if (isAnyPaneScrolling() || isAnyPaneZooming()) attempt();
+      else if (!done) {
+        done = true;
+        run();
+      }
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(fire, { timeout: 600 });
+      cancelIdle = () => window.cancelIdleCallback?.(id);
+    } else {
+      const id = window.setTimeout(fire, 32);
+      cancelIdle = () => window.clearTimeout(id);
+    }
+  };
+  attempt();
+  return () => {
+    done = true;
+    cancelIdle?.();
+    unsubscribe?.();
+  };
+}
+
+export function peekPageLayout(
+  doc: PDFDocumentProxy, docInstance: number, pageNumber: number,
+): PageTextLayout | undefined {
+  return entries.get(keyOf(doc, docInstance, pageNumber))?.value;
+}
+
+/**
+ * Paragraphs and line pitch for one page, shared by every consumer. `idle` extractions wait until scrolling and
+ * zooming settle and the main thread is idle; a later immediate request for the same page starts it at once.
+ */
+export function loadPageLayout(
+  doc: PDFDocumentProxy, docInstance: number, pageNumber: number, { idle = false }: { idle?: boolean } = {},
+): Promise<PageTextLayout> {
+  const key = keyOf(doc, docInstance, pageNumber);
+  const existing = entries.get(key);
+  if (existing) {
+    touch(key, existing);
+    if (!idle) existing.start();
+    return existing.promise;
+  }
+  let begin!: () => void;
+  let cancelWait: (() => void) | undefined;
+  const ready = new Promise<void>((resolve) => { begin = resolve; });
+  let started = false;
+  const entry: Entry = {
+    start() {
+      if (started) return;
+      started = true;
+      cancelWait?.();
+      begin();
+    },
+    promise: ready.then(() => Promise.all([doc.getPage(pageNumber), import('./extractParagraphs')]))
+      .then(([page, { extractPageLayout }]) => extractPageLayout(page, pageNumber))
+      .then((value) => {
+        entry.value = value;
+        return value;
+      }, (error: unknown) => {
+        if (entries.get(key) === entry) entries.delete(key);
+        throw error;
+      }),
+  };
+  touch(key, entry);
+  if (idle) cancelWait = whenIdle(() => entry.start());
+  else entry.start();
+  return entry.promise;
+}
+
+export function clearParagraphCache() {
+  entries.clear();
+}
