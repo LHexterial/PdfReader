@@ -42,6 +42,167 @@ html.lexipdf-android .window-actions .icon-button {
   height: 28px;
 }
 
+/* Phase 11-12 Android & touchscreen refinements */
+
+/* Keep chapter cards clear of front camera cutouts when immersive mode goes edge-to-edge. */
+html.lexipdf-android .app-shell[data-immersive="true"] .chapter-card {
+  top: calc(14px + var(--lexipdf-cutout-top, 0px));
+}
+
+/* Section progress bar: centered touch strip with tap-to-peek chapter ETA tooltip. */
+html.lexipdf-android .chrome-progress-hit {
+  inset: auto 12% -10px 12%;
+  height: 16px;
+  cursor: pointer;
+}
+
+html.lexipdf-android .chrome-progress-hit[data-android-peek="true"] .chrome-progress-tooltip {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+  transition: opacity var(--motion-fast, 150ms) var(--ease-out-soft, ease),
+    transform var(--motion-fast, 150ms) var(--ease-out-soft, ease),
+    visibility 0s;
+}
+
+/* Bookmark corner ribbon: 40x44px touch target while preserving the crisp 18x36px visual swallowtail. */
+html.lexipdf-android .bookmark-ribbon {
+  right: 11px;
+  width: 40px;
+  height: 44px;
+}
+
+html.lexipdf-android .bookmark-ribbon::before {
+  inset: 0 auto auto 11px;
+  width: 18px;
+  height: 36px;
+}
+
+html.lexipdf-android .bookmark-ribbon:focus-visible::after {
+  inset: 2px auto auto 13px;
+  width: 14px;
+  height: 32px;
+}
+
+html.lexipdf-android .bookmark-ribbon-popover {
+  width: min(264px, calc(100vw - 24px));
+  padding: 12px;
+}
+
+html.lexipdf-android .bookmark-ribbon-form {
+  gap: 10px;
+}
+
+html.lexipdf-android .bookmark-ribbon-form input {
+  height: 38px;
+  padding: 6px 10px;
+  font-size: 15px;
+}
+
+html.lexipdf-android .bookmark-ribbon-actions .button {
+  min-height: 38px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+/* Reading ruler handle: edge-docked to avoid covering narrow-screen text, with a 46x48px touch zone
+   paired with Android API 29+ setSystemGestureExclusionRects so vertical drags never trigger system back. */
+html.lexipdf-android .reading-ruler-handle {
+  right: calc(8px + var(--lexipdf-cutout-right, 0px));
+  width: 32px;
+  height: 36px;
+  border-radius: 18px;
+  opacity: 0.9;
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+
+html.lexipdf-android .reading-ruler-handle::before {
+  inset: 13px 9px;
+}
+
+html.lexipdf-android .reading-ruler-handle::after {
+  content: "";
+  position: absolute;
+  inset: -6px -8px -6px -6px;
+  background: transparent;
+}
+
+html.lexipdf-android .reading-ruler-handle:active {
+  opacity: 1;
+  transform: translateY(-50%) scale(1.06);
+}
+
+/* Theme popover & reading ambience controls: comfortable touch targets and bounded touch scrolling. */
+html.lexipdf-android .popover-panel {
+  max-height: calc(100dvh - 80px - env(safe-area-inset-bottom, 0px));
+  -webkit-overflow-scrolling: touch;
+}
+
+html.lexipdf-android .popover-panel button.ambience-toggle,
+html.lexipdf-android .popover-panel button.ambience-more {
+  min-height: 40px;
+}
+
+html.lexipdf-android .ambience-row .locale-segments button {
+  min-height: 36px;
+}
+
+html.lexipdf-android .ambience-switch {
+  width: 34px;
+  height: 20px;
+}
+
+html.lexipdf-android .ambience-switch::after {
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+}
+
+html.lexipdf-android .ambience-toggle[aria-pressed="true"] .ambience-switch::after {
+  transform: translateX(14px);
+}
+
+html.lexipdf-android .ambience-dialog {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+html.lexipdf-android .ambience-dialog .shortcuts-head .icon-button {
+  min-width: 40px;
+  min-height: 40px;
+}
+
+html.lexipdf-android .ambience-dialog button.ambience-toggle {
+  min-height: 44px;
+  gap: 12px;
+  font-size: 14px;
+}
+
+html.lexipdf-android .ambience-dialog .ambience-row .locale-segments button {
+  min-height: 38px;
+  font-size: 13px;
+}
+
+html.lexipdf-android .ambience-slider {
+  min-height: 40px;
+}
+
+html.lexipdf-android .ambience-slider input[type="range"] {
+  min-height: 36px;
+}
+
+html.lexipdf-android .ambience-slider input[type="range"]::-webkit-slider-thumb {
+  width: 22px;
+  height: 22px;
+}
+
+html.lexipdf-android .ambience-times input {
+  min-height: 40px;
+  padding: 8px 10px;
+  font-size: 15px;
+}
+
 /* Keep the Android phone top bar free of desktop-only or bottom-bar-duplicated controls
    even on stylus / ROM WebViews that report pointer: fine. */
 @media (max-width: 760px) {
@@ -53,6 +214,20 @@ html.lexipdf-android .window-actions .icon-button {
   html.lexipdf-android .top-bar-scroll {
     touch-action: pan-x;
     overscroll-behavior-x: contain;
+  }
+
+  /* Present the ambience settings dialog as a thumb-friendly bottom sheet on phones. */
+  html.lexipdf-android .ambience-dialog {
+    inset: calc(var(--visual-viewport-top, 0px) + var(--safe-top, 0px)) 0
+      var(--visual-viewport-bottom, 0px) 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: min(82dvh, calc(var(--visual-viewport-height, 100dvh) - var(--safe-top, 0px) - 24px));
+    margin: auto 0 0;
+    padding: 18px 18px calc(20px + env(safe-area-inset-bottom, 0px));
+    border-inline: 0;
+    border-bottom: 0;
+    border-radius: 18px 18px 0 0;
   }
 }
 
