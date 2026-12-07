@@ -1,52 +1,39 @@
-# Android 分支跟进计划：v0.5 沉浸式阅读的原生配合（音量键翻页、屏幕常亮与触感反馈）
+# Android 分支跟进计划：v0.5 沉浸式阅读的原生配合（Phase 13–14 音量键翻页、浮层返回与收口）
 
-- **日期**：2026-12-06
-- **目标基线**：主项目完成 `plans/11` 至 `plans/14`（v0.5 沉浸式阅读系列）并合并至 `android` 分支后实施；可在 Phase 14 主项目侧 §2.8 DOM 契约合入后提前开发。
+- **日期**：2026-12-06（2026-12-07 随 Phase 11–12 同步更新）
+- **目标基线**：Phase 11–12 相关的屏幕常亮桥接（`wakeLockBridge`）、原生零权限触感（`ReaderControlsPlugin.haptic` + `hapticsBridge`）、挖孔安全区注入及阅读标尺手势排除区已于 [06-android-sync-phase11-12-touch.md](./06-android-sync-phase11-12-touch.md)（`v0.4.2`）提前落地；本计划聚焦主项目完成 `plans/13` 至 `plans/14` 并合并至 `android` 分支后的剩余原生配合（音量键翻页、Phase 13–14 浮层返回键、触控样式及 `v0.5.0` 收口）。
 - **零侵入边界（ADR-Android-00）**：全部代码、样式与测试改动严格收敛于 `android-port/` 内，严禁修改上级主项目源码（`../src/`、`../tests/`、`../package.json`、`../vite.config.ts` 等）。主项目与本子项目之间**只通过** `.app-shell` 上的 `data-*` 属性、浮层类名与标准 Web API（`navigator.wakeLock`、`navigator.vibrate`、键盘事件）交互。
-- **协作分工**：架构师制定本规格 → 贡献者在 `android-port/` 内编码与补充测试 → 架构师代码审查、独立复核全量测试与 APK 构建验签，并出具 `resolutions/04-android-v5-immersive-resolution.md`。
+- **协作分工**：架构师制定本规格 → 贡献者在 `android-port/` 内编码与补充测试 → 架构师代码审查、独立复核全量测试与 APK 构建验签，并出具 `resolutions/05-android-v5-immersive-resolution.md`。
 
 ---
 
 ## 1. 主项目变更审阅摘要
 
-1. **Phase 11（`plans/11-phase11-reading-delights-and-progress.md`）**：
-   - 新增 `src/platform/wakeLock.ts`，在阅读视图可见时通过 `navigator.wakeLock.request('screen')` 保持常亮，10 分钟空闲自动释放；
-   - 新增主题圆形扩散（View Transitions）、墨水高亮、书签丝带、生词飞入等微动效，统一受 `.app-shell[data-motion]` / `[data-delights]` 控制。
-2. **Phase 12（`plans/12-phase12-focus-atmosphere.md`）**：
-   - 新增环境声景（Web Audio 实时合成）并接入 `navigator.mediaSession`；新增阅读台灯 / 标尺 / 暖色 / 纸纹叠加层。
-3. **Phase 13（`plans/13-phase13-peek-and-spatial-navigation.md`）**：
+1. **Phase 11–12（已合入 `android` 并在 `v0.4.2` 完成原生适配）**：
+   - `src/platform/wakeLock.ts` 已由 `wakeLockBridge.ts` + `ReaderControlsPlugin.setKeepScreenOn` 接管；
+   - 阅读台灯、阅读标尺、傍晚暖光、静态纸纹与渐隐注音已完成触控与手势排除适配（原计划的环境声景已在主线 Phase 12 移出，不再实现）。
+2. **Phase 13（`plans/13-phase13-peek-and-spatial-navigation.md`，待主线落地）**：
    - 新增原位预览卡片 `.peek-card`（长按内部链接 450ms 触发）、返回标记与边栏标记地图。
-4. **Phase 14（`plans/14-phase14-reading-rhythm-and-touch.md`）**：
+3. **Phase 14（`plans/14-phase14-reading-rhythm-and-touch.md`，待主线落地）**：
    - 新增触控翻页热区、边缘调光（起点避开右缘 `28px` 系统手势区）、自动滚动、会话结束卡 `.session-end-card`、护眼提醒 `.eye-rest-card`；
-   - 新增 `src/utils/haptics.ts`，通过 `navigator.vibrate` 发出 `8ms / 12ms / [10, 60, 18]` 三种触感模式；
+   - 新增 `src/utils/haptics.ts`，通过 `navigator.vibrate` 发出 `8ms / 12ms / [10, 60, 18]` 三种触感模式（已由 `v0.4.2` `hapticsBridge.ts` 预接管）；
    - 暴露 DOM 契约：`.app-shell[data-reader-open]`、`[data-volume-keys="off|screen|page"]`、`[data-auto-scroll="on|off"]`。
 
 ---
 
-## 2. Android 端待实施适配规格
+## 2. Android 端待实施适配规格（Phase 13–14 合入后实施）
 
-### 2.1 原生阅读控制插件（`android/app/src/main/java/io/lexipdf/app/ReaderControlsPlugin.java`）
+### 2.1 扩展 `ReaderControlsPlugin.java` 与 `MainActivity.java`
 
-沿用 `SystemBarsPlugin` / `LexiPdfIntentPlugin` 的自研插件模式（**不引入新的 Capacitor 官方插件依赖**），在 `MainActivity.onCreate` 中 `registerPlugin(ReaderControlsPlugin.class)`：
+在 `v0.4.2` 已建立的 `ReaderControlsPlugin`（已含 `setKeepScreenOn`、`haptic`、`setGestureExclusionRects`）基础上补充：
 
-1. **`setKeepScreenOn({ enabled: boolean })`**：在 UI 线程增删 `WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON`；`onPause` 时自动清除，`onResume` 时按最后一次 JS 请求恢复。
-2. **`haptic({ kind: 'light' | 'selection' | 'success' })`**：调用 `bridge.getWebView().performHapticFeedback(...)`：
-   - `light` → `HapticFeedbackConstants.CLOCK_TICK`；`selection` → `KEYBOARD_TAP`；`success` → API 30+ 使用 `CONFIRM`，以下回退 `LONG_PRESS`；
-   - 遵循系统“触摸振动”设置（不使用 `FLAG_IGNORE_GLOBAL_SETTING`），**无需申请 `VIBRATE` 权限**。
-3. **`setVolumeKeyPaging({ enabled: boolean })`** + 事件 `volumeKey`：
+1. **`setVolumeKeyPaging({ enabled: boolean })`** + 事件 `volumeKey`：
    - `MainActivity` 覆写 `dispatchKeyEvent`：仅当插件处于启用状态时，拦截 `KEYCODE_VOLUME_UP` / `KEYCODE_VOLUME_DOWN` 的 `ACTION_DOWN`（含长按重复）并通过 `notifyListeners('volumeKey', { direction: 'previous' | 'next', repeat })` 通知 JS，同时消费对应 `ACTION_UP`，避免弹出系统音量条；
-   - 未启用时完全透传，音量键保持系统默认行为（声景播放时用户仍需调节媒体音量，因此仅在阅读视图且用户开启该偏好时拦截）。
+   - 未启用时完全透传，音量键保持系统默认行为。
 
-### 2.2 屏幕常亮桥接（`src/bridge/wakeLockBridge.ts`）
+### 2.2 屏幕常亮与触感桥接（已在 `v0.4.2` 落地，本阶段复核即可）
 
-- 运行时特性检测：若 WebView 已原生支持 `navigator.wakeLock`（以真机实测为准），**不做任何替换**；
-- 否则注入最小 polyfill：`navigator.wakeLock.request('screen')` 调用 `setKeepScreenOn({ enabled: true })` 并返回符合 `WakeLockSentinel` 形状的对象（`released`、`type`、`release()`、`onrelease` 与 `'release'` 事件）；所有哨兵释放后才调用 `setKeepScreenOn({ enabled: false })`；
-- `visibilitychange` 隐藏时按规范自动释放全部哨兵并派发 `'release'` 事件，确保主项目 `wakeLock.ts` 的“重新可见后重新申请”逻辑无差别生效。
-
-### 2.3 触感桥接（`src/bridge/hapticsBridge.ts`）
-
-- 用 `ReaderControlsPlugin.haptic` 替换 `navigator.vibrate`，按主项目 `haptics.ts` 约定的模式映射：单值 `≤ 10ms` → `light`，单值 `11–20ms` → `selection`，数组模式 → `success`，其余时长回退 `light`；`vibrate(0)` / `vibrate([])` 视为取消并直接返回 `true`；
-- 替换函数保持 `(pattern: VibratePattern) => boolean` 签名并始终返回 `true`；插件调用失败静默忽略。
+- `src/bridge/wakeLockBridge.ts` 与 `src/bridge/hapticsBridge.ts` 已在 `v0.4.2` 完成实现并接管 `navigator.wakeLock` 与 `navigator.vibrate`；Phase 14 落地 `src/utils/haptics.ts` 后需核对是否移除 `hapticsBridge.ts` 中与主项目重复触发的 DOM 兜底触感，避免双次振动。
 
 ### 2.4 音量键翻页桥接（`src/bridge/volumeKeyBridge.ts`）
 
@@ -67,13 +54,13 @@
 ### 2.6 触控样式适配（`src/styles/android-shell.css`）
 
 - 在 `html.lexipdf-android` 下：
-  - `.peek-card` 操作按钮、声景胶囊与 `.auto-scroll-control` 的按钮与滑杆最小触控高度 `40px`；
+  - `.peek-card` 操作按钮与 `.auto-scroll-control` 的按钮与滑杆最小触控高度 `40px`；
   - 会话结束卡与护眼提醒卡底部留出 `env(safe-area-inset-bottom)` 与手势导航条间距；
   - 边缘调光 HUD 在横屏 / 折叠屏展开态下保持居中，不与 `.split-divider` 触控热区重叠。
 
 ### 2.7 桥接注册（`src/bridge/index.ts`）
 
-- 在既有桥接初始化顺序中，于 `launchQueueBridge` 之后注册 `wakeLockBridge`、`hapticsBridge`、`volumeKeyBridge`（均须在主项目脚本执行前完成 `navigator` 层替换，由 `scripts/html-injector.mjs` 现有注入时机保证）。
+- 在既有 `wakeLockBridge`、`hapticsBridge` 之后注册 `volumeKeyBridge`。
 
 ### 2.8 可选（P2，本计划不强制）
 
@@ -96,4 +83,4 @@
    - 阅读时屏幕不熄灭，空闲 10 分钟后按系统超时正常熄屏；
    - 长按选词、书签、收藏生词有细腻触感，系统关闭“触摸振动”后无触感；
    - 右缘边缘调光与系统返回手势互不误触。
-6. `android-port/package.json` 与 `android/app/build.gradle` 版本升至 `versionName "0.5.0"`、`versionCode 3`，与主项目 Phase 14 版本收口一致。
+6. `android-port/package.json` 与 `android/app/build.gradle` 版本升至 `versionName "0.5.0"`、`versionCode 4`，与主项目 Phase 14 版本收口一致。
