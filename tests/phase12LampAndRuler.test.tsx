@@ -522,7 +522,9 @@ describe('reading ruler on its own', () => {
 });
 
 describe('phase 12 overlay CSS', () => {
-  const css = readFileSync(resolve(process.cwd(), 'src/styles/app.css'), 'utf8');
+  const css = ['app.css', 'ambience.css']
+    .map((file) => readFileSync(resolve(process.cwd(), 'src/styles', file), 'utf8'))
+    .join('');
   const rule = (selector: string) => {
     const blocks: string[] = [];
     for (let at = css.indexOf(`${selector} {`); at >= 0; at = css.indexOf(`${selector} {`, at + 1)) {

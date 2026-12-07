@@ -1,0 +1,559 @@
+/* ── Phase 11 · reading ambience ───────────────────────────────────────── */
+:root {
+  --motion-fast: 150ms;
+  --motion-base: 200ms;
+  --motion-slow: 320ms;
+  --ease-out-soft: cubic-bezier(.2, .8, .2, 1);
+}
+
+/* The reader's own "reduced" choice matches the system setting handled above. */
+html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-motion="reduced"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Section-aware progress bar */
+.chrome-progress-section {
+  position: absolute;
+  inset-block: 0;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  transition: left var(--motion-base) var(--ease-out-soft), width var(--motion-base) var(--ease-out-soft);
+}
+.chrome-progress span { position: relative; }
+.chrome-progress-tick {
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  margin-left: -.5px;
+  background: var(--toolbar);
+}
+.chrome-progress-hit {
+  position: absolute;
+  inset: auto 0 -3px 0;
+  height: 8px;
+  z-index: 5;
+  cursor: help;
+}
+.chrome-progress-hit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+.chrome-progress-tooltip {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  transform: translate(-50%, -2px);
+  max-width: min(460px, calc(100vw - 32px));
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--raised);
+  box-shadow: var(--float-shadow);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--motion-fast) var(--ease-out-soft), transform var(--motion-fast) var(--ease-out-soft), visibility 0s linear var(--motion-fast);
+}
+.chrome-progress-hit:is(:hover, :focus-visible) .chrome-progress-tooltip {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+  transition: opacity var(--motion-fast) var(--ease-out-soft), transform var(--motion-fast) var(--ease-out-soft), visibility 0s;
+}
+
+/* High-contrast reading markers & ribbons tuned per paper appearance (WCAG AA >= 4.3:1 even composited). */
+.app-shell {
+  --chapter-rule: #7e776c;
+  --page-mark-accent: #4f46e5;
+  --ribbon-fill: #6b3f96;
+}
+.app-shell[data-theme="sepia"] { --chapter-rule: #7c6c57; }
+.app-shell[data-theme="dark"] { --chapter-rule: #9497a6; }
+[data-paper="white"] { --page-mark-accent: #4f46e5; --ribbon-fill: #6b3f96; }
+[data-paper="sepia"] { --page-mark-accent: #7b4c24; --ribbon-fill: #8a4424; }
+[data-paper="dim"] { --page-mark-accent: #4338ca; --ribbon-fill: #5b3a8c; }
+[data-paper="night"] { --page-mark-accent: #b4aeff; --ribbon-fill: #b896e8; }
+
+/* Chapter card: a zero-height sticky anchor keeps it at the top of the pane without affecting layout. */
+.chapter-card-anchor {
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  height: 0;
+  pointer-events: none;
+}
+.chapter-card {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(520px, calc(100% - 48px));
+  padding: 7px 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--raised) 94%, transparent);
+  box-shadow: var(--float-shadow);
+  color: var(--ink);
+  transform: translateX(-50%);
+  animation: chapter-card-in var(--motion-base) var(--ease-out-soft) both;
+  backdrop-filter: blur(8px);
+}
+.chapter-card[data-leaving] { animation: chapter-card-out 240ms ease-in both; }
+.chapter-card-title {
+  overflow: hidden;
+  font-family: var(--serif);
+  font-size: 14px;
+  font-variant: small-caps;
+  font-weight: 560;
+  letter-spacing: .04em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chapter-card-rule { flex: none; width: 18px; height: 1px; background: var(--chapter-rule); }
+@keyframes chapter-card-in {
+  from { opacity: 0; transform: translate(-50%, -6px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+@keyframes chapter-card-out {
+  from { opacity: 1; }
+  to { opacity: 0; transform: translate(-50%, -4px); }
+}
+
+/* "You were here": a hairline under the reading line, pulsed once after resuming. */
+.resume-marker {
+  position: absolute;
+  inset-inline: 6%;
+  z-index: 2;
+  height: 2px;
+  margin-top: -1px;
+  border-radius: 2px;
+  background: var(--page-mark-accent);
+  pointer-events: none;
+  animation: resume-marker 2.4s var(--ease-out-soft) both;
+}
+.resume-marker::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: -10px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--page-mark-accent);
+}
+@keyframes resume-marker {
+  0% { opacity: 0; transform: scaleX(.6); }
+  12% { opacity: 1; transform: scaleX(1); box-shadow: 0 0 0 0 color-mix(in srgb, var(--page-mark-accent) 45%, transparent); }
+  40% { box-shadow: 0 0 0 6px transparent; }
+  75% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* Bookmark ribbon over the page corner (the page clips it, so it slides out from the top edge). */
+.bookmark-ribbon {
+  position: absolute;
+  top: 0;
+  right: 22px;
+  z-index: 4;
+  display: block;
+  width: 18px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  opacity: .85;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: opacity var(--motion-fast), transform var(--motion-fast);
+}
+.bookmark-ribbon::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--ribbon-fill);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
+}
+.pdf-page:hover .bookmark-ribbon,
+.bookmark-ribbon:is(:hover, :focus-visible, [aria-expanded="true"]) { opacity: 1; }
+.bookmark-ribbon:focus-visible {
+  outline: 2px solid var(--page-mark-accent);
+  outline-offset: -2px;
+}
+.bookmark-ribbon:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border: 1.5px solid var(--paper);
+  pointer-events: none;
+}
+.bookmark-ribbon[data-state="dropping"] { opacity: 1; animation: ribbon-drop var(--motion-slow) var(--ease-out-soft) both; }
+.bookmark-ribbon[data-state="leaving"] { pointer-events: none; animation: ribbon-lift 240ms ease-in both; }
+html[data-delights="off"] .bookmark-ribbon { animation: none; }
+html[data-delights="off"] .bookmark-ribbon[data-state="leaving"],
+html[data-motion="reduced"] .bookmark-ribbon[data-state="leaving"] { display: none; }
+@keyframes ribbon-drop {
+  0% { transform: translateY(-100%); }
+  80% { transform: translateY(4%); }
+  100% { transform: translateY(0); }
+}
+@keyframes ribbon-lift {
+  to { transform: translateY(-100%); opacity: 0; }
+}
+.bookmark-ribbon-popover {
+  position: fixed;
+  z-index: 30;
+  box-sizing: border-box;
+  width: min(220px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+  box-shadow: var(--float-shadow);
+  color: var(--ink);
+}
+.bookmark-ribbon-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
+.bookmark-ribbon-form input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--strong-line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+}
+.bookmark-ribbon-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.bookmark-ribbon-actions .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+  box-sizing: border-box;
+}
+.bookmark-ribbon-actions .button svg { width: 14px; height: 14px; flex: none; }
+
+/* Vocabulary count badge on the inspector tab & mobile bottom bar */
+.vocab-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  margin-left: 2px;
+  border-radius: 999px;
+  background: var(--accent-fill);
+  color: var(--accent-ink);
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1;
+}
+.mobile-bottom-bar button { position: relative; }
+.mobile-bottom-bar .vocab-count-badge {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  margin-left: 0;
+}
+
+/* Word chip flying into the vocabulary notebook. */
+.vocab-fly-chip {
+  position: fixed;
+  z-index: 40;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: var(--float-shadow);
+  color: var(--primary-text);
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+/* Theme change grows as a circle from the reading theme button. */
+html[data-view-transition="theme"]::view-transition-old(root),
+html[data-view-transition="theme"]::view-transition-new(root) {
+  mix-blend-mode: normal;
+}
+html[data-view-transition="theme"]::view-transition-old(root) { animation: none; }
+html[data-view-transition="theme"]::view-transition-new(root) {
+  animation: theme-reveal var(--motion-slow) var(--ease-out-soft);
+}
+@keyframes theme-reveal {
+  from { clip-path: circle(0 at var(--vt-x, 50%) var(--vt-y, 0)); }
+  to { clip-path: circle(150vmax at var(--vt-x, 50%) var(--vt-y, 0)); }
+}
+
+/* Ambience settings inside the reading theme menu */
+.ambience-setting { display: grid; gap: 2px; padding-top: 4px; border-top: 1px solid var(--line); margin-top: 4px; }
+.ambience-row { display: grid; gap: 4px; padding: 2px 8px 6px; color: var(--muted); font-size: 12px; }
+.ambience-row .locale-segments { margin: 0; }
+.ambience-row[data-disabled] { opacity: .55; }
+.popover-panel button.ambience-toggle { display: flex; align-items: center; gap: 9px; font-size: 13px; }
+.ambience-switch {
+  position: relative;
+  flex: none;
+  width: 26px;
+  height: 15px;
+  border-radius: 999px;
+  background: var(--strong-line);
+  transition: background var(--motion-fast);
+}
+.ambience-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--raised);
+  box-shadow: 0 1px 2px #0002;
+  transition: transform var(--motion-fast) var(--ease-out-soft);
+}
+.ambience-toggle[aria-pressed="true"] .ambience-switch { background: var(--accent); }
+.ambience-toggle[aria-pressed="true"] .ambience-switch::after { transform: translateX(11px); }
+.popover-panel button.ambience-toggle[aria-pressed="true"]:not(:hover) { background: none; }
+
+/* ── Phase 12: focus and atmosphere. Every layer is an overlay or pure CSS; none redraws a page canvas. ── */
+/* The stack fills the pane so the lamp shade also covers the desk under short documents; rows stay top-aligned. */
+.page-stack { position: relative; min-height: 100%; align-content: start; }
+
+/* Reading lamp: 4 flat zero-blur shade slabs cover the surrounding viewport while only the small hole element
+   paints a 24px inset feather, avoiding a 200vmax blurred box-shadow repaint on every move and scroll frame.
+   The clip box matches the page stack so the slabs never grow the pane's scrollable area. */
+.reading-lamp-clip {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: clip;
+  pointer-events: none;
+}
+.reading-lamp {
+  --lamp-shade: 24 20 14;
+  position: absolute;
+  contain: layout style;
+  pointer-events: none;
+  transition: top var(--motion-fast) var(--ease-out-soft), left var(--motion-fast) var(--ease-out-soft),
+    width var(--motion-fast) var(--ease-out-soft), height var(--motion-fast) var(--ease-out-soft);
+}
+.reading-lamp-shade {
+  position: absolute;
+  background: rgb(var(--lamp-shade) / var(--lamp-dim));
+  transition: background-color var(--motion-base) ease;
+}
+.reading-lamp-top { bottom: calc(100% + 24px); left: -120vw; right: -120vw; height: 200vh; }
+.reading-lamp-bottom { top: calc(100% + 24px); left: -120vw; right: -120vw; height: 200vh; }
+.reading-lamp-left { top: -24px; bottom: -24px; right: calc(100% + 24px); width: 120vw; }
+.reading-lamp-right { top: -24px; bottom: -24px; left: calc(100% + 24px); width: 120vw; }
+.reading-lamp-hole {
+  position: absolute;
+  inset: -24px;
+  overflow: hidden;
+}
+.reading-lamp-feather {
+  position: absolute;
+  inset: 0;
+  /* 18px outer radius leaves the feathered hole with soft ~6px corners; the 24px outer spread fills only the 4 corners. */
+  border-radius: 18px;
+  box-shadow: 0 0 0 24px rgb(var(--lamp-shade) / var(--lamp-dim)),
+    inset 0 0 24px 12px rgb(var(--lamp-shade) / var(--lamp-dim));
+  transition: box-shadow var(--motion-base) ease;
+}
+.reading-lamp[data-band] .reading-lamp-hole { inset: -24px 0; }
+.reading-lamp[data-band] .reading-lamp-left { right: 100%; }
+.reading-lamp[data-band] .reading-lamp-right { left: 100%; }
+.reading-lamp[data-band] .reading-lamp-feather {
+  border-radius: 0;
+  box-shadow: inset 0 0 24px 12px rgb(var(--lamp-shade) / var(--lamp-dim));
+}
+.app-shell[data-theme="dark"] .reading-lamp { --lamp-shade: 0 0 0; }
+/* With a split workspace only the active window is lit; the others step back at half the shade. */
+/* z-index 10 sits above every pane overlay (glosses 2, markers 3, ribbons and chapter cards 4, lamp 5, ruler 6),
+   which share the pane's stacking context because .reader-scroll does not create one. */
+.app-shell[data-lamp] .window-pane:not([data-active])::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  background: rgb(24 20 14 / var(--lamp-pane-dim));
+}
+.app-shell[data-lamp][data-theme="dark"] .window-pane:not([data-active])::before { background: rgb(0 0 0 / var(--lamp-pane-dim)); }
+
+/* Reading ruler: a zero-height sticky anchor keeps it in pane coordinates; only its transform changes. */
+.reading-ruler-anchor {
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 6;
+  height: 0;
+  pointer-events: none;
+}
+.reading-ruler {
+  --ruler-color: #7a756c;
+  --ruler-fill: 13%;
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  background: color-mix(in srgb, var(--ruler-color) var(--ruler-fill), transparent);
+  border-block: 1px solid color-mix(in srgb, var(--ruler-color) calc(var(--ruler-fill) + 24%), transparent);
+  mix-blend-mode: multiply;
+  will-change: transform;
+  pointer-events: none;
+}
+.reading-ruler[data-tint="accent"] { --ruler-color: var(--accent); --ruler-fill: 12%; }
+.reading-ruler[data-tint="amber"] { --ruler-color: #e09b2d; --ruler-fill: 16%; }
+.reading-ruler[data-with-lamp] { --ruler-fill: 10%; }
+.app-shell[data-theme="dark"] .reading-ruler { --ruler-color: #c9c4ba; mix-blend-mode: screen; }
+.reading-ruler-handle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--raised);
+  box-shadow: var(--float-shadow);
+  transform: translateY(-50%);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: ns-resize;
+}
+.reading-ruler-handle::before {
+  content: "";
+  position: absolute;
+  inset: 10px 8px;
+  border-block: 2px solid var(--muted);
+}
+.reading-ruler-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Evening warmth: one amber layer over each canvas, below the text and annotation layers. The variable changes
+   once a minute and each layer's opacity glides there, so no style recalculation runs per frame. */
+.app-shell[data-warmth] .pdf-canvas-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: #ff9f43;
+  mix-blend-mode: multiply;
+  opacity: calc(var(--paper-warmth, 0) * .22);
+  transition: opacity var(--warmth-transition, 60s) linear;
+}
+/* Only inverted night paper is dark under the layer; white and dim dark-theme paper keep the multiply tint. */
+.app-shell[data-warmth] .reader-scroll[data-paper="night"] .pdf-canvas-stage::after {
+  mix-blend-mode: soft-light;
+  opacity: calc(var(--paper-warmth, 0) * .11);
+}
+
+/* Paper texture and depth (light and sepia paper only; off on low-budget touch devices). */
+.app-shell[data-paper-texture] .reader-scroll:is([data-paper="light"], [data-paper="sepia"]) .pdf-page::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background-image: url("data:image/png;base64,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");
+  background-size: 96px 96px;
+  mix-blend-mode: multiply;
+  opacity: .035;
+}
+.app-shell[data-paper-texture] .reader-scroll[data-paper="sepia"] .pdf-page::after { opacity: .05; }
+.app-shell[data-paper-texture] .reader-scroll:is([data-paper="light"], [data-paper="sepia"]) .pdf-page {
+  transition: box-shadow var(--motion-slow) var(--ease-out-soft);
+}
+.app-shell[data-paper-texture] .reader-scroll:is([data-paper="light"], [data-paper="sepia"]) .pdf-page[data-reading-page] {
+  box-shadow: var(--page-shadow), 0 6px 24px #2c27200f;
+}
+
+/* Fading gloss */
+.gloss-chip { opacity: var(--gloss-opacity, 1); transition: opacity var(--motion-slow) ease; }
+
+/* Theme menu entry and the reading ambience panel */
+.popover-panel button.ambience-more { display: flex; align-items: center; gap: 9px; font-size: 13px; }
+.ambience-more svg { width: 15px; height: 15px; }
+.ambience-dialog {
+  --dialog-width: 460px;
+  padding: clamp(16px, 5vw, 24px);
+  max-height: min(760px, calc(100dvh - 32px));
+  overflow-y: auto;
+}
+.ambience-group {
+  display: grid;
+  gap: 6px;
+  margin-top: 15px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+.ambience-group h3 { font-size: 12px; font-weight: 720; color: var(--accent-ink); }
+.ambience-group .ambience-row { padding-inline: 0; }
+.ambience-dialog button.ambience-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+.ambience-slider {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 3.2em;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ambience-slider[data-disabled] { opacity: .55; }
+.ambience-slider input { inline-size: 100%; accent-color: var(--accent); }
+.ambience-slider output { text-align: end; font-variant-numeric: tabular-nums; }
+.ambience-times { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.ambience-times label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+.ambience-times input { min-width: 0; }
+.ambience-hint { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }

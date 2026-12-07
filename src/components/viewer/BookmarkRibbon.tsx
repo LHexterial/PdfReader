@@ -7,7 +7,7 @@ import { useBookmarkActions } from '../../store/useBookmarkStore';
 import type { BookmarkToggleEvent } from '../../store/useBookmarkStore';
 import type { BookmarkRecord } from '../../types';
 
-/** Match the ribbon's drop and lift-away animations in app.css (--motion-slow and 240ms). */
+/** Match the ribbon's drop and lift-away animations in ambience.css (--motion-slow and 240ms). */
 const RIBBON_DROP_MS = 320;
 const RIBBON_LEAVE_MS = 240;
 

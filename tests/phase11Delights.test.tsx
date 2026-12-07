@@ -249,7 +249,7 @@ describe('bookmark ribbon', () => {
       expect(left + width).toBeLessThanOrEqual(160);
       expect(maxHeight).toBeLessThanOrEqual(400);
       // Verify ribbon pseudo-element uses absolute inset (never collapses to 0px height inside <button>) and popover wraps safely.
-      const css = readFileSync('src/styles/app.css', 'utf8');
+      const css = readFileSync('src/styles/ambience.css', 'utf8');
       expect(css).toMatch(/\.bookmark-ribbon::before\s*\{[^}]*position:\s*absolute;[^}]*inset:\s*0;/s);
       expect(css).toMatch(/\.bookmark-ribbon-popover\s*\{[^}]*box-sizing:\s*border-box;[^}]*overflow-y:\s*auto;/s);
       expect(css).toMatch(/\.bookmark-ribbon-form\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\);/);

@@ -3,7 +3,7 @@ import { LoaderCircle } from 'lucide-react';
 import { groupMatches } from '../../core/pdf/search';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
 import {
-  clampScale, DEFAULT_ZOOM_STEP_PERCENT, fitScale, PAGE_GAP, PAGE_GAP_COMPACT, pageRowLength, rotateDimensions,
+  clampScale, DEFAULT_ZOOM_STEP_PERCENT, fitScale, PAGE_GAP, PAGE_GAP_COMPACT,
   STAGE_INSET, STAGE_INSET_COMPACT, stepScale,
 } from '../../core/pdf/zoom';
 import { useI18n } from '../../i18n';
@@ -37,6 +37,7 @@ import { useHandPan } from './useHandPan';
 import { usePageWarmup } from './usePageWarmup';
 import { useTouchGestures, zoomScrollOffset } from './useTouchGestures';
 import type { GestureZoom } from './useTouchGestures';
+import { buildBaseLayout, buildPageRows, computePageBoxAtScale, computeViewerMetrics, firstIntersectingRow, pageBounds } from './viewerLayout';
 
 export { buildWarmupOrder } from './usePageWarmup';
 
@@ -57,39 +58,6 @@ function scrollBehavior(): ScrollBehavior {
 }
 
 type TrackingSource = 'scroll' | 'observer';
-
-interface PageMetrics {
-  number: number;
-  width: number;
-  height: number;
-  leftOffset: number;
-  topOffset: number;
-}
-
-interface RowMetrics {
-  top: number;
-  bottom: number;
-  height: number;
-  width: number;
-  pages: PageMetrics[];
-}
-
-function pageBounds(row: RowMetrics, page: PageMetrics, width: number, topInset: number): Bounds {
-  const left = (width - row.width) / 2 + page.leftOffset;
-  const top = topInset + row.top + page.topOffset;
-  return { left, right: left + page.width, top, bottom: top + page.height };
-}
-
-function firstIntersectingRow(rows: RowMetrics[], top: number) {
-  let start = 0;
-  let end = rows.length;
-  while (start < end) {
-    const middle = (start + end) >>> 1;
-    if (rows[middle].bottom <= top) start = middle + 1;
-    else end = middle;
-  }
-  return start;
-}
 
 function samePages(previous: ReadonlySet<number>, next: ReadonlySet<number>) {
   if (previous.size !== next.size) return false;
@@ -277,16 +245,7 @@ export const PdfViewer = memo(function PdfViewer({
 
   const matches = useMemo(() => groupMatches(visibleMatches), [visibleMatches]);
   const activeMatch = visibleMatches[activeMatchIndex];
-  const rows = useMemo(() => {
-    const pages = opened.pages.map((geometry, offset) => ({ geometry, number: offset + 1 }));
-    const rows: (typeof pages)[] = [];
-    for (let start = 0; start < pages.length;) {
-      const end = start + pageRowLength(start, pages.length, viewMode, coverPage);
-      rows.push(pages.slice(start, end));
-      start = end;
-    }
-    return rows;
-  }, [opened.pages, viewMode, coverPage]);
+  const rows = useMemo(() => buildPageRows(opened.pages, viewMode, coverPage), [opened.pages, viewMode, coverPage]);
   const scale = useMemo(() => fitMode === 'manual'
     ? preferredScale
     : fitScale(opened.pages, {
@@ -295,82 +254,14 @@ export const PdfViewer = memo(function PdfViewer({
     }, fitMode, viewMode, rotation, pageGap, coverPage), [
     fitMode, preferredScale, opened.pages, view.width, view.height, viewMode, rotation, coverPage, stageInset, pageGap,
   ]);
-  const baseLayout = useMemo(() => {
-    const rowTopBase: number[] = [];
-    const byPage: Array<{
-      rowIndex: number;
-      colIndex: number;
-      baseWidth: number;
-      baseHeight: number;
-      baseLeftOffset: number;
-      rowBaseWidth: number;
-      rowGapCount: number;
-    }> = [];
-    let cumHeight = 0;
-    let maxSingleWidth = 0;
-    let maxDoubleWidth = 0;
-    rows.forEach((row, rowIndex) => {
-      rowTopBase[rowIndex] = cumHeight;
-      let leftBase = 0;
-      let heightBase = 0;
-      row.forEach(({ geometry, number }, colIndex) => {
-        const rotated = rotateDimensions(geometry, rotation);
-        byPage[number - 1] = {
-          rowIndex, colIndex,
-          baseWidth: rotated.width, baseHeight: rotated.height,
-          baseLeftOffset: leftBase,
-          rowBaseWidth: 0, rowGapCount: row.length - 1,
-        };
-        leftBase += rotated.width;
-        heightBase = Math.max(heightBase, rotated.height);
-      });
-      for (const { number } of row) byPage[number - 1].rowBaseWidth = leftBase;
-      if (row.length > 1) maxDoubleWidth = Math.max(maxDoubleWidth, leftBase);
-      else maxSingleWidth = Math.max(maxSingleWidth, leftBase);
-      cumHeight += heightBase;
-    });
-    return { rowTopBase, byPage, maxSingleWidth, maxDoubleWidth };
-  }, [rows, rotation]);
+  const baseLayout = useMemo(() => buildBaseLayout(rows, rotation), [rows, rotation]);
 
-  const pageBoxAtScale = useCallback((pageNumber: number, targetScale: number, clientWidth: number, topInset: number) => {
-    const info = baseLayout.byPage[pageNumber - 1];
-    if (!info) return null;
-    const maxContentW = Math.max(
-      baseLayout.maxSingleWidth * targetScale,
-      baseLayout.maxDoubleWidth > 0 ? baseLayout.maxDoubleWidth * targetScale + pageGap : 0,
-    ) + stageInset * 2;
-    const contentW = Math.max(clientWidth, maxContentW);
-    const rowW = info.rowBaseWidth * targetScale + info.rowGapCount * pageGap;
-    const width = info.baseWidth * targetScale;
-    const height = info.baseHeight * targetScale;
-    const left = (contentW - rowW) / 2 + info.baseLeftOffset * targetScale + info.colIndex * pageGap;
-    const top = topInset + stageInset + baseLayout.rowTopBase[info.rowIndex] * targetScale + info.rowIndex * pageGap;
-    return { left, top, width, height, contentW };
-  }, [baseLayout, pageGap, stageInset]);
+  const pageBoxAtScale = useCallback((pageNumber: number, targetScale: number, clientWidth: number, topInset: number) =>
+    computePageBoxAtScale(baseLayout, pageNumber, targetScale, clientWidth, topInset, pageGap, stageInset),
+  [baseLayout, pageGap, stageInset]);
 
-  const metrics = useMemo(() => {
-    let top = stageInset;
-    let width = 0;
-    const byPage: Array<{ row: RowMetrics; page: PageMetrics }> = [];
-    const rowMetrics = rows.map((row) => {
-      let left = 0;
-      let height = 0;
-      const pages = row.map(({ geometry, number }) => {
-        const rotated = rotateDimensions(geometry, rotation);
-        // Rows center the spread horizontally and align both pages at the top.
-        const page = { number, width: rotated.width * scale, height: rotated.height * scale, leftOffset: left, topOffset: 0 };
-        left += page.width + pageGap;
-        height = Math.max(height, page.height);
-        return page;
-      });
-      const metric = { top, bottom: top + height, height, width: left - pageGap, pages };
-      width = Math.max(width, metric.width);
-      top = metric.bottom + pageGap;
-      for (const page of pages) byPage[page.number - 1] = { row: metric, page };
-      return metric;
-    });
-    return { rowMetrics, byPage, minWidth: width + stageInset * 2 };
-  }, [rows, scale, rotation, stageInset, pageGap]);
+  const metrics = useMemo(() => computeViewerMetrics(rows, scale, rotation, stageInset, pageGap),
+    [rows, scale, rotation, stageInset, pageGap]);
   const renderLayout = useRef({ metrics, view, scale });
   useLayoutEffect(() => {
     renderLayout.current = { metrics, view, scale };

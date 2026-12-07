@@ -10,7 +10,6 @@ import { WelcomeScreen } from './components/layout/WelcomeScreen';
 import { IconButton } from './components/layout/controls';
 import { SplitWorkspace } from './components/viewer/SplitWorkspace';
 import { isPdfFile } from './core/pdf/document';
-import { normalizeRotation, stepScale } from './core/pdf/zoom';
 import { syncStorage, translationStorage } from './core/storage/db';
 import { formatLocalizedMessage, useI18n } from './i18n';
 import { consumeLaunchQueue, registerServiceWorker } from './platform/pwa';
@@ -20,26 +19,20 @@ import { clampSidebarWidth, resolveAmbience } from './store/readerState';
 import { useReadingPace, useReadingPaceTracker } from './store/readingPace';
 import { flattenSections, sectionEntryAt } from './core/pdf/outlineSections';
 import { estimateRemainingSeconds } from './core/reading/pace';
-import { createReadingWakeLock } from './platform/wakeLock';
-import { clearPendingVocabBump } from './utils/flyTo';
-import { prefersReducedMotion, setMotionPreference, subscribeReducedMotion } from './utils/motion';
-import { subscribeScrollActivity } from './components/viewer/scrollActivity';
 import { INACTIVE_PANE_DIM_FACTOR } from './components/viewer/lampTarget';
-import { WARMTH_TICK_MS, warmthAt } from './core/ambience/warmth';
-import {
-  effectiveLampMode, lastLampMode, rememberLampMode, setLampOverride, useAmbienceRuntime,
-} from './store/ambienceRuntime';
+import { effectiveLampMode, lastLampMode, rememberLampMode, setLampOverride } from './store/ambienceRuntime';
+import { useAmbienceEffects } from './store/useAmbienceEffects';
 import { AnnotationProvider, useAnnotationActions, useAnnotationStore } from './store/useAnnotationStore';
 import { BookmarkProvider, useBookmarkActions } from './store/useBookmarkStore';
 import { HistoryProvider, useHistoryActions } from './store/useHistoryStore';
+import { useReaderShortcuts } from './store/useReaderShortcuts';
 import { ReaderProvider, shallowEqual, useReaderActions, useReaderSelector } from './store/useReaderStore';
 import { TranslationProvider, useTranslationActions, useTranslationState } from './store/useTranslationStore';
 import { VocabProvider, useVocabActions } from './store/useVocabStore';
 import { countLeaves } from './store/windowTree';
-import type { Rotation, SyncSettings } from './types';
-import { getActiveReader, getSelectionReader } from './utils/readerDom';
-import { pdfSelectionSignature, readPdfSelection } from './utils/selection';
-import { getReaderShortcut, isWindowChordModifier } from './utils/shortcuts';
+import type { SyncSettings } from './types';
+import { getActiveReader } from './utils/readerDom';
+import { getReaderShortcut } from './utils/shortcuts';
 
 const themeColors = { light: '#f4f3ef', sepia: '#eae2d0', dark: '#141517' };
 
@@ -139,12 +132,11 @@ function ChromeProgressBar() {
 }
 
 function Workspace() {
+  const readerActions = useReaderActions();
   const {
-    openFiles, goToPage, goBack, goForward, switchTab, setLeftTab, setRightTab, setPreferences,
-    cancel, dismissError, submitPassword, getReaderState,
-    updateOpenedDocMeta, reloadFromStorage, getOpenedDocument, flushProgress, changeQuery, splitWindow,
-    focusWindowDirection, cycleWindow, closeWindow, onlyWindow, equalizeSplits,
-  } = useReaderActions();
+    openFiles, goBack, setLeftTab, setRightTab, setPreferences, cancel, dismissError, submitPassword,
+    updateOpenedDocMeta, reloadFromStorage, flushProgress,
+  } = readerActions;
   const {
     opened, preferences, preferencesReady, loading, error, activeTabId, activeWindowId, deskOpen, windowCount,
     effectiveScale, inspectorOverlay, canGoBack, passwordPrompt, storageStatus,
@@ -216,81 +208,14 @@ function Workspace() {
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
-  const ambience = resolveAmbience(preferences);
-  const { motion, delights, keepAwake, warmth, lamp, paperTexture } = ambience;
-  const ambienceRuntime = useAmbienceRuntime();
-  const lampMode = effectiveLampMode(lamp.mode, ambienceRuntime);
-  const { schedule: warmthSchedule, strength: warmthStrength, startMinutes, endMinutes } = warmth;
-  useEffect(() => {
-    const node = shell.current;
-    if (!node) return;
-    if (warmthSchedule === 'off') {
-      node.style.removeProperty('--paper-warmth');
-      node.style.removeProperty('--warmth-transition');
-      return;
-    }
-    const settings = { schedule: warmthSchedule, strength: warmthStrength, startMinutes, endMinutes };
-    const apply = () => node.style.setProperty('--paper-warmth', warmthAt(new Date(), settings).toFixed(3));
-    let settle: number | undefined;
-    // A settings change, or coming back after sleep, shows at once; minute ticks glide over a full minute.
-    const applyNow = () => {
-      node.style.setProperty('--warmth-transition', '600ms');
-      apply();
-      window.clearTimeout(settle);
-      settle = window.setTimeout(() => node.style.setProperty('--warmth-transition', `${WARMTH_TICK_MS}ms`), 700);
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') applyNow();
-    };
-    applyNow();
-    const tick = window.setInterval(apply, WARMTH_TICK_MS);
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      window.clearTimeout(settle);
-      window.clearInterval(tick);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, [warmthSchedule, warmthStrength, startMinutes, endMinutes]);
-  useEffect(() => {
-    setMotionPreference(motion);
-    const root = document.documentElement;
-    const apply = () => { root.dataset.motion = prefersReducedMotion() ? 'reduced' : 'full'; };
-    apply();
-    return subscribeReducedMotion(apply);
-  }, [motion]);
-  useEffect(() => {
-    document.documentElement.dataset.delights = delights ? 'on' : 'off';
-    if (!delights) clearPendingVocabBump();
-  }, [delights]);
-  const wakeLock = useRef<ReturnType<typeof createReadingWakeLock>>(null);
-  useEffect(() => {
-    const lock = createReadingWakeLock();
-    wakeLock.current = lock;
-    const noteActivity = () => lock.noteActivity();
-    const unsubscribe = subscribeScrollActivity(noteActivity);
-    window.addEventListener('pointerdown', noteActivity, { passive: true });
-    window.addEventListener('keydown', noteActivity, { passive: true });
-    window.addEventListener('wheel', noteActivity, { passive: true });
-    window.addEventListener('scroll', noteActivity, { passive: true, capture: true });
-    return () => {
-      unsubscribe();
-      window.removeEventListener('pointerdown', noteActivity);
-      window.removeEventListener('keydown', noteActivity);
-      window.removeEventListener('wheel', noteActivity);
-      window.removeEventListener('scroll', noteActivity, true);
-      lock.dispose();
-      wakeLock.current = null;
-    };
-  }, []);
-  useEffect(() => {
-    wakeLock.current?.setActive(readerOpen && keepAwake);
-  }, [readerOpen, keepAwake]);
+  const shell = useRef<HTMLDivElement>(null);
+  const { ambience, lampMode } = useAmbienceEffects({ shell, preferences, readerOpen });
+  const { lamp, paperTexture, warmth: { schedule: warmthSchedule } } = ambience;
   useEffect(() => {
     document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
       ?.setAttribute('content', themeColors[preferences.theme]);
   }, [preferences.theme]);
   const annotationActions = useAnnotationActions();
-  const quickHighlightPending = useRef(false);
   const { activeTool, toolLocked, nativeAnnotCount, nativeBannerDismissed, importingNative } = useAnnotationStore();
   const bookmarkActions = useBookmarkActions();
   const history = useHistoryActions();
@@ -332,7 +257,6 @@ function Workspace() {
   useLayoutEffect(() => {
     if (deskOpen) annotationActions.closePopover();
   }, [annotationActions, deskOpen]);
-  const shell = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const node = shell.current;
     if (!readerOpen || !node) return;
@@ -488,182 +412,13 @@ function Workspace() {
     return () => { active = false; };
   }, [openFiles]);
 
-  const [windowChord, setWindowChord] = useState(false);
-  const windowChordTimer = useRef<number | undefined>(undefined);
-  const clearWindowChord = useCallback(() => {
-    window.clearTimeout(windowChordTimer.current);
-    windowChordTimer.current = undefined;
-    setWindowChord(false);
-  }, []);
   const canUseWindowChord = readerOpen && !compactTouchUi;
-  useLayoutEffect(() => {
-    if (!canUseWindowChord) clearWindowChord();
-  }, [canUseWindowChord, clearWindowChord]);
-
-  const handleWindowChord = useEffectEvent((event: KeyboardEvent) => {
-    if (!canUseWindowChord || windowChordTimer.current === undefined
-      || isWindowChordModifier(event.key)) return;
-    clearWindowChord();
-    const shortcut = getReaderShortcut(event, true);
-    if (!shortcut) return;
-    // Handle chord keys before target handlers and the Escape listeners on document.
-    event.preventDefault();
-    event.stopPropagation();
-    switch (shortcut.command) {
-      case 'split-vertical': splitWindow('vertical'); break;
-      case 'split-horizontal': splitWindow('horizontal'); break;
-      case 'window-left': focusWindowDirection('left'); break;
-      case 'window-down': focusWindowDirection('down'); break;
-      case 'window-up': focusWindowDirection('up'); break;
-      case 'window-right': focusWindowDirection('right'); break;
-      case 'window-next': cycleWindow(1); break;
-      case 'window-prev': cycleWindow(-1); break;
-      case 'window-close': closeWindow(); break;
-      case 'window-only': onlyWindow(); break;
-      case 'window-equalize': equalizeSplits(); break;
-      case 'escape': break;
-    }
+  const { windowChord } = useReaderShortcuts({
+    readerActions, annotationActions, bookmarkActions, history, translations, vocab, t,
+    opened, preferences, tabs, activeTabId, activeWindowId, deskOpen, focused, immersive,
+    canUseWindowChord, shortcutsOpen, openPicker, openSearch, openShortcuts, setShortcutsOpen,
+    setImmersiveChrome, setFocusSearch, toggleFocusMode, toggleLamp, toggleRuler,
   });
-
-  const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
-    const shortcut = getReaderShortcut(event);
-    if (!shortcut) return;
-    const { command } = shortcut;
-    if (command === 'window-prefix') {
-      if (!canUseWindowChord) return;
-      event.preventDefault();
-      setWindowChord(true);
-      windowChordTimer.current = window.setTimeout(clearWindowChord, 1800);
-      return;
-    }
-    if (command === 'shortcuts') {
-      event.preventDefault();
-      if (shortcutsOpen) setShortcutsOpen(false);
-      else openShortcuts();
-      return;
-    }
-    if (command === 'open') {
-      event.preventDefault();
-      openPicker();
-      return;
-    }
-    if (command === 'switch-tab' || command === 'prev-tab' || command === 'next-tab') {
-      if (command !== 'switch-tab' && tabs.length < 2) return;
-      const currentIndex = tabs.findIndex((tab) => tab.tabId === activeTabId);
-      const offset = command === 'prev-tab' ? -1 : 1;
-      const index = command === 'switch-tab' ? shortcut.index : (currentIndex + offset + tabs.length) % tabs.length;
-      const targetTab = tabs[index];
-      if (!targetTab) return;
-      event.preventDefault();
-      void switchTab(targetTab.tabId);
-      return;
-    }
-    if (!opened || deskOpen) return;
-    const currentState = getReaderState();
-    const { currentPage, effectiveScale, searchQuery } = currentState;
-    if (command === 'highlight') {
-      const { ready, activeTool } = annotationActions.getSnapshot();
-      if (!ready || activeTool !== 'select' || quickHighlightPending.current) return;
-      const selectionReader = getSelectionReader();
-      if (selectionReader?.dataset.windowId && selectionReader.dataset.windowId !== activeWindowId) return;
-      const selection = readPdfSelection();
-      if (!selection?.normalizedRects.length) return;
-      const signature = pdfSelectionSignature(selection);
-      const { popoverOpen, activeSelection, settings } = translations.getSnapshot();
-      if (popoverOpen) {
-        if (!activeSelection || pdfSelectionSignature(activeSelection) !== signature) return;
-      } else if (settings.autoPopupOnSelect) return;
-
-      quickHighlightPending.current = true;
-      void annotationActions.create({
-        documentId: opened.docMeta.id, pageNumber: selection.pageNumber, kind: 'highlight', color: shortcut.color,
-        rects: selection.normalizedRects, quote: selection.cleanedText, comment: '',
-      }).then((note) => {
-        if (!note || getOpenedDocument()?.instance !== opened.instance) return;
-        annotationActions.setColor(shortcut.color);
-        const current = readPdfSelection();
-        if (current && getSelectionReader() === selectionReader && pdfSelectionSignature(current) === signature) {
-          window.getSelection()?.removeAllRanges();
-        }
-        if (translations.getSnapshot().activeSelection === activeSelection) translations.dismissPopover();
-      }).finally(() => { quickHighlightPending.current = false; });
-    } else if (command === 'escape') {
-      const { activeTool, activePopover } = annotationActions.getSnapshot();
-      if (activeTool !== 'select') {
-        annotationActions.setTool('select');
-        translations.dismissPopover();
-      } else if (activePopover) annotationActions.closePopover();
-      else if (translations.getSnapshot().popoverOpen) {
-        annotationActions.setTool('select');
-        translations.dismissPopover();
-      } else if (immersive && !document.querySelector('dialog[open]')) setImmersiveChrome(false);
-      else return;
-    } else if (command === 'undo' || command === 'redo') {
-      const documentId = opened.docMeta.id;
-      void annotationActions.flushComments(documentId).then(() => history[command](documentId));
-    } else if (command === 'search') {
-      const selectionWindow = getSelectionReader()?.dataset.windowId;
-      const selectedText = (!selectionWindow || selectionWindow === activeWindowId)
-        ? readPdfSelection()?.cleanedText.trim().replace(/\s+/g, ' ').slice(0, 200).trimEnd() : undefined;
-      if (selectedText && selectedText !== searchQuery) changeQuery(selectedText);
-      if (focused) setFocusSearch({ id: 'focus-search-query', instance: opened.instance });
-      else openSearch();
-    } else if (command === 'focus-page-input') {
-      if (focused || immersive) return;
-      const input = document.querySelector<HTMLInputElement>('#reader-page-number');
-      input?.focus({ preventScroll: true });
-      input?.select();
-    } else if (command === 'toggle-left-sidebar') {
-      if (focused) return;
-      setPreferences({ leftSidebarOpen: !preferences.leftSidebarOpen });
-    } else if (command === 'toggle-right-inspector') {
-      if (focused) return;
-      setPreferences({ rightInspectorOpen: !preferences.rightInspectorOpen });
-    } else if (command === 'rotate-cw') {
-      setPreferences({ rotation: normalizeRotation(preferences.rotation + 90) as Rotation });
-    } else if (command === 'previous' || command === 'next') {
-      const page = currentPage + (command === 'previous' ? -1 : 1);
-      if (page >= 1 && page <= opened.docMeta.numPages) goToPage(page, undefined, undefined, true);
-    } else if (command === 'history-back') {
-      goBack();
-    } else if (command === 'history-forward') {
-      goForward();
-    } else if (command === 'bookmark') {
-      void bookmarkActions.togglePage(
-        opened.docMeta.id,
-        currentPage,
-        t('bookmarks.defaultTitle', { page: currentPage }),
-      );
-    } else if (command === 'gloss') {
-      vocab.setInlineGloss(!vocab.getSnapshot().showInlineGloss);
-    } else if (command === 'toggle-focus-mode') {
-      toggleFocusMode();
-    } else if (command === 'toggle-lamp') {
-      toggleLamp();
-    } else if (command === 'toggle-ruler') {
-      toggleRuler();
-    } else if (command === 'fit-width' || command === 'fit-page') {
-      setPreferences({ fitMode: command });
-    } else {
-      const scale = command === 'reset-zoom' ? 1
-        : stepScale(effectiveScale, command === 'zoom-in' ? 1 : -1, currentState.preferences.zoomStepPercent);
-      if (scale !== effectiveScale || command === 'reset-zoom') setPreferences({ fitMode: 'manual', scale });
-    }
-    event.preventDefault();
-  });
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => handleShortcut(event);
-    const onWindowChord = (event: KeyboardEvent) => handleWindowChord(event);
-    window.addEventListener('keydown', onWindowChord, true);
-    window.addEventListener('blur', clearWindowChord);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('keydown', onWindowChord, true);
-      window.removeEventListener('blur', clearWindowChord);
-      document.removeEventListener('keydown', onKeyDown);
-      window.clearTimeout(windowChordTimer.current);
-    };
-  }, [clearWindowChord]);
 
   const isFileDrag = (event: DragEvent) => event.dataTransfer.types.includes('Files');
   function handleDrop(event: DragEvent) {
