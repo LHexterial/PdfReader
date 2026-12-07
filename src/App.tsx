@@ -21,7 +21,14 @@ import { formatLocalizedMessage, useI18n } from './i18n';
 import { consumeLaunchQueue, registerServiceWorker } from './platform/pwa';
 import type { ServiceWorkerUpdateHandle } from './platform/pwa';
 import { getRenderBudget, isMobileViewport, isNarrowReaderViewport, subscribeRuntimeViewport } from './platform/runtime';
-import { clampSidebarWidth } from './store/readerState';
+import { clampSidebarWidth, resolveAmbience } from './store/readerState';
+import { useReadingPace, useReadingPaceTracker } from './store/readingPace';
+import { flattenSections, sectionEntryAt } from './core/pdf/outlineSections';
+import { estimateRemainingSeconds } from './core/reading/pace';
+import { createReadingWakeLock } from './platform/wakeLock';
+import { clearPendingVocabBump } from './utils/flyTo';
+import { prefersReducedMotion, setMotionPreference, subscribeReducedMotion } from './utils/motion';
+import { subscribeScrollActivity } from './components/viewer/scrollActivity';
 import { AnnotationProvider, useAnnotationActions, useAnnotationStore } from './store/useAnnotationStore';
 import { BookmarkProvider, useBookmarkActions } from './store/useBookmarkStore';
 import { HistoryProvider, useHistoryActions } from './store/useHistoryStore';
@@ -57,14 +64,46 @@ export default function App() {
   </VocabProvider></BookmarkProvider></AnnotationProvider></TranslationProvider></HistoryProvider></ReaderProvider>;
 }
 
+/** Section ticks become noise beyond this many chapters. */
+const MAX_PROGRESS_TICKS = 60;
+
 function ChromeProgressBar() {
-  const { currentPage, numPages } = useReaderSelector(({ state }) => ({
-    currentPage: state.currentPage, numPages: state.opened?.docMeta.numPages ?? 0,
+  const { t } = useI18n();
+  const { currentPage, numPages, documentId, activeWindowId, outline, sectionProgress } = useReaderSelector(({ state }) => ({
+    currentPage: state.currentPage, numPages: state.opened?.docMeta.numPages ?? 0, documentId: state.opened?.docMeta.id,
+    activeWindowId: state.activeWindowId,
+    outline: state.opened?.outline, sectionProgress: resolveAmbience(state.preferences).sectionProgress,
   }), shallowEqual);
+  useReadingPaceTracker(documentId, currentPage, true, activeWindowId);
+  const pace = useReadingPace();
+  const sections = useMemo(() => sectionProgress && outline ? flattenSections(outline, numPages, 0) : [],
+    [sectionProgress, outline, numPages]);
   const progress = Math.min(1, Math.max(0, currentPage / Math.max(1, numPages)));
-  return <div className="chrome-progress" aria-hidden="true">
-    <span style={{ transform: `scaleX(${progress})` }} />
-  </div>;
+  const sectionEntry = sectionEntryAt(sections, currentPage);
+  const section = sectionEntry?.section;
+  const sectionIndex = sectionEntry ? sectionEntry.index + 1 : 0;
+  const ratio = (page: number) => (page - 1) / Math.max(1, numPages);
+  const remaining = section ? estimateRemainingSeconds(pace, currentPage, section) : undefined;
+  const roundedMinutes = remaining === undefined ? undefined : Math.round(remaining / 60);
+  const hint = section && (roundedMinutes === undefined
+    ? t('progress.chapterPosition', { index: sectionIndex, title: section.title })
+    : roundedMinutes < 1
+      ? t('progress.chapterAlmostDone', { index: sectionIndex, title: section.title })
+      : t('progress.chapterMinutesLeft', { index: sectionIndex, title: section.title, minutes: roundedMinutes }));
+  return <>
+    <div className="chrome-progress" aria-hidden="true">
+      {section && <i className="chrome-progress-section" style={{
+        left: `${ratio(section.pageNumber) * 100}%`,
+        width: `${(section.endPage - section.pageNumber + 1) / Math.max(1, numPages) * 100}%`,
+      }} />}
+      <span style={{ transform: `scaleX(${progress})` }} />
+      {sections.length > 1 && sections.length <= MAX_PROGRESS_TICKS && sections.slice(1).map(({ id, pageNumber }) =>
+        <b key={id} className="chrome-progress-tick" style={{ left: `${ratio(pageNumber) * 100}%` }} />)}
+    </div>
+    {hint && <div className="chrome-progress-hit" role="group" tabIndex={0} aria-label={hint} title={hint}>
+      <span className="chrome-progress-tooltip" aria-hidden="true">{hint}</span>
+    </div>}
+  </>;
 }
 
 function Workspace() {
@@ -135,6 +174,41 @@ function Workspace() {
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
+  const { motion, delights, keepAwake } = resolveAmbience(preferences);
+  useEffect(() => {
+    setMotionPreference(motion);
+    const root = document.documentElement;
+    const apply = () => { root.dataset.motion = prefersReducedMotion() ? 'reduced' : 'full'; };
+    apply();
+    return subscribeReducedMotion(apply);
+  }, [motion]);
+  useEffect(() => {
+    document.documentElement.dataset.delights = delights ? 'on' : 'off';
+    if (!delights) clearPendingVocabBump();
+  }, [delights]);
+  const wakeLock = useRef<ReturnType<typeof createReadingWakeLock>>(null);
+  useEffect(() => {
+    const lock = createReadingWakeLock();
+    wakeLock.current = lock;
+    const noteActivity = () => lock.noteActivity();
+    const unsubscribe = subscribeScrollActivity(noteActivity);
+    window.addEventListener('pointerdown', noteActivity, { passive: true });
+    window.addEventListener('keydown', noteActivity, { passive: true });
+    window.addEventListener('wheel', noteActivity, { passive: true });
+    window.addEventListener('scroll', noteActivity, { passive: true, capture: true });
+    return () => {
+      unsubscribe();
+      window.removeEventListener('pointerdown', noteActivity);
+      window.removeEventListener('keydown', noteActivity);
+      window.removeEventListener('wheel', noteActivity);
+      window.removeEventListener('scroll', noteActivity, true);
+      lock.dispose();
+      wakeLock.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    wakeLock.current?.setActive(readerOpen && keepAwake);
+  }, [readerOpen, keepAwake]);
   useEffect(() => {
     document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
       ?.setAttribute('content', themeColors[preferences.theme]);

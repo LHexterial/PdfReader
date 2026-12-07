@@ -1,14 +1,14 @@
 import type {
   BackupImportMode, BackupImportSummary, ReaderPreferences, TranslationSettings, WorkspaceBackupV1,
 } from '../../types';
-import { clampSidebarWidth } from '../../store/readerState';
+import { clampSidebarWidth, sanitizeAmbience } from '../../store/readerState';
 import { isDarkPaperMode } from '../../utils/darkPaperMode';
 import { clampZoomStepPercent } from '../pdf/zoom';
 import { defaultTranslationSettings } from '../translation/settings';
 import { normalizeVocabWord } from '../text/normalizeVocabWord';
 import {
   annotationStorage, bookmarkStorage, defaultSyncSettings, getDatabase, isAnnotationRecord, isBookmarkRecord,
-  isDocumentMeta, isVocabEntryRecord, readerStorage, translationStorage, vocabStorage,
+  isDocumentMeta, isVocabEntryRecord, readerStorage, sanitizeDocumentMeta, translationStorage, vocabStorage,
 } from './db';
 import type { LocalSyncSettings } from './db';
 import { mergeWorkspaceSnapshots, redactTranslation, stableJson } from './syncMerge';
@@ -30,6 +30,7 @@ async function readWorkspace(now: number, sync: boolean) {
     settings.get('tombstones'),
     settings.get('sync') as Promise<LocalSyncSettings | undefined>,
   ]);
+  const cleanReader = reader ? sanitizeReaderPreferences(reader) : undefined;
   const snapshot: WorkspaceBackupV1 = {
     format: 'lexipdf-workspace-backup',
     version: 1,
@@ -37,14 +38,14 @@ async function readWorkspace(now: number, sync: boolean) {
     appVersion: APP_VERSION,
     includesApiKey: Boolean(translation?.ai.apiKey),
     data: {
-      documents: documents.filter(isDocumentMeta),
+      documents: documents.filter(isDocumentMeta).map(sanitizeDocumentMeta),
       annotations: annotations.filter(isAnnotationRecord),
       vocab: vocab.filter(isVocabEntryRecord).flatMap((entry) => {
         const normalized = normalizeVocabWord(entry.word);
         return normalized ? [{ ...entry, normalized }] : [];
       }),
       bookmarks: bookmarks.filter(isBookmarkRecord),
-      ...(reader ? { readerPreferences: reader } : {}),
+      ...(cleanReader ? { readerPreferences: cleanReader } : {}),
       ...(translation ? { translationSettings: translation } : {}),
       tombstones: pruneTombstones(tombstones, now),
     },
@@ -128,6 +129,7 @@ function sanitizeReaderPreferences(raw: unknown): ReaderPreferences | undefined 
   const locale = raw.locale === 'auto' || raw.locale === 'zh-CN' || raw.locale === 'en' ? raw.locale : undefined;
   const darkPaperMode = isDarkPaperMode(raw.darkPaperMode) ? raw.darkPaperMode : undefined;
   const darkPdfInvert = typeof raw.darkPdfInvert === 'boolean' ? raw.darkPdfInvert : true;
+  const ambience = sanitizeAmbience(raw.ambience);
   if (!theme || !viewMode || !fitMode || rotation === undefined) return undefined;
   return {
     theme,
@@ -144,6 +146,7 @@ function sanitizeReaderPreferences(raw: unknown): ReaderPreferences | undefined 
     ...(typeof raw.leftSidebarWidth === 'number' ? { leftSidebarWidth: clampSidebarWidth('left', raw.leftSidebarWidth) } : {}),
     ...(typeof raw.rightInspectorWidth === 'number' ? { rightInspectorWidth: clampSidebarWidth('right', raw.rightInspectorWidth) } : {}),
     ...(locale ? { locale } : {}),
+    ...(ambience ? { ambience } : {}),
   };
 }
 
@@ -179,7 +182,7 @@ export function parseWorkspaceBackup(rawText: string): WorkspaceBackupV1 {
     throw new Error('Unsupported or invalid LexiPDF backup format.');
   }
   const { data } = parsed;
-  const documents = Array.isArray(data.documents) ? data.documents.filter(isDocumentMeta) : [];
+  const documents = Array.isArray(data.documents) ? data.documents.filter(isDocumentMeta).map(sanitizeDocumentMeta) : [];
   const annotations = Array.isArray(data.annotations) ? data.annotations.filter(isAnnotationRecord) : [];
   const vocab = Array.isArray(data.vocab) ? data.vocab.filter(isVocabEntryRecord) : [];
   const bookmarks = Array.isArray(data.bookmarks) ? data.bookmarks.filter(isBookmarkRecord) : [];

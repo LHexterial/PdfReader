@@ -1,4 +1,5 @@
-import { memo, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 import {
   ArrowLeft, ArrowRight, Bookmark, BookImage, BookOpen, BookOpenText, Check, ChevronDown, ChevronLeft, ChevronRight, DatabaseBackup, Ellipsis,
   Columns2, File, FolderOpen, Keyboard, Maximize2, Minus, Moon, MoveHorizontal, PanelLeft, PanelRight, Plus,
@@ -14,7 +15,9 @@ import { useBookmarkActions } from '../../store/useBookmarkStore';
 import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
 import { useTranslationActions } from '../../store/useTranslationStore';
 import { countLeaves, MAX_WINDOWS } from '../../store/windowTree';
-import type { DarkPaperMode, ReadingTheme, Rotation, UiLocaleSetting } from '../../types';
+import { resolveAmbience } from '../../store/readerState';
+import type { AmbiencePreferences, DarkPaperMode, MotionPreference, ReadingTheme, Rotation, UiLocaleSetting } from '../../types';
+import { abortActiveViewTransition, runViewTransition } from '../../utils/motion';
 import { resolveDarkPaperMode } from '../../utils/darkPaperMode';
 import { observeHorizontalScroll } from '../../utils/horizontalScroll';
 import { IconButton, Popover } from './controls';
@@ -41,6 +44,50 @@ const localeOptions: readonly { id: UiLocaleSetting; key: 'topbar.langAuto' | 't
   { id: 'en', key: 'topbar.langEn' },
 ];
 
+const motionOptions = [
+  { id: 'system', key: 'ambience.motionSystem' },
+  { id: 'reduced', key: 'ambience.motionReduced' },
+  { id: 'full', key: 'ambience.motionFull' },
+] as const satisfies readonly { id: MotionPreference; key: string }[];
+const chapterCardOptions = [
+  { id: 0, key: 'ambience.chapterOff' },
+  { id: 1, key: 'ambience.chapterTop' },
+  { id: 2, key: 'ambience.chapterNested' },
+] as const satisfies readonly { id: AmbiencePreferences['chapterCardDepth']; key: string }[];
+const ambienceToggles = [
+  { id: 'delights', key: 'ambience.delights' },
+  { id: 'keepAwake', key: 'ambience.keepAwake' },
+  { id: 'sectionProgress', key: 'ambience.sectionProgress' },
+] as const satisfies readonly { id: keyof AmbiencePreferences; key: string }[];
+
+function AmbienceSettings({ ambience, onChange }: {
+  ambience: AmbiencePreferences;
+  onChange: (patch: Partial<AmbiencePreferences>) => void;
+}) {
+  const { t } = useI18n();
+  return <div className="ambience-setting">
+    <div className="popover-heading">{t('ambience.heading')}</div>
+    <div className="ambience-row">
+      <span id="ambience-motion-label">{t('ambience.motion')}</span>
+      <div className="locale-segments" role="group" aria-labelledby="ambience-motion-label">
+        {motionOptions.map(({ id, key }) => <button key={id} type="button" aria-pressed={ambience.motion === id}
+          onClick={() => onChange({ motion: id })}>{t(key)}</button>)}
+      </div>
+    </div>
+    {ambienceToggles.map(({ id, key }) => <button key={id} type="button" className="ambience-toggle"
+      aria-pressed={ambience[id]} onClick={() => onChange({ [id]: !ambience[id] })}>
+      <span className="ambience-switch" aria-hidden="true" />{t(key)}
+    </button>)}
+    <div className="ambience-row" data-disabled={!ambience.delights || undefined}>
+      <span id="ambience-chapter-label">{t('ambience.chapterCards')}</span>
+      <div className="locale-segments" role="group" aria-labelledby="ambience-chapter-label">
+        {chapterCardOptions.map(({ id, key }) => <button key={id} type="button" disabled={!ambience.delights}
+          aria-pressed={ambience.chapterCardDepth === id} onClick={() => onChange({ chapterCardDepth: id })}>{t(key)}</button>)}
+      </div>
+    </div>
+  </div>;
+}
+
 export function BrandMark() {
   return <span className="brand-mark" aria-hidden="true"><BookOpen size={18} /></span>;
 }
@@ -54,7 +101,7 @@ export const TopBar = memo(function TopBar({ openPicker, openSearch, openShortcu
   } = useReaderActions();
   const {
     opened, deskOpen, showDocumentChip, splitDisabled, canGoBack, canGoForward, searchOpen,
-    leftSidebarOpen, rightInspectorOpen, theme, fitMode, viewMode, rotation, darkPaperMode, coverPage,
+    leftSidebarOpen, rightInspectorOpen, theme, fitMode, viewMode, rotation, darkPaperMode, coverPage, storedAmbience,
   } = useReaderSelector(({ state, canGoBack, canGoForward }) => {
     const { opened, deskOpen, preferences } = state;
     const { leftSidebarOpen, rightInspectorOpen, theme, fitMode, viewMode, rotation } = preferences;
@@ -64,8 +111,10 @@ export const TopBar = memo(function TopBar({ openPicker, openSearch, openShortcu
       searchOpen: leftSidebarOpen && state.leftTab === 'search',
       leftSidebarOpen, rightInspectorOpen, theme, fitMode, viewMode, rotation,
       darkPaperMode: resolveDarkPaperMode(preferences), coverPage: Boolean(preferences.doublePageCover),
+      storedAmbience: preferences.ambience,
     };
   }, shallowEqual);
+  const ambience = useMemo(() => resolveAmbience({ ambience: storedAmbience }), [storedAmbience]);
   const { localeSetting, setLocale, t } = useI18n();
   const translations = useTranslationActions();
   const { compactTouchUi } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
@@ -78,7 +127,22 @@ export const TopBar = memo(function TopBar({ openPicker, openSearch, openShortcu
   const toggleSpread = () => setPreferences({ viewMode: viewMode === 'single' ? 'double' : 'single' });
   const toggleCover = () => setPreferences({ doublePageCover: !coverPage });
   const turn = () => setPreferences({ rotation: normalizeRotation(rotation + 90) as Rotation });
-  const setTheme = (next: ReadingTheme) => setPreferences({ theme: next });
+  const setTheme = (next: ReadingTheme, origin?: HTMLElement | null) => {
+    if (next === theme) {
+      // Cancel any pending transition to another theme if the reader clicked back to the current theme.
+      abortActiveViewTransition(false);
+      return;
+    }
+    const box = origin?.getBoundingClientRect();
+    // The circle grows from the reading theme button; flushSync is used only inside a live view transition.
+    runViewTransition((inTransition) => {
+      if (inTransition) flushSync(() => setPreferences({ theme: next }));
+      else setPreferences({ theme: next });
+    }, box && (box.width > 0 || box.height > 0)
+      ? { origin: { x: box.left + box.width / 2, y: box.top + box.height / 2 } }
+      : undefined);
+  };
+  const setAmbience = (patch: Partial<AmbiencePreferences>) => setPreferences({ ambience: { ...ambience, ...patch } });
 
   useLayoutEffect(() => {
     const track = toolbarScroll.current;
@@ -179,10 +243,11 @@ export const TopBar = memo(function TopBar({ openPicker, openSearch, openShortcu
               onClick={searchOpen ? () => setLeftTab('outline') : openSearch}><Search /></IconButton>}
             <Popover label={t('topbar.readingTheme')} trigger={<><ThemeIcon /><span className="theme-label">{t(activeTheme.key)}</span>
               <ChevronDown className="theme-chevron" /></>}>
-              {() => <>
+              {(_dismiss, getTrigger) => <>
                 <div className="popover-heading">{t('topbar.readingTheme')}</div>
                 {themes.map(({ id, key }) => (
-                  <button key={id} type="button" aria-pressed={theme === id} onClick={() => setTheme(id)}>
+                  <button key={id} type="button" aria-pressed={theme === id}
+                    onClick={(event) => setTheme(id, getTrigger() ?? event.currentTarget)}>
                     <span className={`theme-swatch ${id}`} aria-hidden="true" />{t(key)}
                     {theme === id && <Check className="theme-check" />}
                   </button>
@@ -198,6 +263,7 @@ export const TopBar = memo(function TopBar({ openPicker, openSearch, openShortcu
                     ))}
                   </div>
                 </div>}
+                <AmbienceSettings ambience={ambience} onChange={setAmbience} />
                 <div className="locale-setting">
                   <div className="popover-heading">{t('topbar.interfaceLanguage')}</div>
                   <div className="locale-segments" role="group" aria-label={t('topbar.interfaceLanguage')}>

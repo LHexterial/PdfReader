@@ -40,7 +40,7 @@ const popoverControls = 'button:not(:disabled), input:not(:disabled), a[href], [
 export function Popover({ label, trigger, children, className = '', align = 'end' }: {
   label: string;
   trigger: ReactNode;
-  children: (dismiss: () => void) => ReactNode;
+  children: (dismiss: () => void, getTrigger: () => HTMLButtonElement | null) => ReactNode;
   className?: string;
   align?: 'start' | 'end';
 }) {
@@ -164,7 +164,7 @@ export function Popover({ label, trigger, children, className = '', align = 'end
             // Continue the browser's tab order from the trigger's original position.
             dismiss();
           }
-        }}>{children(dismiss)}</div>,
+        }}>{children(dismiss, () => button.current)}</div>,
       root.current?.closest('.app-shell') ?? document.body,
     )}
   </div>;
@@ -173,7 +173,7 @@ export function Popover({ label, trigger, children, className = '', align = 'end
 export function SegmentedTabs<T extends string>({ name, ariaLabel, tabs, active, setTab }: {
   name: string;
   ariaLabel?: string;
-  tabs: readonly { id: T; label: string; icon: ReactNode }[];
+  tabs: readonly { id: T; label: string; icon: ReactNode; badge?: ReactNode }[];
   active: T;
   setTab: (id: T) => void;
 }) {
@@ -192,12 +192,12 @@ export function SegmentedTabs<T extends string>({ name, ariaLabel, tabs, active,
     document.getElementById(`${name}-tab-${id}`)?.focus();
   };
   return <div className="segments" role="tablist" aria-label={ariaLabel ?? (name === 'navigation' ? 'Navigation' : 'Inspector')}>
-    {tabs.map(({ id, label, icon }, index) => (
+    {tabs.map(({ id, label, icon, badge }, index) => (
       <button key={id} type="button" role="tab" id={`${name}-tab-${id}`}
         aria-selected={id === active} aria-controls={id === active ? `${name}-panel` : undefined}
         tabIndex={id === active ? 0 : -1} onClick={() => setTab(id)}
         onKeyDown={(event) => selectFromKeyboard(event, index)}>
-        {icon}{label}
+        {icon}{label}{badge}
       </button>
     ))}
   </div>;

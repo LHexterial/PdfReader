@@ -10,15 +10,19 @@ import { useI18n } from '../../i18n';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
 import { useAnnotationActions } from '../../store/useAnnotationStore';
 import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
+import type { LiveProgressSnapshot } from '../../store/useReaderStore';
 import { useOptionalTranslationActions } from '../../store/useTranslationStore';
-import { clampPage } from '../../store/readerState';
+import { clampPage, resolveAmbience } from '../../store/readerState';
+import { RESUME_MARKER_MIN_Y, sampleReadingLineAnchor } from '../../core/reading/anchor';
 import type { NavigationState, OpenDocument, WindowPreferencesPatch } from '../../store/readerState';
 import { findLeaf } from '../../store/windowTree';
 import type { ViewportAnchor } from '../../store/windowTree';
-import type { ReaderPreferences } from '../../types';
+import type { ReaderPreferences, ReadingAnchor } from '../../types';
 import { resolveDarkPaperMode } from '../../utils/darkPaperMode';
-import { intersectionArea, mostVisiblePage, viewportBounds } from './geometry';
+import { prefersReducedMotion } from '../../utils/motion';
+import { intersectionArea, mostVisiblePage, READING_LINE_RATIO, viewportBounds } from './geometry';
 import type { Bounds } from './geometry';
+import { ChapterCard } from './ChapterCard';
 import { PdfPage } from './PdfPage';
 import {
   clearPaneScrolling, clearPaneZooming, isPaneScrolling, isPaneZooming, isSplitResizing,
@@ -45,7 +49,7 @@ export function canvasKeepAliveLimit(windowCount: number, compactTouchUi: boolea
 }
 
 function scrollBehavior(): ScrollBehavior {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+  return prefersReducedMotion() ? 'instant' : 'smooth';
 }
 
 type TrackingSource = 'scroll' | 'observer';
@@ -89,6 +93,14 @@ function samePages(previous: ReadonlySet<number>, next: ReadonlySet<number>) {
   return true;
 }
 
+/** How long the "you were here" line stays before it is removed (matches §2.3 2.4s). */
+const RESUME_MARKER_MS = 2400;
+
+function chapterCardDepth(preferences: ReaderPreferences) {
+  const { delights, chapterCardDepth: depth } = resolveAmbience(preferences);
+  return delights ? depth : 0;
+}
+
 interface PdfViewerProps {
   opened: OpenDocument;
   openTabCount?: number;
@@ -109,7 +121,7 @@ interface PdfViewerProps {
   onVisiblePage?: (page: number) => void;
   onEffectiveScale?: (scale: number) => void;
   onPreferencesPatch?: (patch: WindowPreferencesPatch) => void;
-  onReportViewport?: (anchor: ViewportAnchor) => void;
+  onReportViewport?: (anchor: ViewportAnchor, readingAnchor?: ReadingAnchor) => void;
 }
 
 export const PdfViewer = memo(function PdfViewer({
@@ -118,11 +130,11 @@ export const PdfViewer = memo(function PdfViewer({
 }: PdfViewerProps) {
   const {
     setVisiblePage, setEffectiveScale, setPreferences, reportViewport, getWindowViewport, registerViewportReader,
-    focusWindow, setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
+    registerProgressReader, focusWindow, setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
   } = useReaderActions();
   const {
     deskOpen, id, tabId, activeWindow, navigation, currentPage, savedViewport, visibleMatches, activeMatchIndex,
-    paper, fitMode, rotation, viewMode, doublePageCover, zoomStepPercent, scale: preferredScale,
+    paper, fitMode, rotation, viewMode, doublePageCover, zoomStepPercent, scale: preferredScale, chapterCardDepth: cardDepth,
   } = useReaderSelector(({ state }) => {
     const id = windowId ?? state.activeWindowId ?? undefined;
     const leaf = id ? findLeaf(state.windowTree, id) : undefined;
@@ -153,6 +165,7 @@ export const PdfViewer = memo(function PdfViewer({
       rotation: panePreferences?.rotation ?? leafView?.rotation ?? preferences.rotation,
       viewMode: panePreferences?.viewMode ?? leafView?.viewMode ?? preferences.viewMode,
       doublePageCover: cover,
+      chapterCardDepth: chapterCardDepth(preferences),
     };
   }, shallowEqual);
 
@@ -176,11 +189,22 @@ export const PdfViewer = memo(function PdfViewer({
     else if (windowId) focusWindow?.(windowId);
   };
   const lastViewport = useRef<ViewportAnchor>(undefined);
+  const lastReadingAnchor = useRef<ReadingAnchor>(undefined);
+  const pendingJumpAnchor = useRef<ReadingAnchor>(undefined);
+  const [resumeMarker, setResumeMarker] = useState<{ page: number; y: number; key: number } | null>(null);
+  const resumeShownFor = useRef<number | undefined>(undefined);
+  useEffect(() => { setResumeMarker(null); }, [opened.instance]);
+  useEffect(() => {
+    if (!resumeMarker) return;
+    const timer = window.setTimeout(() => setResumeMarker(null), RESUME_MARKER_MS);
+    return () => window.clearTimeout(timer);
+  }, [resumeMarker]);
   const canReportViewport = Boolean(onReportViewport || (typeof reportViewport === 'function' && id && tabId));
-  const publishViewport = useCallback((viewport: ViewportAnchor) => {
+  const publishViewport = useCallback((viewport: ViewportAnchor, readingAnchor?: ReadingAnchor) => {
     lastViewport.current = viewport;
-    if (onReportViewport) onReportViewport(viewport);
-    else reportViewport?.(id, tabId, viewport);
+    if (readingAnchor) lastReadingAnchor.current = readingAnchor;
+    if (onReportViewport) onReportViewport(viewport, readingAnchor);
+    else reportViewport?.(id, tabId, viewport, readingAnchor);
   }, [onReportViewport, reportViewport, id, tabId]);
   const { t } = useI18n();
   const annotations = useAnnotationActions();
@@ -328,10 +352,10 @@ export const PdfViewer = memo(function PdfViewer({
     });
     return { rowMetrics, byPage, minWidth: width + stageInset * 2 };
   }, [rows, scale, rotation, stageInset, pageGap]);
-  const renderLayout = useRef({ metrics, view });
+  const renderLayout = useRef({ metrics, view, scale });
   useLayoutEffect(() => {
-    renderLayout.current = { metrics, view };
-  }, [metrics, view]);
+    renderLayout.current = { metrics, view, scale };
+  }, [metrics, view, scale]);
 
   const updatePageSets = useEffectEvent((nearTouches?: number[]) => {
     const node = root.current;
@@ -419,6 +443,7 @@ export const PdfViewer = memo(function PdfViewer({
 
   const clearProgrammaticTracking = useCallback(() => {
     programmaticScroll.current = undefined;
+    pendingJumpAnchor.current = undefined;
     pendingMatch.current = null;
     window.clearTimeout(guardTimer.current);
   }, []);
@@ -507,6 +532,7 @@ export const PdfViewer = memo(function PdfViewer({
     window.clearTimeout(guardTimer.current);
     guardTimer.current = window.setTimeout(() => {
       programmaticScroll.current = undefined;
+      pendingJumpAnchor.current = undefined;
     }, behavior === 'instant' ? 120 : 850);
   }, []);
 
@@ -515,6 +541,7 @@ export const PdfViewer = memo(function PdfViewer({
     if (!activeWindow || pending?.id !== id || !mark.isConnected) return;
     const node = root.current!;
     const page = mark.closest<HTMLElement>('[data-page-number]')!;
+    const pageNumber = Number(page.dataset.pageNumber) || reportedPage.current;
     const box = page.getBoundingClientRect();
     const stage = viewportBounds(node);
     const markBox = mark.getBoundingClientRect();
@@ -522,14 +549,41 @@ export const PdfViewer = memo(function PdfViewer({
       ? box.top - stageInset
       : Math.max(box.top - stageInset, markBox.top - node.clientHeight * 0.35);
     const markVisible = markBox.left >= stage.left && markBox.right <= stage.right;
+    const pageDocTop = node.scrollTop + box.top - stage.top;
+    const targetTop = node.scrollTop + y - stage.top;
     pendingMatch.current = null;
     beginProgrammaticScroll(pending.behavior);
     node.scrollTo({
-      top: node.scrollTop + y - stage.top,
+      top: targetTop,
       left: node.scrollLeft + (markVisible ? 0 : (markBox.left + markBox.right - stage.left - stage.right) / 2),
       behavior: pending.behavior,
     });
-  }, [activeWindow, beginProgrammaticScroll, stageInset]);
+    const destScrollTop = pending.behavior === 'instant'
+      ? node.scrollTop
+      : Math.max(0, node.scrollHeight > node.clientHeight
+        ? Math.min(targetTop, node.scrollHeight - node.clientHeight)
+        : targetTop);
+    const destAnchor: ReadingAnchor | undefined = box.height > 0
+      ? (pageNumber === 1 && destScrollTop <= 1
+        ? { page: 1, y: 0 }
+        : {
+          page: pageNumber,
+          y: Math.round(Math.max(0, Math.min(1,
+            (destScrollTop + node.clientHeight * READING_LINE_RATIO - pageDocTop) / box.height,
+          )) * 10_000) / 10_000,
+        })
+      : undefined;
+    lastReadingAnchor.current = destAnchor;
+    pendingJumpAnchor.current = pending.behavior === 'smooth' ? destAnchor : undefined;
+    if (pending.behavior === 'instant' && canReportViewport) {
+      const topY = box.height > 0 ? Math.max(0, Math.min(1, (node.scrollTop + stageInset - pageDocTop) / box.height)) : 0;
+      anchor.current = { page: pageNumber, y: topY, x: anchor.current.x };
+      publishViewport(
+        { ...anchor.current, scrollTop: node.scrollTop, scrollLeft: node.scrollLeft, layoutSignature: layout.current },
+        destAnchor,
+      );
+    }
+  }, [activeWindow, beginProgrammaticScroll, canReportViewport, publishViewport, stageInset]);
 
   useLayoutEffect(() => {
     if (deskOpen || !view.width || !view.height) return;
@@ -618,20 +672,57 @@ export const PdfViewer = memo(function PdfViewer({
     const rect = jumped && !restoredViewport && navigation.rect
       ? denormalizeRect(navigation.rect, opened.pages[point.page - 1].rotation + rotation)
       : undefined;
+    const isResume = Boolean(restoredViewport?.resume);
+    const pageDocTop = node.scrollTop + page.top - stage.top;
     const x = rect ? rect.x + rect.width / 2 : point.x;
-    const y = rect && page.height > node.clientHeight - 2 * stageInset
-      ? Math.max(0, (rect.y + rect.height / 2) * page.height - node.clientHeight * .35)
-      : page.height * point.y;
+    const targetTop = isResume
+      ? (point.page === 1 && point.y <= 0
+        ? 0
+        : Math.max(0, pageDocTop + page.height * point.y - node.clientHeight * READING_LINE_RATIO))
+      : pageDocTop - stageInset + (rect && page.height > node.clientHeight - 2 * stageInset
+        ? Math.max(0, (rect.y + rect.height / 2) * page.height - node.clientHeight * .35)
+        : page.height * point.y);
     const horizontal = restoredViewport || page.left < stage.left || page.right > stage.right
       ? page.left + page.width * x - (stage.left + stage.right) / 2
       : 0;
     node.scrollTo({
-      top: node.scrollTop + page.top - stage.top - stageInset + y,
+      top: targetTop,
       left: node.scrollLeft + horizontal,
       behavior,
     });
+    const destScrollTop = behavior === 'instant'
+      ? node.scrollTop
+      : Math.max(0, node.scrollHeight > node.clientHeight
+        ? Math.min(targetTop, node.scrollHeight - node.clientHeight)
+        : targetTop);
+    const destAnchor: ReadingAnchor | undefined = isResume
+      ? { page: point.page, y: point.y }
+      : page.height > 0
+        ? (point.page === 1 && destScrollTop <= 1
+          ? { page: 1, y: 0 }
+          : {
+            page: point.page,
+            y: Math.round(Math.max(0, Math.min(1,
+              (destScrollTop + node.clientHeight * READING_LINE_RATIO - pageDocTop) / page.height,
+            )) * 10_000) / 10_000,
+          })
+        : undefined;
+    lastReadingAnchor.current = destAnchor;
+    pendingJumpAnchor.current = behavior === 'smooth' ? destAnchor : undefined;
+    if (isResume && page.height > 0) {
+      // Keep anchor.current as a top-of-viewport offset so subsequent zoom/resize preserves the viewport accurately.
+      const topY = Math.max(0, Math.min(1, (node.scrollTop + stageInset - pageDocTop) / page.height));
+      anchor.current = { page: point.page, y: topY, x: point.x };
+      if (resumeShownFor.current !== opened.instance && point.y > RESUME_MARKER_MIN_Y) {
+        resumeShownFor.current = opened.instance;
+        setResumeMarker({ page: point.page, y: point.y, key: navigation.sequence });
+      }
+    }
     if (behavior === 'instant' && canReportViewport) {
-      reportCurrentViewport();
+      publishViewport(
+        { ...anchor.current, scrollTop: node.scrollTop, scrollLeft: node.scrollLeft, layoutSignature: signature },
+        destAnchor,
+      );
     }
   }, [deskOpen, activeWindow, navigation, currentPage, savedViewport, getWindowViewport, scale, rotation, viewMode, coverPage, view, opened.pages,
     opened.instance, id, tabId, beginProgrammaticScroll, onMatchReady, stageInset, pageGap, canReportViewport, publishViewport]);
@@ -761,7 +852,10 @@ export const PdfViewer = memo(function PdfViewer({
     if (hasViewport) updatePageSets();
   }, [hasViewport, metrics, view, navigation.sequence, pageCount, keepAliveLimit, deskOpen]);
 
-  const readViewport = useCallback((source: TrackingSource, onlyUnreported = false): ViewportAnchor | undefined => {
+  const readViewportSnapshot = useCallback((source: TrackingSource, onlyUnreported = false): {
+    viewport: ViewportAnchor;
+    readingAnchor?: ReadingAnchor;
+  } | undefined => {
     const node = root.current;
     if (!node || deskOpen) return;
     const { clientWidth, clientHeight, scrollTop, scrollLeft } = node;
@@ -797,39 +891,117 @@ export const PdfViewer = memo(function PdfViewer({
     const entry = byPage[page - 1];
     if (!entry?.page.height || !entry.page.width) return;
     const box = pageBounds(entry.row, entry.page, width, view.topInset);
+    const readingCandidates = candidates.length ? candidates : [[page, box] as const];
+    const readingAnchor = programmaticScroll.current === 'smooth'
+      ? undefined
+      : sampleReadingLineAnchor(readingCandidates, { scrollTop, scrollLeft, clientWidth, clientHeight }, READING_LINE_RATIO, page);
     return {
-      page,
-      y: Math.max(0, Math.min(1, (scrollTop + stageInset - box.top) / entry.page.height)),
-      x: Math.max(0, Math.min(1, (scrollLeft + clientWidth / 2 - box.left) / entry.page.width)),
-      scrollTop, scrollLeft, layoutSignature: layout.current,
+      viewport: {
+        page,
+        y: Math.max(0, Math.min(1, (scrollTop + stageInset - box.top) / entry.page.height)),
+        x: Math.max(0, Math.min(1, (scrollLeft + clientWidth / 2 - box.left) / entry.page.width)),
+        scrollTop, scrollLeft, layoutSignature: layout.current,
+      },
+      readingAnchor,
     };
   }, [deskOpen, stageInset]);
 
   const track = useEffectEvent((source: TrackingSource, reportOnly = false) => {
     if (reportOnly && !canReportViewport) return;
-    const viewport = readViewport(source);
-    if (!viewport) return;
+    const snapshot = readViewportSnapshot(source);
+    if (!snapshot) return;
+    const { viewport, readingAnchor } = snapshot;
     const { page, x, y } = viewport;
     if (!reportOnly && page !== reportedPage.current) {
       reportedPage.current = page;
       visiblePageChanged(page);
     }
     anchor.current = { page, x, y };
-    if (canReportViewport) publishViewport(viewport);
+    if (canReportViewport) publishViewport(viewport, readingAnchor);
   });
 
   const readLiveViewport = useCallback(() => {
     if (!layout.current) return undefined;
-    const viewport = readViewport('scroll', true);
-    if (viewport) lastViewport.current = viewport;
-    return viewport;
-  }, [readViewport]);
+    const snapshot = readViewportSnapshot('scroll', true);
+    if (snapshot) {
+      lastViewport.current = snapshot.viewport;
+      if (snapshot.readingAnchor) lastReadingAnchor.current = snapshot.readingAnchor;
+    }
+    return snapshot?.viewport;
+  }, [readViewportSnapshot]);
+
+  const readLiveProgress = useCallback((): LiveProgressSnapshot | undefined => {
+    const node = root.current;
+    if (!node || !layout.current || deskOpen) return undefined;
+    const zoom = liveZoom.current;
+    const activeScale = zoom?.targetScale ?? committedZoomScale.current ?? renderLayout.current.scale;
+    // During an active live Ctrl+wheel zoom, compute both page and 38% reading line in the live zoomed layout.
+    if (zoom && node.clientWidth > 0 && node.clientHeight > 0) {
+      const { scrollTop, scrollLeft, clientWidth, clientHeight } = node;
+      const topInset = renderLayout.current.view.topInset;
+      const viewport = { top: scrollTop, bottom: scrollTop + clientHeight, left: scrollLeft, right: scrollLeft + clientWidth };
+      const scaledCandidates: Array<[number, Bounds]> = [];
+      for (let pageNum = 1; pageNum <= pageCount; pageNum++) {
+        const box = pageBoxAtScale(pageNum, zoom.targetScale, clientWidth, topInset);
+        if (!box) continue;
+        const bottom = box.top + box.height;
+        if (bottom <= viewport.top) continue;
+        if (box.top >= viewport.bottom) break;
+        scaledCandidates.push([pageNum, { left: box.left, right: box.left + box.width, top: box.top, bottom }]);
+      }
+      const winner = mostVisiblePage(scaledCandidates, viewport, reportedPage.current) ?? reportedPage.current;
+      const fallback = !scaledCandidates.length ? pageBoxAtScale(winner, zoom.targetScale, clientWidth, topInset) : null;
+      const candidates = scaledCandidates.length
+        ? scaledCandidates
+        : fallback
+          ? [[winner, { left: fallback.left, right: fallback.left + fallback.width, top: fallback.top, bottom: fallback.top + fallback.height }] as const]
+          : [];
+      const readingAnchor = sampleReadingLineAnchor(
+        candidates, { scrollTop, scrollLeft, clientWidth, clientHeight }, READING_LINE_RATIO, winner,
+      );
+      return { page: winner, scale: zoom.targetScale, anchor: readingAnchor, moved: true };
+    }
+    // During an in-flight smooth jump, report the jump destination atomically if closed/hidden before scrollend.
+    if (programmaticScroll.current === 'smooth' && pendingJumpAnchor.current) {
+      return {
+        page: reportedPage.current,
+        scale: activeScale,
+        anchor: pendingJumpAnchor.current,
+        moved: true,
+      };
+    }
+    // If DOM scroll moved since the last reported frame, sample page, scale, and 38% anchor atomically from live DOM.
+    const movedSnapshot = readViewportSnapshot('scroll', true);
+    if (movedSnapshot) {
+      return {
+        page: movedSnapshot.viewport.page,
+        scale: activeScale,
+        anchor: movedSnapshot.readingAnchor,
+        moved: true,
+      };
+    }
+    if (!lastReadingAnchor.current) {
+      const currentSnapshot = readViewportSnapshot('scroll', false);
+      if (currentSnapshot?.readingAnchor) lastReadingAnchor.current = currentSnapshot.readingAnchor;
+    }
+    return {
+      page: reportedPage.current,
+      scale: activeScale,
+      anchor: lastReadingAnchor.current,
+      moved: false,
+    };
+  }, [deskOpen, pageBoxAtScale, pageCount, readViewportSnapshot]);
 
   useLayoutEffect(() => {
-    if (!id || !tabId || !registerViewportReader) return;
+    if (!id || !tabId) return;
     // Initial navigation restores the previous anchor before this viewer supplies a new one.
-    return registerViewportReader(id, tabId, readLiveViewport);
-  }, [id, tabId, opened.instance, readLiveViewport, registerViewportReader]);
+    const unregisterViewport = registerViewportReader?.(id, tabId, readLiveViewport);
+    const unregisterProgress = registerProgressReader?.(id, tabId, readLiveProgress);
+    return () => {
+      unregisterViewport?.();
+      unregisterProgress?.();
+    };
+  }, [id, tabId, opened.instance, readLiveViewport, readLiveProgress, registerViewportReader, registerProgressReader]);
 
   useEffect(() => {
     const node = root.current!;
@@ -873,6 +1045,7 @@ export const PdfViewer = memo(function PdfViewer({
       }
       track('scroll', true);
       programmaticScroll.current = undefined;
+      pendingJumpAnchor.current = undefined;
       window.clearTimeout(guardTimer.current);
       // Clearing an active pane synchronously reconciles its page sets via the subscription.
       if (isPaneScrolling(paneScrollKey)) clearPaneScrolling(paneScrollKey);
@@ -935,7 +1108,7 @@ export const PdfViewer = memo(function PdfViewer({
     window.addEventListener('keyup', onKeyUp, true);
     window.addEventListener('blur', onBlur);
     return () => {
-      wheel.cancel();
+      wheel.dispose();
       smoothWheel.current = undefined;
       node.removeEventListener('wheel', onWheel);
       window.removeEventListener('keydown', wheel.cancel, true);
@@ -960,12 +1133,14 @@ export const PdfViewer = memo(function PdfViewer({
           onMatchReady={onMatchReady}
           pulseRect={navigation.pulsePage === number ? navigation.rect : undefined}
           pulseSequence={navigation.pulsePage === number ? navigation.sequence : undefined}
+          resumeMarkerY={resumeMarker?.page === number ? resumeMarker.y : undefined}
+          resumeMarkerKey={resumeMarker?.page === number ? resumeMarker.key : undefined}
         />;
       })}
     </div>
   )), [rows, opened.pdfDoc, opened.instance, opened.docMeta.id, opened.docMeta.pdfAnnotationsSuppressed, scale, rotation, dpr,
     hasViewport, pending, canvasPages, visiblePages, t, paneScrollKey, getRenderPriority, matches, activeMatch,
-    onMatchReady, navigation, pageGap]);
+    onMatchReady, navigation, pageGap, resumeMarker]);
 
   return (
     <main
@@ -982,6 +1157,11 @@ export const PdfViewer = memo(function PdfViewer({
       data-touch={compactTouchUi || undefined}
       data-paper={paper}
     >
+      <ChapterCard outline={opened.outline} numPages={pageCount} currentPage={currentPage}
+        navigationSequence={navigation.sequence} instance={opened.instance} depth={cardDepth} />
+      <div className="visually-hidden" aria-live="polite">
+        {resumeMarker && <span role="status">{t('progress.resumedHere', { page: resumeMarker.page })}</span>}
+      </div>
       <div
         className="page-stack"
         ref={stack}

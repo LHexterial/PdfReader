@@ -37,3 +37,6 @@ export function viewportBounds(root: HTMLElement) {
     bottom: rect.top + root.clientHeight,
   };
 }
+
+/** Fraction of the viewport height where the eye usually rests while reading; shared by resume and focus overlays. */
+export const READING_LINE_RATIO = 0.38;

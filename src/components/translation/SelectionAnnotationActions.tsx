@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Bookmark, MessageSquarePlus, Strikethrough, Underline } from 'lucide-react';
 import { annotationColorOptions } from '../../core/pdf/annotationStyles';
 import { wordQuery } from '../../core/text/cleanPdfText';
@@ -8,9 +8,25 @@ import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotat
 import { useAnnotationEditor } from '../../store/useAnnotationEditor';
 import { useTranslationActions } from '../../store/useTranslationStore';
 import { useVocabActions, useVocabStore } from '../../store/useVocabStore';
+import { resolveAmbience } from '../../store/readerState';
+import { useOptionalReaderActions, useOptionalReaderSelector } from '../../store/useReaderStore';
+import type { ReaderStoreValue } from '../../store/useReaderStore';
+import { flyToVocab, isDelightsEnabled } from '../../utils/flyTo';
 import type { AnnotationColor, AnnotationKind, PdfDocumentMeta, SelectionPayload, TranslationResult } from '../../types';
 import { ColorDot } from '../annotations/ColorDot';
 import { IconButton } from '../layout/controls';
+
+const selectDelights = (store: ReaderStoreValue | null) => !store || resolveAmbience(store.state.preferences).delights;
+
+function selectionOrigin(fallback: HTMLElement): DOMRect {
+  try {
+    const selection = window.getSelection();
+    const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : undefined;
+    const box = typeof range?.getBoundingClientRect === 'function' ? range.getBoundingClientRect() : undefined;
+    if (box && box.width > 0 && box.height > 0) return box;
+  } catch { /* Some engines cannot measure a range; the button is a fine starting point. */ }
+  return fallback.getBoundingClientRect();
+}
 
 export function SelectionAnnotationActions({ selection, document: documentMeta, result, pending, dismiss, canOpenInspector }: {
   selection: SelectionPayload;
@@ -27,6 +43,13 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
   const translations = useTranslationActions();
   const vocab = useVocabActions();
   const { ready: vocabReady, error: vocabError } = useVocabStore();
+  const reader = useOptionalReaderActions();
+  const delights = useOptionalReaderSelector(selectDelights);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const [busy, setBusy] = useState(false);
   const [wordBusy, setWordBusy] = useState(false);
   const saving = useRef(false);
@@ -59,7 +82,10 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
     if (withComment) openEditor(note);
   }
 
-  async function bookmark() {
+  async function bookmark(button: HTMLElement) {
+    const adding = !saved;
+    // Capture where the word sits before the popover closes or the selection changes.
+    const origin = adding && delights ? selectionOrigin(button) : undefined;
     setWordBusy(true);
     setFeedback(undefined);
     await vocab.toggle({
@@ -68,7 +94,11 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
       contextSentence: selection.contextSentence, documentId: documentMeta.id, documentName: documentMeta.name,
       pageNumber: selection.pageNumber, rects: selection.normalizedRects,
     });
-    setWordBusy(false);
+    if (mounted.current) setWordBusy(false);
+    const sameDocument = !reader || reader.getOpenedDocument()?.docMeta.id === documentMeta.id;
+    if (origin && mounted.current && sameDocument && isDelightsEnabled() && vocab.isSaved(word)) {
+      void flyToVocab(origin, word);
+    }
   }
 
   const status = feedback ?? vocabError;
@@ -89,7 +119,7 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
     </IconButton>}
     <IconButton label={saved ? t('annot.removeWord') : t('annot.saveWord')} aria-pressed={saved}
       disabled={!selection.isSingleWord || !vocabReady || wordBusy || (!saved && pending && !result)}
-      onClick={() => void bookmark()}><Bookmark fill={saved ? 'currentColor' : 'none'} /></IconButton>
+      onClick={(event) => void bookmark(event.currentTarget)}><Bookmark fill={saved ? 'currentColor' : 'none'} /></IconButton>
     {status && <span className="selection-note-feedback translation-feedback" role="status">
       {formatLocalizedMessage(t, status)}
     </span>}

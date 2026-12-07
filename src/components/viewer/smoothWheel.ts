@@ -1,3 +1,5 @@
+import { prefersReducedMotion, subscribeReducedMotion } from '../../utils/motion';
+
 const TRACKPAD_COOLDOWN_MS = 160;
 const GLIDE_TAU_MS = 48;
 
@@ -12,7 +14,7 @@ export function wheelDeltaToPixels(deltaY: number, deltaMode: number, pageHeight
 }
 
 export function createSmoothWheelController(node: HTMLElement, {
-  enabled = () => !isFirefoxBrowser() && !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  enabled = () => !isFirefoxBrowser() && !prefersReducedMotion(),
   onStep,
 }: { enabled?: () => boolean; onStep?: () => void } = {}) {
   let frame: number | undefined;
@@ -27,7 +29,19 @@ export function createSmoothWheelController(node: HTMLElement, {
     frame = undefined;
   }
 
+  // Stop a glide as soon as motion becomes reduced, instead of querying the preference on every frame.
+  const unsubscribeMotion = subscribeReducedMotion(() => {
+    if (!enabled()) cancel();
+  });
+
+  function dispose() {
+    cancel();
+    unsubscribeMotion();
+  }
+
   function step(now: number) {
+    // A frame cancelled after it was already queued must not restart the glide.
+    if (frame === undefined) return;
     const elapsed = Math.max(0, Math.min(now - lastFrameAt, GLIDE_TAU_MS));
     const alpha = 1 - Math.exp(-elapsed / GLIDE_TAU_MS);
     lastFrameAt = now;
@@ -73,5 +87,5 @@ export function createSmoothWheelController(node: HTMLElement, {
     return true;
   }
 
-  return { handleWheel, cancel, isGliding: () => frame !== undefined };
+  return { handleWheel, cancel, dispose, isGliding: () => frame !== undefined };
 }

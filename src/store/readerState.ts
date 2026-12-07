@@ -3,7 +3,10 @@ import type { LocalizedMessage } from '../i18n';
 import type { IndexedMatch } from '../core/pdf/search';
 import type { PageGeometry } from '../core/pdf/document';
 import { clampZoomStepPercent, DEFAULT_ZOOM_STEP_PERCENT } from '../core/pdf/zoom';
-import type { FitMode, NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences, Rotation, ViewMode } from '../types';
+import { isReadingAnchor } from '../core/reading/anchor';
+import type {
+  AmbiencePreferences, FitMode, NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences, Rotation, ViewMode,
+} from '../types';
 import { synchronizeDarkPaperPreferences } from '../utils/darkPaperMode';
 import { createHistory, pushHistory, stepHistory } from './navigationHistory';
 import type { NavigationHistory } from './navigationHistory';
@@ -56,6 +59,38 @@ export const DEFAULT_PREFERENCES: ReaderPreferences = {
   rightInspectorWidth: SIDEBAR_WIDTHS.right.defaultWidth,
   locale: 'auto',
 };
+
+export const DEFAULT_AMBIENCE: AmbiencePreferences = {
+  motion: 'system',
+  delights: true,
+  keepAwake: true,
+  chapterCardDepth: 1,
+  sectionProgress: true,
+};
+
+/** Validates stored or imported ambience fields one by one, falling back to the defaults. */
+export function sanitizeAmbience(raw: unknown): AmbiencePreferences | undefined {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined;
+  const value = raw as Record<string, unknown>;
+  const motion = value.motion === 'system' || value.motion === 'reduced' || value.motion === 'full'
+    ? value.motion : DEFAULT_AMBIENCE.motion;
+  const depth = value.chapterCardDepth === 0 || value.chapterCardDepth === 1 || value.chapterCardDepth === 2
+    ? value.chapterCardDepth : DEFAULT_AMBIENCE.chapterCardDepth;
+  const flag = (key: 'delights' | 'keepAwake' | 'sectionProgress') => typeof value[key] === 'boolean'
+    ? value[key] as boolean : DEFAULT_AMBIENCE[key];
+  return {
+    motion,
+    delights: flag('delights'),
+    keepAwake: flag('keepAwake'),
+    chapterCardDepth: depth,
+    sectionProgress: flag('sectionProgress'),
+  };
+}
+
+export function resolveAmbience(preferences: Pick<ReaderPreferences, 'ambience'>): AmbiencePreferences {
+  return sanitizeAmbience(preferences.ambience) ?? DEFAULT_AMBIENCE;
+}
+
 
 const emptySearch = {
   searchQuery: '',
@@ -194,10 +229,21 @@ export function clampPage(page: number, count: number) {
   return Number.isFinite(page) ? Math.min(Math.max(1, Math.trunc(page)), Math.max(1, count)) : 1;
 }
 
+function resumeViewport(docMeta: PdfDocumentMeta): ViewportAnchor | undefined {
+  const anchor = docMeta.lastAnchor;
+  // On mixed-height PDFs the 38% reading line can sit more than one page away from the tallest visible page;
+  // stale anchors are already cleared on page-only updates and sync merges, so any valid saved anchor is trusted.
+  return isReadingAnchor(anchor, docMeta.numPages)
+    ? { page: anchor.page, y: anchor.y, x: 0.5, resume: true } : undefined;
+}
+
 function createReaderTab(
   docMeta: PdfDocumentMeta, preferences: ReaderPreferences, currentPage: number, runtime: OpenDocument | null,
+  resume = false,
 ): ReaderTab {
+  const viewport = resume ? resumeViewport(docMeta) : undefined;
   return {
+    ...(viewport ? { viewport } : {}),
     tabId: `tab-${docMeta.id}`,
     documentId: docMeta.id,
     docMeta,
@@ -391,7 +437,7 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
     case 'restore-session': {
       if (state.tabs.length || state.loading) return state;
       const tabs = action.documents.map((docMeta) => createReaderTab(
-        docMeta, state.preferences, clampPage(docMeta.lastPage, docMeta.numPages), null,
+        docMeta, state.preferences, clampPage(docMeta.lastPage, docMeta.numPages), null, true,
       ));
       const active = tabs.find((tab) => tab.documentId === action.activeDocumentId) ?? tabs[0];
       return active ? activateTab({ ...state, deskOpen: action.deskOpen }, tabs, active) : state;
@@ -402,7 +448,7 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
       const tab = existing
         ? { ...existing, docMeta, runtime: action.document, search: emptySearch }
         : createReaderTab(docMeta, state.preferences, clampPage(action.target?.page ?? docMeta.lastPage, docMeta.numPages),
-          action.document);
+          action.document, !action.target);
       const tabs = existing
         ? replaceTab(state.tabs, existing.tabId, () => tab)
         : [...state.tabs, tab];

@@ -36,7 +36,12 @@ interface AnnotationState {
   nativeBannerDismissed: boolean;
   importingNative: boolean;
   importFeedback?: LocalizedMessage;
+  /** Annotations the reader created moments ago; the layer draws them in with an ink stroke. */
+  freshAnnotationIds: readonly string[];
 }
+
+/** Long enough for the staggered ink stroke on a multi-line highlight to finish (matches §2.6 600ms). */
+export const FRESH_ANNOTATION_MS = 600;
 
 type NewAnnotation = Omit<AnnotationRecord, 'id' | 'createdAt' | 'updatedAt'>;
 type AnnotationChange = Partial<Pick<AnnotationRecord, 'comment' | 'color'>>;
@@ -46,6 +51,7 @@ export function createAnnotationStore(history?: HistoryActions) {
   const external = createExternalState<AnnotationState>({
     annotations: [], activeTool: 'select', toolLocked: false, activeColor: 'amber', focusSequence: 0, ready: false, exporting: false,
     nativeAnnotCount: 0, nativeAnnotIds: [], nativeBannerDismissed: false, importingNative: false,
+    freshAnnotationIds: [],
   });
   const { getSnapshot, patch, enqueue } = external;
   let revision = 0;
@@ -59,6 +65,30 @@ export function createAnnotationStore(history?: HistoryActions) {
   function flushComments(documentId: string) {
     commentEditors.get(documentId)?.forEach((commit) => commit());
     return enqueue(async () => {});
+  }
+  let disposed = false;
+  const freshTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  function clearFresh(id?: string) {
+    if (id !== undefined) {
+      const timer = freshTimers.get(id);
+      if (timer !== undefined) clearTimeout(timer);
+      freshTimers.delete(id);
+      const current = getSnapshot().freshAnnotationIds;
+      if (current.includes(id)) patch({ freshAnnotationIds: current.filter((fresh) => fresh !== id) });
+      return;
+    }
+    for (const timer of freshTimers.values()) clearTimeout(timer);
+    freshTimers.clear();
+    if (getSnapshot().freshAnnotationIds.length) patch({ freshAnnotationIds: [] });
+  }
+  function markFresh(id: string) {
+    if (disposed) return;
+    patch({ freshAnnotationIds: [...getSnapshot().freshAnnotationIds.filter((fresh) => fresh !== id), id] });
+    clearTimeout(freshTimers.get(id));
+    freshTimers.set(id, setTimeout(() => {
+      freshTimers.delete(id);
+      if (!disposed) patch({ freshAnnotationIds: getSnapshot().freshAnnotationIds.filter((fresh) => fresh !== id) });
+    }, FRESH_ANNOTATION_MS));
   }
   function closePopover() {
     const { documentId, activePopover } = getSnapshot();
@@ -97,6 +127,7 @@ export function createAnnotationStore(history?: HistoryActions) {
   }
 
   async function removeById(id: string, documentId: string) {
+    clearFresh(id);
     await annotationStorage.removeMany([id]);
     const { annotations, editingId, activePopover, documentId: current } = getSnapshot();
     if (current === documentId) {
@@ -165,11 +196,12 @@ export function createAnnotationStore(history?: HistoryActions) {
       clearTimeout(focusTimer);
       clearTimeout(feedbackTimer);
       clearTimeout(importTimer);
+      clearFresh();
       patch({
         documentId, annotations: [], activeTool: 'select', toolLocked: false, editingId: undefined,
         focusedAnnotationId: undefined, ready: false, error: undefined, exporting: false, exportFeedback: undefined,
         nativeAnnotCount: 0, nativeAnnotIds: [], nativeBannerDismissed: false, importingNative: false,
-        importFeedback: undefined,
+        importFeedback: undefined, freshAnnotationIds: [],
       });
       if (!documentId) return;
       try {
@@ -205,6 +237,7 @@ export function createAnnotationStore(history?: HistoryActions) {
             readerStorage.getDocument(documentId).catch(() => undefined),
           ]);
           if (request === revision) {
+            clearFresh();
             const { activePopover } = getSnapshot();
             patch({
               annotations, ready: true, error: undefined, ...pendingNativeAnnotations(meta?.importedPdfAnnotIds),
@@ -313,11 +346,16 @@ export function createAnnotationStore(history?: HistoryActions) {
       patch({ focusedAnnotationId: id, focusSequence: getSnapshot().focusSequence + 1 });
       focusTimer = setTimeout(() => patch({ focusedAnnotationId: undefined }), 1800);
     },
+    activate() {
+      disposed = false;
+    },
     dispose() {
+      disposed = true;
       scanController?.abort();
       clearTimeout(focusTimer);
       clearTimeout(feedbackTimer);
       clearTimeout(importTimer);
+      clearFresh();
     },
     edit(id?: string) {
       patch({ editingId: id });
@@ -329,8 +367,9 @@ export function createAnnotationStore(history?: HistoryActions) {
       let saved: AnnotationRecord | undefined;
       const ok = await write(draft.documentId, async () => {
         saved = await annotationStorage.save(record);
-        if (!saved) return;
+        if (!saved || disposed) return;
         upsertRecord(saved);
+        if (getSnapshot().documentId === saved.documentId) markFresh(saved.id);
         recordHistory?.({
           labelKey: 'history.actionCreateAnnotation',
           undo: () => enqueue(() => removeById(record.id, record.documentId)),
@@ -444,7 +483,11 @@ const AnnotationContext = createContext(createAnnotationStore());
 export function AnnotationProvider({ children }: { children: ReactNode }) {
   const history = useOptionalHistoryActions();
   const [store] = useState(() => createAnnotationStore(history));
-  useEffect(() => store.dispose, [store]);
+  useEffect(() => {
+    // Re-activate on mount so React StrictMode's simulated unmount/remount does not leave the store disposed.
+    store.activate();
+    return () => store.dispose();
+  }, [store]);
   return <AnnotationContext.Provider value={store}>{children}</AnnotationContext.Provider>;
 }
 
