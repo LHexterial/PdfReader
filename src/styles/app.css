@@ -1789,6 +1789,7 @@ html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-
   top: 0;
   right: 22px;
   z-index: 4;
+  display: block;
   width: 18px;
   height: 36px;
   padding: 0;
@@ -1802,9 +1803,8 @@ html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-
 }
 .bookmark-ribbon::before {
   content: "";
-  display: block;
-  width: 100%;
-  height: 100%;
+  position: absolute;
+  inset: 0;
   background: var(--ribbon-fill);
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
 }
@@ -1813,7 +1813,13 @@ html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-
 .bookmark-ribbon:focus-visible {
   outline: 2px solid var(--page-mark-accent);
   outline-offset: -2px;
-  box-shadow: inset 0 0 0 2px var(--paper);
+}
+.bookmark-ribbon:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border: 1.5px solid var(--paper);
+  pointer-events: none;
 }
 .bookmark-ribbon[data-state="dropping"] { opacity: 1; animation: ribbon-drop var(--motion-slow) var(--ease-out-soft) both; }
 .bookmark-ribbon[data-state="leaving"] { pointer-events: none; animation: ribbon-lift 240ms ease-in both; }
