@@ -14,7 +14,8 @@ import { clearParagraphCache, loadPageLayout, PARAGRAPH_CACHE_LIMIT, peekPageLay
 import { createWorkspaceBackup, parseWorkspaceBackup } from '../src/core/storage/backup';
 import { getDatabase, readingStatsStorage } from '../src/core/storage/db';
 import {
-  GLOSS_HIDDEN_AT, GLOSS_MIN_OPACITY, glossOpacity, localDay, recordExposure, resetExposure, sanitizeExposureMap,
+  GLOSS_HIDDEN_AT, GLOSS_MIN_OPACITY, glossOpacity, localDay, pruneExposureMap, recordExposure, resetExposure,
+  sanitizeExposureMap,
 } from '../src/core/vocab/glossExposure';
 import {
   getGlossExposureSnapshot, noteGlossLookup, noteGlossSeen, resetGlossExposureForTests,
@@ -63,6 +64,26 @@ describe('evening warmth schedule', () => {
     expect(warmthAt(at(23), { ...evening, schedule: 'off' })).toBe(0);
     expect(warmthAt(at(23), { ...evening, startMinutes: 600, endMinutes: 600 })).toBe(0);
   });
+
+  it('stays continuous when the evening window leaves less than two hours of daylight', () => {
+    // 19:00 → 18:30 is a 23.5-hour night: yesterday's fall and today's rise overlap around 18:00–20:00.
+    const long = { ...evening, strength: 1, startMinutes: 19 * 60, endMinutes: 18 * 60 + 30 };
+    const maxStep = 1 / 120 + 1e-9;
+    let previous = warmthAt(new Date(2026, 11, 6, 23, 59), long);
+    for (let minute = 0; minute < 24 * 60; minute++) {
+      const value = warmthAt(new Date(2026, 11, 7, 0, minute), long);
+      expect(Math.abs(value - previous), `at ${minutesToTime(minute)}`).toBeLessThanOrEqual(maxStep);
+      previous = value;
+    }
+    // At 18:00 the old envelope (0.75, still falling) wins over the new one (0, just rising): no jump to 0.
+    expect(warmthAt(at(17, 59), long)).toBeCloseTo(1 - 29 / 120);
+    expect(warmthAt(at(18), long)).toBeCloseTo(0.75);
+    expect(warmthAt(at(18, 1), long)).toBeCloseTo(1 - 31 / 120);
+    // The dimmest moment sits where the two ramps cross, then warmth climbs back to full by 20:00.
+    expect(warmthAt(at(18, 45), long)).toBeCloseTo(0.375);
+    expect(warmthAt(at(20), long)).toBe(1);
+    expect(warmthAt(at(12), long)).toBe(1);
+  });
 });
 
 describe('gloss exposure', () => {
@@ -72,9 +93,19 @@ describe('gloss exposure', () => {
     expect(recordExposure(map, 'entropy', '2026-12-07')).toBe(map);
     map = recordExposure(map, 'entropy', '2026-12-08');
     expect(map.entropy.count).toBe(2);
-    expect(resetExposure(map, 'entropy')).toEqual({});
-    expect(resetExposure(map, 'missing')).toBe(map);
+    // A lookup restores the gloss and stamps the day, so that day's sightings do not fade it again.
+    const looked = resetExposure(map, 'entropy', '2026-12-09');
+    expect(looked.entropy).toEqual({ count: 0, lastCountedDay: '2026-12-09' });
+    expect(resetExposure(looked, 'entropy', '2026-12-09')).toBe(looked);
+    expect(recordExposure(looked, 'entropy', '2026-12-09')).toBe(looked);
+    expect(recordExposure(looked, 'entropy', '2026-12-10').entropy).toEqual({ count: 1, lastCountedDay: '2026-12-10' });
+    expect(resetExposure(map, '', '2026-12-09')).toBe(map);
     expect(recordExposure(map, '', '2026-12-09')).toBe(map);
+    // Old lookup stamps are dropped on load; today's stamp and real counts stay.
+    const stamped = { ...looked, nebula: { count: 0, lastCountedDay: '2026-12-01' } };
+    expect(pruneExposureMap(stamped, '2026-12-09')).toEqual(looked);
+    expect(pruneExposureMap(looked, '2026-12-09')).toBe(looked);
+    expect(pruneExposureMap(looked, '2026-12-10')).toEqual({});
 
     expect(glossOpacity(undefined)).toBe(1);
     expect(glossOpacity({ count: 1, lastCountedDay: 'x' })).toBeLessThan(1);
@@ -89,6 +120,7 @@ describe('gloss exposure', () => {
     expect(localDay(new Date(2026, 0, 5))).toBe('2026-01-05');
     expect(sanitizeExposureMap({ a: { count: 2, lastCountedDay: '2026-12-07' }, b: { count: -1 }, c: 'x' }))
       .toEqual({ a: { count: 2, lastCountedDay: '2026-12-07' } });
+    expect(sanitizeExposureMap({ a: { count: 0, lastCountedDay: '2026-12-07' } })).toEqual({ a: { count: 0, lastCountedDay: '2026-12-07' } });
   });
 
   it('stores exposures device-locally (never in backups) and lookups restore the gloss', async () => {
@@ -109,8 +141,48 @@ describe('gloss exposure', () => {
     expect(JSON.stringify(backup)).not.toContain('entropy');
     expect(parseWorkspaceBackup(JSON.stringify(backup)).data).not.toHaveProperty('glossExposure');
 
-    noteGlossLookup('Entropy');
-    expect(getGlossExposureSnapshot()).not.toHaveProperty('entropy');
+    noteGlossLookup('Entropy', at(20));
+    expect(getGlossExposureSnapshot().entropy).toEqual({ count: 0, lastCountedDay: '2026-12-07' });
+    // The rest of that day's sightings are suppressed; the next day counts again.
+    noteGlossSeen('entropy', at(23));
+    expect(getGlossExposureSnapshot().entropy.count).toBe(0);
+    noteGlossSeen('entropy', new Date(2026, 11, 8, 9));
+    expect(getGlossExposureSnapshot().entropy.count).toBe(1);
+  });
+
+  it('never writes to IndexedDB for a lookup that changes nothing', async () => {
+    const read = vi.spyOn(readingStatsStorage, 'readGlossExposure').mockResolvedValue({});
+    const write = vi.spyOn(readingStatsStorage, 'writeGlossExposure').mockResolvedValue(undefined);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    // A new session, fading glosses off (no gloss layer subscribed): looking up a never-seen word is a no-op,
+    // both while the stored counts are still loading and once they have loaded.
+    resetGlossExposureForTests({}, { fresh: true });
+    noteGlossLookup('Nebula', at(20));
+    await vi.runAllTimersAsync();
+    expect(read).toHaveBeenCalledTimes(1);
+    noteGlossLookup('Nebula', at(21));
+    await vi.runAllTimersAsync();
+    expect(getGlossExposureSnapshot()).toEqual({});
+    expect(write).not.toHaveBeenCalled();
+
+    // Repeating a lookup on a word already stamped today is a no-op too.
+    resetGlossExposureForTests({ nebula: { count: 0, lastCountedDay: '2026-12-07' } });
+    noteGlossLookup('nebula', at(22));
+    await vi.runAllTimersAsync();
+    expect(write).not.toHaveBeenCalled();
+
+    // A real change is written once, after the debounce.
+    noteGlossSeen('quasar', at(22));
+    noteGlossLookup('Nebula', new Date(2026, 11, 8, 9));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(write).not.toHaveBeenCalled();
+    await vi.runAllTimersAsync();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(write.mock.calls[0][0]).toEqual({
+      quasar: { count: 1, lastCountedDay: '2026-12-07' },
+      nebula: { count: 0, lastCountedDay: '2026-12-08' },
+    });
   });
 });
 

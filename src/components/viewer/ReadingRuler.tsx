@@ -1,6 +1,7 @@
 import { memo, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
+import type { PageGeometry } from '../../core/pdf/document';
 import { loadPageLayout, peekPageLayout } from '../../core/pdf/paragraphCache';
 import { useI18n } from '../../i18n';
 import { setRulerRatio, useAmbienceRuntime } from '../../store/ambienceRuntime';
@@ -16,12 +17,14 @@ import type { PageLocator } from './ReadingLampLayer';
  * It sits in a zero-height sticky anchor, so it never shifts layout or scrolls away.
  */
 export const ReadingRuler = memo(function ReadingRuler({
-  root, locator, doc, docInstance, scale, rotation, ruler, touch, withLamp, layoutKey,
+  root, locator, doc, docInstance, pages, scale, rotation, ruler, touch, withLamp, layoutKey,
 }: {
   root: RefObject<HTMLElement | null>;
   locator: PageLocator;
   doc: PDFDocumentProxy;
   docInstance: number;
+  /** Page geometry, for each page's intrinsic /Rotate. */
+  pages: PageGeometry[];
   scale: number;
   rotation: number;
   ruler: RulerPreferences;
@@ -31,6 +34,8 @@ export const ReadingRuler = memo(function ReadingRuler({
 }) {
   const { t } = useI18n();
   const band = useRef<HTMLDivElement>(null);
+  /** Bumped on unmount and document change so late extractions never measure a gone or different document. */
+  const generation = useRef(0);
   const { rulerRatio } = useAmbienceRuntime();
   const pointerY = useRef<number | undefined>(undefined);
   const [linePitch, setLinePitch] = useState<number>();
@@ -53,10 +58,15 @@ export const ReadingRuler = memo(function ReadingRuler({
     const offset = centerOffset();
     const located = locatePage(locator, offset, {});
     if (!located) return;
-    const sideways = (rotation % 180 + 180) % 180 !== 0;
+    // Intrinsic /Rotate plus the viewer rotation decides whether text lines run sideways on screen.
+    const turn = (pages[located.page - 1]?.rotation ?? 0) + rotation;
+    const sideways = (turn % 180 + 180) % 180 !== 0;
     const layout = peekPageLayout(doc, docInstance, located.page);
     if (!layout) {
-      void loadPageLayout(doc, docInstance, located.page, { idle: true }).then(() => measure()).catch(() => undefined);
+      const requested = generation.current;
+      void loadPageLayout(doc, docInstance, located.page, { idle: true }).then(() => {
+        if (generation.current === requested) measure();
+      }).catch(() => undefined);
       return;
     }
     // Pitch is measured on the unrotated page; sideways pages fall back to the em estimate.
@@ -64,6 +74,12 @@ export const ReadingRuler = memo(function ReadingRuler({
   });
 
   useLayoutEffect(() => place());
+
+  useLayoutEffect(() => {
+    // A previous document's line pitch must not linger while this one is extracted.
+    setLinePitch(undefined);
+    return () => { generation.current++; };
+  }, [docInstance]);
 
   useEffect(() => {
     const node = root.current;

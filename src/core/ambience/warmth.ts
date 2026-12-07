@@ -25,8 +25,9 @@ export function warmthAt(date: Date, settings: WarmthPreferences): number {
   if (night === 0) return 0;
   const now = date.getHours() * 60 + date.getMinutes() + date.getSeconds() / 60;
   const position = wrap(now - (settings.startMinutes - WARMTH_RAMP_MINUTES / 2));
-  if (position >= night + WARMTH_RAMP_MINUTES) return 0;
-  const rise = clamp01(position / WARMTH_RAMP_MINUTES);
-  const fall = clamp01(1 - (position - night) / WARMTH_RAMP_MINUTES);
-  return strength * Math.min(rise, fall);
+  // One night's envelope at `p` minutes after its rise began.
+  const envelope = (p: number) => p >= night + WARMTH_RAMP_MINUTES ? 0
+    : Math.min(clamp01(p / WARMTH_RAMP_MINUTES), clamp01(1 - (p - night) / WARMTH_RAMP_MINUTES));
+  // With less than two hours off, last night's fall overlaps tonight's rise; the brighter of the two keeps it continuous.
+  return strength * Math.max(envelope(position), envelope(position + MINUTES_PER_DAY));
 }

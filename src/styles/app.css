@@ -1972,14 +1972,22 @@ html[data-view-transition="theme"]::view-transition-new(root) {
 .popover-panel button.ambience-toggle[aria-pressed="true"]:not(:hover) { background: none; }
 
 /* ── Phase 12: focus and atmosphere. Every layer is an overlay or pure CSS; none redraws a page canvas. ── */
-.page-stack { position: relative; }
+/* The stack fills the pane so the lamp shade also covers the desk under short documents; rows stay top-aligned. */
+.page-stack { position: relative; min-height: 100%; align-content: start; }
 
 /* Reading lamp: the element marks the lit paragraph; its pseudo-element carries a hard 200vmax shade outside
-   and a 24px inset feather inside the expanded edge, so the hole has soft edges without a costly blur filter. */
+   and a 24px inset feather inside the expanded edge, so the hole has soft edges without a costly blur filter.
+   The clip box is the page stack itself, so the expanded pseudo-element never adds scrollable overflow. */
+.reading-lamp-clip {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: clip;
+  pointer-events: none;
+}
 .reading-lamp {
   --lamp-shade: 24 20 14;
   position: absolute;
-  z-index: 5;
   pointer-events: none;
   transition: top var(--motion-base) var(--ease-out-soft), left var(--motion-base) var(--ease-out-soft),
     width var(--motion-base) var(--ease-out-soft), height var(--motion-base) var(--ease-out-soft);
@@ -1988,7 +1996,8 @@ html[data-view-transition="theme"]::view-transition-new(root) {
   content: "";
   position: absolute;
   inset: -24px;
-  border-radius: 6px;
+  /* 18px outer radius leaves the feathered hole with soft ~6px corners. */
+  border-radius: 18px;
   box-shadow: 0 0 0 200vmax rgb(var(--lamp-shade) / var(--lamp-dim)),
     inset 0 0 24px 12px rgb(var(--lamp-shade) / var(--lamp-dim));
   transition: box-shadow var(--motion-base) ease;
@@ -1996,11 +2005,13 @@ html[data-view-transition="theme"]::view-transition-new(root) {
 .reading-lamp[data-band]::before { inset: -24px 0; border-radius: 0; }
 .app-shell[data-theme="dark"] .reading-lamp { --lamp-shade: 0 0 0; }
 /* With a split workspace only the active window is lit; the others step back at half the shade. */
+/* z-index 10 sits above every pane overlay (glosses 2, markers 3, ribbons and chapter cards 4, lamp 5, ruler 6),
+   which share the pane's stacking context because .reader-scroll does not create one. */
 .app-shell[data-lamp] .window-pane:not([data-active])::before {
   content: "";
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 10;
   pointer-events: none;
   background: rgb(24 20 14 / var(--lamp-pane-dim));
 }
@@ -2066,7 +2077,8 @@ html[data-view-transition="theme"]::view-transition-new(root) {
   opacity: calc(var(--paper-warmth, 0) * .22);
   transition: opacity var(--warmth-transition, 60s) linear;
 }
-.app-shell[data-warmth][data-theme="dark"] .pdf-canvas-stage::after {
+/* Only inverted night paper is dark under the layer; white and dim dark-theme paper keep the multiply tint. */
+.app-shell[data-warmth] .reader-scroll[data-paper="night"] .pdf-canvas-stage::after {
   mix-blend-mode: soft-light;
   opacity: calc(var(--paper-warmth, 0) * .11);
 }

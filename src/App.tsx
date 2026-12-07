@@ -191,18 +191,29 @@ function Workspace() {
     if (!node) return;
     if (warmthSchedule === 'off') {
       node.style.removeProperty('--paper-warmth');
+      node.style.removeProperty('--warmth-transition');
       return;
     }
     const settings = { schedule: warmthSchedule, strength: warmthStrength, startMinutes, endMinutes };
     const apply = () => node.style.setProperty('--paper-warmth', warmthAt(new Date(), settings).toFixed(3));
-    // A settings change shows at once; the scheduled minute ticks glide over a full minute.
-    node.style.setProperty('--warmth-transition', '600ms');
-    apply();
-    const settle = window.setTimeout(() => node.style.setProperty('--warmth-transition', `${WARMTH_TICK_MS}ms`), 700);
+    let settle: number | undefined;
+    // A settings change, or coming back after sleep, shows at once; minute ticks glide over a full minute.
+    const applyNow = () => {
+      node.style.setProperty('--warmth-transition', '600ms');
+      apply();
+      window.clearTimeout(settle);
+      settle = window.setTimeout(() => node.style.setProperty('--warmth-transition', `${WARMTH_TICK_MS}ms`), 700);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') applyNow();
+    };
+    applyNow();
     const tick = window.setInterval(apply, WARMTH_TICK_MS);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.clearTimeout(settle);
       window.clearInterval(tick);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [warmthSchedule, warmthStrength, startMinutes, endMinutes]);
   useEffect(() => {

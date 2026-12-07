@@ -8,7 +8,9 @@ import { useAnnotationActions } from '../../store/useAnnotationStore';
 import { useOptionalTranslationActions } from '../../store/useTranslationStore';
 import type { LampMode, NormalizedRect } from '../../types';
 import { READING_LINE_RATIO } from './geometry';
-import { bandBox, LAMP_SETTLE_MS, paragraphBox, pickLampParagraph, POPOVER_DIM_FACTOR } from './lampTarget';
+import {
+  bandBox, LAMP_SETTLE_MS, paragraphBox, pickLampParagraph, POPOVER_DIM_FACTOR, sameColumn,
+} from './lampTarget';
 import type { LampBox } from './lampTarget';
 
 export interface PageLocator {
@@ -84,32 +86,50 @@ export const ReadingLampLayer = memo(function ReadingLampLayer({
   const popoverOpen = usePopoverOpen();
   const followPointer = mode === 'follow-pointer' && hasFinePointer();
 
-  const compute = useEffectEvent((usePointer: boolean) => {
+  /** Bumped on unmount and on document change, so extractions that finish late never touch a gone or stale lamp. */
+  const generation = useRef(0);
+
+  /** Paragraph rectangles on a page in display coordinates, or undefined while the page is still being extracted. */
+  const paragraphsOn = (page: number) => {
+    const layout = peekPageLayout(doc, docInstance, page);
+    const effectiveRotation = (pages[page - 1]?.rotation ?? 0) + rotation;
+    return layout?.paragraphs.map(({ rect }) => denormalizeRect(rect, effectiveRotation));
+  };
+
+  /**
+   * `pointer` (a mouse move) and `refresh` (an extraction finished) keep the last paragraph when the pointer is off
+   * the pages. `settle` (scrolling stopped, layout changed) falls back to the reading line instead, so the lamp is
+   * never stranded on a page that has scrolled away. Mode and pointer are read fresh on every call.
+   */
+  const compute = useEffectEvent((reason: 'pointer' | 'refresh' | 'settle') => {
     const node = root.current;
     const stackNode = stack.current;
     if (!node || !stackNode || !node.clientHeight) return;
     const rootRect = node.getBoundingClientRect();
-    const at = usePointer ? pointer.current : undefined;
-    const clientY = at ? at.y : rootRect.top + node.clientHeight * READING_LINE_RATIO;
-    const located = locatePage(locator, clientY - rootRect.top, {
-      pointerX: at?.x, pointerY: at?.y, preferred: last.current?.page,
-    });
-    // The pointer left the pages: keep lighting the last paragraph.
+    const locate = (at: { x: number; y: number } | undefined) => {
+      const clientY = at ? at.y : rootRect.top + node.clientHeight * READING_LINE_RATIO;
+      const found = locatePage(locator, clientY - rootRect.top, {
+        pointerX: at?.x, pointerY: at?.y, preferred: last.current?.page,
+      });
+      return found && { ...found, at, clientY };
+    };
+    let located = locate(followPointer ? pointer.current : undefined);
+    if (!located && followPointer && pointer.current && reason === 'settle') located = locate(undefined);
     if (!located) return;
-    const { page, rect } = located;
+    const { page, rect, at, clientY } = located;
     const stackRect = stackNode.getBoundingClientRect();
     const pageBox = { left: rect.left - stackRect.left, top: rect.top - stackRect.top, width: rect.width, height: rect.height };
-    const layout = peekPageLayout(doc, docInstance, page);
-    if (!layout) {
-      void loadPageLayout(doc, docInstance, page, { idle: true })
-        .then(() => compute(usePointer)).catch(() => undefined);
+    const rects = paragraphsOn(page);
+    if (!rects) {
+      const requested = generation.current;
+      void loadPageLayout(doc, docInstance, page, { idle: true }).then(() => {
+        if (generation.current === requested) compute('refresh');
+      }).catch(() => undefined);
     }
-    const effectiveRotation = (pages[page - 1]?.rotation ?? 0) + rotation;
-    const rects = layout?.paragraphs.map(({ rect: paragraph }) => denormalizeRect(paragraph, effectiveRotation)) ?? [];
     const y = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
     const x = at ? (at.x - rect.left) / rect.width : undefined;
     const column = last.current?.page === page ? last.current.rect : undefined;
-    const paragraph = pickLampParagraph(rects, y, { x, column });
+    const paragraph = pickLampParagraph(rects ?? [], y, { x, column });
     const box = paragraph ? paragraphBox(pageBox, paragraph) : bandBox(pageBox, clientY - stackRect.top, node.clientHeight);
     last.current = { page, rect: paragraph };
     setTarget((previous) => previous && previous.page === page && previous.band === !paragraph
@@ -118,9 +138,24 @@ export const ReadingLampLayer = memo(function ReadingLampLayer({
       ? previous : { ...box, page, band: !paragraph });
   });
 
+  /** In follow-scroll mode a click or tap on a column makes it the lit column at the reading line. */
+  const chooseColumn = useEffectEvent((clientX: number, clientY: number) => {
+    const node = root.current;
+    if (!node) return;
+    const located = locatePage(locator, clientY - node.getBoundingClientRect().top, { pointerX: clientX, pointerY: clientY });
+    const rects = located && paragraphsOn(located.page);
+    if (!located || !rects) return;
+    const { page, rect } = located;
+    const paragraph = pickLampParagraph(rects, (clientY - rect.top) / rect.height, { x: (clientX - rect.left) / rect.width });
+    if (!paragraph || (last.current?.page === page && last.current.rect && sameColumn(last.current.rect, paragraph))) return;
+    last.current = { page, rect: paragraph };
+    compute('settle');
+  });
+
   useLayoutEffect(() => {
     last.current = undefined;
     setTarget(null);
+    return () => { generation.current++; };
   }, [docInstance]);
 
   useEffect(() => {
@@ -128,37 +163,50 @@ export const ReadingLampLayer = memo(function ReadingLampLayer({
     if (!node) return;
     let settle: number | undefined;
     let frame: number | undefined;
-    const recompute = () => compute(followPointer && pointer.current !== undefined);
     const scheduleSettle = () => {
       window.clearTimeout(settle);
-      settle = window.setTimeout(recompute, LAMP_SETTLE_MS);
+      settle = window.setTimeout(() => compute('settle'), LAMP_SETTLE_MS);
     };
     function onPointerMove(event: PointerEvent) {
       if (event.pointerType !== 'mouse' && event.pointerType !== 'pen') return;
       pointer.current = { x: event.clientX, y: event.clientY };
       frame ??= requestAnimationFrame(() => {
         frame = undefined;
-        compute(true);
+        compute('pointer');
       });
+    }
+    function onPointerLeave() {
+      pointer.current = undefined;
+    }
+    function onPointerDown(event: PointerEvent) {
+      if (event.button === 0) chooseColumn(event.clientX, event.clientY);
     }
     frame = requestAnimationFrame(() => {
       frame = undefined;
-      recompute();
+      compute('settle');
     });
     node.addEventListener('scroll', scheduleSettle, { passive: true });
-    if (followPointer) node.addEventListener('pointermove', onPointerMove, { passive: true });
+    if (followPointer) {
+      node.addEventListener('pointermove', onPointerMove, { passive: true });
+      node.addEventListener('pointerleave', onPointerLeave, { passive: true });
+    } else node.addEventListener('pointerdown', onPointerDown, { passive: true });
     return () => {
       window.clearTimeout(settle);
       if (frame !== undefined) cancelAnimationFrame(frame);
       node.removeEventListener('scroll', scheduleSettle);
       node.removeEventListener('pointermove', onPointerMove);
+      node.removeEventListener('pointerleave', onPointerLeave);
+      node.removeEventListener('pointerdown', onPointerDown);
     };
   }, [root, followPointer, layoutKey, docInstance]);
 
   if (!target) return null;
   const shade = popoverOpen ? dim * POPOVER_DIM_FACTOR : dim;
-  return <div className="reading-lamp" aria-hidden="true" data-lamp-page={target.page} data-band={target.band || undefined}
-    style={{
-      left: target.left, top: target.top, width: target.width, height: target.height, '--lamp-dim': shade,
-    } as CSSProperties} />;
+  // The clip box matches the page stack, so the feathered edge can never grow the pane's scrollable area.
+  return <div className="reading-lamp-clip" aria-hidden="true">
+    <div className="reading-lamp" aria-hidden="true" data-lamp-page={target.page} data-band={target.band || undefined}
+      style={{
+        left: target.left, top: target.top, width: target.width, height: target.height, '--lamp-dim': shade,
+      } as CSSProperties} />
+  </div>;
 });

@@ -7,8 +7,10 @@ import { useVocabStore } from '../../store/useVocabStore';
 import type { NormalizedRect } from '../../types';
 import { rectStyle } from './overlayPosition';
 
-const LONG_PRESS_MS = 450;
-const PEEK_LINGER_MS = 1200;
+export const LONG_PRESS_MS = 450;
+export const PEEK_LINGER_MS = 1200;
+/** A finger that moves further than this before the long press completes is scrolling, not pressing. */
+export const LONG_PRESS_SLOP_PX = 8;
 
 function glossLabel(text: string) {
   const characters = Array.from(text.trim().split(/\r?\n/, 1)[0]);
@@ -89,6 +91,7 @@ export const GlossLayer = memo(function GlossLayer({ documentId, pageNumber, rot
     }
     let pressTimer: ReturnType<typeof setTimeout> | undefined;
     let lingerTimer: ReturnType<typeof setTimeout> | undefined;
+    let pressStart: { x: number; y: number } | undefined;
     const hitTest = (clientX: number, clientY: number) => {
       const box = page.getBoundingClientRect();
       if (!box.width || !box.height) return undefined;
@@ -97,17 +100,30 @@ export const GlossLayer = memo(function GlossLayer({ documentId, pageNumber, rot
       return hidden.find(({ rect }) => contains(rect, x, y))?.entry.id;
     };
     const onMove = (event: PointerEvent) => {
-      if (event.pointerType === 'mouse') setPeek(hitTest(event.clientX, event.clientY));
+      if (event.pointerType === 'mouse') {
+        setPeek(hitTest(event.clientX, event.clientY));
+      } else if (pressStart && Math.hypot(event.clientX - pressStart.x, event.clientY - pressStart.y) > LONG_PRESS_SLOP_PX) {
+        // The finger is scrolling the page: this is not a long press.
+        clearTimeout(pressTimer);
+        pressStart = undefined;
+      }
     };
     const onDown = (event: PointerEvent) => {
       if (event.pointerType === 'mouse') return;
       clearTimeout(pressTimer);
       clearTimeout(lingerTimer);
       const { clientX, clientY } = event;
-      pressTimer = setTimeout(() => setPeek(hitTest(clientX, clientY)), LONG_PRESS_MS);
+      pressStart = { x: clientX, y: clientY };
+      pressTimer = setTimeout(() => {
+        pressStart = undefined;
+        setPeek(hitTest(clientX, clientY));
+      }, LONG_PRESS_MS);
     };
-    const onUp = () => {
+    const onUp = (event: PointerEvent) => {
+      // A mouse click on a hovered word keeps its peek; only touch and pen peeks linger and fade.
+      if (event.pointerType === 'mouse') return;
       clearTimeout(pressTimer);
+      pressStart = undefined;
       lingerTimer = setTimeout(() => setPeek(undefined), PEEK_LINGER_MS);
     };
     const onLeave = () => setPeek(undefined);

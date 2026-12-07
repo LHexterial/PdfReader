@@ -1209,7 +1209,7 @@ export const PdfViewer = memo(function PdfViewer({
         {resumeMarker && <span role="status">{t('progress.resumedHere', { page: resumeMarker.page })}</span>}
       </div>
       {focusLayers && ruler.enabled && <ReadingRuler root={root} locator={pageLocator} doc={opened.pdfDoc}
-        docInstance={opened.instance} scale={scale} rotation={rotation} ruler={ruler} touch={compactTouchUi}
+        docInstance={opened.instance} pages={opened.pages} scale={scale} rotation={rotation} ruler={ruler} touch={compactTouchUi}
         withLamp={lampMode !== 'off'} layoutKey={ambienceLayoutKey} />}
       <div
         className="page-stack"

@@ -152,6 +152,18 @@ describe('Alt+W window chords', () => {
     expect(secondKey(pressed)).toEqual({ command });
   });
 
+  it('keeps L and Shift+L for the lamp and ruler without colliding with Alt+W, L', () => {
+    expect(key('l')).toEqual({ command: 'toggle-lamp' });
+    expect(key('L', { shiftKey: true })).toEqual({ command: 'toggle-ruler' });
+    for (const modifiers of [{ repeat: true }, { ctrlKey: true }, { metaKey: true }, { altKey: true }]) {
+      expect(key('l', modifiers)).toBeUndefined();
+    }
+    expect(key('L', { shiftKey: true, repeat: true })).toBeUndefined();
+    expect(key('w', { altKey: true })).toEqual({ command: 'window-prefix' });
+    expect(secondKey('l')).toEqual({ command: 'window-right' });
+    expect(secondKey('L', { shiftKey: true })).toBeUndefined();
+  });
+
   it('cycles in both directions, including on a second Alt+W press', () => {
     expect(key('w', { altKey: true })).toEqual({ command: 'window-prefix' });
     expect(secondKey('w', { altKey: true })).toEqual({ command: 'window-next' });

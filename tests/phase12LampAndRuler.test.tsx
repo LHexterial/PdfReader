@@ -1,18 +1,22 @@
 // @vitest-environment jsdom
 
 import 'fake-indexeddb/auto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useMemo, useRef } from 'react';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
 import { INACTIVE_PANE_DIM_FACTOR, LAMP_PADDING, LAMP_SETTLE_MS, POPOVER_DIM_FACTOR } from '../src/components/viewer/lampTarget';
 import { READING_LINE_RATIO } from '../src/components/viewer/geometry';
-import { clearParagraphCache } from '../src/core/pdf/paragraphCache';
+import { ReadingRuler } from '../src/components/viewer/ReadingRuler';
+import { clearParagraphCache, peekPageLayout } from '../src/core/pdf/paragraphCache';
 import { PAGE_GAP, STAGE_INSET } from '../src/core/pdf/zoom';
 import { getDatabase, readerStorage } from '../src/core/storage/db';
 import { resetAmbienceRuntimeForTests } from '../src/store/ambienceRuntime';
 import { DEFAULT_AMBIENCE, DEFAULT_PREFERENCES } from '../src/store/readerState';
 import type { ResolvedAmbience } from '../src/types';
-import { getReaderShortcut } from '../src/utils/shortcuts';
 
 const pageRender = vi.hoisted(() => vi.fn(() => ({ promise: Promise.resolve(), cancel() {} })));
 
@@ -29,6 +33,9 @@ const textItems = vi.hoisted(() => {
   ];
 });
 
+/** Lets a test hold page text extraction open, and records which pages were extracted. */
+const textGate = vi.hoisted(() => ({ wait: undefined as Promise<void> | undefined, calls: [] as number[] }));
+
 vi.mock('../src/core/pdf/loadPdf', () => ({
   loadPdf: () => ({
     promise: Promise.resolve({
@@ -44,7 +51,11 @@ vi.mock('../src/core/pdf/loadPdf', () => ({
         render: pageRender,
         streamTextContent: () => new ReadableStream(),
         // Page 2 is a scanned page without a text layer.
-        getTextContent: async () => ({ items: pageNumber === 2 ? [] : textItems }),
+        getTextContent: async () => {
+          textGate.calls.push(pageNumber);
+          await textGate.wait;
+          return { items: pageNumber === 2 ? [] : textItems };
+        },
         getAnnotations: async () => [],
       }),
     }),
@@ -89,6 +100,8 @@ function scrollTo(top: number) {
 }
 
 beforeEach(async () => {
+  textGate.wait = undefined;
+  textGate.calls.length = 0;
   localStorage.clear();
   clearParagraphCache();
   resetAmbienceRuntimeForTests();
@@ -131,22 +144,6 @@ afterEach(() => {
   Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo');
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-});
-
-describe('lamp and ruler shortcuts', () => {
-  const key = (pressed: string, init: KeyboardEventInit = {}, windowPrefix = false) =>
-    getReaderShortcut(new KeyboardEvent('keydown', { key: pressed, bubbles: true, cancelable: true, ...init }), windowPrefix);
-
-  it('maps L and Shift+L without colliding with the Alt+W, L window chord', () => {
-    expect(key('l')).toEqual({ command: 'toggle-lamp' });
-    expect(key('L', { shiftKey: true })).toEqual({ command: 'toggle-ruler' });
-    expect(key('l', { repeat: true })).toBeUndefined();
-    expect(key('L', { shiftKey: true, repeat: true })).toBeUndefined();
-    expect(key('l', { ctrlKey: true })).toBeUndefined();
-    expect(key('l', { altKey: true })).toBeUndefined();
-    expect(key('l', {}, true)).toEqual({ command: 'window-right' });
-    expect(key('L', { shiftKey: true }, true)).toBeUndefined();
-  });
 });
 
 describe('reading lamp', () => {
@@ -192,6 +189,82 @@ describe('reading lamp', () => {
     fireEvent.keyDown(activeReader(), { key: 'l' });
     await waitFor(() => expect(lamp()).toBeNull());
     expect(document.querySelector('.app-shell')).not.toHaveAttribute('data-lamp');
+  });
+
+  it('follows the mouse paragraph by paragraph, holds over the margins, and is never stranded after a scroll', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(pointer: fine)', addEventListener() {}, removeEventListener() {},
+    }));
+    await storeAmbience({ lamp: { mode: 'follow-pointer', dim: 0.45 } });
+    render(<App />);
+    await openPdf('Pointer.pdf', 125);
+    fireEvent(activeReader(), new Event('scrollend'));
+    // Before the mouse moves, the lamp starts at the reading line.
+    await waitFor(() => {
+      expect(lamp()).toHaveAttribute('data-lamp-page', '1');
+      expect(lamp()).not.toHaveAttribute('data-band');
+    }, { timeout: 2000 });
+    const pageLeft = () => STAGE_INSET - activeReader().scrollLeft;
+    const at = (x: number, y: number) => ({ left: `${pageLeft() + x - LAMP_PADDING}px`, top: `${y - LAMP_PADDING}px` });
+    const box = () => ({ left: lamp()!.style.left, top: lamp()!.style.top });
+
+    // Right column, second paragraph (x 330, y 290 on the page).
+    fireEvent.pointerMove(activeReader(), { pointerType: 'mouse', clientX: pageLeft() + 400, clientY: STAGE_INSET + 310 });
+    await waitFor(() => expect(box()).toEqual(at(330, STAGE_INSET + 290)));
+    // Left column, opening paragraph.
+    fireEvent.pointerMove(activeReader(), { pointerType: 'mouse', clientX: pageLeft() + 100, clientY: STAGE_INSET + 110 });
+    await waitFor(() => expect(box()).toEqual(at(50, STAGE_INSET + 90)));
+    // Touch moves never steer the lamp.
+    fireEvent.pointerMove(activeReader(), { pointerType: 'touch', clientX: pageLeft() + 400, clientY: STAGE_INSET + 310 });
+    await wait(40);
+    expect(box()).toEqual(at(50, STAGE_INSET + 90));
+
+    // Over the top margin, off every page: the lamp keeps the last paragraph.
+    fireEvent.pointerMove(activeReader(), { pointerType: 'mouse', clientX: 200, clientY: 10 });
+    await wait(40);
+    expect(box()).toEqual(at(50, STAGE_INSET + 90));
+    expect(lamp()).toHaveAttribute('data-lamp-page', '1');
+
+    // Scroll page 1 away while the pointer rests in the gap between pages: once scrolling settles, the lamp falls
+    // back to the reading line (page 2, which has no text, so a band) instead of staying on a page out of view.
+    const scrollTop = STAGE_INSET + 800 - 5;
+    scrollTo(scrollTop);
+    expect(STAGE_INSET + 800 - scrollTop).toBeLessThan(10);
+    expect(STAGE_INSET + 800 + PAGE_GAP - scrollTop).toBeGreaterThan(10);
+    await waitFor(() => {
+      expect(lamp()).toHaveAttribute('data-lamp-page', '2');
+      expect(lamp()).toHaveAttribute('data-band');
+    }, { timeout: 2000 });
+  });
+
+  it('ignores an extraction that finishes after the lamp was switched off, then reuses its cached result', async () => {
+    let release!: () => void;
+    textGate.wait = new Promise((resolve) => { release = resolve; });
+    render(<App />);
+    await openPdf('Late.pdf', 126);
+    fireEvent(activeReader(), new Event('scrollend'));
+    fireEvent.keyDown(activeReader(), { key: 'l' });
+    await waitFor(() => expect(textGate.calls).toContain(1), { timeout: 2000 });
+    // While the page is still being extracted the lamp shows a band at the reading line.
+    expect(lamp()).toHaveAttribute('data-band');
+
+    fireEvent.keyDown(activeReader(), { key: 'l' });
+    await waitFor(() => expect(lamp()).toBeNull());
+    const errors = vi.spyOn(console, 'error');
+    await act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+    expect(lamp()).toBeNull();
+    expect(errors).not.toHaveBeenCalled();
+
+    const extractions = textGate.calls.filter((page) => page === 1).length;
+    fireEvent.keyDown(activeReader(), { key: 'l' });
+    await waitFor(() => {
+      expect(lamp()).not.toHaveAttribute('data-band');
+      expect(lamp()!.style.top).toBe(`${STAGE_INSET + 90 - LAMP_PADDING}px`);
+    }, { timeout: 2000 });
+    expect(textGate.calls.filter((page) => page === 1)).toHaveLength(extractions);
   });
 
   it('shows only in the active window and shades inactive panes at half strength', async () => {
@@ -299,5 +372,106 @@ describe('reading ruler and atmosphere settings', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close reading ambience settings' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Reading ambience' })).toBeNull());
+  });
+});
+
+
+function rulerDoc() {
+  return {
+    getPage: async () => ({
+      rotate: 0,
+      getViewport: () => ({ width: 600, height: 800, userUnit: 1, convertToViewportPoint: (x: number, y: number) => [x, 800 - y] }),
+      getTextContent: async () => ({ items: textItems }),
+    }),
+  } as unknown as PDFDocumentProxy;
+}
+
+function RulerHarness({ doc, pageRotation = 0, touch = false }: { doc: PDFDocumentProxy; pageRotation?: number; touch?: boolean }) {
+  const root = useRef<HTMLDivElement>(null);
+  const page = useRef<HTMLDivElement>(null);
+  const locator = useMemo(() => ({ rowPagesAt: () => [1], getPageElement: () => page.current ?? undefined }), []);
+  return <div className="reader-scroll" ref={root}>
+    <ReadingRuler root={root} locator={locator} doc={doc} docInstance={1} pages={[{ width: 600, height: 800, rotation: pageRotation }]}
+      scale={1} rotation={0} ruler={{ enabled: true, lines: 1, tint: 'neutral' }} touch={touch} withLamp={false} layoutKey="k" />
+    <div data-page-number="1" ref={page} style={{ width: '600px', height: '800px' }} />
+  </div>;
+}
+
+describe('reading ruler on its own', () => {
+  const ruler = () => document.querySelector<HTMLElement>('.reading-ruler')!;
+
+  it('falls back to the 1.6em estimate on a page whose intrinsic /Rotate turns its lines sideways', async () => {
+    const upright = rulerDoc();
+    const { unmount } = render(<RulerHarness doc={upright} />);
+    await waitFor(() => expect(ruler().style.height).toBe('14px'));
+    unmount();
+
+    const turned = rulerDoc();
+    render(<RulerHarness doc={turned} pageRotation={90} />);
+    await waitFor(() => expect(peekPageLayout(turned, 1, 1)?.lineHeight).toBeCloseTo(14 / 800));
+    await wait(20);
+    expect(ruler().style.height).toBe('25.6px');
+  });
+
+  it('moves with its touch handle by dragging and with the arrow keys, reporting its position', async () => {
+    render(<RulerHarness doc={rulerDoc()} touch />);
+    await waitFor(() => expect(ruler().style.height).toBe('14px'));
+    const handle = screen.getByRole('slider', { name: 'Drag reading ruler' });
+    expect(ruler()).not.toHaveAttribute('aria-hidden');
+    expect(handle).toHaveAttribute('aria-valuenow', String(Math.round(READING_LINE_RATIO * 100)));
+    expect(ruler().style.transform).toBe(`translateY(${Math.round(VIEW_HEIGHT * READING_LINE_RATIO - 7)}px)`);
+
+    fireEvent.pointerDown(handle, { pointerId: 3, pointerType: 'touch', clientY: 250 });
+    fireEvent.pointerMove(handle, { pointerId: 3, pointerType: 'touch', clientY: 300 });
+    expect(handle).toHaveAttribute('aria-valuenow', '50');
+    expect(ruler().style.transform).toBe('translateY(293px)');
+    // Another finger does not move it, and the drag is clamped to 8–92% of the pane.
+    fireEvent.pointerMove(handle, { pointerId: 4, pointerType: 'touch', clientY: 100 });
+    expect(handle).toHaveAttribute('aria-valuenow', '50');
+    fireEvent.pointerMove(handle, { pointerId: 3, pointerType: 'touch', clientY: 2000 });
+    expect(handle).toHaveAttribute('aria-valuenow', '92');
+    fireEvent.pointerMove(handle, { pointerId: 3, pointerType: 'touch', clientY: 300 });
+    fireEvent.pointerUp(handle, { pointerId: 3, pointerType: 'touch', clientY: 300 });
+    fireEvent.pointerMove(handle, { pointerId: 3, pointerType: 'touch', clientY: 500 });
+    expect(handle).toHaveAttribute('aria-valuenow', '50');
+
+    fireEvent.keyDown(handle, { key: 'ArrowUp' });
+    expect(handle).toHaveAttribute('aria-valuenow', '48');
+    expect(ruler().style.transform).toBe(`translateY(${Math.round(VIEW_HEIGHT * 0.48 - 7)}px)`);
+    fireEvent.keyDown(handle, { key: 'ArrowDown' });
+    fireEvent.keyDown(handle, { key: 'ArrowDown' });
+    expect(handle).toHaveAttribute('aria-valuenow', '52');
+    expect(ruler().style.transform).toBe(`translateY(${Math.round(VIEW_HEIGHT * 0.52 - 7)}px)`);
+  });
+});
+
+describe('phase 12 overlay CSS', () => {
+  const css = readFileSync(resolve(process.cwd(), 'src/styles/app.css'), 'utf8');
+  const rule = (selector: string) => {
+    const blocks: string[] = [];
+    for (let at = css.indexOf(`${selector} {`); at >= 0; at = css.indexOf(`${selector} {`, at + 1)) {
+      blocks.push(css.slice(at, css.indexOf('}', at)));
+    }
+    expect(blocks, selector).not.toHaveLength(0);
+    return blocks.join('\n');
+  };
+  const zIndex = (selector: string) => Number(/z-index:\s*(\d+)/.exec(rule(selector))?.[1]);
+
+  it('contains the lamp inside the page stack and puts the inactive-pane veil above every in-pane overlay', () => {
+    expect(rule('.page-stack')).toMatch(/position:\s*relative/);
+    const clip = rule('.reading-lamp-clip');
+    for (const declaration of [/position:\s*absolute/, /inset:\s*0/, /overflow:\s*clip/, /pointer-events:\s*none/]) {
+      expect(clip).toMatch(declaration);
+    }
+    expect(rule('.reading-lamp::before')).toMatch(/border-radius:\s*18px/);
+    const veil = zIndex('.app-shell[data-lamp] .window-pane:not([data-active])::before');
+    expect(veil).toBeGreaterThan(zIndex('.reading-lamp-clip'));
+    expect(veil).toBeGreaterThan(zIndex('.reading-ruler-anchor'));
+    expect(rule('.app-shell[data-lamp] .window-pane:not([data-active])::before')).toMatch(/pointer-events:\s*none/);
+  });
+
+  it('keys night-paper warmth on the pane paper, not the app theme', () => {
+    expect(rule('.app-shell[data-warmth] .reader-scroll[data-paper="night"] .pdf-canvas-stage::after')).toMatch(/soft-light/);
+    expect(css).not.toMatch(/data-theme="dark"\][^{]*pdf-canvas-stage::after/);
   });
 });
