@@ -4,7 +4,7 @@
 
 Phase 12 按 [Phase 12 计划](../plans/12-phase12-focus-atmosphere.md) 交付“专注与氛围”：阅读台灯、阅读标尺、傍晚暖光、纸张纹理与纵深、渐隐注音、专注模式联动以及按需加载的 `AmbienceSettingsPanel`。功能提交 `a8b57b0` 经架构审查后，针对 4 项主要问题（M1–M4）与若干次要问题完成整改并补充回归测试。贯穿始终的约束：
 
-- 所有图层均为纯覆盖层或纯 CSS，**零 `PdfPage` Canvas 重绘**（集成测试在切换全部氛围开关前后断言 `page.render` 调用次数不变）；
+- 所有图层均为纯覆盖层或纯 CSS，**零 `PdfPage` Canvas 重绘**（集成测试统计实际页面画布的绘制调用）；
 - `AmbienceSettingsPanel` 保持 `lazy()` 代码分割，主入口 `< 500 kB` 且零 Vite 警告；
 - 渐隐注音的曝光计数 `glossExposure` 只存本机 `settings['glossExposure']`，不进入备份与同步快照；
 - 不改动 `android-port/` 与 `.gitignore`。
@@ -15,7 +15,7 @@ Phase 12 按 [Phase 12 计划](../plans/12-phase12-focus-atmosphere.md) 交付�
    - `AmbiencePreferences` 新增可选 `lamp` / `ruler` / `warmth` / `paperTexture` / `fadingGloss` / `focusPreset`，`sanitizeAmbience` 逐字段清洗并钳制取值范围（台灯暗度 `0.25–0.7`、标尺 1–3 行、暖光强度 `0–1`；时刻须为 `0–1439` 的整数分钟，否则回退默认值），Phase 11 旧快照零迁移；`resolveAmbience` 返回填满默认值的 `ResolvedAmbience`；
    - 专注模式的临时台灯覆盖（`lampOverride`）与触屏标尺位置（`rulerRatio`，钳制在 8%–92%）属于运行时状态，不写入偏好；最近一次非 `off` 的台灯模式记在 `localStorage['lexipdf-last-lamp-mode']`，供 `L` 键与专注预设恢复。
 2. **共享段落缓存 (`src/core/pdf/extractParagraphs.ts`, `src/core/pdf/paragraphCache.ts`)**：`extractPageLayout` 一次返回段落矩形与基线间距中位数（`lineHeight`，相对页高，上限 0.2）；台灯、标尺与双语面板共用 24 页 LRU 缓存，以 `WeakMap` 文档 id + 打开实例号为键，滚动或缩放期间的 `idle` 请求延后执行，即时请求可提前启动已排队的提取。
-3. **阅读台灯 (`ReadingLampLayer.tsx`, `lampTarget.ts`)**：单个元素以 `200vmax` 外扩 `box-shadow` 压暗段落以外区域，伪元素内侧 24px 羽化，不使用 `blur` 滤镜；元素位于 `.page-stack` 内随页面滚动，`follow-scroll` 在滚动停止 120ms 后按 38% 阅读线重新定位，`follow-pointer` 在精确指针设备上逐帧跟随鼠标；双栏页面一次只照亮一栏；无文字层的扫描页退化为 22% 视口高的横带；浮层（选区气泡、批注弹层）打开时暗度降至 40%；分屏时只有活动窗格亮灯，其余窗格以半强度整体遮罩。
+3. **阅读台灯 (`ReadingLampLayer.tsx`, `lampTarget.ts`, `app.css`)**：4 块零模糊纯色遮罩板（上/下/左/右）覆盖外围视口，仅在紧贴段落/图表的小型 `.reading-lamp-hole` 内绘制 24px 羽化阴影（去除 `200vmax` 巨型模糊 `box-shadow` 并加 `contain: layout style`），避免移动与滚动时的整屏阴影重光栅化；元素位于 `.page-stack` 的 `.reading-lamp-clip` 内随页面滚动，`follow-scroll` 在滚动停止 120ms 后按 38% 阅读线重新定位，`follow-pointer` 在精确指针设备上逐帧跟随鼠标并带栏缝/空隙迟滞与 2D 最近块选择（不再弹回左栏）；页缝滚动停稳时若当前亮页仍清晰可见则保持不瞬移；无段落和图表的页面退化为 22% 视口高的横带；浮层（选区气泡、批注弹层）打开时暗度降至 40%；分屏时只有活动窗格亮灯，其余窗格以半强度整体遮罩。
 4. **阅读标尺 (`ReadingRuler.tsx`)**：零高度 sticky 锚点内的半透明横带，高度 = 行距 × 行数（无法测得时退回 `1.6em × scale`），鼠标移动只改写 `transform`；触屏时提供可拖动、可键盘操作的 `role="slider"` 手柄。
 5. **傍晚暖光 (`src/core/ambience/warmth.ts`, `src/App.tsx`)**：`warmthAt(date, settings)` 在开始/结束时刻各 ±60 分钟线性过渡，可跨午夜；`App` 每分钟把 `--paper-warmth` 写到 `.app-shell`，由 `.pdf-canvas-stage::after` 的 `multiply` 叠加层着色（夜间反色纸改用 `soft-light`）。
 6. **纸张纹理与纵深**：仅在浅色/棕褐纸面、非低性能触屏设备上为 `.pdf-page::after` 叠加纹理；当前阅读页通过 `PdfViewer` 的 `track` 直接写 DOM 属性 `data-reading-page` 加深阴影，不触发 React 重渲染。
@@ -45,6 +45,12 @@ Phase 12 按 [Phase 12 计划](../plans/12-phase12-focus-atmosphere.md) 交付�
 - **台灯圆角**：伪元素外圆角 6px → 18px，内侧羽化后照亮区域约呈 6px 柔和圆角。
 - **`follow-scroll` 选栏**：在阅读模式下左键点击/轻触另一栏，即把该栏设为阅读线上的照亮栏。
 
+### 1.4 图表探测与零页面绘制
+
+- `pageFigures.ts` 以 1×1 临时画布调用 PDF.js 6.5.438 的 `page.render` 并优先传入 `canvasContext`（直接绕开共享 `rendererWorker` 排队与 IPC 拷贝），沿用页面最近一次位图渲染的批注模式并按 `WeakMap<PDFPageProxy, PageFigureDrawings>` 缓存结果（LRU 淘汰后亦不重跑探测）。相同显示意图已有缓存时，PDF.js 会复用 `intentState.operatorList`，无需重新解析页面或解码图像。`operationsFilter` 捕获主线程上的 `fnArray` 与 `argsArray`，对每条指令返回 `false`，页面绘制指令全部跳过。探测不启用记录功能，`recordedBBoxes` 和 `imageCoordinates` 保持原有状态。
+- 同步遍历算子时，以未旋转视口的仿射矩阵为起点，用轴对齐包围盒模拟路径、裁剪、透明组与嵌套 Form XObject。注释外观和软遮罩排除，图像、有效路径和着色分别计入图形几何。普通页面保留单个图元，超过 320 条后按 32×32 网格合并，保留每格精确外边界及路径权重。局部裁剪以包围盒近似，提取器不读取 PDF 可选内容图层的可见性设置。
+- `paragraphCache.ts` 独立缓存每页的几何与文本，滚动和缩放期间延后探测。`ReadingLampLayer` 根据英文、中文图注及图形尺寸、权重筛选图表，合并相邻的位图与矢量图元。图内标签随图点亮，图外相邻图注保留独立灯框。整页背景、细线及大面积纯轮廓文字页面使用段落或 22% 横带回退。
+
 ---
 
 ## 2. 与计划的偏差说明
@@ -61,17 +67,19 @@ Phase 12 按 [Phase 12 计划](../plans/12-phase12-focus-atmosphere.md) 交付�
 ## 3. 自动化验证与人工待验项
 
 - `npm run typecheck`（`tsc --noEmit`）：零错误
-- `npm run test`：**55 个测试文件、585 项测试全部通过**。Phase 12 共 33 项：
-  - `phase12AmbienceEngine` 14 项：暖光跨午夜/短窗口/`always`/`off` 及 **19:00 → 18:30 全天逐分钟连续性（18:00 无跳变）**；曝光同日去重、查词写入当日 0 计数标记并抑制同日计数、旧标记清理；**加载中与加载后对未知词查词均零 IndexedDB 写入**、重复查词零写入、真实变更防抖后只写一次；备份不含曝光数据；偏好清洗与备份往返；段落缓存共享/LRU/滚动期延后；台灯选段与标尺尺寸
-  - `phase12LampAndRuler` 10 项：`follow-scroll` 停稳重定位与扫描页横带；**`follow-pointer` 端到端（逐段跟随、触屏不驱动、页边距保留、指针停在页间空隙时滚动后退回阅读线）**；**提取未完成时关闭台灯，迟到结果不影响已卸载图层且被缓存复用（无二次提取）**；分屏只亮活动窗格；浮层让位；标尺/面板/暖光/纹理设置及零 Canvas 重绘；**独立渲染标尺：固有 90° 页面退回 1.6em；触屏手柄拖动、多指隔离、8%–92% 钳制、`ArrowUp/Down` 的 `aria-valuenow` 与 `transform`**；**CSS 断言：台灯裁剪框与圆角、遮罩层级高于台灯与标尺、夜间纸面按 `data-paper` 匹配**
+- `npm run test` 共 **55 个测试文件、598 项测试全部通过**，包含 Phase 6 PWA 构建测试。Phase 12 的四个测试文件共 46 项。
+  - `phase12AmbienceEngine` 共 26 项，覆盖暖光连续性、渐隐注音曝光、偏好与备份、段落和图形缓存、台灯与标尺尺寸。图表测试核对全部 PDF.js 算子编号，覆盖裁剪后的位图条带、成组和重复图像、软遮罩、嵌套 Form、带图注的小型矢量图、混合图表及文本轮廓回退。
+  - `phase12LampAndRuler` 共 11 项，覆盖滚动与指针跟随、扫描页横带、迟到的提取结果、分屏、浮层让位、标尺控件、氛围设置和 CSS。图表集成测试验证灯框覆盖矢量图、图注可单独点亮、每条算子均被滤除、记录选项未传入，以及零 `PdfPage` Canvas 重绘。
   - `phase12FadingGloss` 6 项（新增，`GlossLayer` DOM 集成）：关闭时不追踪；1.5s 完整可见才计数、部分可见或提前离开不计、同日不重复；12 次隐藏且停止追踪；**鼠标悬停透出且点击后保持**；**触屏长按透出与 1.2s 余留、8px 内抖动仍算长按、滑动超过阈值取消**；**查词恢复全不透明且同日曝光不再淡化**
   - `phase12FocusPreset` 3 项：专注预设点亮/恢复台灯（含专注期间按 `L`）
   - `shortcuts` 新增 1 项：`L` / `Shift+L` 映射、重复与修饰键忽略、`Alt+W, L` 仍为 `window-right`
   - 回归测试经变异验证：分别撤销 M2 阅读线回退、M4 鼠标 `pointerup` 忽略与触屏滑动阈值后，对应测试均失败
+- 20,000 点散点图在 Node.js 26.13.1 下预热 5 次后测量 7 次，遍历耗时中位数 **1.21 ms**，输出不超过 1,344 个形状，保留全部点的权重及精确外边界。
+- 使用已安装的 PDF.js 6.5.438 对生成的 Form XObject 与相邻 PNG 进行冒烟验证。预先绘制页面后，探测复用算子表，将二者合为一个图表，页面记录字段保持原有状态。
 - `npm run build`：零错误、零体积警告。与审查提交 `a8b57b0` 对比：
-  - 主入口 `index-*.js` **`284.27 kB`（gzip `91.56 kB`）**，原 `283.94 kB`，+0.33 kB，远低于 500 kB 上限
-  - `AmbienceSettingsPanel-*.js` 独立按需分块 **`5.40 kB`（gzip `1.68 kB`）**，不变
-  - `PdfViewer-*.js` `66.08 kB` → `67.27 kB`（+1.19 kB）；`en-*.js` `66.58 kB` → `66.78 kB`（+0.20 kB）
+  - 主入口 `index-*.js` **`285.60 kB`（gzip `92.08 kB`）**，原 `283.94 kB`，+1.66 kB，远低于 500 kB 上限
+  - `AmbienceSettingsPanel-*.js` 独立按需分块 **`5.40 kB`（gzip `1.69 kB`）**，不变
+  - `pageFigures-*.js` 图表探测分块 **`7.55 kB`（gzip `3.29 kB`）**；`PdfViewer-*.js` `66.08 kB` → `68.80 kB`（+2.72 kB）；`en-*.js` `66.58 kB` → `66.78 kB`（+0.20 kB）
 - `git diff --check`：通过
 - **人工浏览器待验项（发布前烟雾检查）**：真实 Chromium 中台灯羽化边缘与 18px 圆角观感、200vmax 阴影在长文档快速滚动时的帧率（Performance 轨迹）、分屏遮罩在暗色主题下的对比度、真实触屏设备上标尺手柄拖动与注音长按/滑动区分、笔记本休眠唤醒后暖光即时刷新，以及 `follow-pointer` 在双栏论文上的跟随手感
 

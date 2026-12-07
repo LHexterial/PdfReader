@@ -7,12 +7,16 @@ import { minutesToTime, timeToMinutes } from '../src/components/layout/AmbienceS
 import {
   bandBox, LAMP_BAND_RATIO, LAMP_PADDING, lampBlocks, paragraphBox, pickLampParagraph, rulerHeight, sameColumn,
 } from '../src/components/viewer/lampTarget';
-import { clearPaneScrolling, markPaneScrolling, resetScrollActivity } from '../src/components/viewer/scrollActivity';
+import { clearPaneScrolling, clearPaneZooming, markPaneScrolling, markPaneZooming, resetScrollActivity } from '../src/components/viewer/scrollActivity';
 import { warmthAt } from '../src/core/ambience/warmth';
 import { extractPageLayout } from '../src/core/pdf/extractParagraphs';
-import { extractPageFigures, FIGURE_PROBE_OPS, FIGURE_PROBE_WIDTH, figureRects } from '../src/core/pdf/pageFigures';
+import {
+  detectPageFigures, extractPageDrawings, extractPageDrawingsFromOperatorList, FIGURE_PROBE_OPS, isCaptionParagraph,
+} from '../src/core/pdf/pageFigures';
 import { renderBitmap } from '../src/core/pdf/render';
-import { clearParagraphCache, loadPageLayout, PARAGRAPH_CACHE_LIMIT, peekPageLayout } from '../src/core/pdf/paragraphCache';
+import {
+  clearParagraphCache, loadPageDrawings, loadPageLayout, PARAGRAPH_CACHE_LIMIT, peekPageDrawings, peekPageLayout,
+} from '../src/core/pdf/paragraphCache';
 import { createWorkspaceBackup, parseWorkspaceBackup } from '../src/core/storage/backup';
 import { getDatabase, readingStatsStorage } from '../src/core/storage/db';
 import {
@@ -318,6 +322,16 @@ describe('lamp targeting and ruler sizing', () => {
     expect(pickLampParagraph(page, 0.13, { column: rightBottom })).toBe(rightTop);
     expect(pickLampParagraph(page, 0.38, { column: rightTop })).toBe(rightBottom);
     expect(pickLampParagraph(page, 0.13, { x: 0.7 })).toBe(rightTop);
+    // Pointer in the center gutter or right margin stays on the right column instead of snapping back to the left column.
+    expect(pickLampParagraph(page, 0.13, { x: 0.52, column: rightTop, current: rightTop })).toBe(rightTop);
+    expect(pickLampParagraph(page, 0.13, { x: 0.96, column: rightTop })).toBe(rightTop);
+    // Grazing whitespace just outside the currently lit block holds it steadily (hysteresis).
+    expect(pickLampParagraph(page, 0.175, { x: 0.7, column: rightTop, current: rightTop })).toBe(rightTop);
+    // Overlapping blocks hold `current` so borders never flicker.
+    const overlapA: NormalizedRect = { x: 0.1, y: 0.2, width: 0.5, height: 0.2 };
+    const overlapB: NormalizedRect = { x: 0.3, y: 0.25, width: 0.4, height: 0.2 };
+    expect(pickLampParagraph([overlapA, overlapB], 0.3, { x: 0.4, current: overlapB })).toBe(overlapB);
+    expect(pickLampParagraph([overlapA, overlapB], 0.3, { current: overlapB })).toBe(overlapB);
     // Between paragraphs the nearest one wins.
     expect(pickLampParagraph(page, 0.3)).toBe(leftBottom);
     expect(pickLampParagraph([], 0.3)).toBeUndefined();
@@ -344,81 +358,240 @@ beforeEach(() => {
 });
 
 describe('figures for the reading lamp', () => {
-  /** PDF.js image coordinates for an axis-aligned image: shared corner, then one corner along each edge. */
-  const image = (x: number, y: number, width: number, height: number) => [x, y + height, x, y, x + width, y + height];
-
-  it('keeps real images, drops icons and page backgrounds, and merges image strips into one figure', () => {
-    const rects = figureRects([
-      ...image(0.1, 0.2, 0.8, 0.1),
-      ...image(0.1, 0.305, 0.8, 0.1), // a second strip of the same picture, 0.005 below
-      ...image(0.5, 0.7, 0.02, 0.02), // an icon
-      ...image(0, 0, 1, 1), // a scanned page or background
-      ...image(0.6, 0.6, 0.3, 0.2),
-    ]);
-    expect(rects).toHaveLength(2);
-    expect(rects[0].x).toBeCloseTo(0.1);
-    expect(rects[0].y).toBeCloseTo(0.2);
-    expect(rects[0].width).toBeCloseTo(0.8);
-    expect(rects[0].height).toBeCloseTo(0.205);
-    expect(rects[1]).toMatchObject({ x: expect.closeTo(0.6), y: expect.closeTo(0.6) });
-    expect(figureRects(null)).toEqual([]);
-    expect(figureRects(image(0.1, 0.1, 0.5, 0)).length).toBe(0);
+  const op = FIGURE_PROBE_OPS;
+  type Operation = [number, unknown[]?];
+  const viewport = { width: 100, height: 100, transform: [1, 0, 0, 1, 0, 0] };
+  const operatorList = (operations: Operation[]) => ({
+    fnArray: operations.map(([code]) => code),
+    argsArray: operations.map(([, args]) => args ?? null),
   });
-
-  it('bounds rotated images and corrects for the probe canvas being rounded to whole pixels', () => {
-    // A square rotated 45° around (0.5, 0.5): corners at (0.5, 0.3), (0.3, 0.5), (0.7, 0.5).
-    const [rotated] = figureRects([0.5, 0.3, 0.3, 0.5, 0.7, 0.5]);
-    expect(rotated.x).toBeCloseTo(0.3);
-    expect(rotated.y).toBeCloseTo(0.3);
-    expect(rotated.width).toBeCloseTo(0.4);
-    expect(rotated.height).toBeCloseTo(0.4);
-    const [scaled] = figureRects(image(0.1, 0.1, 0.5, 0.5), 1, 1.01);
-    expect(scaled.y).toBeCloseTo(0.101);
-    expect(scaled.height).toBeCloseTo(0.505);
-  });
-
-  it('probes with an image-only render on a small offscreen canvas, reusing the page’s annotation mode', async () => {
-    const calls: Array<{ canvas: HTMLCanvasElement; viewport: { width: number; rotation: number }; annotationMode: number;
-      recordImages: boolean; operationsFilter: (index: number, list: { fnArray: number[] }) => boolean }> = [];
-    const page = {
-      imageCoordinates: null as number[] | null,
-      getViewport: ({ scale = 1, rotation = 0 }: { scale?: number; rotation?: number }) => ({ width: 600 * scale, height: 800 * scale, rotation }),
-      render(params: (typeof calls)[number]) {
-        calls.push(params);
-        if (params.recordImages) this.imageCoordinates = image(0.1, 0.25, 0.8, 0.2);
-        return { promise: Promise.resolve(), cancel() {} };
-      },
-    };
-    // The page was last drawn without markup annotations (AnnotationMode.ENABLE_FORMS).
-    void renderBitmap(page as never, document.createElement('canvas'), page.getViewport({ scale: 1 }) as never, 1, true);
-
-    const figures = await extractPageFigures(page as never);
-    expect(figures).toHaveLength(1);
-    expect(figures[0].y).toBeCloseTo(0.25);
-    const probe = calls.at(-1)!;
-    expect(probe.recordImages).toBe(true);
-    expect(probe.annotationMode).toBe(2);
-    expect(probe.viewport.rotation).toBe(0);
-    expect(probe.canvas.isConnected).toBe(false);
-    expect(probe.viewport.width).toBe(FIGURE_PROBE_WIDTH);
-
-    // dependency, save, transform, showText, constructPath, paintImageXObject, beginAnnotation, paintImageXObject,
-    // endAnnotation, paintInlineImageXObject, form begin/end, restore.
-    const fnArray = [1, 10, 12, 44, 91, 85, 80, 85, 81, 86, 74, 75, 11];
-    expect(fnArray.map((_, index) => probe.operationsFilter(index, { fnArray })))
-      .toEqual([true, true, true, false, false, true, false, false, false, true, true, true, true]);
-
-    // Recorded coordinates are reused without another render, and a failed probe lights text only.
-    const renders = calls.length;
-    expect(await extractPageFigures(page as never)).toEqual(figures);
-    expect(calls).toHaveLength(renders);
-    const failing = { ...page, imageCoordinates: null, render: () => ({ promise: Promise.reject(new Error('cancelled')), cancel() {} }) };
-    expect(await extractPageFigures(failing as never)).toEqual([]);
+  const extract = (operations: Operation[], view = viewport) =>
+    extractPageDrawingsFromOperatorList(operatorList(operations), view);
+  const path = (box: number[], paint: number = op.fill): Operation => [op.constructPath, [paint, [], box]];
+  const matrix = (x: number, y: number, width: number, height: number) => [width, 0, 0, height, x, y];
+  const image = (x: number, y: number, width: number, height: number, kind: number = op.paintImageXObject): Operation[] =>
+    [[op.save], [op.transform, matrix(x, y, width, height)], [kind], [op.restore]];
+  const box = (x: number, y: number, width: number, height: number) => ({
+    x: expect.closeTo(x, 8), y: expect.closeTo(y, 8), width: expect.closeTo(width, 8), height: expect.closeTo(height, 8),
   });
 
   it('uses the operator codes of the installed PDF.js', async () => {
     const { OPS } = await import('pdfjs-dist');
     for (const [name, code] of Object.entries(FIGURE_PROBE_OPS)) expect(OPS[name as keyof typeof OPS], name).toBe(code);
+  });
+
+  it('clips raster strips, applies the group matrix only to the clip, and skips annotations and soft masks', () => {
+    const drawings = extract([
+      [op.beginGroup, [{ bbox: [0, 0, 70, 30], matrix: matrix(10, 20, 1, 1) }]],
+      [op.clip], path([15, 0, 95, 90], op.endPath),
+      [op.eoClip], path([0, 23, 95, 80], op.endPath),
+      ...image(0, 19, 90, 14),
+      ...image(0, 34, 90, 20, op.paintInlineImageXObject),
+      [op.beginGroup, [{ smask: {} }]],
+      [op.beginGroup, [{ bbox: [0, 0, 1, 1] }]],
+      [op.paintFormXObjectBegin, [null, [0, 0, 100, 100]]],
+      ...image(15, 25, 45, 15),
+      [op.paintFormXObjectEnd], [op.endGroup], [op.endGroup],
+      [op.endGroup],
+      [op.beginAnnotation], [op.beginAnnotation], ...image(20, 20, 60, 60), [op.endAnnotation], [op.endAnnotation],
+      [op.save], [op.clip], path([110, 110, 120, 120], op.endPath), ...image(0, 0, 100, 100), [op.restore],
+      [op.setFillRGBColor, ['#ffffff']], ...image(10, 60, 50, 25, op.paintImageMaskXObject),
+      [op.setFillRGBColor, ['#000000']], ...image(10, 60, 50, 25, op.paintImageMaskXObject),
+      ...image(70, 75, 2, 2), ...image(0, 0, 100, 100),
+    ]);
+    expect(drawings.forms).toEqual([]);
+    expect(drawings.shapes).toEqual([]);
+    expect(drawings.images).toEqual([
+      box(0.15, 0.23, 0.65, 0.10), box(0.15, 0.34, 0.65, 0.16), box(0.10, 0.60, 0.50, 0.25),
+      box(0.70, 0.75, 0.02, 0.02), box(0, 0, 1, 1),
+    ]);
+    expect(detectPageFigures(drawings)).toEqual([box(0.15, 0.23, 0.65, 0.27), box(0.10, 0.60, 0.50, 0.25)]);
+  });
+
+  it('bounds rotated images and reads the packed group and repeat layouts, including mask skew', () => {
+    const drawings = extract([
+      [op.save], [op.transform, [20, 20, -20, 20, 50, 10]], [op.paintImageXObject], [op.restore],
+      [op.paintImageXObjectRepeat, ['img', 10, 12, new Float32Array([0, 0, 11, 0])]],
+      [op.paintImageMaskXObjectRepeat, [{}, 15, 2, -3, 10, new Float32Array([20, 60])]],
+      [op.paintImageMaskXObjectGroup, [[{ transform: matrix(50, 60, 20, 10) }]]],
+      [op.paintInlineImageXObjectGroup, [{}, [{ transform: matrix(75, 70, 20, 20) }]]],
+      [op.setGState, [[['ca', 0.01]]]], [op.paintImageMaskXObjectGroup, [[{ transform: matrix(1, 1, 50, 50) }]]],
+      [op.paintImageMaskXObjectRepeat, [{}, 10, 0, 0, 10, [0, 0]]],
+    ]);
+    expect(drawings.images).toEqual([
+      box(0.30, 0.10, 0.40, 0.40), box(0, 0, 0.10, 0.12), box(0.11, 0, 0.10, 0.12),
+      box(0.17, 0.60, 0.18, 0.12), box(0.50, 0.60, 0.20, 0.10), box(0.75, 0.70, 0.20, 0.20),
+    ]);
+  });
+
+  it('uses tight, clipped LaTeX Form bounds and rolls up nested paints without counting text', () => {
+    const drawings = extract([
+      [op.paintFormXObjectBegin, [matrix(10, 12, 2, 2), [0, 0, 30, 30]]],
+      path([-5, 2, 12, 6], op.stroke),
+      [op.paintFormXObjectBegin, [matrix(10, 5, 1, 1), [0, 0, 8, 5]]],
+      [op.shadingFill, ['shade']],
+      [op.paintFormXObjectEnd],
+      path([12, 7, 18, 15]),
+      [op.paintFormXObjectEnd],
+      [op.paintFormXObjectBegin, [null, [50, 50, 85, 80]]],
+      [44, [['text only']]],
+      [op.paintFormXObjectEnd],
+    ], { ...viewport, transform: [1, 0, 0, -1, 0, 100] });
+    expect(drawings.forms).toEqual([
+      { rect: box(0.30, 0.68, 0.16, 0.10), paintCount: 1 },
+      { rect: box(0.10, 0.58, 0.36, 0.26), paintCount: 3 },
+    ]);
+    expect(detectPageFigures(drawings)).toEqual([box(0.10, 0.58, 0.36, 0.26)]);
+  });
+
+  it('keeps an inline chart and admits a small captioned chart while discarding white fills and rules', () => {
+    const drawings = extract([
+      [op.setFillRGBColor, ['#fefefe']], path([4, 9, 96, 89]),
+      [op.setFillRGBColor, ['rgb(250, 255, 254)']], path([8, 15, 85, 80], op.eoFill),
+      [op.setFillTransparent], path([12, 12, 89, 85]),
+      [op.setFillRGBColor, ['#ffffff']], [op.setFillColorN, ['pattern']], path([14, 26, 20, 34]),
+      [op.setFillRGBColor, ['#fafaf9']],
+      path([10, 22, 36, 22], op.stroke), path([10, 22, 10, 44], op.closeStroke),
+      path([12, 25, 16, 33]), path([17, 27, 22, 36]), path([23, 28, 31, 39], op.fillStroke),
+      path([0, 4, 100, 4], op.stroke), path([0, 94, 100, 95]), path([60, 43, 90, 43.5]),
+      path([71, 66, 75, 71]), path([75, 66, 79, 71]),
+      [op.save], [op.setGState, [[['ca', 0.01], ['CA', 0]]]],
+      path([3, 3, 95, 80], op.closeFillStroke), [op.restore],
+      [op.setStrokeTransparent], path([3, 3, 95, 80], op.stroke),
+      [op.setStrokeRGBColor, ['#123456']], [op.setFillTransparent],
+      path([31, 36, 36, 44], op.eoFillStroke),
+    ]);
+    expect(drawings.shapes).toHaveLength(12);
+    expect(detectPageFigures(drawings)).toEqual([box(0.10, 0.22, 0.26, 0.22)]);
+    expect(detectPageFigures(drawings, [
+      { text: 'Fig. 2a. Response by group', rect: { x: 0.70, y: 0.73, width: 0.26, height: 0.02 } },
+      { text: 'Table 3. A caption in a different column', rect: { x: 0.10, y: 0.73, width: 0.40, height: 0.02 } },
+    ])).toEqual([box(0.10, 0.22, 0.26, 0.22), box(0.71, 0.66, 0.08, 0.05)]);
+    expect(detectPageFigures(drawings, [
+      { text: 'Fig. 2a. An overlapping label', rect: { x: 0.70, y: 0.69, width: 0.26, height: 0.04 } },
+      { text: 'Fig. 2a. A distant caption', rect: { x: 0.70, y: 0.79, width: 0.26, height: 0.02 } },
+    ])).toEqual([box(0.10, 0.22, 0.26, 0.22)]);
+  });
+
+  it('recognizes English and Chinese caption starts', () => {
+    for (const text of ['Figure 1', 'Fig. 2a', 'Table 3', 'Tbl. 1', 'Chart 2', 'Diagram 1', 'Scheme 1', 'Algorithm 1',
+      '图 1', '表 2', '图一', '表三', '圖十：趨勢']) expect(isCaptionParagraph(text), text).toBe(true);
+    for (const text of ['As shown in Figure 1', 'Fig. sample', 'Table of contents', '图像说明']) {
+      expect(isCaptionParagraph(text), text).toBe(false);
+    }
+  });
+
+  it('merges a heatmap and its vector axes and accepts a small one-paint form with a caption', () => {
+    const drawings = extract([
+      ...image(25, 31, 40, 28),
+      path([20, 25, 20, 65], op.stroke), path([20, 65, 70, 65], op.stroke),
+      path([19, 28, 21, 33], op.stroke), path([66, 64, 68, 66], op.stroke),
+      [op.paintFormXObjectBegin, [null, [80, 12, 90, 18]]],
+      [op.shadingFill, ['shade']], [op.paintFormXObjectEnd],
+    ]);
+    const captions = [{ text: '图一 渐变', rect: { x: 0.79, y: 0.19, width: 0.19, height: 0.04 } }];
+    expect(detectPageFigures(drawings)).toEqual([box(0.19, 0.25, 0.51, 0.41)]);
+    expect(detectPageFigures(drawings, captions)).toEqual([box(0.80, 0.12, 0.10, 0.06), box(0.19, 0.25, 0.51, 0.41)]);
+  });
+
+  it('bounds the 20,000-point scatter walk and preserves its exact outer bounds and weight', () => {
+    const dots = Array.from({ length: 20_000 }, (_, i) => {
+      const x = 10.125 + (i % 200) * 0.25;
+      const y = 20.375 + Math.floor(i / 200) * 0.5;
+      return path([x, y, x + 0.0125, y + 0.025]);
+    });
+    const list = operatorList(dots);
+    const walk = () => extractPageDrawingsFromOperatorList(list, viewport);
+    for (let i = 0; i < 5; i++) walk();
+    const timings = Array.from({ length: 7 }, () => {
+      const start = performance.now();
+      walk();
+      return performance.now() - start;
+    }).sort((a, b) => a - b);
+    const medianMs = timings[3];
+    console.info(`20,000-point scatter operator walk median: ${medianMs.toFixed(2)} ms`);
+    expect(medianMs).toBeLessThan(40);
+    const drawings = walk();
+    expect(drawings.shapes.length).toBeLessThanOrEqual(320 + 32 ** 2);
+    expect(drawings.shapes.reduce((sum, { weight }) => sum + weight, 0)).toBe(dots.length);
+    expect(detectPageFigures(drawings)).toEqual([box(0.10125, 0.20375, 0.497625, 0.49525)]);
+  });
+
+  it('rejects slide backgrounds and frames, and rejects large outlined text clusters on textless pages', () => {
+    const slide = extract([
+      ...image(1, 1, 98, 98), path([0, 0, 100, 100]), path([3, 9, 97, 89], op.stroke),
+      [op.paintFormXObjectBegin, [null, [0, 0, 100, 100]]],
+      path([3, 9, 97, 89], op.stroke), path([3, 9, 97, 10]), path([3, 88, 97, 89]),
+      [op.paintFormXObjectEnd],
+    ]);
+    expect(detectPageFigures(slide)).toEqual([]);
+    const outlines = Array.from({ length: 36 }, (_, i) => {
+      const x = i % 6 * 13 + 9;
+      const y = Math.floor(i / 6) * 13 + 12;
+      return path([x, y, x + 12, y + 12]);
+    });
+    const textless = extract([
+      [op.paintFormXObjectBegin, [null, [0, 0, 100, 100]]], ...outlines, [op.paintFormXObjectEnd],
+    ]);
+    expect(textless.forms).toEqual([{ rect: box(0.09, 0.12, 0.77, 0.77), paintCount: 36 }]);
+    expect(detectPageFigures(textless)).toEqual([]);
+  });
+
+  it('captures the final list in the display annotation mode without recording or painting, and handles probe failures', async () => {
+    const list = operatorList(image(10, 25, 80, 20));
+    const viewport = { width: 100, height: 100, transform: [1, 0, 0, 1, 0, 0] };
+    const render = vi.fn((params: Parameters<Awaited<ReturnType<PDFDocumentProxy['getPage']>>['render']>[0]) => ({
+      promise: Promise.resolve().then(() => {
+        if (params.operationsFilter) {
+          for (const i of list.fnArray.keys()) expect(params.operationsFilter(i, list)).toBe(false);
+        }
+      }),
+    }));
+    const getViewport = vi.fn(() => viewport);
+    const page = { render, getViewport, imageCoordinates: null, recordedBBoxes: null };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    void renderBitmap(page as never, document.createElement('canvas'), viewport as never, 1, true);
+
+    expect(await extractPageDrawings(page as never)).toEqual({ images: [box(0.10, 0.25, 0.80, 0.20)], forms: [], shapes: [] });
+    expect(getViewport).toHaveBeenCalledWith({ scale: 1, rotation: 0 });
+    const probe = render.mock.lastCall![0];
+    expect(probe).toMatchObject({ viewport, annotationMode: 2, canvas: { width: 1, height: 1, isConnected: false } });
+    expect(probe).not.toHaveProperty('recordImages');
+    expect(probe).not.toHaveProperty('recordOperations');
+    expect(page).toMatchObject({ imageCoordinates: null, recordedBBoxes: null });
+    // Repeating on the same PDFPageProxy hits the WeakMap cache without calling page.render again.
+    const callsAfterFirst = render.mock.calls.length;
+    expect(await extractPageDrawings(page as never)).toEqual({ images: [box(0.10, 0.25, 0.80, 0.20)], forms: [], shapes: [] });
+    expect(render.mock.calls.length).toBe(callsAfterFirst);
+    // When Canvas2D context is available (real browsers), canvasContext is passed to bypass rendererWorker contention.
+    const fakeCtx = {} as CanvasRenderingContext2D;
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(fakeCtx);
+    const pageWithCtx = { render, getViewport, imageCoordinates: null, recordedBBoxes: null };
+    expect(await extractPageDrawings(pageWithCtx as never)).toEqual({ images: [box(0.10, 0.25, 0.80, 0.20)], forms: [], shapes: [] });
+    expect(render.mock.lastCall![0]).toMatchObject({ canvasContext: fakeCtx });
+    const empty = { images: [], forms: [], shapes: [] };
+    expect(await extractPageDrawings({ ...page, render: undefined } as never)).toEqual(empty);
+    expect(await extractPageDrawings({ ...page, render: () => ({ promise: Promise.reject(new Error('cancelled')) }) } as never)).toEqual(empty);
+  });
+
+  it('caches drawing geometry separately from text and defers the probe through scrolling and zooming', async () => {
+    vi.useFakeTimers();
+    const render = vi.fn(() => ({ promise: Promise.resolve() }));
+    const doc = { getPage: vi.fn(async () => ({ getViewport: () => viewport, render })) } as unknown as PDFDocumentProxy;
+    markPaneScrolling('drawings-scroll');
+    const first = loadPageDrawings(doc, 1, 1, { idle: true });
+    expect(loadPageDrawings(doc, 1, 1, { idle: true })).toBe(first);
+    await vi.advanceTimersByTimeAsync(40);
+    expect(doc.getPage).not.toHaveBeenCalled();
+    markPaneZooming('drawings-zoom');
+    clearPaneScrolling('drawings-scroll');
+    await vi.advanceTimersByTimeAsync(40);
+    expect(doc.getPage).not.toHaveBeenCalled();
+    clearPaneZooming('drawings-zoom');
+    await vi.runAllTimersAsync();
+    expect(peekPageDrawings(doc, 1, 1)).toBe(await first);
+    expect(peekPageLayout(doc, 1, 1)).toBeUndefined();
+    expect(render).toHaveBeenCalledTimes(1);
   });
 
   it('lights figures as blocks and folds text that sits inside them', () => {

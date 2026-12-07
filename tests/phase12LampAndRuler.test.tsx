@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useMemo, useRef } from 'react';
-import type { PDFDocumentProxy } from 'pdfjs-dist';
+import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
 import { INACTIVE_PANE_DIM_FACTOR, LAMP_PADDING, LAMP_SETTLE_MS, POPOVER_DIM_FACTOR } from '../src/components/viewer/lampTarget';
@@ -18,19 +18,27 @@ import { resetAmbienceRuntimeForTests } from '../src/store/ambienceRuntime';
 import { DEFAULT_AMBIENCE, DEFAULT_PREFERENCES } from '../src/store/readerState';
 import type { ResolvedAmbience } from '../src/types';
 
-interface RenderCall { canvas?: HTMLCanvasElement; recordImages?: boolean; operationsFilter?: unknown }
+type RenderCall = Parameters<PDFPageProxy['render']>[0];
 const pageRender = vi.hoisted(() => vi.fn((_params?: RenderCall) => ({ promise: Promise.resolve(), cancel() {} })));
-/** Page draws only; the lamp's image probe also calls render, but on its own offscreen canvas. */
-const pageDraws = () => pageRender.mock.calls.filter(([params]) => !params?.recordImages);
+/** The lamp probe has a filter and a separate scratch surface. */
+const pageDraws = () => pageRender.mock.calls.filter(([params]) => !params?.operationsFilter);
 
 /**
- * Page 3 carries one embedded image across the gap between its opening and second paragraphs (page y 160–270,
- * x 50–550), with an axis label inside it. PDF.js reports images as three corners normalized to the canvas.
+ * Page 3 carries a vector chart in PDF user space spanning viewport x 50–550 and y 160–270.
+ * It has an axis label inside the chart and a caption just below it.
  */
 const figurePage = vi.hoisted(() => ({
   page: 3,
-  coordinates: [50 / 600, 270 / 800, 50 / 600, 160 / 800, 550 / 600, 270 / 800],
+  operatorList: {
+    fnArray: [59, 91, 91, 91, 91, 91],
+    argsArray: [
+      ['#000000'], [20, [], [50, 530, 550, 530]], [20, [], [50, 530, 50, 640]],
+      [22, [], [50, 534, 135, 615]], [22, [], [140, 535, 300, 623]], [22, [], [306, 535, 550, 633]],
+    ],
+  },
+  filterResults: [] as boolean[][],
   label: { str: 'Throughput in requests per second', transform: [10, 0, 0, 10, 120, 800 - 200], width: 220, height: 10, hasEOL: true },
+  caption: { str: 'Fig. 1. Throughput by configuration', transform: [10, 0, 0, 10, 120, 800 - 282], width: 230, height: 10, hasEOL: true },
 }));
 
 /** Two columns, two paragraphs each, 14pt line pitch; baselines measured from the top of an 800pt page. */
@@ -59,10 +67,14 @@ vi.mock('../src/core/pdf/loadPdf', () => ({
         rotate: 0,
         getViewport: ({ scale = 1, rotation = 0 } = {}) => ({
           width: 600 * scale, height: 800 * scale, scale, rotation, userUnit: 1,
+          transform: [scale, 0, 0, -scale, 0, 800 * scale],
           convertToViewportPoint: (x: number, y: number) => [x * scale, (800 - y) * scale],
         }),
-        render(this: { imageCoordinates?: unknown }, params: RenderCall) {
-          if (params?.recordImages) this.imageCoordinates = pageNumber === figurePage.page ? figurePage.coordinates : null;
+        render(params: RenderCall) {
+          if (params.operationsFilter && pageNumber === figurePage.page) {
+            const filter = params.operationsFilter;
+            figurePage.filterResults.push(figurePage.operatorList.fnArray.map((_, i) => filter(i, figurePage.operatorList)));
+          }
           return pageRender(params);
         },
         streamTextContent: () => new ReadableStream(),
@@ -71,7 +83,7 @@ vi.mock('../src/core/pdf/loadPdf', () => ({
           textGate.calls.push(pageNumber);
           await textGate.wait;
           if (pageNumber === 2) return { items: [] };
-          return { items: pageNumber === figurePage.page ? [...textItems, figurePage.label] : textItems };
+          return { items: pageNumber === figurePage.page ? [...textItems, figurePage.label, figurePage.caption] : textItems };
         },
         getAnnotations: async () => [],
       }),
@@ -117,6 +129,8 @@ function scrollTo(top: number) {
 }
 
 beforeEach(async () => {
+  pageRender.mockClear();
+  figurePage.filterResults.length = 0;
   textGate.wait = undefined;
   textGate.calls.length = 0;
   localStorage.clear();
@@ -254,17 +268,19 @@ describe('reading lamp', () => {
     }, { timeout: 2000 });
   });
 
-  it('lights an embedded image at the reading line, folding the text inside it into the figure', async () => {
-    await storeAmbience({ lamp: { mode: 'follow-scroll', dim: 0.45 } });
+  it('lights a vector chart through the zero-draw probe, keeping its caption separate with zero page redraws', async () => {
     render(<App />);
     await openPdf('Figure.pdf', 127);
-    fireEvent(activeReader(), new Event('scrollend'));
-    await waitFor(() => expect(lamp()).toHaveAttribute('data-lamp-page', '1'), { timeout: 2000 });
 
-    // The reading line lands 200px into page 3: inside the image, on its axis label, far from both paragraphs.
+    // The reading line lands 200px into page 3, on the chart's axis label.
     const pageTop = STAGE_INSET + 2 * (800 + PAGE_GAP);
     const scrollTop = pageTop + 200 - LINE;
     scrollTo(scrollTop);
+    fireEvent(activeReader(), new Event('scrollend'));
+    const pageCanvas = () => activeReader().querySelector('[data-page-number="3"] canvas.pdf-canvas');
+    await waitFor(() => expect(pageDraws().some(([params]) => params?.canvas === pageCanvas())).toBe(true));
+    const drawsBeforeLamp = pageDraws().filter(([params]) => params?.canvas?.closest('.pdf-page')).length;
+    fireEvent.keyDown(activeReader(), { key: 'l' });
     const pageLeft = STAGE_INSET - activeReader().scrollLeft;
     await waitFor(() => {
       expect(lamp()).toHaveAttribute('data-lamp-page', '3');
@@ -275,20 +291,26 @@ describe('reading lamp', () => {
     expect(parseFloat(lamp()!.style.width)).toBeCloseTo(500 + 2 * LAMP_PADDING);
     expect(lamp()).not.toHaveAttribute('data-band');
 
-    // The image positions came from a filtered render on a throwaway canvas, never a page canvas.
-    const pageCanvases = new Set(pageDraws().map(([params]) => params?.canvas));
-    const probes = pageRender.mock.calls.filter(([params]) => params?.recordImages).map(([params]) => params!);
-    expect(probes.length).toBeGreaterThan(0);
-    for (const probe of probes) {
-      expect(probe.canvas?.isConnected).toBe(false);
-      expect(probe.operationsFilter).toEqual(expect.any(Function));
-      expect(pageCanvases.has(probe.canvas)).toBe(false);
+    expect(figurePage.filterResults).toEqual([figurePage.operatorList.fnArray.map(() => false)]);
+    const probes = pageRender.mock.calls.filter(([params]) => params?.operationsFilter);
+    for (const [params] of probes) {
+      expect(params?.canvas).toMatchObject({ isConnected: false, width: 1, height: 1 });
+    }
+    for (const [params] of pageRender.mock.calls) {
+      expect(params).not.toHaveProperty('recordImages');
+      expect(params).not.toHaveProperty('recordOperations');
     }
 
-    // Below the image, the second paragraph is lit as before.
+    // The caption below the chart keeps a separate lamp block.
+    const caption = pageTop + 277 - LINE;
+    scrollTo(caption);
+    await waitFor(() => expect(parseFloat(lamp()!.style.top)).toBeCloseTo(pageTop - caption + 272 - LAMP_PADDING));
+    expect(parseFloat(lamp()!.style.width)).toBeCloseTo(230 + 2 * LAMP_PADDING);
     const below = pageTop + 310 - LINE;
     scrollTo(below);
     await waitFor(() => expect(parseFloat(lamp()!.style.top)).toBeCloseTo(pageTop - below + 290 - LAMP_PADDING), { timeout: 2000 });
+    expect(pageDraws().filter(([params]) => params?.canvas?.closest('.pdf-page'))).toHaveLength(drawsBeforeLamp);
+    expect(figurePage.filterResults).toHaveLength(1);
   });
 
   it('ignores an extraction that finishes after the lamp was switched off, then reuses its cached result', async () => {
@@ -517,7 +539,10 @@ describe('phase 12 overlay CSS', () => {
     for (const declaration of [/position:\s*absolute/, /inset:\s*0/, /overflow:\s*clip/, /pointer-events:\s*none/]) {
       expect(clip).toMatch(declaration);
     }
-    expect(rule('.reading-lamp::before')).toMatch(/border-radius:\s*18px/);
+    expect(rule('.reading-lamp-feather')).toMatch(/border-radius:\s*18px/);
+    expect(rule('.reading-lamp-feather')).not.toMatch(/200vmax/);
+    expect(rule('.reading-lamp-shade')).toMatch(/background:\s*rgb\(var\(--lamp-shade\)/);
+    expect(rule('.reading-lamp')).toMatch(/contain:\s*layout style/);
     const veil = zIndex('.app-shell[data-lamp] .window-pane:not([data-active])::before');
     expect(veil).toBeGreaterThan(zIndex('.reading-lamp-clip'));
     expect(veil).toBeGreaterThan(zIndex('.reading-ruler-anchor'));

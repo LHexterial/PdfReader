@@ -1,6 +1,5 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { isAnyPaneScrolling, isAnyPaneZooming, subscribeScrollActivity } from '../../components/viewer/scrollActivity';
-import type { NormalizedRect } from '../../types';
 import type { PageTextLayout } from './extractParagraphs';
 
 export type { PageTextLayout } from './extractParagraphs';
@@ -116,9 +115,9 @@ function createPageCache<T>(extract: (doc: PDFDocumentProxy, pageNumber: number)
 const layouts = createPageCache((doc, pageNumber) => Promise.all([doc.getPage(pageNumber), import('./extractParagraphs')])
   .then(([page, { extractPageLayout }]) => extractPageLayout(page, pageNumber)));
 
-/** Image regions, probed only for the reading lamp: the bilingual panel and the ruler never pay for them. */
-const figures = createPageCache((doc, pageNumber) => Promise.all([doc.getPage(pageNumber), import('./pageFigures')])
-  .then(([page, { extractPageFigures }]) => extractPageFigures(page)));
+/** Drawing geometry is loaded independently of text, only for the reading lamp. */
+const drawings = createPageCache((doc, pageNumber) => Promise.all([doc.getPage(pageNumber), import('./pageFigures')])
+  .then(([page, { extractPageDrawings }]) => extractPageDrawings(page)));
 
 export const peekPageLayout: (doc: PDFDocumentProxy, docInstance: number, pageNumber: number) => PageTextLayout | undefined
   = layouts.peek;
@@ -131,15 +130,10 @@ export const loadPageLayout: (
   doc: PDFDocumentProxy, docInstance: number, pageNumber: number, options?: { idle?: boolean },
 ) => Promise<PageTextLayout> = layouts.load;
 
-export const peekPageFigures: (doc: PDFDocumentProxy, docInstance: number, pageNumber: number) => NormalizedRect[] | undefined
-  = figures.peek;
-
-/** Where the page's images sit, in unrotated page fractions (see `extractPageFigures`). */
-export const loadPageFigures: (
-  doc: PDFDocumentProxy, docInstance: number, pageNumber: number, options?: { idle?: boolean },
-) => Promise<NormalizedRect[]> = figures.load;
+export const peekPageDrawings = drawings.peek;
+export const loadPageDrawings = drawings.load;
 
 export function clearParagraphCache() {
   layouts.clear();
-  figures.clear();
+  drawings.clear();
 }

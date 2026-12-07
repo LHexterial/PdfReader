@@ -3,7 +3,10 @@ import type { CSSProperties, RefObject } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
 import type { PageGeometry } from '../../core/pdf/document';
-import { loadPageFigures, loadPageLayout, peekPageFigures, peekPageLayout } from '../../core/pdf/paragraphCache';
+import { detectPageFigures } from '../../core/pdf/pageFigures';
+import type { PageFigureDrawings } from '../../core/pdf/pageFigures';
+import { loadPageDrawings, loadPageLayout, peekPageDrawings, peekPageLayout } from '../../core/pdf/paragraphCache';
+import type { PageTextLayout } from '../../core/pdf/paragraphCache';
 import { useAnnotationActions } from '../../store/useAnnotationStore';
 import { useOptionalTranslationActions } from '../../store/useTranslationStore';
 import type { LampMode, NormalizedRect } from '../../types';
@@ -81,8 +84,15 @@ export const ReadingLampLayer = memo(function ReadingLampLayer({
   layoutKey: string;
 }) {
   const [target, setTarget] = useState<LampTarget | null>(null);
+  const targetRef = useRef<LampTarget | null>(null);
+  targetRef.current = target;
   const last = useRef<{ page: number; rect?: NormalizedRect }>(undefined);
   const pointer = useRef<{ x: number; y: number }>(undefined);
+  const hoverProbeTimer = useRef<number | undefined>(undefined);
+  /** Multi-page block cache so moving across pages or two-page spreads never re-clusters figures. */
+  const blockCache = useRef(new Map<number, {
+    layout: PageTextLayout; drawings?: PageFigureDrawings; rotation: number; blocks: NormalizedRect[];
+  }>());
   const popoverOpen = usePopoverOpen();
   const followPointer = mode === 'follow-pointer' && hasFinePointer();
 
@@ -96,9 +106,18 @@ export const ReadingLampLayer = memo(function ReadingLampLayer({
   const blocksOn = (page: number) => {
     const layout = peekPageLayout(doc, docInstance, page);
     if (!layout) return undefined;
+    const drawings = peekPageDrawings(doc, docInstance, page);
     const effectiveRotation = (pages[page - 1]?.rotation ?? 0) + rotation;
-    return lampBlocks(layout.paragraphs.map(({ rect }) => rect), peekPageFigures(doc, docInstance, page))
+    const cached = blockCache.current.get(page);
+    if (cached?.layout === layout && cached.drawings === drawings && cached.rotation === effectiveRotation) {
+      return cached.blocks;
+    }
+    const figures = drawings ? detectPageFigures(drawings, layout.paragraphs) : [];
+    const blocks = lampBlocks(layout.paragraphs.map(({ rect }) => rect), figures)
       .map((rect) => denormalizeRect(rect, effectiveRotation));
+    if (blockCache.current.size >= 16) blockCache.current.delete(blockCache.current.keys().next().value!);
+    blockCache.current.set(page, { layout, drawings, rotation: effectiveRotation, blocks });
+    return blocks;
   };
 
   /** Starts any missing extraction for `page` (when idle) and recomputes once it lands, unless the lamp moved on. */
@@ -110,15 +129,24 @@ export const ReadingLampLayer = memo(function ReadingLampLayer({
     if (!peekPageLayout(doc, docInstance, page)) {
       void loadPageLayout(doc, docInstance, page, { idle: true }).then(refresh).catch(() => undefined);
     }
-    if (!peekPageFigures(doc, docInstance, page)) {
-      void loadPageFigures(doc, docInstance, page, { idle: true }).then(refresh).catch(() => undefined);
+    if (!peekPageDrawings(doc, docInstance, page)) {
+      void loadPageDrawings(doc, docInstance, page, { idle: true }).then(refresh).catch(() => undefined);
     }
+  };
+
+  /** True while `page` still occupies a meaningful vertical slice of the viewport. */
+  const isPageMeaningfullyVisible = (page: number, rootRect: DOMRect) => {
+    const rect = locator.getPageElement(page)?.getBoundingClientRect();
+    if (!rect || rect.height <= 0) return false;
+    const visible = Math.min(rect.bottom, rootRect.bottom) - Math.max(rect.top, rootRect.top);
+    return visible >= Math.min(120, rect.height * 0.25);
   };
 
   /**
    * `pointer` (a mouse move) and `refresh` (an extraction finished) keep the last paragraph when the pointer is off
-   * the pages. `settle` (scrolling stopped, layout changed) falls back to the reading line instead, so the lamp is
-   * never stranded on a page that has scrolled away. Mode and pointer are read fresh on every call.
+   * the pages. `settle` (scrolling stopped, layout changed) keeps the current lit page if it is still well inside
+   * the viewport while the pointer happens to rest in a page gap, and falls back to the reading line once the old
+   * page scrolls away so the lamp is never stranded.
    */
   const compute = useEffectEvent((reason: 'pointer' | 'refresh' | 'settle') => {
     const node = root.current;
@@ -133,17 +161,36 @@ export const ReadingLampLayer = memo(function ReadingLampLayer({
       return found && { ...found, at, clientY };
     };
     let located = locate(followPointer ? pointer.current : undefined);
-    if (!located && followPointer && pointer.current && reason === 'settle') located = locate(undefined);
+    if (!located && followPointer && pointer.current && reason === 'settle') {
+      const currentPage = last.current?.page;
+      if (currentPage && isPageMeaningfullyVisible(currentPage, rootRect)) return;
+      located = locate(undefined);
+    }
     if (!located) return;
     const { page, rect, at, clientY } = located;
     const stackRect = stackNode.getBoundingClientRect();
     const pageBox = { left: rect.left - stackRect.left, top: rect.top - stackRect.top, width: rect.width, height: rect.height };
     const rects = blocksOn(page);
-    requestBlocks(page);
+    if (!rects || !peekPageDrawings(doc, docInstance, page)) {
+      if (reason === 'pointer' && targetRef.current) {
+        // Avoid blasting layout/drawing probes for transient pages the cursor merely sweeps across.
+        window.clearTimeout(hoverProbeTimer.current);
+        hoverProbeTimer.current = window.setTimeout(() => {
+          hoverProbeTimer.current = undefined;
+          requestBlocks(page);
+        }, 60);
+      } else {
+        window.clearTimeout(hoverProbeTimer.current);
+        hoverProbeTimer.current = undefined;
+        requestBlocks(page);
+      }
+    }
+    // Avoid flashing a full-width band while an uncached page is still extracting if we already have a visible target.
+    if (!rects && targetRef.current && isPageMeaningfullyVisible(targetRef.current.page, rootRect)) return;
     const y = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
     const x = at ? (at.x - rect.left) / rect.width : undefined;
-    const column = last.current?.page === page ? last.current.rect : undefined;
-    const paragraph = pickLampParagraph(rects ?? [], y, { x, column });
+    const current = last.current?.page === page ? last.current.rect : undefined;
+    const paragraph = pickLampParagraph(rects ?? [], y, { x, column: current, current });
     const box = paragraph ? paragraphBox(pageBox, paragraph) : bandBox(pageBox, clientY - stackRect.top, node.clientHeight);
     last.current = { page, rect: paragraph };
     setTarget((previous) => previous && previous.page === page && previous.band === !paragraph
@@ -168,8 +215,13 @@ export const ReadingLampLayer = memo(function ReadingLampLayer({
 
   useLayoutEffect(() => {
     last.current = undefined;
+    blockCache.current.clear();
     setTarget(null);
-    return () => { generation.current++; };
+    return () => {
+      window.clearTimeout(hoverProbeTimer.current);
+      hoverProbeTimer.current = undefined;
+      generation.current++;
+    };
   }, [docInstance]);
 
   useEffect(() => {
@@ -191,6 +243,8 @@ export const ReadingLampLayer = memo(function ReadingLampLayer({
     }
     function onPointerLeave() {
       pointer.current = undefined;
+      window.clearTimeout(hoverProbeTimer.current);
+      hoverProbeTimer.current = undefined;
     }
     function onPointerDown(event: PointerEvent) {
       if (event.button === 0) chooseColumn(event.clientX, event.clientY);
@@ -206,6 +260,8 @@ export const ReadingLampLayer = memo(function ReadingLampLayer({
     } else node.addEventListener('pointerdown', onPointerDown, { passive: true });
     return () => {
       window.clearTimeout(settle);
+      window.clearTimeout(hoverProbeTimer.current);
+      hoverProbeTimer.current = undefined;
       if (frame !== undefined) cancelAnimationFrame(frame);
       node.removeEventListener('scroll', scheduleSettle);
       node.removeEventListener('pointermove', onPointerMove);
@@ -216,11 +272,17 @@ export const ReadingLampLayer = memo(function ReadingLampLayer({
 
   if (!target) return null;
   const shade = popoverOpen ? dim * POPOVER_DIM_FACTOR : dim;
-  // The clip box matches the page stack, so the feathered edge can never grow the pane's scrollable area.
+  // The clip box matches the page stack, so the feathered edge and shade slabs never grow the pane's scroll area.
   return <div className="reading-lamp-clip" aria-hidden="true">
     <div className="reading-lamp" aria-hidden="true" data-lamp-page={target.page} data-band={target.band || undefined}
       style={{
         left: target.left, top: target.top, width: target.width, height: target.height, '--lamp-dim': shade,
-      } as CSSProperties} />
+      } as CSSProperties}>
+      <div className="reading-lamp-shade reading-lamp-top" />
+      <div className="reading-lamp-shade reading-lamp-bottom" />
+      <div className="reading-lamp-shade reading-lamp-left" />
+      <div className="reading-lamp-shade reading-lamp-right" />
+      <div className="reading-lamp-hole"><div className="reading-lamp-feather" /></div>
+    </div>
   </div>;
 });
