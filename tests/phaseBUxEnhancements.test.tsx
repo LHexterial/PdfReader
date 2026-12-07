@@ -140,7 +140,7 @@ describe('Phase B reading and study controls', () => {
       ...entry, normalized: entry.word.toLowerCase(), documentId, summaryZh: 'Original meaning', createdAt: 1,
     })));
     await openReader();
-    fireEvent.click(screen.getByRole('tab', { name: 'Vocabulary' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Vocabulary' }));
     const inspector = within(screen.getByRole('tabpanel', { name: 'Vocabulary' }));
     await inspector.findByRole('heading', { name: 'Banana' });
     const words = () => inspector.getAllByRole('heading', { level: 3 }).map(({ textContent }) => textContent);

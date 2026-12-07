@@ -118,7 +118,8 @@ async function openEdition() {
   }
   await waitFor(() => expect(screen.getByRole('button', { name: 'Draw area annotation' })).toBeEnabled());
   const [meta] = await readerStorage.listDocuments();
-  return { pages, bounds, viewer, meta, inspector: screen.getByRole('complementary', { name: 'Reader inspector' }) };
+  const inspector = await screen.findByRole('complementary', { name: 'Reader inspector' });
+  return { pages, bounds, viewer, meta, inspector };
 }
 
 function wordRange(page: HTMLElement) {
@@ -264,6 +265,13 @@ describe('Phase 3 reading workflow', () => {
     expect(page.querySelector('.gloss-layer .overlay-pulse')).toBeInTheDocument();
     fireEvent.click(within(inspector).getByRole('button', { name: 'Delete architecture' }));
     await waitFor(async () => expect(await vocabStorage.list()).toEqual([]));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide inspector' }));
+    const pinned = await selectWord(page);
+    fireEvent.click(within(pinned.popover).getByRole('button', { name: 'Pin translation to inspector' }));
+    const lookup = await screen.findByRole('textbox', { name: 'Look up or translate' });
+    await waitFor(() => expect(lookup).toHaveFocus());
+
     expect(mocks.rasterize).toHaveBeenCalledTimes(initialRenders);
     expect(page.querySelector('canvas')).toBe(canvas);
   });

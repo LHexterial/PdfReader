@@ -215,7 +215,7 @@ describe('Phase 9 mobile reading workspace', () => {
     const outline = bar.getByRole('button', { name: 'Outline' });
     fireEvent.click(outline);
     expect(outline).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('complementary', { name: 'Document navigation' })).toBeVisible();
+    expect(await screen.findByRole('complementary', { name: 'Document navigation' })).toBeVisible();
 
     for (const label of ['Translate', 'Notes', 'Vocabulary']) {
       const button = bar.getByRole('button', { name: label });
@@ -223,7 +223,7 @@ describe('Phase 9 mobile reading workspace', () => {
       expect(button).toHaveAttribute('aria-expanded', 'true');
       expect(outline).toHaveAttribute('aria-expanded', 'false');
       expect(screen.queryByRole('complementary', { name: 'Document navigation' })).toBeNull();
-      const inspector = within(screen.getByRole('complementary', { name: 'Reader inspector' }));
+      const inspector = within(await screen.findByRole('complementary', { name: 'Reader inspector' }));
       expect(inspector.getByRole('tab', { name: label })).toHaveAttribute('aria-selected', 'true');
     }
     fireEvent.click(outline);
@@ -235,7 +235,7 @@ describe('Phase 9 mobile reading workspace', () => {
     const { reader, page, shell } = await openReader();
     const bar = await screen.findByRole('navigation', { name: 'Mobile reading controls' });
     fireEvent.click(within(bar).getByRole('button', { name: 'Notes' }));
-    const inspector = screen.getByRole('complementary', { name: 'Reader inspector' });
+    const inspector = await screen.findByRole('complementary', { name: 'Reader inspector' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Enter focus mode' }));
     expect(shell).toHaveAttribute('data-focus-mode', 'true');

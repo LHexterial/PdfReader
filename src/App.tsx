@@ -1,18 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, DragEvent, FormEvent } from 'react';
 import { ArrowLeft, FileDown, FileText, LoaderCircle, RefreshCw, TriangleAlert, Upload, X } from 'lucide-react';
-import { AnnotationPopover } from './components/annotations/AnnotationPopover';
 import { annotationToolLabels } from './components/annotations/AnnotationTools';
 import { DocumentTabs } from './components/layout/DocumentTabs';
-import { FocusSearchBar } from './components/layout/FocusSearchBar';
-import { LeftSidebar } from './components/layout/LeftSidebar';
-import { RightInspector } from './components/layout/RightInspector';
 import { SidebarResizeHandle } from './components/layout/SidebarResizeHandle';
 import { ToastHost } from './components/layout/ToastHost';
 import { TopBar } from './components/layout/TopBar';
 import { WelcomeScreen } from './components/layout/WelcomeScreen';
 import { IconButton } from './components/layout/controls';
-import { SelectionPopover } from './components/translation/SelectionPopover';
 import { SplitWorkspace } from './components/viewer/SplitWorkspace';
 import { isPdfFile } from './core/pdf/document';
 import { normalizeRotation, stepScale } from './core/pdf/zoom';
@@ -48,6 +43,16 @@ import { getReaderShortcut, isWindowChordModifier } from './utils/shortcuts';
 
 const themeColors = { light: '#f4f3ef', sepia: '#eae2d0', dark: '#141517' };
 
+const LeftSidebar = lazy(() => import('./components/layout/LeftSidebar')
+  .then(({ LeftSidebar }) => ({ default: LeftSidebar })));
+const RightInspector = lazy(() => import('./components/layout/RightInspector')
+  .then(({ RightInspector }) => ({ default: RightInspector })));
+const SelectionPopover = lazy(() => import('./components/translation/SelectionPopover')
+  .then(({ SelectionPopover }) => ({ default: SelectionPopover })));
+const AnnotationPopover = lazy(() => import('./components/annotations/AnnotationPopover')
+  .then(({ AnnotationPopover }) => ({ default: AnnotationPopover })));
+const FocusSearchBar = lazy(() => import('./components/layout/FocusSearchBar')
+  .then(({ FocusSearchBar }) => ({ default: FocusSearchBar })));
 const MobileBottomBar = lazy(() => import('./components/layout/MobileBottomBar')
   .then(({ MobileBottomBar }) => ({ default: MobileBottomBar })));
 const ShortcutsModal = lazy(() => import('./components/layout/ShortcutsModal')
@@ -59,10 +64,30 @@ const AmbienceSettingsPanel = lazy(() => import('./components/layout/AmbienceSet
 const TranslationSettingsModal = lazy(() => import('./components/translation/TranslationSettingsModal')
   .then(({ TranslationSettingsModal }) => ({ default: TranslationSettingsModal })));
 
-function focusSearchInput(id: string) {
-  const input = document.querySelector<HTMLInputElement>(`#${id}`);
-  input?.focus({ preventScroll: true });
-  input?.select();
+interface PanelFocusRequest {
+  id: 'reader-search-query' | 'focus-search-query' | 'manual-translation';
+  instance: number;
+}
+
+function FocusPanelInput({ request, onHandled }: {
+  request: PanelFocusRequest; onHandled?: (request: PanelFocusRequest) => void;
+}) {
+  useLayoutEffect(() => {
+    const focus = () => {
+      const input = document.getElementById(request.id);
+      input?.focus({ preventScroll: true });
+      if (input instanceof HTMLInputElement) input.select();
+      onHandled?.(request);
+    };
+    if (request.id === 'focus-search-query') {
+      focus();
+      return;
+    }
+    // The sidebar tab update can commit after the focus request.
+    const frame = requestAnimationFrame(focus);
+    return () => cancelAnimationFrame(frame);
+  }, [request, onHandled]);
+  return null;
 }
 
 export default function App() {
@@ -145,7 +170,8 @@ function Workspace() {
   const [focusMode, setFocusMode] = useState(false);
   const preFocusPanels = useRef<Pick<typeof preferences, 'leftSidebarOpen' | 'rightInspectorOpen'> | null>(null);
   const focused = readerOpen && focusMode;
-  const [focusSearch, setFocusSearch] = useState<{ instance: number } | null>(null);
+  const [focusSearch, setFocusSearch] = useState<PanelFocusRequest | null>(null);
+  const [panelFocus, setPanelFocus] = useState<PanelFocusRequest | null>(null);
   const focusSearchOpen = focused && !!opened && focusSearch?.instance === opened.instance;
   const immersive = mobileReader && immersiveChrome && !focused;
   const panels = (focused && preFocusPanels.current) || preferences;
@@ -169,9 +195,18 @@ function Workspace() {
     return () => { document.title = appName; };
   }, [appName, browserTitle]);
   useLayoutEffect(() => {
-    if (focusSearchOpen) focusSearchInput('focus-search-query');
-    else if (focusSearch) setFocusSearch(null);
+    if (!focusSearchOpen && focusSearch) setFocusSearch(null);
   }, [focusSearch, focusSearchOpen]);
+  const clearPanelFocus = useCallback((request: PanelFocusRequest) => {
+    setPanelFocus((current) => current === request ? null : current);
+  }, []);
+  useLayoutEffect(() => {
+    setPanelFocus((request) => {
+      if (!request || !readerOpen || focused || request.instance !== opened?.instance) return null;
+      const panelOpen = request.id === 'reader-search-query' ? panels.leftSidebarOpen : panels.rightInspectorOpen;
+      return panelOpen ? request : null;
+    });
+  }, [readerOpen, focused, opened?.instance, panels.leftSidebarOpen, panels.rightInspectorOpen]);
   useEffect(() => {
     if (!mobileReader) setImmersiveChrome(false);
   }, [mobileReader]);
@@ -276,6 +311,9 @@ function Workspace() {
   }, [history, tabs]);
   useLayoutEffect(() => translations.changeDocument(), [translations, openedInstance]);
   useLayoutEffect(() => {
+    if (!hasWorkspace) translations.resetPdfSelection();
+  }, [hasWorkspace, translations]);
+  useLayoutEffect(() => {
     void annotationActions.openDocument(openedId, opened ?? undefined);
     void bookmarkActions.openDocument(openedId);
   }, [annotationActions, bookmarkActions, openedId, openedInstance]);
@@ -333,8 +371,8 @@ function Workspace() {
   const openPicker = useCallback(() => picker.current?.click(), []);
   const openSearch = useCallback(() => {
     setLeftTab('search');
-    requestAnimationFrame(() => focusSearchInput('reader-search-query'));
-  }, [setLeftTab]);
+    if (openedInstance !== undefined) setPanelFocus({ id: 'reader-search-query', instance: openedInstance });
+  }, [openedInstance, setLeftTab]);
   const closeFocusSearch = useCallback(() => {
     setFocusSearch(null);
     if (shell.current) getActiveReader(shell.current)?.focus({ preventScroll: true });
@@ -353,7 +391,7 @@ function Workspace() {
   const pinTranslation = () => {
     translations.setInspectorMode('lookup');
     setRightTab('translate', true, true);
-    requestAnimationFrame(() => document.getElementById('manual-translation')?.focus({ preventScroll: true }));
+    if (openedInstance !== undefined) setPanelFocus({ id: 'manual-translation', instance: openedInstance });
   };
   const openShortcuts = useCallback(() => {
     translations.dismissPopover();
@@ -568,7 +606,7 @@ function Workspace() {
       const selectedText = (!selectionWindow || selectionWindow === activeWindowId)
         ? readPdfSelection()?.cleanedText.trim().replace(/\s+/g, ' ').slice(0, 200).trimEnd() : undefined;
       if (selectedText && selectedText !== searchQuery) changeQuery(selectedText);
-      if (focused) setFocusSearch({ instance: opened.instance });
+      if (focused) setFocusSearch({ id: 'focus-search-query', instance: opened.instance });
       else openSearch();
     } else if (command === 'focus-page-input') {
       if (focused || immersive) return;
@@ -689,7 +727,10 @@ function Workspace() {
       {hasWorkspace && <div className="workspace" hidden={deskOpen} style={workspaceStyle}
         data-left={!focused && panels.leftSidebarOpen} data-right={!focused && panels.rightInspectorOpen}
         data-inspector-overlay={inspectorOverlay || undefined}>
-        {focusSearchOpen && <FocusSearchBar onClose={closeFocusSearch} />}
+        {focusSearchOpen && <Suspense fallback={null}>
+          <FocusSearchBar onClose={closeFocusSearch} />
+          <FocusPanelInput request={focusSearch} />
+        </Suspense>}
         {readerOpen && !focused && activeTool !== 'select' && <div className="tool-mode-banner">
           <span>{t(annotationToolLabels[activeTool])}</span>
           <button type="button" className="button secondary" aria-pressed={toolLocked}
@@ -701,8 +742,11 @@ function Workspace() {
           <div className="drawer-backdrop" aria-hidden="true"
             onClick={() => setPreferences({ leftSidebarOpen: false, rightInspectorOpen: false })} />
         )}
-        {opened && panels.leftSidebarOpen && <LeftSidebar opened={opened} hidden={focused} key={`navigation-${opened.instance}`}
-          resizeHandle={leftResizeHandle} />}
+        {opened && panels.leftSidebarOpen && <Suspense fallback={null}>
+          <LeftSidebar opened={opened} hidden={focused} key={`navigation-${opened.instance}`} resizeHandle={leftResizeHandle} />
+          {readerOpen && !focused && panelFocus?.id === 'reader-search-query' && panelFocus.instance === opened.instance
+            && <FocusPanelInput request={panelFocus} onHandled={clearPanelFocus} />}
+        </Suspense>}
         <SplitWorkspace immersive={immersive} onImmersiveTap={mobileReader && !focused ? toggleImmersive : undefined} />
         {opened && !focused && nativeAnnotCount > 0 && !nativeBannerDismissed && (
           <div className="native-import-banner" role="status">
@@ -723,8 +767,11 @@ function Workspace() {
             </button>
           </div>
         )}
-        {opened && panels.rightInspectorOpen && <RightInspector opened={opened} hidden={focused} key={`inspector-${opened.instance}`}
-          resizeHandle={rightResizeHandle} />}
+        {opened && panels.rightInspectorOpen && <Suspense fallback={null}>
+          <RightInspector opened={opened} hidden={focused} key={`inspector-${opened.instance}`} resizeHandle={rightResizeHandle} />
+          {readerOpen && !focused && panelFocus?.id === 'manual-translation' && panelFocus.instance === opened.instance
+            && <FocusPanelInput request={panelFocus} onHandled={clearPanelFocus} />}
+        </Suspense>}
       </div>}
       {!readerOpen && <WelcomeScreen openPicker={openPicker} openBackup={openBackup} dragging={dragging} />}
       {mobileReader && !focused && canGoBack && <button className="mobile-history-back" type="button" onClick={goBack}>
@@ -733,9 +780,15 @@ function Workspace() {
       {mobileReader && !focused && <Suspense fallback={null}>
         <MobileBottomBar immersive={immersive} onToggleImmersive={toggleImmersive} />
       </Suspense>}
-      <SelectionPopover documentId={readerOpen ? opened?.instance : undefined} documentMeta={opened?.docMeta}
-        windowId={activeWindowId ?? undefined} layout={popoverLayout} onPin={focused ? undefined : pinTranslation} />
-      <AnnotationPopover documentId={readerOpen ? openedId : undefined} layout={popoverLayout} focusMode={focused} />
+      {hasWorkspace && <>
+        <Suspense fallback={null}>
+          <SelectionPopover documentId={readerOpen ? opened?.instance : undefined} documentMeta={opened?.docMeta}
+            windowId={activeWindowId ?? undefined} layout={popoverLayout} onPin={focused ? undefined : pinTranslation} />
+        </Suspense>
+        <Suspense fallback={null}>
+          <AnnotationPopover documentId={readerOpen ? openedId : undefined} layout={popoverLayout} focusMode={focused} />
+        </Suspense>
+      </>}
       <TranslationSettings />
       <LaunchSync readerReady={preferencesReady} runSync={runSync} />
       {backupOpen && <Suspense fallback={null}>

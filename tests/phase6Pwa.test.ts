@@ -43,6 +43,7 @@ describe('Phase 6 PWA registration & File Handling API', () => {
       for (const prefix of [
         'pdf.worker', 'pdf.renderer', 'pdfInteropWorker', 'exportPdf', 'importPdfAnnotations', 'katex', 'syncEngine',
         'samplePdf', 'WorkspaceBackupModal', 'TranslationSettingsModal', 'ShortcutsModal',
+        'coreLexicon', 'LeftSidebar', 'RightInspector', 'SelectionPopover', 'AnnotationPopover', 'FocusSearchBar',
       ]) {
         expect(assets.some((asset) => asset.startsWith(prefix))).toBe(true);
         expect(coreAssets.some((asset) => asset.startsWith(`./assets/${prefix}`))).toBe(false);

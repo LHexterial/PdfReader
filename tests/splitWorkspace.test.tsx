@@ -85,6 +85,8 @@ it('blocks modified wheel on reader chrome while the workspace is open', async (
 
   await openPdf('Alpha.pdf', 101);
   fireEvent.click(toolbar().getByRole('button', { name: 'Split vertically' }));
+  await screen.findByRole('complementary', { name: 'Document navigation' });
+  await screen.findByRole('complementary', { name: 'Reader inspector' });
   for (const selector of ['.top-bar', '.window-winbar', '.split-divider', '.left-sidebar', '.right-inspector']) {
     const chrome = container.querySelector(`.app-shell ${selector}`)!;
     expect(fireEvent.wheel(chrome, zoom)).toBe(false);

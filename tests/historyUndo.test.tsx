@@ -74,7 +74,7 @@ it('undoes annotation creation, color and one debounced edit, then restores a de
   render(<App />);
   await openPdf('Notes.pdf', 1);
   expect(toolbarButton('Undo')).toBeDisabled();
-  fireEvent.click(screen.getByRole('tab', { name: 'Notes' }));
+  fireEvent.click(await screen.findByRole('tab', { name: 'Notes' }));
   fireEvent.click(screen.getByRole('button', { name: 'Create test highlight' }));
   const editor = () => screen.getByRole('textbox', { name: 'Comment on highlight' });
   const color = () => screen.getByRole('combobox', { name: /color of highlight/i });

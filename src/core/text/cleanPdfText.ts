@@ -1,10 +1,24 @@
-import { coreLexicon } from '../translation/coreLexicon';
-
 const segmenter = new Intl.Segmenter('en', { granularity: 'sentence' });
 const abbreviations = /(?:\b(?:Mr|Mrs|Ms|Dr|Prof|Fig|Eq|Sec|No|Vol|vs|et al|e\.g|i\.e|U\.S|U\.K))\.$/i;
 const initial = /\b[A-Z]\.$/;
-const compoundPrefixes = new Set('all cost cross data deep end evidence full high human in large long low multi non off on open out peer post pre real self semi short state sub time user well wide zero'.split(' '));
-const compoundSuffixes = new Set('aware based driven free grade level like oriented related rich sized specific taking'.split(' '));
+export const compoundPrefixes: ReadonlySet<string> = new Set('all cost cross data deep end evidence full high human in large long low multi non off on open out peer post pre real self semi short state sub time user well wide zero'.split(' '));
+export const compoundSuffixes: ReadonlySet<string> = new Set('aware based driven free grade level like oriented related rich sized specific taking'.split(' '));
+
+// Keep these hyphenation exceptions in sync with the built-in lexicon.
+export const hyphenatedCompounds: ReadonlySet<string> = new Set([
+  'command-line', 'context-aware', 'criterion-based', 'high-level', 'low-level', 'open-source',
+  'real-time', 'self-contained', 'trade-off', 'well-being', 'well-known',
+]);
+export const joinedPrefixOrSuffixWords: ReadonlySet<string> = new Set([
+  'allocate', 'allow', 'database', 'dataset', 'degrade', 'highlight', 'include', 'increment',
+  'independent', 'index', 'indicate', 'indicator', 'infer', 'inference', 'infinite', 'information',
+  'inherit', 'initialize', 'inject', 'input', 'insert', 'inspect', 'instance', 'integral',
+  'integrate', 'integrity', 'intelligence', 'intention', 'interaction', 'interface', 'interleave',
+  'intermediate', 'internal', 'interpolate', 'interpret', 'interpretation', 'interval', 'invariant',
+  'inverse', 'invoke', 'nonlinear', 'offer', 'offset', 'ongoing', 'outcome', 'outline', 'output',
+  'precise', 'precision', 'predict', 'preference', 'preliminary', 'premise', 'prepare', 'preserve',
+  'subsequent', 'subset', 'substitute',
+]);
 
 export function cleanPdfText(text: string) {
   return text.normalize('NFKC')
@@ -17,8 +31,8 @@ export function cleanPdfText(text: string) {
     .replace(/([a-z]+)-[^\S\n]*\n[^\S\n]*(?=([a-z]+))/gi, (_, left: string, right: string) => {
       const first = left.toLowerCase();
       const second = right.toLowerCase();
-      const compound = coreLexicon.has(first + '-' + second) || (
-        !coreLexicon.has(first + second) && (compoundPrefixes.has(first) || compoundSuffixes.has(second))
+      const compound = hyphenatedCompounds.has(first + '-' + second) || (
+        (compoundPrefixes.has(first) || compoundSuffixes.has(second)) && !joinedPrefixOrSuffixWords.has(first + second)
       );
       return left + (compound ? '-' : '');
     })

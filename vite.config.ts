@@ -3,7 +3,6 @@ import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, relative } from 'node:path';
 import react from '@vitejs/plugin-react';
-import tailwindcss from '@tailwindcss/vite';
 import type { Plugin } from 'vite';
 import { configDefaults, defineConfig } from 'vitest/config';
 import { viteStaticCopy } from 'vite-plugin-static-copy';
@@ -137,7 +136,6 @@ export default defineConfig({
   },
   plugins: [
     react(),
-    tailwindcss(),
     viteStaticCopy({
       targets: ['cmaps', 'standard_fonts', 'wasm', 'iccs'].map((directory) => ({
         src: join(pdfjs, directory).replaceAll('\\', '/'),

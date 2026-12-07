@@ -173,7 +173,7 @@ describe('file sharing', () => {
     fireEvent.change(screen.getByLabelText('Select a PDF'), { target: { files: [file] } });
     const mobileActions = within(await screen.findByRole('navigation', { name: 'Mobile reading controls' }));
     fireEvent.click(mobileActions.getByRole('button', { name: 'Notes' }));
-    const notes = within(screen.getByRole('complementary', { name: 'Reader inspector' }));
+    const notes = within(await screen.findByRole('complementary', { name: 'Reader inspector' }));
     expect(await notes.findByText('Example')).toBeVisible();
     fireEvent.click(notes.getByRole('button', { name: 'PDF' }));
     const status = await screen.findByText('Annotated PDF shared.');
@@ -267,11 +267,11 @@ describe('workspace backup and cloud sync', () => {
     expect(viewer.querySelector('canvas')).toBe(canvas);
     expect(viewer.querySelector('.annotation-mark')).toHaveAttribute('data-color', 'mint');
     expect(renderPdf).toHaveBeenCalledTimes(2);
-    fireEvent.click(screen.getByRole('tab', { name: 'Notes' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Notes' }));
     expect(await screen.findByText('Synced quote')).toBeVisible();
     fireEvent.click(screen.getByRole('tab', { name: 'Vocabulary' }));
     expect(await screen.findByText('Resilient')).toBeVisible();
-    fireEvent.click(screen.getByRole('tab', { name: 'Bookmarks' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Bookmarks' }));
     expect(await screen.findByRole('button', { name: /Synced bookmark/ })).toBeVisible();
 
     fireEvent.click(screen.getByRole('button', { name: 'Translation settings' }));
