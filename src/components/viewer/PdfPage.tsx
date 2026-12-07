@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { TextLayer } from 'pdfjs-dist';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
@@ -48,6 +48,12 @@ interface PageProps {
   resumeMarkerKey?: number;
   /** Saved-word glosses fade with repeated exposure (Phase 12). */
   fadingGloss?: boolean;
+  /** Phase 13: where the reader jumped away from on this page; shows the "return" capsule. */
+  jumpOriginY?: number;
+  jumpOriginKey?: number;
+  onJumpOrigin?: () => void;
+  /** Phase 13: recognise "Figure 3" / "[12]" in the text layer and preview their targets. */
+  textReferences?: boolean;
 }
 
 type CanvasProps = Pick<PageProps, 'doc' | 'docInstance' | 'number' | 'scale' | 'rotation' | 'dpr'
@@ -142,6 +148,11 @@ export const PdfPage = memo(function PdfPage(props: PageProps) {
       </>}
       {props.resumeMarkerY !== undefined && <div className="resume-marker" aria-hidden="true" key={props.resumeMarkerKey}
         style={{ top: `${props.resumeMarkerY * 100}%` }} />}
+      {props.jumpOriginY !== undefined && props.onJumpOrigin && <button type="button" className="jump-origin-marker"
+        key={props.jumpOriginKey} style={{ top: `${props.jumpOriginY * 100}%` }} onClick={props.onJumpOrigin}
+        title={t('journey.backAria', { page: number })} aria-label={t('journey.backAria', { page: number })}>
+        <span aria-hidden="true">↩</span>{t('journey.back')}
+      </button>}
       {props.pulseRect && <div className="paragraph-pulse" aria-hidden="true" key={props.pulseSequence}
         style={rectStyle(denormalizeRect(props.pulseRect, effectiveRotation))} />}
     </div>
@@ -355,7 +366,7 @@ function VisiblePageLayers(props: PageProps) {
   return <>
     <PageTextLayer {...props} />
     <LinkLayer doc={doc} docInstance={docInstance} pageNumber={number}
-      rotation={normalizeRotation(geometry.rotation + rotation)} />
+      rotation={normalizeRotation(geometry.rotation + rotation)} windowId={paneScrollKey} />
   </>;
 }
 
@@ -369,7 +380,7 @@ function setTextLayerDimensions(text: HTMLDivElement, viewport: ReturnType<PDFPa
 }
 
 function PageTextLayer({
-  doc, number, scale, rotation, paneScrollKey, matches = noMatches, activeMatch, onMatchReady,
+  doc, docInstance, number, scale, rotation, paneScrollKey, matches = noMatches, activeMatch, onMatchReady, textReferences,
 }: PageProps) {
   const textRef = useRef<HTMLDivElement>(null);
   const scaleRef = useRef(scale);
@@ -438,6 +449,32 @@ function PageTextLayer({
     });
     return unsubscribe;
   }, [scale, rotation, paneScrollKey]);
+
+  // Phase 13 text references: nothing loads until a mouse first moves over the page, then the matcher and the
+  // document's reference index are fetched on demand.
+  useEffect(() => {
+    const page = textRef.current?.closest<HTMLElement>('.pdf-page');
+    if (!readyLayer || !textReferences || !page || !(doc.numPages > 0)) return;
+    const controller = new AbortController();
+    let dispose: (() => void) | undefined;
+    const start = (event: PointerEvent) => {
+      if (event.pointerType === 'touch') return;
+      page.removeEventListener('pointermove', start);
+      void import('./textReferences').then(({ attachTextReferences }) => attachTextReferences({
+        doc, docInstance, pageNumber: number, windowId: paneScrollKey, page, signal: controller.signal,
+        textDivs: readyLayer.textDivs as HTMLElement[],
+      })).then((cleanup) => {
+        if (controller.signal.aborted) cleanup();
+        else dispose = cleanup;
+      }, () => undefined);
+    };
+    page.addEventListener('pointermove', start, { passive: true });
+    return () => {
+      controller.abort();
+      page.removeEventListener('pointermove', start);
+      dispose?.();
+    };
+  }, [readyLayer, textReferences, doc, docInstance, number, paneScrollKey]);
 
   useLayoutEffect(() => {
     if (!readyLayer || !matches.length) return;

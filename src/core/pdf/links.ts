@@ -1,10 +1,11 @@
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import type { NormalizedRect } from '../../types';
 import { pdfRectArrayToNormalizedRect } from './annotationCoords';
-import { resolveDestination } from './outline';
+import { resolveDestinationTarget } from './outline';
+import type { DestinationTarget } from './outline';
 
 export type PdfPageLink =
-  | { id: string; kind: 'internal'; pageNumber: number; rect: NormalizedRect }
+  | { id: string; kind: 'internal'; pageNumber: number; rect: NormalizedRect; target?: DestinationTarget }
   | { id: string; kind: 'external'; url: string; rect: NormalizedRect };
 
 const ALLOWED_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
@@ -51,9 +52,12 @@ export async function extractPageLinks(
 
     const id = typeof annot.id === 'string' && annot.id ? annot.id : `link-${i}`;
     if (annot.dest) {
-      const pageNumber = await resolveDestination(pdfDoc, annot.dest);
-      if (pageNumber !== null) {
-        links.push({ id, kind: 'internal', pageNumber, rect });
+      const target = await resolveDestinationTarget(pdfDoc, annot.dest);
+      if (target) {
+        const { pageNumber } = target;
+        links.push(target.top !== undefined || target.left !== undefined
+          ? { id, kind: 'internal', pageNumber, rect, target }
+          : { id, kind: 'internal', pageNumber, rect });
         continue;
       }
     }
@@ -63,4 +67,15 @@ export async function extractPageLinks(
     }
   }
   return links;
+}
+
+/**
+ * The navigation rectangle for an internal link: a zero-height line at the destination's position, so
+ * PdfViewer scrolls the target into the reading area instead of to the top of its page.
+ */
+export function linkTargetRect(target: DestinationTarget | undefined): NormalizedRect | undefined {
+  if (target?.top === undefined) return undefined;
+  return target.left === undefined
+    ? { x: 0, y: target.top, width: 1, height: 0 }
+    : { x: target.left, y: target.top, width: 0, height: 0 };
 }

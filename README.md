@@ -15,6 +15,11 @@ LexiPDF is a browser-based PDF reading desk for close reading and vocabulary stu
   - **Paper texture and page depth**: a faint paper grain on light and sepia paper, and a slightly raised shadow on the page you are reading.
   - **Fading glosses**: a saved word's inline gloss (**G**) fades a little each day you see it without looking the word up. After about twelve days it hides, and it peeks back when you hover or long-press the word. Looking the word up again restores it. These counts stay on this device.
   - **Focus mode** (**Shift + F**) can switch the reading lamp on for you. Lamp changes you make in focus mode are undone when you leave.
+- **Preview links before you follow them.** Hover over a link for a moment, long-press it on a touch screen, or focus it with the keyboard to open a small card that shows the exact spot the link points to. The card shows the page number and chapter. Footnotes on the same page show just the footnote. Press **Enter** to jump there, **P** to pin the card, or **Esc** to close it. Up to three cards can stay pinned in each window: drag them by the header, resize them from the corner, and scroll them to read around the target. External links show their full address before they open.
+- **Previews without links.** In papers that don't link their own references, hovering over "Figure 3", "Table 2", "图 4", "Eq. (5)" or a citation such as "[12]" previews the caption or reference entry. LexiPDF only indexes the document the first time you hover over a page, and skips any label it can't match to a single target.
+- **Jumps you can follow.** Jumps of more than a couple of pages ease out and back in instead of cutting abruptly. A dot on the right edge shows where you came from and where you landed. The spot you left keeps a small **↩ Back** marker for two minutes. **Alt + ←** returns to the exact line, not just the page.
+- **Margin map.** A thin strip on the right edge of the reading pane marks chapters, highlights in their colours, bookmarks and search matches across the whole document, along with the part you are looking at now. Click a mark to go there. On touch screens it only appears while you scroll.
+- Turn these off under **More ambience settings… → Links and navigation**.
 
 ## New in v0.4
 
@@ -115,6 +120,7 @@ Press **?** or use the keyboard button in the top bar for the full reference:
 - **G**: Toggle inline word glosses
 - **L** / **Shift + L**: Toggle the reading lamp / reading ruler
 - **Shift + F**: Toggle focus reading mode
+- **Enter** / **P** / **Esc** (link preview open): Jump to the target / pin the preview / close it
 - **1–5** (with selection popover open): Apply Amber, Mint, Sky, Rose, or Violet highlight
 - **Esc**: Dismiss active dialog/popover or exit an annotation placement tool
 

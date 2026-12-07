@@ -23,14 +23,23 @@ import { prefersReducedMotion } from '../../utils/motion';
 import { intersectionArea, mostVisiblePage, READING_LINE_RATIO, viewportBounds } from './geometry';
 import type { Bounds } from './geometry';
 import { ChapterCard } from './ChapterCard';
+import { JourneyRail } from './JourneyRail';
+import type { Journey } from './JourneyRail';
+import { MarginMap } from './MarginMap';
+import type { MarginTarget } from './MarginMap';
+import { PeekHost } from './PeekHost';
+import { linkTargetRect } from '../../core/pdf/links';
+import type { DestinationTarget } from '../../core/pdf/outline';
+import type { DocumentOffsets } from '../../core/pdf/marginMarks';
+import { documentRatio } from '../../core/pdf/marginMarks';
 import { PdfPage } from './PdfPage';
 import { ReadingLampLayer } from './ReadingLampLayer';
 import type { PageLocator } from './ReadingLampLayer';
 import { ReadingRuler } from './ReadingRuler';
 import { effectiveLampMode, useAmbienceRuntime } from '../../store/ambienceRuntime';
 import {
-  clearPaneScrolling, clearPaneZooming, isPaneScrolling, isPaneZooming, isSplitResizing,
-  markPaneScrolling, markPaneZooming, setLiveZoomScale, subscribeScrollActivity, subscribeSplitResizing,
+  clearPaneJumping, clearPaneScrolling, clearPaneZooming, isPaneScrolling, isPaneZooming, isSplitResizing,
+  markPaneJumping, markPaneScrolling, markPaneZooming, setLiveZoomScale, subscribeScrollActivity, subscribeSplitResizing,
 } from './scrollActivity';
 import { createSmoothWheelController } from './smoothWheel';
 import { useHandPan } from './useHandPan';
@@ -68,6 +77,24 @@ function samePages(previous: ReadonlySet<number>, next: ReadonlySet<number>) {
 /** How long the "you were here" line stays before it is removed (matches §2.3 2.4s). */
 const RESUME_MARKER_MS = 2400;
 
+/** Phase 13 spatial jumps: farther than this many pages, a jump flies instead of scrolling. */
+export const FLY_MIN_PAGE_DISTANCE = 2;
+/** Leaving: the pages shrink and dim slightly before the instant scroll. */
+export const FLY_OUT_MS = 100;
+/** Arriving: the destination grows back to full size. Out + in stays under the 320ms budget. */
+export const FLY_IN_MS = 160;
+const FLY_SCALE = 0.985;
+const FLY_DIM = 0.6;
+/** The "return" capsule at the departure point fades after two minutes unused. */
+export const JUMP_ORIGIN_MS = 120_000;
+
+interface Flight {
+  phase: 'out' | 'in';
+  stackNode: HTMLElement;
+  timer?: number;
+  animation?: Animation;
+}
+
 function chapterCardDepth(preferences: ReaderPreferences) {
   const { delights, chapterCardDepth: depth } = resolveAmbience(preferences);
   return delights ? depth : 0;
@@ -75,10 +102,11 @@ function chapterCardDepth(preferences: ReaderPreferences) {
 
 /** Lamp, ruler and fading-gloss settings, flattened so the selector stays shallow-comparable. */
 function focusAmbience(preferences: ReaderPreferences) {
-  const { lamp, ruler, fadingGloss } = resolveAmbience(preferences);
+  const { lamp, ruler, fadingGloss, marginMap, peek } = resolveAmbience(preferences);
   return {
     storedLampMode: lamp.mode, lampDim: lamp.dim, fadingGloss,
     rulerEnabled: ruler.enabled, rulerLines: ruler.lines, rulerTint: ruler.tint,
+    marginMapEnabled: marginMap, peekEnabled: peek.enabled, textReferences: peek.enabled && peek.textReferences,
   };
 }
 
@@ -112,11 +140,12 @@ export const PdfViewer = memo(function PdfViewer({
   const {
     setVisiblePage, setEffectiveScale, setPreferences, reportViewport, getWindowViewport, registerViewportReader,
     registerProgressReader, focusWindow, setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
+    goToPage, goBack, selectMatch,
   } = useReaderActions();
   const {
     deskOpen, id, tabId, activeWindow, navigation, currentPage, savedViewport, visibleMatches, activeMatchIndex,
     paper, fitMode, rotation, viewMode, doublePageCover, zoomStepPercent, scale: preferredScale, chapterCardDepth: cardDepth,
-    storedLampMode, lampDim, rulerEnabled, rulerLines, rulerTint, fadingGloss,
+    storedLampMode, lampDim, rulerEnabled, rulerLines, rulerTint, fadingGloss, marginMapEnabled, peekEnabled, textReferences,
   } = useReaderSelector(({ state }) => {
     const id = windowId ?? state.activeWindowId ?? undefined;
     const leaf = id ? findLeaf(state.windowTree, id) : undefined;
@@ -180,7 +209,21 @@ export const PdfViewer = memo(function PdfViewer({
   const pendingJumpAnchor = useRef<ReadingAnchor>(undefined);
   const [resumeMarker, setResumeMarker] = useState<{ page: number; y: number; key: number } | null>(null);
   const resumeShownFor = useRef<number | undefined>(undefined);
-  useEffect(() => { setResumeMarker(null); }, [opened.instance]);
+  const [jumpOrigin, setJumpOrigin] = useState<{ page: number; y: number; key: number } | null>(null);
+  const jumpOriginRef = useRef(jumpOrigin);
+  jumpOriginRef.current = jumpOrigin;
+  const [journey, setJourney] = useState<Journey | null>(null);
+  const flight = useRef<Flight>(undefined);
+  useEffect(() => {
+    setResumeMarker(null);
+    setJumpOrigin(null);
+    setJourney(null);
+  }, [opened.instance]);
+  useEffect(() => {
+    if (!jumpOrigin) return;
+    const timer = window.setTimeout(() => setJumpOrigin(null), JUMP_ORIGIN_MS);
+    return () => window.clearTimeout(timer);
+  }, [jumpOrigin]);
   useEffect(() => {
     if (!resumeMarker) return;
     const timer = window.setTimeout(() => setResumeMarker(null), RESUME_MARKER_MS);
@@ -262,6 +305,17 @@ export const PdfViewer = memo(function PdfViewer({
 
   const metrics = useMemo(() => computeViewerMetrics(rows, scale, rotation, stageInset, pageGap),
     [rows, scale, rotation, stageInset, pageGap]);
+  /** Each page's top and height in the scrolled layout, for document-ratio positions (margin map, journey rail). */
+  const offsets = useMemo<DocumentOffsets>(() => {
+    const tops: number[] = [];
+    const heights: number[] = [];
+    for (const { row, page } of metrics.byPage) {
+      tops.push(row.top + page.topOffset);
+      heights.push(page.height);
+    }
+    const last = metrics.rowMetrics[metrics.rowMetrics.length - 1];
+    return { tops, heights, total: last ? last.bottom : 0 };
+  }, [metrics]);
   const renderLayout = useRef({ metrics, view, scale });
   useLayoutEffect(() => {
     renderLayout.current = { metrics, view, scale };
@@ -350,6 +404,18 @@ export const PdfViewer = memo(function PdfViewer({
     zoomAnchor.current = point && { ...point, clientX: to.x, clientY: to.y };
     preferencesChanged(zoom);
   }
+
+  /** Stops a fly-to transition, leaving the pages at full size (a newer jump or layout change supersedes it). */
+  const cancelFlight = useCallback(() => {
+    const current = flight.current;
+    if (!current) return;
+    flight.current = undefined;
+    window.clearTimeout(current.timer);
+    current.animation?.cancel();
+    current.stackNode.style.removeProperty('transform-origin');
+    clearPaneJumping(paneScrollKey);
+  }, [paneScrollKey]);
+  useEffect(() => cancelFlight, [cancelFlight]);
 
   const clearProgrammaticTracking = useCallback(() => {
     programmaticScroll.current = undefined;
@@ -449,6 +515,8 @@ export const PdfViewer = memo(function PdfViewer({
   const onMatchReady = useCallback((id: string, mark: HTMLElement) => {
     const pending = pendingMatch.current;
     if (!activeWindow || pending?.id !== id || !mark.isConnected) return;
+    // While a fly-to is still leaving the departure point, the arrival places the match.
+    if (flight.current?.phase === 'out') return;
     const node = root.current!;
     const page = mark.closest<HTMLElement>('[data-page-number]')!;
     const pageNumber = Number(page.dataset.pageNumber) || reportedPage.current;
@@ -524,6 +592,7 @@ export const PdfViewer = memo(function PdfViewer({
     if (!activeWindow) pendingMatch.current = null;
     const zoom = zoomAnchor.current;
     zoomAnchor.current = null;
+    if (jumped || zoom?.element.isConnected || signature !== layout.current) cancelFlight();
     if (!jumped && zoom?.element.isConnected) {
       const page = zoom.element.getBoundingClientRect();
       const offset = zoomScrollOffset(
@@ -566,76 +635,143 @@ export const PdfViewer = memo(function PdfViewer({
     const stage = viewportBounds(node);
     const page = target.getBoundingClientRect();
     const behavior = jumped && !restoredViewport && !initial && !navigation.instant ? scrollBehavior() : 'instant';
+    // Phase 13: where the reader is leaving from, for the return marker, journey rail and precise history.
+    const departure = {
+      page: reportedPage.current,
+      y: lastReadingAnchor.current?.page === reportedPage.current ? lastReadingAnchor.current.y : anchor.current.y,
+    };
+    const longJump = jumped && !initial && !restoredViewport && Math.abs(point.page - departure.page) > FLY_MIN_PAGE_DISTANCE;
+    const stackNode = stack.current;
+    const fly = longJump && behavior === 'smooth' && typeof stackNode?.animate === 'function';
+    const scrollMode: ScrollBehavior = fly ? 'instant' : behavior;
     lastNavigation.current = { sequence: navigation.sequence, windowId: id, tabId, instance: opened.instance };
     layout.current = signature;
     if (jumped) {
       anchor.current = point;
       reportedPage.current = point.page;
-      pendingMatch.current = matchId ? { id: matchId, behavior } : null;
+      pendingMatch.current = matchId ? { id: matchId, behavior: scrollMode } : null;
+      const origin = jumpOriginRef.current;
+      if (longJump && !navigation.fromHistory) {
+        setJumpOrigin({ page: departure.page, y: departure.y, key: navigation.sequence });
+      } else if (origin && point.page === origin.page) {
+        setJumpOrigin(null);
+      }
     }
     const readingMark = matchId && jumped ? target.querySelector<HTMLElement>('.pdf-match.active') : null;
     if (readingMark && matchId) {
       onMatchReady(matchId, readingMark);
       return;
     }
-    beginProgrammaticScroll(behavior);
     const rect = jumped && !restoredViewport && navigation.rect
       ? denormalizeRect(navigation.rect, opened.pages[point.page - 1].rotation + rotation)
       : undefined;
     const isResume = Boolean(restoredViewport?.resume);
+    // A history step back to a recorded anchor restores the reading line exactly, as resuming does.
+    const anchorY = jumped && !restoredViewport && navigation.anchorY !== undefined ? navigation.anchorY : undefined;
+    const readingY = isResume ? point.y : anchorY;
     const pageDocTop = node.scrollTop + page.top - stage.top;
     const x = rect ? rect.x + rect.width / 2 : point.x;
-    const targetTop = isResume
-      ? (point.page === 1 && point.y <= 0
+    const targetTop = readingY !== undefined
+      ? (point.page === 1 && readingY <= 0
         ? 0
-        : Math.max(0, pageDocTop + page.height * point.y - node.clientHeight * READING_LINE_RATIO))
+        : Math.max(0, pageDocTop + page.height * readingY - node.clientHeight * READING_LINE_RATIO))
       : pageDocTop - stageInset + (rect && page.height > node.clientHeight - 2 * stageInset
         ? Math.max(0, (rect.y + rect.height / 2) * page.height - node.clientHeight * .35)
         : page.height * point.y);
     const horizontal = restoredViewport || page.left < stage.left || page.right > stage.right
       ? page.left + page.width * x - (stage.left + stage.right) / 2
       : 0;
-    node.scrollTo({
-      top: targetTop,
-      left: node.scrollLeft + horizontal,
-      behavior,
-    });
-    const destScrollTop = behavior === 'instant'
-      ? node.scrollTop
-      : Math.max(0, node.scrollHeight > node.clientHeight
-        ? Math.min(targetTop, node.scrollHeight - node.clientHeight)
-        : targetTop);
-    const destAnchor: ReadingAnchor | undefined = isResume
-      ? { page: point.page, y: point.y }
-      : page.height > 0
-        ? (point.page === 1 && destScrollTop <= 1
-          ? { page: 1, y: 0 }
-          : {
-            page: point.page,
-            y: Math.round(Math.max(0, Math.min(1,
-              (destScrollTop + node.clientHeight * READING_LINE_RATIO - pageDocTop) / page.height,
-            )) * 10_000) / 10_000,
-          })
-        : undefined;
-    lastReadingAnchor.current = destAnchor;
-    pendingJumpAnchor.current = behavior === 'smooth' ? destAnchor : undefined;
-    if (isResume && page.height > 0) {
-      // Keep anchor.current as a top-of-viewport offset so subsequent zoom/resize preserves the viewport accurately.
-      const topY = Math.max(0, Math.min(1, (node.scrollTop + stageInset - pageDocTop) / page.height));
-      anchor.current = { page: point.page, y: topY, x: point.x };
-      if (resumeShownFor.current !== opened.instance && point.y > RESUME_MARKER_MIN_Y) {
-        resumeShownFor.current = opened.instance;
-        setResumeMarker({ page: point.page, y: point.y, key: navigation.sequence });
+
+    const commit = () => {
+      beginProgrammaticScroll(scrollMode);
+      node.scrollTo({
+        top: targetTop,
+        left: node.scrollLeft + horizontal,
+        behavior: scrollMode,
+      });
+      const destScrollTop = scrollMode === 'instant'
+        ? node.scrollTop
+        : Math.max(0, node.scrollHeight > node.clientHeight
+          ? Math.min(targetTop, node.scrollHeight - node.clientHeight)
+          : targetTop);
+      const destAnchor: ReadingAnchor | undefined = readingY !== undefined
+        ? { page: point.page, y: readingY }
+        : page.height > 0
+          ? (point.page === 1 && destScrollTop <= 1
+            ? { page: 1, y: 0 }
+            : {
+              page: point.page,
+              y: Math.round(Math.max(0, Math.min(1,
+                (destScrollTop + node.clientHeight * READING_LINE_RATIO - pageDocTop) / page.height,
+              )) * 10_000) / 10_000,
+            })
+          : undefined;
+      lastReadingAnchor.current = destAnchor;
+      pendingJumpAnchor.current = scrollMode === 'smooth' ? destAnchor : undefined;
+      if (readingY !== undefined && page.height > 0) {
+        // Keep anchor.current as a top-of-viewport offset so subsequent zoom/resize preserves the viewport accurately.
+        const topY = Math.max(0, Math.min(1, (destScrollTop + stageInset - pageDocTop) / page.height));
+        anchor.current = { page: point.page, y: topY, x: point.x };
+        if (isResume && resumeShownFor.current !== opened.instance && point.y > RESUME_MARKER_MIN_Y) {
+          resumeShownFor.current = opened.instance;
+          setResumeMarker({ page: point.page, y: point.y, key: navigation.sequence });
+        }
       }
+      if (scrollMode === 'instant' && canReportViewport) {
+        publishViewport(
+          { ...anchor.current, scrollTop: node.scrollTop, scrollLeft: node.scrollLeft, layoutSignature: signature },
+          destAnchor,
+        );
+      }
+    };
+
+    if (!fly || !stackNode) {
+      commit();
+      return;
     }
-    if (behavior === 'instant' && canReportViewport) {
-      publishViewport(
-        { ...anchor.current, scrollTop: node.scrollTop, scrollLeft: node.scrollLeft, layoutSignature: signature },
-        destAnchor,
+    // Fly-to: shrink and dim the departure (transform / opacity only, no canvas work), jump instantly, then grow the
+    // destination back. Warmup pauses for the whole flight so the pages passed over are never rendered.
+    const centre = () => `50% ${Math.round(node.scrollTop - stackNode.offsetTop + node.clientHeight / 2)}px`;
+    const destinationY = readingY ?? (rect ? rect.y + rect.height / 2 : point.y);
+    setJourney({
+      from: documentRatio(offsets, departure.page, departure.y),
+      to: documentRatio(offsets, point.page, destinationY),
+      key: navigation.sequence,
+    });
+    markPaneJumping(paneScrollKey, FLY_OUT_MS + FLY_IN_MS);
+    // Hold page tracking at the destination while the departure is still on screen.
+    beginProgrammaticScroll('instant');
+    stackNode.style.transformOrigin = centre();
+    const leaving = stackNode.animate(
+      [{ transform: 'scale(1)', opacity: 1 }, { transform: `scale(${FLY_SCALE})`, opacity: FLY_DIM }],
+      { duration: FLY_OUT_MS, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' },
+    );
+    const current: Flight = { phase: 'out', stackNode, animation: leaving };
+    current.timer = window.setTimeout(() => {
+      if (flight.current !== current) return;
+      current.phase = 'in';
+      current.timer = undefined;
+      commit();
+      stackNode.style.transformOrigin = centre();
+      const arriving = stackNode.animate(
+        [{ transform: `scale(${FLY_SCALE})`, opacity: FLY_DIM }, { transform: 'scale(1)', opacity: 1 }],
+        { duration: FLY_IN_MS, easing: 'cubic-bezier(.2,.8,.2,1)' },
       );
-    }
+      leaving.cancel();
+      current.animation = arriving;
+      void arriving.finished.then(() => {
+        if (flight.current !== current) return;
+        flight.current = undefined;
+        stackNode.style.removeProperty('transform-origin');
+      }, () => undefined);
+      const pending = pendingMatch.current;
+      const mark = pending ? target.querySelector<HTMLElement>('.pdf-match.active') : null;
+      if (pending && mark) onMatchReady(pending.id, mark);
+    }, FLY_OUT_MS);
+    flight.current = current;
   }, [deskOpen, activeWindow, navigation, currentPage, savedViewport, getWindowViewport, scale, rotation, viewMode, coverPage, view, opened.pages,
-    opened.instance, id, tabId, beginProgrammaticScroll, onMatchReady, stageInset, pageGap, canReportViewport, publishViewport]);
+    opened.instance, id, tabId, beginProgrammaticScroll, onMatchReady, stageInset, pageGap, canReportViewport, publishViewport,
+    cancelFlight, offsets, paneScrollKey]);
 
   const dpr = Math.min(view.dpr, maxDpr);
   const hasViewport = view.width > 0 && view.height > 0;
@@ -1050,6 +1186,25 @@ export const PdfViewer = memo(function PdfViewer({
     };
   }, [clearProgrammaticTracking, releaseTracking]);
 
+  const focusPaneRef = useRef(focusPane);
+  focusPaneRef.current = focusPane;
+  /** The return capsule is "Alt + ←": back along the history to the exact departure line. */
+  const returnToOrigin = useCallback(() => {
+    focusPaneRef.current();
+    setJumpOrigin(null);
+    goBack();
+  }, [goBack]);
+  const jumpToPeek = useCallback((target: DestinationTarget) => {
+    focusPaneRef.current();
+    goToPage(target.pageNumber, linkTargetRect(target));
+  }, [goToPage]);
+  const jumpToMark = useCallback((target: MarginTarget) => {
+    focusPaneRef.current();
+    if (target.matchIndex !== undefined && selectMatch) selectMatch(target.matchIndex);
+    else goToPage(target.page, target.rect);
+  }, [goToPage, selectMatch]);
+  const finishJourney = useCallback(() => setJourney(null), []);
+
   const pageRows = useMemo(() => rows.map((row) => (
     <div className="page-row" style={{ gap: pageGap }} key={row[0].number}>
       {row.map(({ number, geometry }) => {
@@ -1068,13 +1223,17 @@ export const PdfViewer = memo(function PdfViewer({
           pulseSequence={navigation.pulsePage === number ? navigation.sequence : undefined}
           resumeMarkerY={resumeMarker?.page === number ? resumeMarker.y : undefined}
           resumeMarkerKey={resumeMarker?.page === number ? resumeMarker.key : undefined}
+          jumpOriginY={jumpOrigin?.page === number ? jumpOrigin.y : undefined}
+          jumpOriginKey={jumpOrigin?.page === number ? jumpOrigin.key : undefined}
+          onJumpOrigin={jumpOrigin?.page === number ? returnToOrigin : undefined}
           fadingGloss={fadingGloss}
+          textReferences={textReferences}
         />;
       })}
     </div>
   )), [rows, opened.pdfDoc, opened.instance, opened.docMeta.id, opened.docMeta.pdfAnnotationsSuppressed, scale, rotation, dpr,
     hasViewport, pending, canvasPages, visiblePages, t, paneScrollKey, getRenderPriority, matches, activeMatch,
-    onMatchReady, navigation, pageGap, resumeMarker, fadingGloss]);
+    onMatchReady, navigation, pageGap, resumeMarker, fadingGloss, jumpOrigin, returnToOrigin, textReferences]);
 
   // Lamp and ruler belong to the active window only; inactive panes are shaded by CSS instead.
   const focusLayers = activeWindow && hasViewport && !pending && !blocking && !deskOpen;
@@ -1099,6 +1258,13 @@ export const PdfViewer = memo(function PdfViewer({
       <div className="visually-hidden" aria-live="polite">
         {resumeMarker && <span role="status">{t('progress.resumedHere', { page: resumeMarker.page })}</span>}
       </div>
+      {hasViewport && !deskOpen && !blocking && (marginMapEnabled || journey) && <div className="pane-rail-anchor">
+        {marginMapEnabled && <MarginMap opened={opened} offsets={offsets} railHeight={view.height} topInset={view.topInset}
+          root={root} matches={visibleMatches} touch={compactTouchUi} paneScrollKey={paneScrollKey} onNavigate={jumpToMark} />}
+        {journey && <JourneyRail key={journey.key} journey={journey} height={view.height} onDone={finishJourney} />}
+      </div>}
+      {peekEnabled && <PeekHost opened={opened} windowId={paneScrollKey} paper={paper} compact={compactTouchUi}
+        onJump={jumpToPeek} />}
       {focusLayers && ruler.enabled && <ReadingRuler root={root} locator={pageLocator} doc={opened.pdfDoc}
         docInstance={opened.instance} pages={opened.pages} scale={scale} rotation={rotation} ruler={ruler} touch={compactTouchUi}
         withLamp={lampMode !== 'off'} layoutKey={ambienceLayoutKey} />}

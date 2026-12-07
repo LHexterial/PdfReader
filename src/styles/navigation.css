@@ -1,0 +1,129 @@
+/* ── Phase 13: spatial navigation. Overlays and compositor-only transitions; none redraws a page canvas. ── */
+
+/* A zero-height sticky anchor pins the rails to the visible pane, like the reading ruler. */
+.pane-rail-anchor {
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 7;
+  height: 0;
+  pointer-events: none;
+}
+
+/* Margin map: an 8px rail on the pane's right edge, left of the native scrollbar. Only the marks take pointers. */
+.margin-map {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  width: 8px;
+  pointer-events: none;
+  transition: opacity var(--motion-base) var(--ease-out-soft);
+}
+.margin-map[data-touch] { opacity: 0; }
+.margin-map[data-touch][data-visible] { opacity: 1; }
+.margin-map[data-touch]:not([data-visible]) .margin-mark { pointer-events: none; }
+.margin-map-viewport {
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  will-change: transform;
+}
+.margin-mark {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: var(--quiet);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.margin-mark::after { content: ""; position: absolute; inset: -3px -4px; }
+.margin-mark:hover { scale: 1.6; }
+.margin-mark[data-kind="annotation"] {
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  background: rgb(var(--annotation-rgb, 240 184 71));
+  box-shadow: 0 0 0 1px color-mix(in srgb, rgb(var(--annotation-rgb, 240 184 71)) 45%, var(--ink) 25%);
+}
+.margin-mark[data-kind="annotation"][data-count] { width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; }
+.margin-mark[data-kind="bookmark"] {
+  width: 8px;
+  height: 2px;
+  margin: -1px 0 0 -4px;
+  border-radius: 1px;
+  background: var(--ribbon-fill, var(--accent));
+}
+.margin-mark[data-kind="search"] {
+  width: 8px;
+  height: 1.5px;
+  margin: -.75px 0 0 -4px;
+  border-radius: 0;
+  background: #d99a1e;
+}
+.margin-mark[data-kind="section"] {
+  left: 0;
+  width: 100%;
+  height: 1px;
+  margin: 0;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+}
+.margin-mark[data-kind="section"]:hover { scale: 1 2; }
+
+/* Journey rail: the dot slides from departure to destination, then the rail fades. */
+.journey-rail {
+  position: absolute;
+  top: 0;
+  right: 12px;
+  width: 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  animation: journey-fade var(--journey-fade, 600ms) ease-in var(--journey-fade-delay, 260ms) both;
+}
+.journey-trail, .journey-origin, .journey-dot { position: absolute; top: 0; left: 0; }
+.journey-trail { width: 3px; border-radius: 2px; background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.journey-origin, .journey-dot { left: -2.5px; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; }
+.journey-origin { background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.journey-dot { background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+@keyframes journey-fade { to { opacity: 0; } }
+
+/* Return capsule at the departure point, in the page's left margin. */
+.jump-origin-marker {
+  position: absolute;
+  left: 6px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  margin-top: -11px;
+  padding: 0 9px 0 7px;
+  border: 1px solid color-mix(in srgb, var(--page-mark-accent) 40%, transparent);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--raised) 86%, transparent);
+  color: var(--page-mark-accent);
+  font: 500 11.5px/1 var(--sans, inherit);
+  opacity: .55;
+  cursor: pointer;
+  box-shadow: 0 1px 3px #2c272014;
+  animation: jump-origin-in var(--motion-base) var(--ease-out-soft) both;
+  transition: opacity var(--motion-fast);
+}
+.jump-origin-marker:hover, .jump-origin-marker:focus-visible { opacity: 1; }
+.jump-origin-marker:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@keyframes jump-origin-in { from { opacity: 0; transform: translateX(-6px); } }
+
+/* Text references (P1): inert hints under the text layer, shown on hover only. */
+.text-reference-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.text-reference {
+  position: absolute;
+  border-bottom: 1.5px dotted transparent;
+  transition: border-color var(--motion-fast);
+}
+.text-reference[data-hover] { border-bottom-color: color-mix(in srgb, var(--page-mark-accent) 70%, transparent); }

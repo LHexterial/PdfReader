@@ -52,6 +52,15 @@ export interface AmbiencePreferences {
   fadingGloss?: boolean;
   /** What focus mode switches on when it starts, restored when it ends. */
   focusPreset?: { lamp: boolean };
+  /** Phase 13: the annotation / bookmark / search marker rail on the reading pane's right edge. */
+  marginMap?: boolean;
+  /** Phase 13: in-place previews of link targets, and of figure / table / citation references found in the text. */
+  peek?: PeekPreferences;
+}
+
+export interface PeekPreferences {
+  enabled: boolean;
+  textReferences: boolean;
 }
 
 export type ResolvedAmbience = Required<AmbiencePreferences>;

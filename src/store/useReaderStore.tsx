@@ -849,18 +849,26 @@ function useReaderController() {
       setPreferences({ rightInspectorOpen: false });
     }
   }, [mobile, state.preferences.leftSidebarOpen, state.preferences.rightInspectorOpen, setPreferences]);
+  /** The active window's reading-line anchor, read before a jump so history can return to it precisely. */
+  const readActiveAnchor = useCallback(() => {
+    const { activeWindowId, activeTabId } = stateRef.current;
+    return getWindowProgress(activeWindowId ?? undefined, activeTabId ?? undefined)?.anchor;
+  }, [getWindowProgress]);
   const goToPage = useCallback((page: number, rect?: NormalizedRect, pulse?: boolean, instant?: boolean) => {
+    const fromAnchor = readActiveAnchor();
     clearActiveViewport();
-    dispatch({ type: 'go', page, rect, pulse, instant });
-  }, [clearActiveViewport]);
+    dispatch({ type: 'go', page, rect, pulse, instant, fromAnchor });
+  }, [clearActiveViewport, readActiveAnchor]);
   const goBack = useCallback(() => {
+    const currentAnchor = readActiveAnchor();
     if (canGoBack(stateRef.current.history)) clearActiveViewport();
-    dispatch({ type: 'history-step', delta: -1 });
-  }, [clearActiveViewport]);
+    dispatch({ type: 'history-step', delta: -1, currentAnchor });
+  }, [clearActiveViewport, readActiveAnchor]);
   const goForward = useCallback(() => {
+    const currentAnchor = readActiveAnchor();
     if (canGoForward(stateRef.current.history)) clearActiveViewport();
-    dispatch({ type: 'history-step', delta: 1 });
-  }, [clearActiveViewport]);
+    dispatch({ type: 'history-step', delta: 1, currentAnchor });
+  }, [clearActiveViewport, readActiveAnchor]);
   const setVisiblePage = useCallback((page: number) => dispatch({ type: 'visible', page }), []);
   const setEffectiveScale = useCallback((scale: number) => dispatch({ type: 'scale', scale }), []);
   const splitWindow = useCallback((direction: SplitDirection, windowId?: string) => {
@@ -909,9 +917,10 @@ function useReaderController() {
     dispatch({ type: 'query', query });
   }, []);
   const selectMatch = useCallback((index: number) => {
+    const fromAnchor = readActiveAnchor();
     if (stateRef.current.searchMatches[index]) clearActiveViewport();
-    dispatch({ type: 'match', index });
-  }, [clearActiveViewport]);
+    dispatch({ type: 'match', index, fromAnchor });
+  }, [clearActiveViewport, readActiveAnchor]);
 
   const updateOpenedDocMeta = useCallback((
     id: string,

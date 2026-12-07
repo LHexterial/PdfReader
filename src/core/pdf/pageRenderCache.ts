@@ -92,6 +92,19 @@ export class PageRenderCache {
     return match?.[1];
   }
 
+  /**
+   * Read-only lookup for previews: the sharpest cached bitmap of the page at the given view rotation.
+   * Unlike findFallbackBitmap it leaves the LRU order alone, so a peek never keeps an off-screen page alive.
+   */
+  peekBitmap(docInstance: number, pageNumber: number, rotation: number) {
+    let best: CachedBitmap | undefined;
+    for (const entry of this.bitmaps.values()) {
+      if (entry.docInstance === docInstance && entry.pageNumber === pageNumber && entry.rotation === rotation
+        && (!best || entry.width > best.width)) best = entry;
+    }
+    return best;
+  }
+
   getLinks(docInstance: number, pageNumber: number) {
     const id = `${docInstance}:${pageNumber}`;
     const entry = this.links.get(id);

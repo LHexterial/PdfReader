@@ -74,6 +74,8 @@ export const DEFAULT_AMBIENCE: ResolvedAmbience = {
   paperTexture: false,
   fadingGloss: false,
   focusPreset: { lamp: true },
+  marginMap: true,
+  peek: { enabled: true, textReferences: true },
 };
 
 function isRecord(raw: unknown): raw is Record<string, unknown> {
@@ -111,6 +113,7 @@ export function sanitizeAmbience(raw: unknown): ResolvedAmbience | undefined {
   const ruler = isRecord(value.ruler) ? value.ruler : {};
   const warmth = isRecord(value.warmth) ? value.warmth : {};
   const preset = isRecord(value.focusPreset) ? value.focusPreset : {};
+  const peek = isRecord(value.peek) ? value.peek : {};
   return {
     motion,
     delights: flag('delights'),
@@ -136,6 +139,11 @@ export function sanitizeAmbience(raw: unknown): ResolvedAmbience | undefined {
     fadingGloss: flag('fadingGloss'),
     focusPreset: {
       lamp: booleanOr(preset.lamp, defaults.focusPreset.lamp),
+    },
+    marginMap: booleanOr(value.marginMap, defaults.marginMap),
+    peek: {
+      enabled: booleanOr(peek.enabled, defaults.peek.enabled),
+      textReferences: booleanOr(peek.textReferences, defaults.peek.textReferences),
     },
   };
 }
@@ -179,6 +187,15 @@ export interface NavigationState {
   pulsePage?: number;
   instant?: boolean;
   restoreViewport?: boolean;
+  /** Reading-line position to restore on the target page (a history step back to a recorded anchor). */
+  anchorY?: number;
+  /** The jump came from stepping through history, so it leaves no new "return" marker behind. */
+  fromHistory?: boolean;
+}
+
+/** The departure reading position for history, kept only when it lies on the page being left. */
+function departureAnchor(anchor: { page: number; y: number } | undefined, fromPage: number) {
+  return anchor && anchor.page === fromPage && Number.isFinite(anchor.y) ? { y: anchor.y } : undefined;
 }
 
 export type WindowPreferencesPatch = Partial<Pick<
@@ -268,15 +285,15 @@ type Action =
   | { type: 'cancel' }
   | { type: 'closed'; all?: boolean }
   | { type: 'error'; message: LocalizedMessage | null }
-  | { type: 'go'; page: number; rect?: NormalizedRect; pulse?: boolean; instant?: boolean }
-  | { type: 'history-step'; delta: -1 | 1 }
+  | { type: 'go'; page: number; rect?: NormalizedRect; pulse?: boolean; instant?: boolean; fromAnchor?: { page: number; y: number } }
+  | { type: 'history-step'; delta: -1 | 1; currentAnchor?: { page: number; y: number } }
   | { type: 'visible'; page: number }
   | { type: 'scale'; scale: number }
   | { type: 'left-tab'; tab: LeftTab; exclusive?: boolean }
   | { type: 'right-tab'; tab: RightTab; open?: boolean; overlay?: boolean; exclusive?: boolean }
   | { type: 'query'; query: string }
   | { type: 'results'; query: string; instance: number; matches: IndexedMatch[]; error?: LocalizedMessage }
-  | { type: 'match'; index: number };
+  | { type: 'match'; index: number; fromAnchor?: { page: number; y: number } };
 
 export function clampPage(page: number, count: number) {
   return Number.isFinite(page) ? Math.min(Math.max(1, Math.trunc(page)), Math.max(1, count)) : 1;
@@ -644,7 +661,8 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
       return { ...state, error: action.message, loading: null };
     case 'go': {
       const nextPage = clampPage(action.page, state.opened?.docMeta.numPages ?? 1);
-      return navigate(state, nextPage, pushHistory(state.history, state.currentPage, nextPage, action.rect), {
+      const fromAnchor = departureAnchor(action.fromAnchor, state.currentPage);
+      return navigate(state, nextPage, pushHistory(state.history, state.currentPage, nextPage, action.rect, fromAnchor), {
         sequence: state.navigation.sequence + 1,
         matchId: null,
         ...(action.rect && { rect: action.rect }),
@@ -653,13 +671,16 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
       });
     }
     case 'history-step': {
-      const stepped = stepHistory(state.history, action.delta);
+      const stepped = stepHistory(state.history, action.delta, action.currentAnchor);
       if (!stepped) return state;
       const nextPage = clampPage(stepped.entry.page, state.opened?.docMeta.numPages ?? 1);
+      const anchorY = stepped.entry.anchor?.y;
       return navigate(state, nextPage, stepped.history, {
         sequence: state.navigation.sequence + 1,
         matchId: null,
-        ...(stepped.entry.rect && { rect: stepped.entry.rect }),
+        fromHistory: true,
+        // A recorded reading-line anchor is more precise than the entry's target rectangle.
+        ...(anchorY !== undefined ? { anchorY } : stepped.entry.rect && { rect: stepped.entry.rect }),
       });
     }
     case 'left-tab':
@@ -694,7 +715,8 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
       if (!match) return state;
       return navigate(
         updateSearch(state, { activeMatchIndex: action.index }), match.pageNumber,
-        pushHistory(state.history, state.currentPage, match.pageNumber),
+        pushHistory(state.history, state.currentPage, match.pageNumber, undefined,
+          departureAnchor(action.fromAnchor, state.currentPage)),
         { sequence: state.navigation.sequence + 1, matchId: match.id },
       );
     }

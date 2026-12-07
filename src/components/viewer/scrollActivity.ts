@@ -1,5 +1,6 @@
 const scrollingPanes = new Map<string, ReturnType<typeof setTimeout>>();
 const zoomingPanes = new Map<string, ReturnType<typeof setTimeout>>();
+const jumpingPanes = new Map<string, ReturnType<typeof setTimeout>>();
 const liveZoomScales = new Map<string, number>();
 const scrollListeners = new Set<() => void>();
 const splitListeners = new Set<() => void>();
@@ -46,6 +47,27 @@ export function isAnyPaneZooming(): boolean {
   return zoomingPanes.size > 0;
 }
 
+/** Marks a pane as running a spatial (fly-to) jump; warmup pauses so pages passed over are not rendered. */
+export function markPaneJumping(paneId: string, durationMs: number): void {
+  const wasJumping = jumpingPanes.has(paneId);
+  clearTimeout(jumpingPanes.get(paneId));
+  jumpingPanes.set(paneId, setTimeout(() => clearPaneJumping(paneId), durationMs));
+  if (!wasJumping) for (const listener of scrollListeners) listener();
+}
+
+export function clearPaneJumping(paneId: string): void {
+  clearTimeout(jumpingPanes.get(paneId));
+  if (jumpingPanes.delete(paneId)) for (const listener of scrollListeners) listener();
+}
+
+export function isPaneJumping(paneId: string): boolean {
+  return jumpingPanes.has(paneId);
+}
+
+export function isAnyPaneJumping(): boolean {
+  return jumpingPanes.size > 0;
+}
+
 export function subscribeScrollActivity(listener: () => void): () => void {
   scrollListeners.add(listener);
   return () => { scrollListeners.delete(listener); };
@@ -86,12 +108,14 @@ export function subscribeLiveZoom(listener: () => void): () => void {
 }
 
 export function resetScrollActivity(): void {
-  const wasActive = isAnyPaneScrolling() || isAnyPaneZooming();
+  const wasActive = isAnyPaneScrolling() || isAnyPaneZooming() || isAnyPaneJumping();
   const hadLiveZoom = liveZoomScales.size > 0;
   for (const timer of scrollingPanes.values()) clearTimeout(timer);
   for (const timer of zoomingPanes.values()) clearTimeout(timer);
+  for (const timer of jumpingPanes.values()) clearTimeout(timer);
   scrollingPanes.clear();
   zoomingPanes.clear();
+  jumpingPanes.clear();
   liveZoomScales.clear();
   setSplitResizing(false);
   if (wasActive) for (const listener of scrollListeners) listener();

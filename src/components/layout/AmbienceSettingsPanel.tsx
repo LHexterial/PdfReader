@@ -55,8 +55,10 @@ function Segments<T extends string | number>({ label, options, value, disabled, 
   </div>;
 }
 
-function Toggle({ pressed, onClick, children }: { pressed: boolean; onClick: () => void; children: ReactNode }) {
-  return <button type="button" className="ambience-toggle" aria-pressed={pressed} onClick={onClick}>
+function Toggle({ pressed, disabled, onClick, children }: {
+  pressed: boolean; disabled?: boolean; onClick: () => void; children: ReactNode;
+}) {
+  return <button type="button" className="ambience-toggle" aria-pressed={pressed} disabled={disabled} onClick={onClick}>
     <span className="ambience-switch" aria-hidden="true" />{children}
   </button>;
 }
@@ -80,7 +82,7 @@ export function AmbienceSettingsPanel({ onClose }: { onClose: () => void }) {
   const { setPreferences } = useReaderActions();
   const stored = useReaderSelector(({ state }) => state.preferences.ambience);
   const ambience = resolveAmbience({ ambience: stored });
-  const { lamp, ruler, warmth, focusPreset } = ambience;
+  const { lamp, ruler, warmth, focusPreset, peek } = ambience;
   const change = (patch: Partial<ResolvedAmbience>) => setPreferences({ ambience: { ...ambience, ...patch } });
   useLayoutEffect(() => {
     const node = dialog.current!;
@@ -152,6 +154,22 @@ export function AmbienceSettingsPanel({ onClose }: { onClose: () => void }) {
         {t('ambience.gloss.fading')}
       </Toggle>
       <p className="ambience-hint">{t('ambience.gloss.hint')}</p>
+    </section>
+
+    <section className="ambience-group">
+      <h3>{t('ambience.groupNavigation')}</h3>
+      <Toggle pressed={peek.enabled} onClick={() => change({ peek: { ...peek, enabled: !peek.enabled } })}>
+        {t('ambience.peek.enabled')}
+      </Toggle>
+      <Toggle pressed={peek.enabled && peek.textReferences} disabled={!peek.enabled}
+        onClick={() => change({ peek: { ...peek, textReferences: !peek.textReferences } })}>
+        {t('ambience.peek.textReferences')}
+      </Toggle>
+      <p className="ambience-hint">{t('ambience.peek.hint')}</p>
+      <Toggle pressed={ambience.marginMap} onClick={() => change({ marginMap: !ambience.marginMap })}>
+        {t('ambience.marginMap')}
+      </Toggle>
+      <p className="ambience-hint">{t('ambience.marginMap.hint')}</p>
     </section>
 
     <section className="ambience-group">

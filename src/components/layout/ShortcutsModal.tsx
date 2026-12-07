@@ -7,7 +7,7 @@ import { shortcutsDialogId } from '../../utils/shortcuts';
 import { IconButton, onDialogBackdropClick } from './controls';
 
 const sections: readonly {
-  id: 'nav' | 'windows' | 'translate' | 'annot';
+  id: 'nav' | 'peek' | 'windows' | 'translate' | 'annot';
   titleKey: MessageKey;
   rows: readonly { labelKey: MessageKey; keys: readonly string[]; alternative?: string }[];
 }[] = [
@@ -36,6 +36,15 @@ const sections: readonly {
       { labelKey: 'shortcuts.switchTab', keys: ['Alt', '1–9'] },
       { labelKey: 'shortcuts.cycleTabs', keys: ['Alt', '[ / ]'] },
       { labelKey: 'shortcuts.toggleShortcuts', keys: ['?'] },
+    ],
+  },
+  {
+    id: 'peek',
+    titleKey: 'shortcuts.sectionPeek',
+    rows: [
+      { labelKey: 'shortcuts.peekJump', keys: ['Enter'] },
+      { labelKey: 'shortcuts.peekPin', keys: ['P'] },
+      { labelKey: 'shortcuts.peekClose', keys: ['Esc'] },
     ],
   },
   {

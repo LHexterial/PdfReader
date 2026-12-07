@@ -7,7 +7,7 @@ import { rasterSize } from '../../core/pdf/render';
 import pdfRenderScheduler from '../../core/pdf/renderScheduler';
 import { rotateDimensions } from '../../core/pdf/zoom';
 import type { OpenDocument } from '../../store/readerState';
-import { isAnyPaneScrolling, isAnyPaneZooming, isSplitResizing, subscribeScrollActivity, subscribeSplitResizing } from './scrollActivity';
+import { isAnyPaneJumping, isAnyPaneScrolling, isAnyPaneZooming, isSplitResizing, subscribeScrollActivity, subscribeSplitResizing } from './scrollActivity';
 
 export function buildWarmupOrder(totalPages: number, centerPage: number, limit = totalPages): number[] {
   const lastPage = Math.floor(totalPages);
@@ -45,7 +45,7 @@ function scheduleWarmupPage(
 }
 
 function warmupBlocked() {
-  return isAnyPaneScrolling() || isAnyPaneZooming() || isSplitResizing();
+  return isAnyPaneScrolling() || isAnyPaneZooming() || isAnyPaneJumping() || isSplitResizing();
 }
 
 function subscribeWarmupActivity(listener: () => void) {
