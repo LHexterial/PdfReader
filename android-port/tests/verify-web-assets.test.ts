@@ -1,30 +1,46 @@
 import { describe, expect, it } from 'vitest';
 import { verifyWebAssets } from '../scripts/verify-web-assets.mjs';
 
+function completeAssetList(extension: 'js' | 'mjs' = 'mjs') {
+  return [
+    'index-B-xvJkeV.js',
+    'index-BybBAReD.css',
+    `pdf.worker.min-CIqJB0yW.${extension}`,
+    `pdf.renderer.min-BblVeTCm.${extension}`,
+    'AmbienceSettingsPanel-C01jsTnM.js',
+    'coreLexicon-D1j-576y.js',
+    'pageFigures-4LpzXBUD.js',
+  ];
+}
+
 describe('verifyWebAssets', () => {
-  it.each(['js', 'mjs'])('accepts both hashed Vite bundles with the .%s extension', (extension) => {
-    expect(() => verifyWebAssets([
-      'index-test.js',
-      `pdf.worker.min-CIqJB0yW.${extension}`,
-      `pdf.renderer.min-BblVeTCm.${extension}`,
-    ])).not.toThrow();
+  it.each(['js', 'mjs'] as const)('accepts complete Vite bundles with the .%s PDF extension', (extension) => {
+    expect(() => verifyWebAssets(completeAssetList(extension))).not.toThrow();
   });
 
   it('rejects a missing worker even when other files start with pdf.worker', () => {
-    expect(() => verifyWebAssets([
-      'pdf.renderer.min-test.mjs',
-      'pdf.worker.min-test.mjs.map',
-      'pdf.worker-helper.css',
-    ])).toThrow('Missing PDF bundle(s) in staging/assets/: pdf.worker.');
+    const assets = completeAssetList().filter((name) => !name.startsWith('pdf.worker'));
+    assets.push('pdf.worker.min-test.mjs.map', 'pdf.worker-helper.css');
+    expect(() => verifyWebAssets(assets))
+      .toThrow('Missing required Web bundle(s) in staging/assets/: pdf.worker.');
   });
 
   it('rejects a missing renderer', () => {
-    expect(() => verifyWebAssets(['pdf.worker.min-test.mjs']))
-      .toThrow('Missing PDF bundle(s) in staging/assets/: pdf.renderer.');
+    const assets = completeAssetList().filter((name) => !name.startsWith('pdf.renderer'));
+    expect(() => verifyWebAssets(assets))
+      .toThrow('Missing required Web bundle(s) in staging/assets/: pdf.renderer.');
   });
 
-  it('reports both bundles when neither is present', () => {
+  it('rejects missing Phase 12 / Stage 1 lazy chunks', () => {
+    const assets = completeAssetList().filter(
+      (name) => !name.startsWith('AmbienceSettingsPanel') && !name.startsWith('coreLexicon') && !name.startsWith('pageFigures'),
+    );
+    expect(() => verifyWebAssets(assets))
+      .toThrow('Missing required Web bundle(s) in staging/assets/: AmbienceSettingsPanel, coreLexicon, pageFigures.');
+  });
+
+  it('reports all required bundles when none are present', () => {
     expect(() => verifyWebAssets([]))
-      .toThrow('Missing PDF bundle(s) in staging/assets/: pdf.worker, pdf.renderer.');
+      .toThrow('Missing required Web bundle(s) in staging/assets/: index.js, index.css, pdf.worker, pdf.renderer, AmbienceSettingsPanel, coreLexicon, pageFigures.');
   });
 });

@@ -85,9 +85,23 @@ describe('Android backButton', () => {
     expect(exitApp).not.toHaveBeenCalled();
   });
 
+  it('cancels the Phase 12 AmbienceSettingsPanel dialog before any other layer', () => {
+    document.body.innerHTML = `
+      <dialog open class="password-dialog ambience-dialog"><button aria-label="Close">X</button></dialog>
+      <div class="bookmark-ribbon-popover"></div>
+      ${drawerMarkup}`;
+    const cancel = vi.fn((event: Event) => event.preventDefault());
+    document.querySelector('.ambience-dialog')!.addEventListener('cancel', cancel);
+    back();
+    expect(cancel).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'cancel', cancelable: true }));
+    expect(escape).not.toHaveBeenCalled();
+    expect(exitApp).not.toHaveBeenCalled();
+  });
+
   it.each([
     '<div class="selection-popover"></div>',
     '<div class="annotation-popover"></div>',
+    '<div class="bookmark-ribbon-popover"></div>',
     '<div class="popover-panel"></div>',
     '<form class="focus-search-bar"></form>',
     '<div class="tool-mode-banner"></div>',

@@ -47,14 +47,14 @@ describe('startStatusBarSync', () => {
     expect(setBackgroundColor).toHaveBeenCalledExactlyOnceWith({ color });
   });
 
-  it('uses the native Android plugin to update system bars, immersive mode, and screen wake lock', async () => {
+  it('uses the native Android plugin to update system bars and immersive mode without forcing wake lock', async () => {
     isPluginAvailable.mockReturnValue(true);
     document.head.innerHTML = '<meta name="theme-color" content="#eae2d0">';
     document.body.innerHTML = '<main class="app-shell" data-theme="sepia"><div class="workspace"></div></main>';
     disconnect = startStatusBarSync();
     expect(setTheme).toHaveBeenCalledExactlyOnceWith({ color: '#eae2d0', style: Style.Light });
     expect(setImmersive).toHaveBeenLastCalledWith({ immersive: false });
-    expect(setKeepScreenOn).toHaveBeenLastCalledWith({ enabled: true });
+    expect(setKeepScreenOn).not.toHaveBeenCalled();
 
     const shell = document.body.querySelector<HTMLElement>('.app-shell')!;
     const workspace = document.body.querySelector<HTMLElement>('.workspace')!;
@@ -64,7 +64,7 @@ describe('startStatusBarSync', () => {
 
     workspace.setAttribute('hidden', '');
     await Promise.resolve();
-    expect(setKeepScreenOn).toHaveBeenLastCalledWith({ enabled: false });
+    expect(setKeepScreenOn).not.toHaveBeenCalled();
   });
 
   it('observes meta changes and shell insertion, deduplicates updates and disconnects', async () => {

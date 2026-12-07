@@ -1,6 +1,7 @@
 const escapeLayers = [
   '.selection-popover',
   '.annotation-popover',
+  '.bookmark-ribbon-popover',
   '.popover-panel',
   '.focus-search-bar',
   '.tool-mode-banner',

@@ -33,11 +33,6 @@ function isImmersiveActive(): boolean {
   return Boolean(document.querySelector('.app-shell[data-immersive="true"]'));
 }
 
-function isReaderActive(): boolean {
-  const workspace = document.querySelector('.workspace');
-  return Boolean(workspace && !workspace.hasAttribute('hidden'));
-}
-
 async function applyTheme(theme: SystemBarTheme): Promise<void> {
   if (Capacitor.isPluginAvailable('LexiPDFSystemBars')) {
     await SystemBars.setTheme(theme);
@@ -52,7 +47,6 @@ async function applyTheme(theme: SystemBarTheme): Promise<void> {
 export function startStatusBarSync(): () => void {
   let appliedTheme: SystemBarTheme | undefined;
   let appliedImmersive: boolean | undefined;
-  let appliedKeepScreenOn: boolean | undefined;
 
   const sync = () => {
     const theme = readCurrentTheme();
@@ -74,15 +68,6 @@ export function startStatusBarSync(): () => void {
         console.warn('LexiPDF could not update immersive system bars.', error);
       });
     }
-
-    const keepScreenOn = isReaderActive();
-    if (keepScreenOn !== appliedKeepScreenOn) {
-      appliedKeepScreenOn = keepScreenOn;
-      void SystemBars.setKeepScreenOn({ enabled: keepScreenOn }).catch((error: unknown) => {
-        if (appliedKeepScreenOn === keepScreenOn) appliedKeepScreenOn = undefined;
-        console.warn('LexiPDF could not update screen wake lock.', error);
-      });
-    }
   };
 
   const observer = new MutationObserver(sync);
@@ -90,7 +75,7 @@ export function startStatusBarSync(): () => void {
     subtree: true,
     childList: true,
     attributes: true,
-    attributeFilter: ['content', 'name', 'data-theme', 'data-immersive', 'hidden'],
+    attributeFilter: ['content', 'name', 'data-theme', 'data-immersive'],
   });
   sync();
   return () => observer.disconnect();
