@@ -44,7 +44,7 @@ export function WelcomeScreen({ openPicker, openBackup, dragging }: {
       <div className="welcome-shell">
         <section className="welcome-hero" aria-labelledby="welcome-title">
           <div className="welcome-intro">
-            <h1 id="welcome-title">{t('welcome.title')}<span>.</span></h1>
+            <h1 id="welcome-title">{t('welcome.title')}{locale !== 'zh-CN' && <span>.</span>}</h1>
             <p>{t('welcome.subtitle')}</p>
             <div className="welcome-actions">
               {state.deskOpen && state.activeTabId && <button type="button" className="button secondary" onClick={closeDesk}>

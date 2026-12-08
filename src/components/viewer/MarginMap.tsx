@@ -1,9 +1,11 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { RefObject } from 'react';
+import { denormalizeRect } from '../../core/pdf/annotationCoords';
 import { layoutMarginMarks } from '../../core/pdf/marginMarks';
 import type { DocumentOffsets, MarginMark } from '../../core/pdf/marginMarks';
 import { flattenSections } from '../../core/pdf/outlineSections';
 import type { IndexedMatch } from '../../core/pdf/search';
+import { normalizeRotation } from '../../core/pdf/zoom';
 import { useI18n } from '../../i18n';
 import type { OpenDocument } from '../../store/readerState';
 import { useAnnotationActions } from '../../store/useAnnotationStore';
@@ -34,7 +36,7 @@ export interface MarginTarget {
  * page layout, so zoom, rotation and single / double page modes are all reflected. Clicking a mark jumps to it.
  */
 export const MarginMap = memo(function MarginMap({
-  opened, offsets, railHeight, topInset, root, matches, touch, paneScrollKey, onNavigate,
+  opened, offsets, railHeight, topInset, root, matches, rotation, touch, paneScrollKey, onNavigate,
 }: {
   opened: OpenDocument;
   offsets: DocumentOffsets;
@@ -42,6 +44,7 @@ export const MarginMap = memo(function MarginMap({
   topInset: number;
   root: RefObject<HTMLElement | null>;
   matches: readonly IndexedMatch[];
+  rotation: number;
   touch: boolean;
   paneScrollKey: string;
   onNavigate: (target: MarginTarget) => void;
@@ -80,8 +83,10 @@ export const MarginMap = memo(function MarginMap({
     }));
     for (const note of annotations) {
       const rect = note.rects[0];
+      const pageRotation = normalizeRotation((opened.pages[note.pageNumber - 1]?.rotation ?? 0) + rotation);
+      const box = rect && denormalizeRect(rect, pageRotation);
       list.push({
-        kind: 'annotation', color: note.color, ratio: ratio(note.pageNumber, rect ? rect.y + rect.height / 2 : 0),
+        kind: 'annotation', color: note.color, ratio: ratio(note.pageNumber, box ? box.y + box.height / 2 : 0),
         target: { page: note.pageNumber, rect },
         label: t('marginMap.annotation', { page: note.pageNumber, text: excerpt(note.comment || note.quote) }),
       });
@@ -91,7 +96,7 @@ export const MarginMap = memo(function MarginMap({
       label: t('marginMap.bookmark', { title: bookmark.title || t('peek.page', { page: bookmark.pageNumber }) }),
     });
     return list;
-  }, [annotations, bookmarks, matches, sections, offsets, t]);
+  }, [annotations, bookmarks, matches, sections, offsets, opened.pages, rotation, t]);
   const laidOut = useMemo(() => layoutMarginMarks(marks, railHeight), [marks, railHeight]);
 
   const rail = useRef<HTMLDivElement>(null);

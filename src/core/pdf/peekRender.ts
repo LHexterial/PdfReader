@@ -141,6 +141,10 @@ export class PeekBitmapCache {
 }
 
 export const peekBitmapCache = new PeekBitmapCache();
+pageRenderCache.onDocumentCleared((docInstance) => {
+  if (docInstance === undefined) peekBitmapCache.clear();
+  else peekBitmapCache.clearDocument(docInstance);
+});
 
 export interface PeekRenderOptions {
   docInstance: number;
@@ -176,6 +180,7 @@ function draw(target: HTMLCanvasElement, source: CanvasImageSource, sx: number, 
 export async function renderPeekPage(
   doc: PDFDocumentProxy, pageNumber: number, cssWidth: number, signal: AbortSignal, options: PeekRenderOptions,
 ): Promise<PeekPage> {
+  if (!(cssWidth > 0)) throw new Error('Peek width must be positive');
   const { docInstance, suppressMarkupAnnotations = false } = options;
   const cache = options.cache ?? peekBitmapCache;
   const dpr = Math.max(1, Math.min(options.dpr ?? (typeof devicePixelRatio === 'number' ? devicePixelRatio : 1), 3));
@@ -233,7 +238,10 @@ export async function renderPeekPage(
   } finally {
     signal.removeEventListener('abort', onAbort);
   }
-  if (signal.aborted) throw abortError();
+  if (signal.aborted) {
+    canvas.width = canvas.height = 0;
+    throw abortError();
+  }
   const result = { canvas, width, height };
   cache.set(key, docInstance, result);
   return result;

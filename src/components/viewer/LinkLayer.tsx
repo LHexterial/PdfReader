@@ -9,8 +9,8 @@ import { useI18n } from '../../i18n';
 import { resolveAmbience } from '../../store/readerState';
 import { useAnnotationActions } from '../../store/useAnnotationStore';
 import {
-  closePeek, getPeekState, keepPeek, PEEK_HOVER_DELAY_MS, PEEK_LONG_PRESS_MS, peekCardDomId, pinActivePeek,
-  schedulePeekClose, showPeek,
+  closePeek, getPeekState, PEEK_HOVER_DELAY_MS, PEEK_LONG_PRESS_MS, peekCardDomId,
+  sameSubject, schedulePeekClose, showPeek,
 } from '../../store/usePeekStore';
 import type { PeekSubject, PeekTrigger } from '../../store/usePeekStore';
 import { useOptionalReaderSelector, useReaderActions } from '../../store/useReaderStore';
@@ -103,26 +103,18 @@ export const LinkLayer = memo(function LinkLayer({
     if (trigger === 'focus') element.setAttribute('aria-describedby', peekCardDomId(windowId!));
   }
 
-  function isOpenFor(link: PdfPageLink) {
-    const hover = getPeekState().hover;
-    if (!hover || hover.windowId !== windowId) return false;
-    const subject = subjectFor(link, pageNumber);
-    return subject.kind === 'external'
-      ? hover.subject.kind === 'external' && hover.subject.url === subject.url
-      : hover.subject.kind === 'internal' && hover.subject.target.pageNumber === subject.target.pageNumber
-        && hover.subject.target.top === subject.target.top;
-  }
-
   const handlers = (link: PdfPageLink) => canPeek ? {
     onPointerEnter(event: ReactPointerEvent<HTMLElement>) {
       if (event.pointerType === 'touch') return;
       const element = event.currentTarget;
-      if (isOpenFor(link)) {
-        keepPeek();
+      cancelPending();
+      const hover = getPeekState().hover;
+      if (hover && hover.windowId === windowId && hover.docInstance === docInstance
+        && sameSubject(hover.subject, subjectFor(link, pageNumber))) {
+        open(link, element, 'pointer');
         return;
       }
       preloadPeekCard();
-      cancelPending();
       pending.current = { timer: setTimeout(() => open(link, element, 'pointer'), PEEK_HOVER_DELAY_MS), x: 0, y: 0 };
     },
     onPointerLeave(event: ReactPointerEvent<HTMLElement>) {
@@ -177,10 +169,6 @@ export const LinkLayer = memo(function LinkLayer({
         event.stopPropagation();
         cancelPending();
         closePeek();
-      } else if ((event.key === 'p' || event.key === 'P') && !event.ctrlKey && !event.metaKey && !event.altKey
-        && isOpenFor(link)) {
-        event.preventDefault();
-        pinActivePeek();
       }
     },
   } : {};
@@ -193,7 +181,7 @@ export const LinkLayer = memo(function LinkLayer({
     }
     cancelPending();
     if (canPeek) closePeek();
-    if (link.kind === 'internal') goToPage(link.pageNumber, linkTargetRect(link.target));
+    if (link.kind === 'internal') goToPage(link.pageNumber, linkTargetRect(link.target), undefined, undefined, windowId);
     return true;
   }
 

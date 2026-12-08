@@ -82,7 +82,7 @@ export function usePeekState(): PeekState {
   return useSyncExternalStore(subscribePeeks, getPeekState, getPeekState);
 }
 
-function sameSubject(a: PeekSubject, b: PeekSubject) {
+export function sameSubject(a: PeekSubject, b: PeekSubject) {
   if (a.kind === 'external' || b.kind === 'external') {
     return a.kind === 'external' && b.kind === 'external' && a.url === b.url;
   }
@@ -91,13 +91,17 @@ function sameSubject(a: PeekSubject, b: PeekSubject) {
     && a.captionBelow === b.captionBelow;
 }
 
-/** Opens (or retargets) the hover card. Re-showing the same subject only keeps it open, so the card never flickers. */
+/** Opens or retargets the hover card, keeping its identity when only the trigger or anchor changes. */
 export function showPeek(request: Omit<HoverPeek, 'id'>) {
   cancelClose();
   const current = state.hover;
   if (current && current.windowId === request.windowId && current.docInstance === request.docInstance
     && sameSubject(current.subject, request.subject)) {
-    if (current.trigger !== request.trigger) set({ ...state, hover: { ...current, trigger: request.trigger } });
+    const moved = (['left', 'top', 'right', 'bottom'] as const)
+      .some((edge) => Math.abs(current.anchor[edge] - request.anchor[edge]) > 1);
+    if (moved || current.trigger !== request.trigger) {
+      set({ ...state, hover: { ...current, anchor: moved ? request.anchor : current.anchor, trigger: request.trigger } });
+    }
     return current.id;
   }
   const id = `peek-${++sequence}`;
@@ -148,24 +152,6 @@ export function pinPeek(position: { x: number; y: number; width: number }, now =
   return pinned.id;
 }
 
-let pinHandler: (() => void) | undefined;
-
-/** The visible hover card registers how to pin itself (it knows its own on-screen position). */
-export function registerPinHandler(handler: () => void) {
-  pinHandler = handler;
-  return () => {
-    if (pinHandler === handler) pinHandler = undefined;
-  };
-}
-
-/** Pins the open hover card, as its Pin button would (the P key on a focused link). */
-export function pinActivePeek() {
-  if (!state.hover || state.hover.subject.kind !== 'internal') return false;
-  if (pinHandler) pinHandler();
-  else pinPeek({ x: state.hover.anchor.left, y: state.hover.anchor.bottom + 8, width: PEEK_CARD_SIZE.width });
-  return true;
-}
-
 export function clampPinnedWidth(width: number) {
   return Math.round(Math.min(PINNED_WIDTH_RANGE.max, Math.max(PINNED_WIDTH_RANGE.min, width)));
 }
@@ -206,7 +192,6 @@ export function retainPeeksFor(windowId: string, docInstance: number) {
 
 export function resetPeeksForTests() {
   cancelClose();
-  pinHandler = undefined;
   sequence = 0;
   state = { hover: null, pinned: [] };
   for (const listener of listeners) listener();

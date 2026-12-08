@@ -596,7 +596,7 @@ export const enMessages = {
   'peek.keyHint': 'Enter to jump · P to pin · Esc to close',
   'peek.dragHint': 'Drag to move',
   'peek.resize': 'Drag to resize',
-  'journey.back': 'Back',
+  'journey.back': 'Back · p. {page}',
   'journey.backAria': 'Return to where you left page {page}',
   'marginMap.label': 'Document marks',
   'marginMap.section': 'Chapter: {title}',

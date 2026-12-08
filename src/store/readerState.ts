@@ -285,15 +285,23 @@ type Action =
   | { type: 'cancel' }
   | { type: 'closed'; all?: boolean }
   | { type: 'error'; message: LocalizedMessage | null }
-  | { type: 'go'; page: number; rect?: NormalizedRect; pulse?: boolean; instant?: boolean; fromAnchor?: { page: number; y: number } }
-  | { type: 'history-step'; delta: -1 | 1; currentAnchor?: { page: number; y: number } }
+  | { type: 'go'; page: number; rect?: NormalizedRect; pulse?: boolean; instant?: boolean; fromAnchor?: { page: number; y: number }; windowId?: string }
+  | { type: 'history-step'; delta: -1 | 1; currentAnchor?: { page: number; y: number }; windowId?: string }
   | { type: 'visible'; page: number }
   | { type: 'scale'; scale: number }
   | { type: 'left-tab'; tab: LeftTab; exclusive?: boolean }
   | { type: 'right-tab'; tab: RightTab; open?: boolean; overlay?: boolean; exclusive?: boolean }
   | { type: 'query'; query: string }
   | { type: 'results'; query: string; instance: number; matches: IndexedMatch[]; error?: LocalizedMessage }
-  | { type: 'match'; index: number; fromAnchor?: { page: number; y: number } };
+  | { type: 'match'; index: number; fromAnchor?: { page: number; y: number }; windowId?: string };
+
+export function resolveNavigationWindow(state: ReaderState, requestedId?: string) {
+  const requested = requestedId ? findLeaf(state.windowTree, requestedId) : undefined;
+  const windowId = requested?.id ?? state.activeWindowId;
+  const leaf = requested ?? (windowId ? findLeaf(state.windowTree, windowId) : undefined);
+  const tabId = leaf?.tabId ?? state.activeTabId;
+  return { windowId, tabId, leaf, tab: state.tabs.find((tab) => tab.tabId === tabId) };
+}
 
 export function clampPage(page: number, count: number) {
   return Number.isFinite(page) ? Math.min(Math.max(1, Math.trunc(page)), Math.max(1, count)) : 1;
@@ -447,9 +455,9 @@ function applyWindowPreferences(leaf: WindowLeaf, patch: WindowPreferencesPatch)
     ? leaf : { ...leaf, effectiveScale, fitMode, rotation, viewMode, doublePageCover };
 }
 
-function navigate(state: ReaderState, page: number, history: NavigationHistory, navigation: NavigationState): ReaderState {
-  if (!state.activeWindowId) return { ...state, currentPage: page, history, navigation };
-  return updateWindow(state, state.activeWindowId, (leaf) => ({
+function navigate(state: ReaderState, windowId: string | null, page: number, history: NavigationHistory, navigation: NavigationState): ReaderState {
+  if (!windowId) return { ...state, currentPage: page, history, navigation };
+  return updateWindow(state, windowId, (leaf) => ({
     ...leaf, currentPage: page, history, navigation, viewport: undefined,
   }));
 }
@@ -660,10 +668,12 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
     case 'error':
       return { ...state, error: action.message, loading: null };
     case 'go': {
-      const nextPage = clampPage(action.page, state.opened?.docMeta.numPages ?? 1);
-      const fromAnchor = departureAnchor(action.fromAnchor, state.currentPage);
-      return navigate(state, nextPage, pushHistory(state.history, state.currentPage, nextPage, action.rect, fromAnchor), {
-        sequence: state.navigation.sequence + 1,
+      const { windowId, leaf, tab } = resolveNavigationWindow(state, action.windowId);
+      const nextPage = clampPage(action.page, tab?.docMeta.numPages ?? state.opened?.docMeta.numPages ?? 1);
+      const { currentPage, history, navigation } = leaf ?? state;
+      const fromAnchor = departureAnchor(action.fromAnchor, currentPage);
+      return navigate(state, windowId, nextPage, pushHistory(history, currentPage, nextPage, action.rect, fromAnchor), {
+        sequence: navigation.sequence + 1,
         matchId: null,
         ...(action.rect && { rect: action.rect }),
         ...(action.rect && action.pulse && { pulsePage: nextPage }),
@@ -671,12 +681,14 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
       });
     }
     case 'history-step': {
-      const stepped = stepHistory(state.history, action.delta, action.currentAnchor);
+      const { windowId, leaf, tab } = resolveNavigationWindow(state, action.windowId);
+      const { history, navigation } = leaf ?? state;
+      const stepped = stepHistory(history, action.delta, action.currentAnchor);
       if (!stepped) return state;
-      const nextPage = clampPage(stepped.entry.page, state.opened?.docMeta.numPages ?? 1);
+      const nextPage = clampPage(stepped.entry.page, tab?.docMeta.numPages ?? state.opened?.docMeta.numPages ?? 1);
       const anchorY = stepped.entry.anchor?.y;
-      return navigate(state, nextPage, stepped.history, {
-        sequence: state.navigation.sequence + 1,
+      return navigate(state, windowId, nextPage, stepped.history, {
+        sequence: navigation.sequence + 1,
         matchId: null,
         fromHistory: true,
         // A recorded reading-line anchor is more precise than the entry's target rectangle.
@@ -711,13 +723,18 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
       if (action.query !== state.searchQuery || action.instance !== state.opened?.instance) return state;
       return updateSearch(state, { isSearching: false, searchMatches: action.matches, searchError: action.error ?? null });
     case 'match': {
-      const match = state.searchMatches[action.index];
+      const { windowId, tabId, leaf, tab } = resolveNavigationWindow(state, action.windowId);
+      const match = (tab?.search.searchMatches ?? state.searchMatches)[action.index];
       if (!match) return state;
+      const { currentPage, history, navigation } = leaf ?? state;
+      const patch = { activeMatchIndex: action.index };
+      const updated = tab && tabId !== state.activeTabId
+        ? { ...state, tabs: replaceTab(state.tabs, tab.tabId, (tab) => ({ ...tab, search: { ...tab.search, ...patch } })) }
+        : updateSearch(state, patch);
       return navigate(
-        updateSearch(state, { activeMatchIndex: action.index }), match.pageNumber,
-        pushHistory(state.history, state.currentPage, match.pageNumber, undefined,
-          departureAnchor(action.fromAnchor, state.currentPage)),
-        { sequence: state.navigation.sequence + 1, matchId: match.id },
+        updated, windowId, match.pageNumber,
+        pushHistory(history, currentPage, match.pageNumber, undefined, departureAnchor(action.fromAnchor, currentPage)),
+        { sequence: navigation.sequence + 1, matchId: match.id },
       );
     }
   }

@@ -129,8 +129,8 @@ describe('layered translation router', () => {
   });
 
   it.each([
-    [() => new Response('', { status: 503 }), 'AI 翻译失败。服务提供方返回 HTTP 503 错误。'],
-    [() => new Response('data: {"error":{"message":"Provider quota exceeded"}}\n\n'), 'AI 翻译失败。Provider quota exceeded'],
+    [() => new Response('', { status: 503 }), 'AI 翻译失败：服务商返回 HTTP 503 错误'],
+    [() => new Response('data: {"error":{"message":"Provider quota exceeded"}}\n\n'), 'AI 翻译失败：Provider quota exceeded'],
   ] as const)('formats AI failures in Chinese and preserves third-party detail', async (response, expected) => {
     vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(response()));
     const onLocalizedIssue = vi.fn<(message: LocalizedMessage) => void>();

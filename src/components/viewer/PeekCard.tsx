@@ -10,7 +10,7 @@ import { rotateDimensions } from '../../core/pdf/zoom';
 import { useI18n } from '../../i18n';
 import type { OpenDocument } from '../../store/readerState';
 import {
-  clampPinnedWidth, closePeek, keepPeek, PEEK_CARD_SIZE, peekCardDomId, pinPeek, registerPinHandler,
+  clampPinnedWidth, closePeek, getPeekState, keepPeek, PEEK_CARD_SIZE, peekCardDomId, pinPeek,
   schedulePeekClose, unpinPeek, updatePinned,
 } from '../../store/usePeekStore';
 import type { HoverPeek, PeekSubject, PinnedPeek } from '../../store/usePeekStore';
@@ -190,7 +190,12 @@ function ExternalCard({ url, anchor, narrow, width, windowId, cardRef, onPointer
     const parsed = new URL(url);
     host = parsed.protocol === 'mailto:' ? parsed.pathname : parsed.hostname;
   } catch { /* sanitizeExternalUrl already vetted it */ }
-  const place = placeHoverCard(anchor, { width: Math.min(width, 320), height: 96 }, viewportSize());
+  const [measured, setMeasured] = useState<number>();
+  const place = placeHoverCard(anchor, { width: Math.min(width, 320), height: measured ?? 96 }, viewportSize());
+  useLayoutEffect(() => {
+    const actual = cardRef.current?.offsetHeight;
+    if (actual && Math.abs(actual - (measured ?? 0)) > 1) setMeasured(actual);
+  });
   return <div ref={cardRef} id={peekCardDomId(windowId)} className="peek-card peek-external" role="tooltip"
     data-narrow={narrow || undefined}
     style={narrow ? { width } : { left: place.left, top: place.top, width: place.width }}
@@ -225,21 +230,29 @@ function InternalHoverCard({ hover, subject, opened, windowId, paper, narrow, wi
     const box = cardRef.current?.getBoundingClientRect();
     pinPeek({ x: box?.left ?? place.left, y: box?.top ?? place.top, width });
   };
-  useEffect(() => registerPinHandler(pin));
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) {
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || getPeekState().hover?.id !== hover.id) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('input, textarea, select, [contenteditable]')) return;
+      const shouldPin = event.key === 'p' || event.key === 'P';
+      const control = target?.closest('button, a[href], [role="button"]');
+      const shouldJump = event.key === 'Enter' && !event.shiftKey
+        && !(control && (control.closest('.peek-card') || hover.trigger === 'focus'));
+      if (!shouldPin && !shouldJump) return;
       event.preventDefault();
-      onJump(subject.target);
-    } else if ((event.key === 'p' || event.key === 'P') && !event.ctrlKey && !event.metaKey && !event.altKey) {
-      event.preventDefault();
-      pin();
-    }
-  };
+      event.stopPropagation();
+      if (shouldPin) pin();
+      else onJump(subject.target);
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  });
   const label = subject.label ? `${subject.label} · ${t('peek.page', { page })}` : t('peek.page', { page });
   return <div ref={cardRef} id={peekCardDomId(windowId)} className="peek-card" role="dialog" aria-labelledby={titleId}
     data-paper={paper} data-narrow={narrow || undefined} data-placement={place.placement} tabIndex={-1}
     style={narrow ? { width } : { left: place.left, top: place.top, width }}
-    onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave} onKeyDown={onKeyDown}>
+    onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
     <header className="peek-head">
       <div className="peek-title" id={titleId}>
         <strong>{label}</strong>

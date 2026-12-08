@@ -16,7 +16,7 @@ import { getRenderBudget, isMobileViewport, isNarrowReaderViewport, subscribeRun
 import type { NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences, ReadingAnchor } from '../types';
 import { synchronizeDarkPaperPreferences } from '../utils/darkPaperMode';
 import { canGoBack, canGoForward } from './navigationHistory';
-import { clampPage, DEFAULT_PREFERENCES, initialState, readerReducer } from './readerState';
+import { clampPage, DEFAULT_PREFERENCES, initialState, readerReducer, resolveNavigationWindow } from './readerState';
 import type { LeftTab, PageTarget, RightTab, ViewportSnapshot, WindowPreferencesPatch } from './readerState';
 import { findLeaf, listLeaves } from './windowTree';
 import type { FocusDirection, SplitDirection, ViewportAnchor } from './windowTree';
@@ -212,10 +212,11 @@ function useReaderController() {
     dispatch({ ...action, snapshots });
   }, [getWindowViewport]);
 
-  const clearActiveViewport = useCallback(() => {
-    const { activeWindowId, activeTabId } = stateRef.current;
-    if (activeWindowId && activeTabId) {
-      const key = viewportKey(activeWindowId, activeTabId);
+  const clearViewport = useCallback((
+    windowId = stateRef.current.activeWindowId, tabId = stateRef.current.activeTabId,
+  ) => {
+    if (windowId && tabId) {
+      const key = viewportKey(windowId, tabId);
       liveViewportsRef.current.delete(key);
       liveProgressRef.current.delete(key);
     }
@@ -562,7 +563,7 @@ function useReaderController() {
         pending.current = null;
         void flushProgress();
         dispatchWithViewports({ type: 'switch-tab', tabId: existing.tabId, target });
-        if (target && existing.tabId === stateRef.current.activeTabId) clearActiveViewport();
+        if (target && existing.tabId === stateRef.current.activeTabId) clearViewport();
         return true;
       }
 
@@ -625,7 +626,7 @@ function useReaderController() {
       } else {
         dispatchWithViewports({ type: 'opened', target, document: runtime });
       }
-      if (target && id === stateRef.current.opened?.docMeta.id) clearActiveViewport();
+      if (target && id === stateRef.current.opened?.docMeta.id) clearViewport();
       destroyRuntime(previousRuntime);
       return true;
     } catch (error: unknown) {
@@ -636,7 +637,7 @@ function useReaderController() {
       dispatch({ type: 'error', message: describeError(error) });
       return false;
     }
-  }, [cancel, clearActiveViewport, dispatchWithViewports, flushProgress, queueWrite]);
+  }, [cancel, clearViewport, dispatchWithViewports, flushProgress, queueWrite]);
 
   const openFiles = useCallback(async (files: readonly File[]) => {
     if (!files.length) return;
@@ -681,7 +682,7 @@ function useReaderController() {
     if (existingLive) {
       if (pending.current || fileBatch.current) cancel();
       dispatchWithViewports({ type: 'switch-tab', tabId: existingLive.tabId, target });
-      if (target && existingLive.tabId === stateRef.current.activeTabId) clearActiveViewport();
+      if (target && existingLive.tabId === stateRef.current.activeTabId) clearViewport();
       return Promise.resolve(true);
     }
     return startOpen(meta.name, async () => {
@@ -693,7 +694,7 @@ function useReaderController() {
       }
       return bytes;
     }, { target });
-  }, [cancel, clearActiveViewport, dispatchWithViewports, flushProgress, forgetCachedId, startOpen]);
+  }, [cancel, clearViewport, dispatchWithViewports, flushProgress, forgetCachedId, startOpen]);
 
   const readTabBytes = useCallback(async (documentId: string) => {
     const sourceFile = largeFiles.current.get(documentId);
@@ -849,26 +850,25 @@ function useReaderController() {
       setPreferences({ rightInspectorOpen: false });
     }
   }, [mobile, state.preferences.leftSidebarOpen, state.preferences.rightInspectorOpen, setPreferences]);
-  /** The active window's reading-line anchor, read before a jump so history can return to it precisely. */
-  const readActiveAnchor = useCallback(() => {
-    const { activeWindowId, activeTabId } = stateRef.current;
-    return getWindowProgress(activeWindowId ?? undefined, activeTabId ?? undefined)?.anchor;
+  /** Read the pane's live reading line before navigation so history can return to it precisely. */
+  const readWindowAnchor = useCallback((windowId: string | null, tabId: string | null) => {
+    return getWindowProgress(windowId ?? undefined, tabId ?? undefined)?.anchor;
   }, [getWindowProgress]);
-  const goToPage = useCallback((page: number, rect?: NormalizedRect, pulse?: boolean, instant?: boolean) => {
-    const fromAnchor = readActiveAnchor();
-    clearActiveViewport();
-    dispatch({ type: 'go', page, rect, pulse, instant, fromAnchor });
-  }, [clearActiveViewport, readActiveAnchor]);
-  const goBack = useCallback(() => {
-    const currentAnchor = readActiveAnchor();
-    if (canGoBack(stateRef.current.history)) clearActiveViewport();
-    dispatch({ type: 'history-step', delta: -1, currentAnchor });
-  }, [clearActiveViewport, readActiveAnchor]);
-  const goForward = useCallback(() => {
-    const currentAnchor = readActiveAnchor();
-    if (canGoForward(stateRef.current.history)) clearActiveViewport();
-    dispatch({ type: 'history-step', delta: 1, currentAnchor });
-  }, [clearActiveViewport, readActiveAnchor]);
+  const goToPage = useCallback((page: number, rect?: NormalizedRect, pulse?: boolean, instant?: boolean, requestedId?: string) => {
+    const { windowId, tabId } = resolveNavigationWindow(stateRef.current, requestedId);
+    const fromAnchor = readWindowAnchor(windowId, tabId);
+    clearViewport(windowId, tabId);
+    dispatch({ type: 'go', page, rect, pulse, instant, fromAnchor, windowId: windowId ?? undefined });
+  }, [clearViewport, readWindowAnchor]);
+  const stepWindowHistory = useCallback((delta: -1 | 1, requestedId?: string) => {
+    const { windowId, tabId, leaf } = resolveNavigationWindow(stateRef.current, requestedId);
+    const history = leaf?.history ?? stateRef.current.history;
+    const currentAnchor = readWindowAnchor(windowId, tabId);
+    if ((delta === -1 ? canGoBack : canGoForward)(history)) clearViewport(windowId, tabId);
+    dispatch({ type: 'history-step', delta, currentAnchor, windowId: windowId ?? undefined });
+  }, [clearViewport, readWindowAnchor]);
+  const goBack = useCallback((windowId?: string) => stepWindowHistory(-1, windowId), [stepWindowHistory]);
+  const goForward = useCallback((windowId?: string) => stepWindowHistory(1, windowId), [stepWindowHistory]);
   const setVisiblePage = useCallback((page: number) => dispatch({ type: 'visible', page }), []);
   const setEffectiveScale = useCallback((scale: number) => dispatch({ type: 'scale', scale }), []);
   const splitWindow = useCallback((direction: SplitDirection, windowId?: string) => {
@@ -916,11 +916,12 @@ function useReaderController() {
     setSearchRequest(0);
     dispatch({ type: 'query', query });
   }, []);
-  const selectMatch = useCallback((index: number) => {
-    const fromAnchor = readActiveAnchor();
-    if (stateRef.current.searchMatches[index]) clearActiveViewport();
-    dispatch({ type: 'match', index, fromAnchor });
-  }, [clearActiveViewport, readActiveAnchor]);
+  const selectMatch = useCallback((index: number, requestedId?: string) => {
+    const { windowId, tabId, tab } = resolveNavigationWindow(stateRef.current, requestedId);
+    const fromAnchor = readWindowAnchor(windowId, tabId);
+    if ((tab?.search.searchMatches ?? stateRef.current.searchMatches)[index]) clearViewport(windowId, tabId);
+    dispatch({ type: 'match', index, fromAnchor, windowId: windowId ?? undefined });
+  }, [clearViewport, readWindowAnchor]);
 
   const updateOpenedDocMeta = useCallback((
     id: string,

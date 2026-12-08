@@ -2,9 +2,11 @@ import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import { describe, expect, it, vi } from 'vitest';
 import { extractPageLinks, linkTargetRect } from '../src/core/pdf/links';
 import { resolveDestination, resolveDestinationTarget } from '../src/core/pdf/outline';
+import pageRenderCache from '../src/core/pdf/pageRenderCache';
+import { loadPageLayout } from '../src/core/pdf/paragraphCache';
 import { CAPTION_TAIL, displayTarget, FOOTNOTE_ZONE, isFootnoteTarget, PEEK_LEAD, peekCrop, peekCropFor } from '../src/core/pdf/peekRender';
 import {
-  buildReferenceIndex, findTextReferences, linesFromTextItems, parseCaption, referenceKey, resolveReference,
+  buildReferenceIndex, findTextReferences, getReferenceIndex, linesFromTextItems, parseCaption, referenceKey, resolveReference,
 } from '../src/core/pdf/referenceIndex';
 import type { IndexPage } from '../src/core/pdf/referenceIndex';
 import { createHistory, pushHistory, stepHistory } from '../src/store/navigationHistory';
@@ -152,6 +154,9 @@ describe('Phase 13 peek crop', () => {
 describe('Phase 13 text reference index', () => {
   const line = (text: string, top: number, fontSize = 10) => ({ text, top, fontSize });
   const body = (count: number) => Array.from({ length: count }, (_, index) => line(`Body text line ${index}`, 0.1 + index * 0.01));
+  const item = (str: string, x: number, y: number, size = 10, extra: object = {}) => ({
+    str, transform: [size, 0, 0, size, x, y], width: str.length * size * 0.5, height: size, ...extra,
+  });
 
   it('parses English, Chinese and IEEE-style captions and ignores prose', () => {
     expect(parseCaption('Figure 3: Overview of the system')).toEqual({ kind: 'figure', label: '3' });
@@ -208,6 +213,51 @@ describe('Phase 13 text reference index', () => {
     expect(index.entries.has(referenceKey('reference', '3'))).toBe(false);
   });
 
+  it.each(['Appendix A: Extra data', 'Appendices', 'Supplementary Materials', 'Acknowledgments', '附录 A', '致谢'])(
+    'stops scanning dotted bibliography entries at %s',
+    (heading) => {
+      const index = buildReferenceIndex([
+        { pageNumber: 4, lines: [line('References', 0.05), line('1. First citation', 0.1)] },
+        { pageNumber: 5, lines: [
+          line('2. Second citation', 0.1), line(heading, 0.3), line('1. First item', 0.4), line('2. Second item', 0.5),
+        ] },
+      ]);
+      expect([...index.entries.values()]).toEqual([
+        { kind: 'reference', label: '1', pageNumber: 4, top: 0.1 },
+        { kind: 'reference', label: '2', pageNumber: 5, top: 0.1 },
+      ]);
+    },
+  );
+
+  it('resolves the smaller caption across cached and uncached pages and keeps a cached standalone citation label', async () => {
+    const items = [
+      [item('Figure 2. Listed at body size', 50, 700, 10)],
+      [...body(8).map(({ text }, index) => item(text, 50, 740 - index * 20)),
+        item('Figure 2. Real caption', 50, 400, 8.5)],
+      [item('References', 50, 700), item('[12]', 50, 650), item('Author and title', 50, 630)],
+    ];
+    const getPage = vi.fn(async (pageNumber: number) => ({
+      view: [0, 0, 600, 800],
+      getViewport: () => ({ width: 600, height: 800, convertToViewportPoint: (x: number, y: number) => [x, 800 - y] }),
+      getTextContent: async () => ({ items: items[pageNumber - 1] }),
+    }));
+    const doc = asDoc({ numPages: items.length, getPage });
+    const instance = 13;
+    try {
+      await loadPageLayout(doc, instance, 1);
+      const bibliography = await loadPageLayout(doc, instance, 3);
+      expect(bibliography.visualLines).toContainEqual(expect.objectContaining({ text: '[12]', noise: true }));
+      getPage.mockClear();
+
+      const index = await getReferenceIndex(doc, instance);
+      expect(getPage).toHaveBeenCalledExactlyOnceWith(2);
+      expect(index.entries.get('figure:2')).toMatchObject({ pageNumber: 2, top: 1 - 408.5 / 800 });
+      expect(index.entries.get('reference:12')).toMatchObject({ pageNumber: 3 });
+    } finally {
+      pageRenderCache.clearDocument(instance);
+    }
+  });
+
   it('finds figure, table and citation references in body text', () => {
     const text = 'As Fig. 3a and Table 2 show [12], prior work [3–5] and [3, 7] differ (see 图 4).';
     const matches = findTextReferences(text);
@@ -228,10 +278,16 @@ describe('Phase 13 text reference index', () => {
     expect(resolveReference(index, ['figure:9'])).toBeUndefined();
   });
 
+  it('matches and resolves Chinese references with S prefixes, hyphens and fullwidth dots', () => {
+    const index = buildReferenceIndex([{ pageNumber: 2, lines: [
+      line('图 S1 补充数据', 0.1), line('图 3-2：系统架构', 0.2), line('表 2-1 实验结果', 0.3), line('公式 2．3：损失函数', 0.4),
+    ] }]);
+    const matches = findTextReferences('参见图 S1、图 3-2、表 2-1 和公式 2．3');
+    expect(matches.map(({ label }) => label)).toEqual(['图 S1', '图 3-2', '表 2-1', '公式 2．3']);
+    expect(matches.map(({ keys }) => resolveReference(index, keys)?.label)).toEqual(['s1', '3-2', '2-1', '2.3']);
+  });
+
   it('groups text items into reading-order lines with their top and font size', () => {
-    const item = (str: string, x: number, y: number, size = 10, extra: object = {}) => ({
-      str, transform: [size, 0, 0, size, x, y], width: str.length * size * 0.5, height: size, ...extra,
-    });
     const lines = linesFromTextItems([
       item('Figure', 50, 700), item('3:', 85, 700), item('Overview', 105, 700, 10, { hasEOL: true }),
       item('Second line', 50, 686),
@@ -240,7 +296,22 @@ describe('Phase 13 text reference index', () => {
     ], [0, 0, 600, 800]);
     expect(lines.map(({ text }) => text)).toEqual(['Figure 3: Overview', 'Second line', 'Left again']);
     expect(lines[0].top).toBeCloseTo(1 - 710 / 800, 6);
-    expect(lines[0].fontSize).toBe(10);
+    expect(lines[0].fontSize).toBe(10 / 800);
+  });
+
+  it('indexes a Word-exported Chinese caption with oversized space items', () => {
+    const lines = linesFromTextItems([
+      item('图', 50, 700, 10, { width: 10 }),
+      item(' ', 60, 700, 10, { width: 60 }),
+      item('3.4', 61, 700),
+      item(' ', 76, 700, 10, { width: 125 }),
+      item('记录管理与数据概览用例图', 77, 700),
+      item(' ', 142, 700, 10, { width: 60, hasEOL: true }),
+      item('下一行', 145, 700),
+    ], [0, 0, 600, 800]);
+    expect(lines.map(({ text }) => text)).toEqual(['图 3.4 记录管理与数据概览用例图', '下一行']);
+    const index = buildReferenceIndex([{ pageNumber: 4, lines }]);
+    expect(index.entries.get('figure:3.4')).toEqual({ kind: 'figure', label: '3.4', pageNumber: 4, top: lines[0].top });
   });
 });
 

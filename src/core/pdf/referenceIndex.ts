@@ -1,4 +1,5 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist';
+import pageRenderCache from './pageRenderCache';
 import { peekPageLayout } from './paragraphCache';
 
 /**
@@ -28,7 +29,7 @@ export interface IndexLine {
   text: string;
   /** Normalized top of the line on the unrotated page. */
   top: number;
-  /** Font size in PDF units. */
+  /** Font height as a fraction of the page height. */
   fontSize: number;
 }
 
@@ -58,7 +59,7 @@ function kindOf(prefix: string): ReferenceKind | undefined {
 }
 
 export function referenceKey(kind: ReferenceKind, label: string) {
-  return `${kind}:${label.toLowerCase().replace(/[()\s]/g, '')}`;
+  return `${kind}:${label.toLowerCase().replace(/[()\s]/g, '').replace(/．/g, '.')}`;
 }
 
 // Captions: a line that starts with the prefix and a number followed by punctuation (English) or by
@@ -66,6 +67,7 @@ export function referenceKey(kind: ReferenceKind, label: string) {
 const EN_CAPTION = /^\s*(Figure|Fig\.|Table|Algorithm|Equation)\s*(S?\d+(?:\.\d+)*[a-z]?|\(\d+\)|[IVXL]+)\s*(?:[:.：．|]|$)/i;
 const ZH_CAPTION = /^\s*(图|表|算法|公式)\s*(S?\d+(?:[.．-]\d+)*[a-z]?|\(\d+\))(?:\s|[:.：．、]|$)/;
 const REFERENCES_HEADING = /^\s*(?:[\dIVX]+\.?\s+)?(References|Bibliography|Works Cited|参考文献)\s*$/i;
+const END_REFERENCES_HEADING = /^\s*(?:(?:\d+(?:\.\d+)*|[IVXL]+)\.?\s+)?(?:(?:Appendix|Appendices|Supplementary|Acknowledg(?:e)?ments?)\b|附录|致谢)/i;
 const BRACKET_ENTRY = /^\s*\[(\d{1,4})\]/;
 const DOTTED_ENTRY = /^\s*(\d{1,4})\.\s+\S/;
 
@@ -123,22 +125,23 @@ export function buildReferenceIndex(pages: readonly IndexPage[]): ReferenceIndex
   if (referencesAt) {
     const citations = new Map<string, ReferenceEntry | null>();
     let style: 'bracket' | 'dotted' | undefined;
-    for (const page of pages) {
+    bibliography: for (const page of pages) {
       if (page.pageNumber < referencesAt.page) continue;
-      page.lines.forEach((line, index) => {
-        if (page.pageNumber === referencesAt!.page && index <= referencesAt!.line) return;
+      const start = page.pageNumber === referencesAt.page ? referencesAt.line + 1 : 0;
+      for (const line of page.lines.slice(start)) {
+        if (END_REFERENCES_HEADING.test(line.text)) break bibliography;
         const bracket = BRACKET_ENTRY.exec(line.text);
         const dotted = bracket ? null : DOTTED_ENTRY.exec(line.text);
         const number = bracket?.[1] ?? dotted?.[1];
-        if (!number) return;
+        if (!number) continue;
         // The list uses one numbering style; the first entry fixes it, so stray "3. Results" lines are ignored.
         const lineStyle = bracket ? 'bracket' : 'dotted';
         style ??= lineStyle;
-        if (style !== lineStyle) return;
+        if (style !== lineStyle) continue;
         const label = String(Number(number));
         const key = referenceKey('reference', label);
         citations.set(key, citations.has(key) ? null : { kind: 'reference', label, pageNumber: page.pageNumber, top: line.top });
-      });
+      }
     }
     for (const [key, entry] of citations) if (entry) entries.set(key, entry);
   }
@@ -147,7 +150,7 @@ export function buildReferenceIndex(pages: readonly IndexPage[]): ReferenceIndex
 }
 
 const EN_REFERENCE = /\b(Figures?|Figs?\.|Tables?|Tab\.|Algorithms?|Alg\.|Equations?|Eqs?\.|Eqn\.)\s?(S?\d+(?:\.\d+)*[a-z]?|[IVXL]+\b)/g;
-const ZH_REFERENCE = /(图|表|算法|公式)\s?(\d+(?:\.\d+)*[a-z]?)/g;
+const ZH_REFERENCE = /(图|表|算法|公式)\s?(S?\d+(?:[.．-]\d+)*[a-z]?)/g;
 const CITATION = /\[(\d{1,4}(?:\s*[,–—-]\s*\d{1,4})*)\]/g;
 const MAX_CITATION_RANGE = 50;
 
@@ -212,38 +215,45 @@ export function linesFromTextItems(items: readonly unknown[], view: readonly num
   const pageWidth = Math.abs(x2 - x1) || 1;
   const lines: IndexLine[] = [];
   let current: { text: string; baseline: number; size: number; right: number } | undefined;
+  let pendingSpace = false;
   const flush = () => {
     if (current && current.text.trim()) {
       lines.push({
         text: current.text.trim(),
         top: Math.max(0, Math.min(1, 1 - (current.baseline + current.size - originY) / pageHeight)),
-        fontSize: current.size,
+        fontSize: current.size / pageHeight,
       });
     }
     current = undefined;
+    pendingSpace = false;
   };
   for (const raw of items) {
     const item = raw as TextItemLike;
     if (typeof item.str !== 'string' || !Array.isArray(item.transform)) continue;
+    if (!item.str.trim()) {
+      // Word exports can give spaces widths that overlap the next text run.
+      if (item.hasEOL) flush();
+      else if (current && item.str) pendingSpace = true;
+      continue;
+    }
     const [a = 0, b = 0, c = 0, d = 0, x = 0, y = 0] = item.transform;
     const size = Math.hypot(c, d) || Math.hypot(a, b) || item.height || 0;
-    if (!item.str && !item.hasEOL) continue;
-    if (current && item.str) {
+    if (current) {
       const sameLine = Math.abs(y - current.baseline) <= Math.max(1, current.size * 0.5);
       // A jump far back to the left, or a wide gap, starts a new line (columns, tables).
       const backwards = x < current.right - current.size * 2;
       const gap = x - current.right > Math.max(current.size * 3, pageWidth * 0.06);
       if (!sameLine || backwards || gap) flush();
     }
-    if (item.str) {
-      if (!current) current = { text: item.str, baseline: y, size, right: x + (item.width ?? 0) };
-      else {
-        const spaced = x - current.right > current.size * 0.15 && !current.text.endsWith(' ') && !item.str.startsWith(' ');
-        current.text += (spaced ? ' ' : '') + item.str;
-        current.right = Math.max(current.right, x + (item.width ?? 0));
-        current.size = Math.max(current.size, size);
-      }
+    if (!current) current = { text: item.str, baseline: y, size, right: x + (item.width ?? 0) };
+    else {
+      const spaced = (pendingSpace || x - current.right > current.size * 0.15)
+        && !current.text.endsWith(' ') && !item.str.startsWith(' ');
+      current.text += (spaced ? ' ' : '') + item.str;
+      current.right = Math.max(current.right, x + (item.width ?? 0));
+      current.size = Math.max(current.size, size);
     }
+    pendingSpace = false;
     if (item.hasEOL) flush();
   }
   flush();
@@ -289,7 +299,8 @@ function nextIdle(signal: AbortSignal): Promise<IdleDeadline | undefined> {
 /** Lines from the shared paragraph cache when the lamp or bilingual panel already extracted the page. */
 function cachedLines(doc: PDFDocumentProxy, docInstance: number, pageNumber: number): IndexLine[] | undefined {
   const lines = peekPageLayout(doc, docInstance, pageNumber)?.visualLines;
-  return lines?.filter((line) => !line.noise).map((line) => ({ text: line.text, top: line.rect.y, fontSize: line.fontHeight }));
+  return lines?.filter((line) => !line.noise || BRACKET_ENTRY.test(line.text))
+    .map((line) => ({ text: line.text, top: line.rect.y, fontSize: line.fontHeight }));
 }
 
 async function indexDocument(doc: PDFDocumentProxy, docInstance: number, signal: AbortSignal): Promise<ReferenceIndex> {
@@ -312,13 +323,16 @@ async function indexDocument(doc: PDFDocumentProxy, docInstance: number, signal:
     try {
       // Raw text, not loadPageLayout: indexing every page must not churn the lamp's 24-page layout cache.
       const page = await doc.getPage(pageNumber);
+      signal.throwIfAborted();
       const content = await page.getTextContent();
+      signal.throwIfAborted();
       const view = Array.isArray((page as { view?: number[] }).view) ? (page as { view: number[] }).view : [0, 0, 1, 1];
       pages.push({ pageNumber, lines: linesFromTextItems(content.items, view) });
     } catch {
       // A page with an unreadable text stream simply contributes nothing.
     }
   }
+  signal.throwIfAborted();
   return buildReferenceIndex(pages);
 }
 
@@ -347,7 +361,18 @@ export function getReferenceIndex(doc: PDFDocumentProxy, docInstance: number): P
   return ready;
 }
 
+function clearReferenceIndexes(docInstance?: number) {
+  if (docInstance === undefined) {
+    for (const handle of handles.values()) handle.controller.abort();
+    handles.clear();
+  } else {
+    handles.get(docInstance)?.controller.abort();
+    handles.delete(docInstance);
+  }
+}
+
+pageRenderCache.onDocumentCleared(clearReferenceIndexes);
+
 export function resetReferenceIndexesForTests() {
-  for (const handle of handles.values()) handle.controller.abort();
-  handles.clear();
+  clearReferenceIndexes();
 }

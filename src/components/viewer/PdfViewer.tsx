@@ -32,7 +32,7 @@ import { linkTargetRect } from '../../core/pdf/links';
 import type { DestinationTarget } from '../../core/pdf/outline';
 import type { DocumentOffsets } from '../../core/pdf/marginMarks';
 import { documentRatio } from '../../core/pdf/marginMarks';
-import { PdfPage } from './PdfPage';
+import { markPointerActivatedDoc, PdfPage } from './PdfPage';
 import { ReadingLampLayer } from './ReadingLampLayer';
 import type { PageLocator } from './ReadingLampLayer';
 import { ReadingRuler } from './ReadingRuler';
@@ -209,7 +209,7 @@ export const PdfViewer = memo(function PdfViewer({
   const pendingJumpAnchor = useRef<ReadingAnchor>(undefined);
   const [resumeMarker, setResumeMarker] = useState<{ page: number; y: number; key: number } | null>(null);
   const resumeShownFor = useRef<number | undefined>(undefined);
-  const [jumpOrigin, setJumpOrigin] = useState<{ page: number; y: number; key: number } | null>(null);
+  const [jumpOrigin, setJumpOrigin] = useState<{ page: number; key: number } | null>(null);
   const jumpOriginRef = useRef(jumpOrigin);
   jumpOriginRef.current = jumpOrigin;
   const [journey, setJourney] = useState<Journey | null>(null);
@@ -219,6 +219,9 @@ export const PdfViewer = memo(function PdfViewer({
     setJumpOrigin(null);
     setJourney(null);
   }, [opened.instance]);
+  useEffect(() => {
+    if (!flight.current && jumpOrigin?.page === currentPage) setJumpOrigin(null);
+  }, [currentPage, jumpOrigin]);
   useEffect(() => {
     if (!jumpOrigin) return;
     const timer = window.setTimeout(() => setJumpOrigin(null), JUMP_ORIGIN_MS);
@@ -285,6 +288,18 @@ export const PdfViewer = memo(function PdfViewer({
   const committedZoomScale = useRef<number | null>(null);
   const smoothWheel = useRef<ReturnType<typeof createSmoothWheelController>>(undefined);
   const reportedPage = useRef(currentPage);
+
+  useLayoutEffect(() => {
+    const node = root.current;
+    if (!textReferences || !node) return;
+    const onMove = (event: PointerEvent) => {
+      if (event.pointerType === 'touch') return;
+      markPointerActivatedDoc(opened.instance);
+      node.removeEventListener('pointermove', onMove);
+    };
+    node.addEventListener('pointermove', onMove, { passive: true });
+    return () => node.removeEventListener('pointermove', onMove);
+  }, [opened.instance, textReferences]);
 
   const matches = useMemo(() => groupMatches(visibleMatches), [visibleMatches]);
   const activeMatch = visibleMatches[activeMatchIndex];
@@ -651,10 +666,10 @@ export const PdfViewer = memo(function PdfViewer({
       reportedPage.current = point.page;
       pendingMatch.current = matchId ? { id: matchId, behavior: scrollMode } : null;
       const origin = jumpOriginRef.current;
-      if (longJump && !navigation.fromHistory) {
-        setJumpOrigin({ page: departure.page, y: departure.y, key: navigation.sequence });
-      } else if (origin && point.page === origin.page) {
+      if (origin && point.page === origin.page) {
         setJumpOrigin(null);
+      } else if (longJump && !navigation.fromHistory) {
+        setJumpOrigin({ page: departure.page, key: navigation.sequence });
       }
     }
     const readingMark = matchId && jumped ? target.querySelector<HTMLElement>('.pdf-match.active') : null;
@@ -763,6 +778,7 @@ export const PdfViewer = memo(function PdfViewer({
         if (flight.current !== current) return;
         flight.current = undefined;
         stackNode.style.removeProperty('transform-origin');
+        if (jumpOriginRef.current?.page === reportedPage.current) setJumpOrigin(null);
       }, () => undefined);
       const pending = pendingMatch.current;
       const mark = pending ? target.querySelector<HTMLElement>('.pdf-match.active') : null;
@@ -1192,17 +1208,17 @@ export const PdfViewer = memo(function PdfViewer({
   const returnToOrigin = useCallback(() => {
     focusPaneRef.current();
     setJumpOrigin(null);
-    goBack();
-  }, [goBack]);
+    goBack(id);
+  }, [goBack, id]);
   const jumpToPeek = useCallback((target: DestinationTarget) => {
     focusPaneRef.current();
-    goToPage(target.pageNumber, linkTargetRect(target));
-  }, [goToPage]);
+    goToPage(target.pageNumber, linkTargetRect(target), undefined, undefined, id);
+  }, [goToPage, id]);
   const jumpToMark = useCallback((target: MarginTarget) => {
     focusPaneRef.current();
-    if (target.matchIndex !== undefined && selectMatch) selectMatch(target.matchIndex);
-    else goToPage(target.page, target.rect);
-  }, [goToPage, selectMatch]);
+    if (target.matchIndex !== undefined && selectMatch) selectMatch(target.matchIndex, id);
+    else goToPage(target.page, target.rect, undefined, undefined, id);
+  }, [goToPage, selectMatch, id]);
   const finishJourney = useCallback(() => setJourney(null), []);
 
   const pageRows = useMemo(() => rows.map((row) => (
@@ -1223,9 +1239,6 @@ export const PdfViewer = memo(function PdfViewer({
           pulseSequence={navigation.pulsePage === number ? navigation.sequence : undefined}
           resumeMarkerY={resumeMarker?.page === number ? resumeMarker.y : undefined}
           resumeMarkerKey={resumeMarker?.page === number ? resumeMarker.key : undefined}
-          jumpOriginY={jumpOrigin?.page === number ? jumpOrigin.y : undefined}
-          jumpOriginKey={jumpOrigin?.page === number ? jumpOrigin.key : undefined}
-          onJumpOrigin={jumpOrigin?.page === number ? returnToOrigin : undefined}
           fadingGloss={fadingGloss}
           textReferences={textReferences}
         />;
@@ -1233,7 +1246,7 @@ export const PdfViewer = memo(function PdfViewer({
     </div>
   )), [rows, opened.pdfDoc, opened.instance, opened.docMeta.id, opened.docMeta.pdfAnnotationsSuppressed, scale, rotation, dpr,
     hasViewport, pending, canvasPages, visiblePages, t, paneScrollKey, getRenderPriority, matches, activeMatch,
-    onMatchReady, navigation, pageGap, resumeMarker, fadingGloss, jumpOrigin, returnToOrigin, textReferences]);
+    onMatchReady, navigation, pageGap, resumeMarker, fadingGloss, textReferences]);
 
   // Lamp and ruler belong to the active window only; inactive panes are shaded by CSS instead.
   const focusLayers = activeWindow && hasViewport && !pending && !blocking && !deskOpen;
@@ -1258,10 +1271,15 @@ export const PdfViewer = memo(function PdfViewer({
       <div className="visually-hidden" aria-live="polite">
         {resumeMarker && <span role="status">{t('progress.resumedHere', { page: resumeMarker.page })}</span>}
       </div>
-      {hasViewport && !deskOpen && !blocking && (marginMapEnabled || journey) && <div className="pane-rail-anchor">
+      {hasViewport && !deskOpen && !blocking && (marginMapEnabled || journey || (!compactTouchUi && jumpOrigin)) && <div className="pane-rail-anchor">
         {marginMapEnabled && <MarginMap opened={opened} offsets={offsets} railHeight={view.height} topInset={view.topInset}
-          root={root} matches={visibleMatches} touch={compactTouchUi} paneScrollKey={paneScrollKey} onNavigate={jumpToMark} />}
-        {journey && <JourneyRail key={journey.key} journey={journey} height={view.height} onDone={finishJourney} />}
+          root={root} matches={visibleMatches} rotation={rotation} touch={compactTouchUi} paneScrollKey={paneScrollKey} onNavigate={jumpToMark} />}
+        {journey && <JourneyRail key={`journey-${journey.key}`} journey={journey} height={view.height} onDone={finishJourney} />}
+        {!compactTouchUi && jumpOrigin && <button type="button" className="jump-origin-marker" key={`origin-${jumpOrigin.key}`}
+          style={{ bottom: 12 + view.topInset - view.height }} onClick={returnToOrigin}
+          title={t('journey.backAria', { page: jumpOrigin.page })} aria-label={t('journey.backAria', { page: jumpOrigin.page })}>
+          <span aria-hidden="true">↩</span>{t('journey.back', { page: jumpOrigin.page })}
+        </button>}
       </div>}
       {peekEnabled && <PeekHost opened={opened} windowId={paneScrollKey} paper={paper} compact={compactTouchUi}
         onJump={jumpToPeek} />}

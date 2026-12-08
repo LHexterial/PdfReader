@@ -2,6 +2,7 @@
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LinkLayer } from '../src/components/viewer/LinkLayer';
 import PeekCards from '../src/components/viewer/PeekCard';
@@ -9,12 +10,13 @@ import { PeekHost } from '../src/components/viewer/PeekHost';
 import type { PdfPageLink } from '../src/core/pdf/links';
 import pageRenderCache from '../src/core/pdf/pageRenderCache';
 import type { PageRenderKey } from '../src/core/pdf/pageRenderCache';
-import { PEEK_RENDER_PRIORITY, PeekBitmapCache, renderPeek, renderPeekPage } from '../src/core/pdf/peekRender';
+import { PEEK_RENDER_PRIORITY, PeekBitmapCache, peekBitmapCache, renderPeek, renderPeekPage } from '../src/core/pdf/peekRender';
+import { getReferenceIndex } from '../src/core/pdf/referenceIndex';
 import { DEFAULT_AMBIENCE, DEFAULT_PREFERENCES } from '../src/store/readerState';
 import type { OpenDocument } from '../src/store/readerState';
 import {
   clearPeeks, getPeekState, keepPeek, MAX_PINNED_PEEKS, PEEK_CLOSE_DELAY_MS, PEEK_HOVER_DELAY_MS, PEEK_LONG_PRESS_MS,
-  peekCardDomId, pinPeek, resetPeeksForTests, schedulePeekClose, showPeek,
+  peekCardDomId, pinPeek, resetPeeksForTests, schedulePeekClose, showPeek, usePeekState,
 } from '../src/store/usePeekStore';
 import { ReaderContext } from '../src/store/useReaderStore';
 import type { ReaderStoreValue } from '../src/store/useReaderStore';
@@ -29,16 +31,25 @@ const externalLink: PdfPageLink = {
   id: 'web', kind: 'external', url: 'https://arxiv.org/abs/1706.03762', rect: { x: 0.1, y: 0.2, width: 0.2, height: 0.02 },
 };
 
-function renderLinks(preferences: Partial<ReaderPreferences> = {}) {
-  pageRenderCache.setLinks(7, 1, [internalLink, externalLink]);
+function renderLinks(preferences: Partial<ReaderPreferences> = {}, children?: ReactNode, links = [internalLink, externalLink]) {
+  pageRenderCache.setLinks(7, 1, links);
   const goToPage = vi.fn();
   const store = { state: { preferences: { ...DEFAULT_PREFERENCES, ...preferences } }, goToPage };
   const doc = { getPage: vi.fn() } as unknown as PDFDocumentProxy;
   const view = render(<ReaderContext.Provider value={store as unknown as ReaderStoreValue}>
     <LinkLayer doc={doc} docInstance={7} pageNumber={1} rotation={0} windowId="pane-a" />
+    {children}
   </ReaderContext.Provider>);
   const [internal, external] = view.container.querySelectorAll<HTMLElement>('.pdf-link-hotspot');
   return { ...view, internal, external, goToPage };
+}
+
+function pressEnter() {
+  const target = document.activeElement!;
+  const uncancelled = fireEvent.keyDown(target, { key: 'Enter' });
+  // jsdom does not synthesize a control's default click on Enter.
+  if (uncancelled && target.matches('button, a[href]')) fireEvent.click(target);
+  return uncancelled;
 }
 
 beforeEach(() => {
@@ -94,6 +105,20 @@ describe('Phase 13 peek triggers on PDF links', () => {
     expect(getPeekState().hover).toBeNull();
   });
 
+  it('anchors the open card to a second link with the same destination and keeps its id', () => {
+    const { internal, container } = renderLinks({}, undefined, [internalLink, externalLink, { ...internalLink, id: 'cite-again' }]);
+    const secondLink = container.querySelectorAll('.pdf-link-hotspot')[2];
+    vi.spyOn(internal, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 100, 40, 12));
+    vi.spyOn(secondLink, 'getBoundingClientRect').mockReturnValue(new DOMRect(150, 200, 40, 12));
+    fireEvent.pointerEnter(internal, { pointerType: 'mouse' });
+    act(() => { vi.advanceTimersByTime(PEEK_HOVER_DELAY_MS); });
+    const { id } = getPeekState().hover!;
+    fireEvent.pointerLeave(internal, { pointerType: 'mouse' });
+    fireEvent.pointerEnter(secondLink, { pointerType: 'mouse' });
+    act(() => { vi.advanceTimersByTime(PEEK_HOVER_DELAY_MS); });
+    expect(getPeekState().hover).toMatchObject({ id, anchor: { left: 150, top: 200 } });
+  });
+
   it('long-press opens the preview without following the link; a short tap still jumps straight there', () => {
     const vibrate = vi.fn();
     vi.stubGlobal('navigator', { ...navigator, vibrate });
@@ -114,7 +139,7 @@ describe('Phase 13 peek triggers on PDF links', () => {
     act(() => { vi.advanceTimersByTime(PEEK_LONG_PRESS_MS); });
     expect(getPeekState().hover).toBeNull();
     // The link's exact destination is passed on, not just its page.
-    expect(goToPage).toHaveBeenCalledExactlyOnceWith(9, { x: 0, y: 0.4, width: 1, height: 0 });
+    expect(goToPage).toHaveBeenCalledExactlyOnceWith(9, { x: 0, y: 0.4, width: 1, height: 0 }, undefined, undefined, 'pane-a');
   });
 
   it('a finger that moves (scrolling) cancels the long press', () => {
@@ -126,12 +151,32 @@ describe('Phase 13 peek triggers on PDF links', () => {
   });
 
   it('keyboard focus opens the preview after 350ms, describes the link, pins with P and closes with Esc', () => {
-    const { internal } = renderLinks();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(canvasContext() as unknown as CanvasRenderingContext2D);
+    const opened = { ...openedDoc(), instance: 7 };
+    const onJump = vi.fn();
+    const onToolbarClick = vi.fn();
+    const { internal, goToPage } = renderLinks({}, <>
+      <button type="button" onClick={onToolbarClick}>Zoom in</button>
+      <LiveLinkPeek opened={opened} onJump={onJump} />
+    </>);
     act(() => internal.focus());
     act(() => { vi.advanceTimersByTime(PEEK_HOVER_DELAY_MS); });
     expect(getPeekState().hover).toMatchObject({ trigger: 'focus' });
     expect(internal).toHaveAttribute('aria-describedby', peekCardDomId('pane-a'));
+    expect(pressEnter()).toBe(true);
+    expect(onJump).not.toHaveBeenCalled();
+    expect(goToPage).toHaveBeenCalledOnce();
 
+    act(() => { internal.blur(); internal.focus(); });
+    act(() => { vi.advanceTimersByTime(PEEK_HOVER_DELAY_MS); });
+    act(() => screen.getByRole('button', { name: 'Zoom in' }).focus());
+    expect(getPeekState().hover?.trigger).toBe('focus');
+    expect(pressEnter()).toBe(true);
+    expect(onToolbarClick).toHaveBeenCalledOnce();
+    expect(onJump).not.toHaveBeenCalled();
+
+    act(() => internal.focus());
+    act(() => { vi.advanceTimersByTime(PEEK_HOVER_DELAY_MS); });
     fireEvent.keyDown(internal, { key: 'Escape' });
     expect(getPeekState().hover).toBeNull();
 
@@ -190,7 +235,7 @@ function canvasContext() {
 }
 
 function mockPeekDoc(pages = 20) {
-  const render = vi.fn(() => ({ promise: Promise.resolve(), cancel: vi.fn() }));
+  const render = vi.fn((_options: { canvas: HTMLCanvasElement }) => ({ promise: Promise.resolve(), cancel: vi.fn() }));
   const getPage = vi.fn(async () => ({
     rotate: 0,
     getViewport: ({ scale = 1 }: { scale?: number }) => ({ width: 600 * scale, height: 800 * scale }),
@@ -261,6 +306,54 @@ describe('Phase 13 peek rendering', () => {
     await expect(renderPeekPage(doc, 2, 360, controller.signal, { docInstance: 4, cache }))
       .rejects.toMatchObject({ name: 'AbortException' });
   });
+
+  it('rejects an invalid width and releases the scratch canvas when a completed render is aborted', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(canvasContext() as unknown as CanvasRenderingContext2D);
+    const { doc, getPage, render } = mockPeekDoc();
+    const controller = new AbortController();
+    const cache = new PeekBitmapCache();
+    await expect(renderPeekPage(doc, 1, 0, controller.signal, { docInstance: 4, cache }))
+      .rejects.toThrow('Peek width must be positive');
+    expect(getPage).not.toHaveBeenCalled();
+
+    const scheduler = {
+      schedule: (job: { run: (signal: AbortSignal) => Promise<void> }) => ({
+        promise: job.run(new AbortController().signal).then(() => controller.abort()), cancel: vi.fn(),
+      }),
+    };
+    await expect(renderPeekPage(doc, 1, 360, controller.signal, { docInstance: 4, cache, scheduler }))
+      .rejects.toMatchObject({ name: 'AbortException' });
+    const { canvas } = render.mock.calls[0][0];
+    expect([canvas.width, canvas.height]).toEqual([0, 0]);
+    expect(cache.size).toBe(0);
+  });
+
+  it('clears cached previews and aborts an in-flight reference index for the cleared document only', async () => {
+    const canvas = document.createElement('canvas');
+    const otherCanvas = document.createElement('canvas');
+    peekBitmapCache.set('cleared', 13, { canvas, width: canvas.width, height: canvas.height });
+    peekBitmapCache.set('other', 14, { canvas: otherCanvas, width: otherCanvas.width, height: otherCanvas.height });
+    let markStarted!: () => void;
+    const started = new Promise<void>((resolve) => { markStarted = resolve; });
+    let finishRead!: (value: { items: unknown[] }) => void;
+    const content = new Promise<{ items: unknown[] }>((resolve) => { finishRead = resolve; });
+    const getTextContent = () => { markStarted(); return content; };
+    const doc = { numPages: 1, getPage: async () => ({ view: [0, 0, 600, 800], getTextContent }) } as unknown as PDFDocumentProxy;
+    const index = getReferenceIndex(doc, 13);
+    await started;
+
+    pageRenderCache.clearDocument(13);
+    expect(peekBitmapCache.get('cleared')).toBeUndefined();
+    expect([canvas.width, canvas.height]).toEqual([0, 0]);
+    expect(peekBitmapCache.get('other')?.canvas).toBe(otherCanvas);
+    finishRead({ items: [] });
+    await expect(index).rejects.toMatchObject({ name: 'AbortError' });
+    const restarted = getReferenceIndex(doc, 13);
+    expect(restarted).not.toBe(index);
+    await expect(restarted).resolves.toMatchObject({ size: 0 });
+    pageRenderCache.clearAll();
+    expect(peekBitmapCache.size).toBe(0);
+  });
 });
 
 function openedDoc(): OpenDocument {
@@ -272,6 +365,65 @@ function openedDoc(): OpenDocument {
     outline: [{ id: 'o1', title: 'Results', pageNumber: 8, items: [] }],
   };
 }
+
+function LiveLinkPeek({ opened, onJump }: Pick<Parameters<typeof PeekCards>[0], 'opened' | 'onJump'>) {
+  const { hover, pinned } = usePeekState();
+  return <PeekCards opened={opened} windowId="pane-a" hover={hover} pinned={pinned} paper="light" compact={false}
+    onJump={onJump} />;
+}
+
+it.each(['PDF link', 'text reference'])('handles P and Enter for a hovered %s while focus stays elsewhere', async (source) => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(canvasContext() as unknown as CanvasRenderingContext2D);
+  const opened = { ...openedDoc(), instance: 7 };
+  const onJump = vi.fn();
+  const onToolbarClick = vi.fn();
+  const onToolbarKeyDown = vi.fn();
+  const { internal } = renderLinks({}, <>
+    <input aria-label="Search text" />
+    <button type="button" onClick={onToolbarClick} onKeyDown={onToolbarKeyDown}>Zoom in</button>
+    <LiveLinkPeek opened={opened} onJump={onJump} />
+  </>);
+  const target = internalLink.target!;
+  const hover = async () => {
+    if (source === 'PDF link') {
+      fireEvent.pointerEnter(internal, { pointerType: 'mouse' });
+    } else {
+      act(() => showPeek({ windowId: 'pane-a', docInstance: 7, anchor, trigger: 'pointer',
+        subject: { kind: 'internal', target, sourcePage: 1, label: 'Figure 3' } }));
+    }
+    await act(async () => { await vi.advanceTimersByTimeAsync(PEEK_HOVER_DELAY_MS); });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  };
+  await hover();
+  const input = screen.getByRole('textbox', { name: 'Search text' });
+  act(() => input.focus());
+  expect(fireEvent.keyDown(input, { key: 'p' })).toBe(true);
+  expect(fireEvent.keyDown(input, { key: 'Enter' })).toBe(true);
+  expect(getPeekState().pinned).toHaveLength(0);
+  expect(onJump).not.toHaveBeenCalled();
+  act(() => input.blur());
+  expect(document.activeElement).toBe(document.body);
+  expect(fireEvent.keyDown(document.body, { key: 'P', ctrlKey: true })).toBe(true);
+  expect(getPeekState().pinned).toHaveLength(0);
+  expect(fireEvent.keyDown(document.body, { key: 'P' })).toBe(false);
+  expect(getPeekState().pinned).toHaveLength(1);
+
+  await hover();
+  act(() => screen.getByRole('button', { name: 'Pin' }).focus());
+  expect(pressEnter()).toBe(true);
+  expect(getPeekState().pinned).toHaveLength(2);
+  expect(onJump).not.toHaveBeenCalled();
+
+  const toolbar = screen.getByRole('button', { name: 'Zoom in' });
+  act(() => toolbar.focus());
+  await hover();
+  expect(document.activeElement).toBe(toolbar);
+  expect(pressEnter()).toBe(false);
+  expect(onToolbarKeyDown).not.toHaveBeenCalled();
+  expect(onToolbarClick).not.toHaveBeenCalled();
+  expect(onJump).toHaveBeenCalledExactlyOnceWith(target);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
 
 describe('Phase 13 peek cards', () => {
   beforeEach(() => {
@@ -321,6 +473,18 @@ describe('Phase 13 peek cards', () => {
     expect(card).toHaveTextContent('evil.example.net');
     expect(card).toHaveTextContent('https://evil.example.net/login?next=x');
     expect(opened.pdfDoc.getPage).not.toHaveBeenCalled();
+  });
+
+  it('places a tall external card above its anchor with room for the whole URL', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(168);
+    const top = window.innerHeight - 48;
+    showPeek({
+      windowId: 'w', docInstance: 5, anchor: { ...anchor, top, bottom: top + 12 }, trigger: 'pointer',
+      subject: { kind: 'external', url: `https://example.net/${'long-segment/'.repeat(30)}` },
+    });
+    render(<PeekCards opened={openedDoc()} windowId="w" hover={getPeekState().hover} pinned={[]} paper="light" compact={false}
+      onJump={vi.fn()} />);
+    expect(screen.getByRole('tooltip')).toHaveStyle({ top: `${top - 8 - 168}px` });
   });
 
   it('the host loads the card chunk only once a preview opens, and only for its own window', async () => {

@@ -41,6 +41,7 @@ export class PageRenderCache {
   private readonly bitmaps = new Map<string, CachedBitmap>();
   private readonly links = new Map<string, { docInstance: number; links: PdfPageLink[] }>();
   private readonly warmedDocs = new Set<number>();
+  private readonly documentClearListeners = new Set<(docInstance: number | undefined) => void>();
   private bytes = 0;
   private budget: BitmapBudget;
 
@@ -130,6 +131,12 @@ export class PageRenderCache {
     this.warmedDocs.add(docInstance);
   }
 
+  /** Lazy caches subscribe here. An undefined instance means every document was cleared. */
+  onDocumentCleared(listener: (docInstance: number | undefined) => void): () => void {
+    this.documentClearListeners.add(listener);
+    return () => { this.documentClearListeners.delete(listener); };
+  }
+
   clearDocument(docInstance: number) {
     this.warmedDocs.delete(docInstance);
     for (const [id, entry] of this.bitmaps) {
@@ -138,12 +145,14 @@ export class PageRenderCache {
     for (const [id, entry] of this.links) {
       if (entry.docInstance === docInstance) this.links.delete(id);
     }
+    for (const listener of this.documentClearListeners) listener(docInstance);
   }
 
   clearAll() {
     for (const [id, entry] of this.bitmaps) this.removeBitmap(id, entry);
     this.links.clear();
     this.warmedDocs.clear();
+    for (const listener of this.documentClearListeners) listener(undefined);
   }
 
   private touchBitmap(id: string, entry: CachedBitmap) {

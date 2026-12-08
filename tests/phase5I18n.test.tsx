@@ -44,6 +44,10 @@ describe('bilingual i18n catalog & resolution', () => {
     expect(tEn('nav.pageLabel', { page: 7 })).toBe('Page 7');
   });
 
+  it('omits sentence-final Chinese full stops throughout the Simplified Chinese catalog', () => {
+    expect(Object.entries(zhCNMessages).filter(([, message]) => message.trimEnd().endsWith('。'))).toEqual([]);
+  });
+
   it('switches the UI live to Simplified Chinese, updates html lang, and persists to IndexedDB', async () => {
     render(<App />);
     expect(screen.getByRole('heading', { name: 'Your reading desk.' })).toBeVisible();
@@ -51,7 +55,7 @@ describe('bilingual i18n catalog & resolution', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reading theme' }));
     fireEvent.click(screen.getByRole('button', { name: '中文' }));
 
-    expect(screen.getByRole('heading', { name: '你的精读工作台.' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: '你的精读工作台' })).toBeVisible();
     expect(screen.getAllByRole('button', { name: '打开本地 PDF' }).length).toBeGreaterThanOrEqual(1);
     expect(document.documentElement.lang).toBe('zh-CN');
 
@@ -70,7 +74,7 @@ describe('bilingual i18n catalog & resolution', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Reading theme' }));
     fireEvent.click(screen.getByRole('button', { name: '中文' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('请选择一个 PDF 文件以在 LexiPDF 中打开。');
+    expect(screen.getByRole('alert')).toHaveTextContent('请选择一个 PDF 文件打开');
   });
 
   it('syncs the browser theme color with Paper, Sepia, and Dark', async () => {

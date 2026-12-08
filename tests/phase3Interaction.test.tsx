@@ -159,20 +159,20 @@ describe('Phase 3 reading workflow', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: '笔记' }));
     const notes = screen.getByRole('tabpanel', { name: '笔记' });
-    expect(await within(notes).findByText('无法加载批注。')).toBeVisible();
+    expect(await within(notes).findByText('无法加载批注')).toBeVisible();
 
     fireEvent.click(screen.getByRole('tab', { name: '生词' }));
-    expect(await screen.findByText('无法加载生词本。')).toBeVisible();
+    expect(await screen.findByText('无法加载生词本')).toBeVisible();
 
     fireEvent.click(screen.getByRole('tab', { name: '书签' }));
     fireEvent.click(screen.getByRole('button', { name: '收藏第 1 页' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('无法保存书签。');
+    expect(await screen.findByRole('alert')).toHaveTextContent('无法保存书签');
 
     fireEvent.click(screen.getByRole('button', { name: '文档内搜索' }));
     const search = screen.getByRole('searchbox', { name: '搜索当前 PDF' });
     fireEvent.change(search, { target: { value: 'architecture' } });
     fireEvent.submit(search.closest('form')!);
-    expect(await screen.findByRole('alert')).toHaveTextContent('无法读取文档文本进行搜索，请重试。');
+    expect(await screen.findByRole('alert')).toHaveTextContent('读取文档文本失败，请重试');
   });
 
   it('renders the Chinese annotation and vocabulary save failures', async () => {
@@ -190,10 +190,10 @@ describe('Phase 3 reading workflow', () => {
     const popover = await screen.findByRole('region', { name: '划词翻译浮窗' });
     await within(popover).findByText('架构；建筑学');
     fireEvent.click(within(popover).getByRole('button', { name: '收藏生词' }));
-    expect(await within(popover).findByText('无法保存对生词本的更改。')).toBeVisible();
+    expect(await within(popover).findByText('无法保存生词本更改')).toBeVisible();
 
     expect(fireEvent.keyDown(viewer, { key: '1' })).toBe(false);
-    expect(await screen.findByText('无法保存批注更改。')).toBeVisible();
+    expect(await screen.findByText('无法保存批注更改')).toBeVisible();
     expect(await annotationStorage.list(meta.id)).toEqual([]);
   });
 

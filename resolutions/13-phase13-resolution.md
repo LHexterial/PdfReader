@@ -65,6 +65,7 @@ Phase 13 按 [Phase 13 计划](../plans/13-phase13-peek-and-spatial-navigation.m
 
 | 计划 | 实际 | 原因 |
 | --- | --- | --- |
+| 跳转后在出发位置左侧页边距渲染 `.jump-origin-marker` | 改为渲染于视口粘性锚点 `.pane-rail-anchor` 左下角，显示「返回第 N 页」 | 远距跳转（> 2 页）后出发页已滚出屏外，挂在出发页 DOM 内会导致按钮不可见、无法点击；移入视口粘性锚点后读者在目的地可一键返回 |
 | `resolveDestination` 作为 `resolveDestinationTarget` 的薄封装 | 两者共享 `resolveExplicit`，`resolveDestination` 仍只解析页码 | 薄封装会让目录解析为每个条目 `getPage`，大目录文档打开变慢；返回值与旧行为完全一致 |
 | 文本引用索引在文档打开后空闲时段渐进构建 | 首次鼠标在页面上移动时才加载分包并开始空闲分片索引 | 避免从不悬停的读者（含全部触屏用户）承担额外文本提取；同时保持既有提取次数基线 |
 | 文本引用支持全部预览触发方式 | 仅桌面鼠标悬停；触屏长按与键盘聚焦只作用于真实链接 | 透明命中区不可聚焦，触屏长按已用于选词；为文本层增加可聚焦元素会破坏文本选择与读屏顺序 |
@@ -76,19 +77,42 @@ Phase 13 按 [Phase 13 计划](../plans/13-phase13-peek-and-spatial-navigation.m
 
 ---
 
-## 3. 自动化验证与最终签收状态
+## 3. 独立复审整改记录与最终签收状态
 
-- `npm run typecheck`（`tsc --noEmit`）：零错误；中英文 i18n 键编译期对齐。
-- `npm run test`：**58 个测试文件、681 项测试全部通过**（Phase 12 签收时 55 个文件 / 608 项；Phase 13 开始前基线 631 项）。Phase 13 的三个新测试文件共 50 项：
-  - `phase13LinkTargets` 24 项：`XYZ`（含 `null` top）、`FitH`、`FitBH`、`FitR`、`Fit`、命名目的地与页面原点偏移；`resolveDestination` 向后兼容；链接 `target` 与 `linkTargetRect`；`peekCrop` 贴边收拢、脚注条带与图注收尾；`displayTarget` 旋转映射；图表标题（含中文、罗马数字表号）、`[n]` / `n.` 参考文献与歧义放弃；`findTextReferences`；文本行分组；经 reducer 验证的历史锚点；`sanitizeAmbience` 新字段。
-  - `phase13Peek` 13 项：悬停 350ms 与在链接/卡片间移动保持；快速划过不显示；长按 450ms 与短按直接跳转、移动取消；键盘聚焦 + `aria-describedby` / `P` / `Esc`；外部链接与关闭预览；固定上限 3 个且按窗口隔离；独立 LRU **不驱逐 `pageRenderCache`**；最低优先级排队；像素上限与中止；卡片 UI、外部链接卡片与懒加载宿主。
-  - `phase13SpatialNavigation` 13 项：远跳的 WAAPI 关键帧、延迟瞬时滚动、跳转标记与**第 1 页零重绘**；返回胶囊调用 `goBack`；到达出发页清除标记与 2 分钟淡出；相邻跳转保持平滑滚动；减少动效退化为瞬时；`anchorY` 精确滚动位置；新跳转中止旧过渡；`layoutMarginMarks` 合并、400 节点上限与 **1200 页布局 `< 8ms`**；比例换算；轨道上搜索/章节标记点击；关闭开关与触屏显示时机。
-- `npm run build`：零错误、零体积警告，构建约 **330 ms**。产物体积（对比 Phase 12 签收）：
-  - 主入口 `index-*.js`：**`156.47 kB`（gzip `51.70 kB`）**（原 `150.57 kB`，+5.9 kB，远低于 500 kB 上限）
-  - 主样式 `index-*.css`：**`105.07 kB`（gzip `24.47 kB`）**（原 `101.71 kB`，+3.4 kB，为 `navigation.css`）
-  - 独立按需分块：`PeekCard-*.js` **`12.74 kB`** + `PeekCard-*.css` **`3.67 kB`**（含 `peekRender`），`textReferences-*.js` **`7.71 kB`**（含 `referenceIndex`）
-- `git diff --check`：通过。
-- **人工浏览器验证（已完成）**：在内置 Chromium 中打开 `Attention Is All You Need`（LaTeX + hyperref，15 页、95 个内部链接），确认引用 `[11]` 悬停预览准确落在第 11 页参考文献区；远距链接点击触发缩放过渡、轨迹圆点与第 1 页返回标记，工具栏后退返回并清除标记；标记地图显示 5 条章节边界与视口区块；正文 `Figure 1` 文本引用预览、固定、关闭正常；控制台零错误。无链接注释的 `DDPM.pdf`（代码截图型）正常打开，标记地图与视口区块正常。
-- **人工验收待办（发布前烟雾检查）**：计划 §3-3 要求的另两类文档——Word 导出无链接的论文（文本引用识别准确率）与双栏 IEEE 格式论文（预览目标位置与图注收尾）；1000+ 页真实文档的滚动帧率；真实触屏设备上的长按预览与触感反馈、标记地图滚动显隐；暗色/夜间纸面下预览滤镜观感。README 已补充功能说明，计划中的“配图建议”留待 Phase 14 截图统一制作。
+### 3.1 独立审查发现与整改（均由 Codex CLI 落地并复验）
 
-**最终签收状态**：**架构签收通过（APPROVED）**，附上述人工验收待办；变更尚未提交，待用户确认后与 Phase 13 代码一并提交。
+1. **P0 · 返回胶囊离屏不可达**：`.jump-origin-marker` 原先挂在出发页 `PdfPage` 内部，远跳后滚出视口外无法点击。已迁入 `PdfViewer` 的视口粘性容器 `.pane-rail-anchor`（左下边距显示「返回第 {page} 页」/「Back · p. {page}」），移除 `PdfPage` 冗余属性，新增离屏视口与可见性断言测试。
+2. **P1 · 引用索引字号量纲混用、附录撞号与中文编号漏匹配**：`linesFromTextItems` 现统一按 `pageHeight` 归一化 `fontSize`（与 `extractParagraphs.ts` 的 `visualLines[].fontHeight` 同量纲）；`cachedLines` 保留独立的 `[n]` 条目不被 `noise` 误滤；参考文献扫描遇 `Appendix / Appendices / Supplementary / Acknowledgments / 附录 / 致谢` 标题即止步；`ZH_REFERENCE` 对齐 `ZH_CAPTION` 支持 `S` 前缀、连字符（`图 3-2`）与全角小数点（`公式 2．3`）。
+3. **P1 · 悬停卡片快捷键 `P` / `Enter` 生效范围**：`InternalHoverCard` 在挂载期间监听 `window` `keydown`（避开输入控件与其他按钮/链接的原生激活），鼠标悬停链接与文本引用时无需先聚焦卡片即可直接 `P` 固定、`Enter` 跳转；移除 `usePeekStore` / `LinkLayer` 中重复的 `P` 键转发路径。
+4. **P1 · 分屏非活动窗格跳转/返回竞态**：`readerState.ts` 新增 `resolveNavigationWindow`，`goToPage` / `goBack` / `goForward` / `selectMatch` 与对应 reducer action 支持按显式 `windowId` 读取目标窗格锚点、清理视口与步进历史，并在 `App.tsx` / `TopBar.tsx` 包装点击回调避免事件对象误传；新增双窗格非活动窗格跳转与返回集成测试。
+5. **P1 · 边栏标记地图批注旋转适配**：`MarginMap` 接收 `rotation`，批注圆点按 `denormalizeRect(rect, effectiveRotation)` 换算纵向比例，新增 90°/180° 及页面自带 `/Rotate` 组合旋转测试。
+6. **P2 · 生命周期、体验与健壮性收口**：
+   - `PageRenderCache` 新增 `onDocumentCleared` 轻量回调，`peekRender.ts` 与 `referenceIndex.ts` 在懒加载后按需订阅，文档关闭时同步清理 `peekBitmapCache` 并中止后台索引，主包零回流；
+   - `PageTextLayer` 仅在 `activeTool === 'select'` 时激活文本引用预览；`textReferences.ts` 悬停即调用 `preloadPeekCard()`；
+   - `usePeekStore.showPeek` 与 `LinkLayer` 在同目标不同锚点间移动时原地更新 `anchor` 并保持 `id` 不闪烁；
+   - `.pdf-link-hotspot` 补充 `user-select: none` 与 `-webkit-touch-callout: none`；`renderPeekPage` 校验正宽度并在渲染后晚中止时释放画布；`ExternalCard` 补齐挂载后实测高度重定位。
+7. **中文界面文案润色与去句尾句号**：全量优化 `src/i18n/zh-CN.ts` 生硬译文并移除全部句尾中文句号（`。`），`WelcomeScreen.tsx` 在 `zh-CN` 下隐藏英文装饰圆点 `.`，`tests/phase5I18n.test.tsx` 新增防回归断言确保中文词典无句尾 `。`。
+8. **提交范围备注**：初次提交 `8daf704` 一并带入了 Phase 12 阅读台灯的公式/算法/分栏启发式增强（`extractParagraphs.ts`、`lampTarget.ts` 及对应单测），已随全量回归通过；后续 Phase 14 建议严格保持单阶段单一职责提交。
+
+### 3.2 真实浏览器实机验收与二轮整改（Google Chrome 158，4 份真实 PDF）
+
+使用本机真实 Google Chrome 158 + Vite 生产构建预览，覆盖 4 份真实 PDF（LaTeX 含 hyperref 论文 `1706.03762v7.pdf`、无链接 `NIPS-2012`、双栏英文论文 `Panoramic Video...pdf`、86 页 Word 导出中文毕业论文 `基于音频信息的视觉显著物体检测设计与实现.pdf`），以及桌面端（1440×900）、分屏、深色夜间反色与移动端触控（390×844）场景，捕获并修复了以下 5 项实机问题（均由 Codex CLI 落地并补齐回归测试）：
+
+1. **P1 · Word 导出中文 PDF 图注切碎与跨 `<span>` 引用漏匹配**：`linesFromTextItems` 改为将纯空白文本项作为非推进空格提示（`pendingSpace`），避免 Word 60–125 pt 虚假空格宽度触发 `backwards` 断行；`textReferences.ts` 重构为按视觉行合并相邻 `textDivs`（支持旋转文本层与 `TreeWalker` 遍历），跳过纯空白 span 采集精确跨节点 `Range` 矩形，实机确认 86 页中文论文 `图 3.4` 精准命中且不膨胀。
+2. **P1 · 顶栏按钮持焦点时鼠标悬停按 `Enter` 失效/误触**：`InternalHoverCard` 改在捕获阶段监听 `keydown`，当 `hover.trigger !== 'focus'` 且焦点不在卡片自身按钮或输入控件上时，`Enter` 优先跳转预览目标而不误触外围工具栏按钮；实机确认点击「放大」后悬停 `[13]` 按 `Enter` 准确跳转第 11 页且缩放保持不变。
+3. **P2 · 返回胶囊对比度与移动端去重**：`.jump-origin-marker` 提升至 `opacity: .92`、`95%` 背景 + `backdrop-filter: blur(8px)`，正文上清晰可读；`compactTouchUi` 下复用移动端既有的 `.mobile-history-back`，避免 390px 窄屏同时出现两个返回浮钮。
+4. **P2 · 手动滚回出发页自动清除返回胶囊**：`PdfViewer` 监听 `currentPage`（且飞行结束后同步校核），手动滚回 `jumpOrigin.page` 时自动移除胶囊，同时为 `.pane-rail-anchor` 内 `<JourneyRail>` 与 `.jump-origin-marker` 分配不同前缀 React `key`，消除控制台重复 key 告警。
+5. **P2 · 大文档预渲染期间指针激活自动补挂**：`PdfViewer` 在 `.reader-scroll` 上监听首次非触控 `pointermove` 并记入 `pointerActivatedDocs`（随 `pageRenderCache.onDocumentCleared` 清理），实机确认在 6.3 MB 双栏论文 `blocking: true`、`spans: 0` 时仅移动一次鼠标，文本层就绪后即自动挂接 `.text-reference` 无需二次晃动。
+
+### 3.3 自动化验证结果（终验）
+
+- `npm run typecheck`（`tsc --noEmit`）：零错误；中英文 i18n 键 100% 编译期对齐。
+- `npm run test`：**59 个测试文件、706 项测试全部通过**（较初版 681 项新增 25 项回归测试，stderr 零 React 重复 key 告警）。
+- `npm run build`：零错误、零体积警告，构建约 **318 ms**。最终产物体积：
+  - 主入口 `index-*.js`：**`156.54 kB`（gzip `51.71 kB`）**（远低于 500 kB 上限）
+  - 主样式 `index-*.css`：**`105.19 kB`（gzip `24.51 kB`）**
+  - 独立懒加载分块：`PeekCard-*.js` **`13.38 kB`** + `PeekCard-*.css` **`3.67 kB`**（含 `peekRender`），`textReferences-*.js` **`9.56 kB`**（含 `referenceIndex`）；静态导入图验证主入口与 `PdfViewer` 均未急切引入预览渲染器与引用索引。
+- `git diff --check`：通过；`android-port/` 未改动，零侵入边界保持完好。
+- **实机全流程零报错**：真实 Chrome 158 全套场景控制台 0 error / 0 warning / 0 uncaught exception；剩余 v0.5 发布前烟雾项仅保留 1000+ 页超大文档实机滚动帧率、真机触屏长按震动及 Phase 14 统一配图。
+
+**最终签收状态**：**架构复验与实机验收双通过（APPROVED）**，全部改动位于当前工作区待提交（提交前注意不要纳入未追踪的 `.claude/` 目录）。

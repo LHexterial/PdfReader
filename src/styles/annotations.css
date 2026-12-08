@@ -492,6 +492,9 @@ button.vocab-source { color: var(--accent-ink); }
   border-radius: 2px;
   background: transparent;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   transition: background-color 140ms ease, box-shadow 140ms ease;
 }
 .pdf-link-hotspot:hover, .pdf-link-hotspot:focus-visible {

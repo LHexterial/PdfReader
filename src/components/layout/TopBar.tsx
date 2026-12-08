@@ -185,8 +185,8 @@ export const TopBar = memo(function TopBar({
 
           {reader && <div className="toolbar-center" role="group" aria-label={t('topbar.pageZoomGroup')}>
             <div className="history-controls">
-              <IconButton label={t('topbar.historyBack')} disabled={!canGoBack} onClick={goBack}><ArrowLeft /></IconButton>
-              <IconButton label={t('topbar.historyForward')} disabled={!canGoForward} onClick={goForward}><ArrowRight /></IconButton>
+              <IconButton label={t('topbar.historyBack')} disabled={!canGoBack} onClick={() => goBack()}><ArrowLeft /></IconButton>
+              <IconButton label={t('topbar.historyForward')} disabled={!canGoForward} onClick={() => goForward()}><ArrowRight /></IconButton>
             </div>
             <TopBarPageNav documentId={reader.docMeta.id} count={reader.docMeta.numPages} />
             <span className="toolbar-divider" />

@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
 import { TextLayer } from 'pdfjs-dist';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
@@ -12,6 +12,7 @@ import type { IndexedMatch } from '../../core/pdf/search';
 import type { PageGeometry } from '../../core/pdf/document';
 import { normalizeRotation, rotateDimensions } from '../../core/pdf/zoom';
 import type { useI18n } from '../../i18n';
+import { useAnnotationActions } from '../../store/useAnnotationStore';
 import type { NormalizedRect } from '../../types';
 import { AnnotationLayer } from './AnnotationLayer';
 import { BookmarkRibbon } from './BookmarkRibbon';
@@ -48,10 +49,6 @@ interface PageProps {
   resumeMarkerKey?: number;
   /** Saved-word glosses fade with repeated exposure (Phase 12). */
   fadingGloss?: boolean;
-  /** Phase 13: where the reader jumped away from on this page; shows the "return" capsule. */
-  jumpOriginY?: number;
-  jumpOriginKey?: number;
-  onJumpOrigin?: () => void;
   /** Phase 13: recognise "Figure 3" / "[12]" in the text layer and preview their targets. */
   textReferences?: boolean;
 }
@@ -67,6 +64,16 @@ interface CanvasStage {
 
 const noMatches: IndexedMatch[] = [];
 const BUTTON_ZOOM_RENDER_DELAY = 60;
+const pointerActivatedDocs = new Set<number>();
+
+export function markPointerActivatedDoc(docInstance: number) {
+  pointerActivatedDocs.add(docInstance);
+}
+
+pageRenderCache.onDocumentCleared((docInstance) => {
+  if (docInstance === undefined) pointerActivatedDocs.clear();
+  else pointerActivatedDocs.delete(docInstance);
+});
 
 function clearCanvas(canvas: HTMLCanvasElement) {
   canvas.width = 0;
@@ -148,11 +155,6 @@ export const PdfPage = memo(function PdfPage(props: PageProps) {
       </>}
       {props.resumeMarkerY !== undefined && <div className="resume-marker" aria-hidden="true" key={props.resumeMarkerKey}
         style={{ top: `${props.resumeMarkerY * 100}%` }} />}
-      {props.jumpOriginY !== undefined && props.onJumpOrigin && <button type="button" className="jump-origin-marker"
-        key={props.jumpOriginKey} style={{ top: `${props.jumpOriginY * 100}%` }} onClick={props.onJumpOrigin}
-        title={t('journey.backAria', { page: number })} aria-label={t('journey.backAria', { page: number })}>
-        <span aria-hidden="true">↩</span>{t('journey.back')}
-      </button>}
       {props.pulseRect && <div className="paragraph-pulse" aria-hidden="true" key={props.pulseSequence}
         style={rectStyle(denormalizeRect(props.pulseRect, effectiveRotation))} />}
     </div>
@@ -382,6 +384,8 @@ function setTextLayerDimensions(text: HTMLDivElement, viewport: ReturnType<PDFPa
 function PageTextLayer({
   doc, docInstance, number, scale, rotation, paneScrollKey, matches = noMatches, activeMatch, onMatchReady, textReferences,
 }: PageProps) {
+  const { subscribe, getSnapshot } = useAnnotationActions();
+  const activeTool = useSyncExternalStore(subscribe, () => getSnapshot().activeTool);
   const textRef = useRef<HTMLDivElement>(null);
   const scaleRef = useRef(scale);
   scaleRef.current = scale;
@@ -450,31 +454,39 @@ function PageTextLayer({
     return unsubscribe;
   }, [scale, rotation, paneScrollKey]);
 
-  // Phase 13 text references: nothing loads until a mouse first moves over the page, then the matcher and the
-  // document's reference index are fetched on demand.
+  // A document's first non-touch pointer movement enables references on each ready text layer.
   useEffect(() => {
     const page = textRef.current?.closest<HTMLElement>('.pdf-page');
-    if (!readyLayer || !textReferences || !page || !(doc.numPages > 0)) return;
+    if (!textReferences || activeTool !== 'select' || !page || !(doc.numPages > 0)) return;
     const controller = new AbortController();
     let dispose: (() => void) | undefined;
-    const start = (event: PointerEvent) => {
-      if (event.pointerType === 'touch') return;
-      page.removeEventListener('pointermove', start);
-      void import('./textReferences').then(({ attachTextReferences }) => attachTextReferences({
-        doc, docInstance, pageNumber: number, windowId: paneScrollKey, page, signal: controller.signal,
-        textDivs: readyLayer.textDivs as HTMLElement[],
-      })).then((cleanup) => {
-        if (controller.signal.aborted) cleanup();
+    const start = () => {
+      if (!readyLayer) return;
+      void import('./textReferences').then(({ attachTextReferences }) => {
+        if (controller.signal.aborted) return;
+        return attachTextReferences({
+          doc, docInstance, pageNumber: number, windowId: paneScrollKey, page, signal: controller.signal,
+          textDivs: readyLayer.textDivs,
+        });
+      }).then((cleanup) => {
+        if (controller.signal.aborted) cleanup?.();
         else dispose = cleanup;
       }, () => undefined);
     };
-    page.addEventListener('pointermove', start, { passive: true });
+    const onMove = (event: PointerEvent) => {
+      if (event.pointerType === 'touch' || getSnapshot().activeTool !== 'select') return;
+      page.removeEventListener('pointermove', onMove);
+      markPointerActivatedDoc(docInstance);
+      start();
+    };
+    if (pointerActivatedDocs.has(docInstance)) start();
+    else page.addEventListener('pointermove', onMove, { passive: true });
     return () => {
       controller.abort();
-      page.removeEventListener('pointermove', start);
+      page.removeEventListener('pointermove', onMove);
       dispose?.();
     };
-  }, [readyLayer, textReferences, doc, docInstance, number, paneScrollKey]);
+  }, [readyLayer, textReferences, activeTool, doc, docInstance, number, paneScrollKey, getSnapshot]);
 
   useLayoutEffect(() => {
     if (!readyLayer || !matches.length) return;

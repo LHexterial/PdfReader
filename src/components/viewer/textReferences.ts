@@ -2,6 +2,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { findTextReferences, getReferenceIndex, resolveReference } from '../../core/pdf/referenceIndex';
 import type { ReferenceEntry } from '../../core/pdf/referenceIndex';
 import { keepPeek, PEEK_HOVER_DELAY_MS, schedulePeekClose, showPeek } from '../../store/usePeekStore';
+import { preloadPeekCard } from './PeekHost';
 
 interface Hit {
   element: HTMLElement;
@@ -9,6 +10,83 @@ interface Hit {
   rects: Array<{ left: number; top: number; right: number; bottom: number }>;
   entry: ReferenceEntry;
   label: string;
+}
+
+interface TextSegment {
+  node: Text;
+  start: number;
+  end: number;
+  whitespaceOnly: boolean;
+}
+
+function lineBounds(rect: DOMRect, rotation: number) {
+  switch (rotation) {
+    case 90: return { left: rect.top, right: rect.bottom, top: -rect.right, bottom: -rect.left, height: rect.width };
+    case 180: return { left: -rect.right, right: -rect.left, top: -rect.bottom, bottom: -rect.top, height: rect.height };
+    case 270: return { left: -rect.bottom, right: -rect.top, top: rect.left, bottom: rect.right, height: rect.width };
+    default: return rect;
+  }
+}
+
+function* textLines(textDivs: readonly HTMLElement[], rotation: number) {
+  let text = '';
+  let segments: TextSegment[] = [];
+  let previous: ReturnType<typeof lineBounds> | undefined;
+  for (const div of textDivs) {
+    const value = div.textContent ?? '';
+    if (!value) continue;
+    const whitespaceOnly = !value.trim();
+    if (!whitespaceOnly) {
+      const rect = div.getBoundingClientRect();
+      const current = rect.width > 0 && rect.height > 0 ? lineBounds(rect, rotation) : undefined;
+      if (previous && current) {
+        const overlap = Math.min(previous.bottom, current.bottom) - Math.max(previous.top, current.top);
+        const height = Math.max(previous.height, current.height);
+        const gap = current.left - previous.right;
+        if (overlap < Math.min(previous.height, current.height) * 0.5 || current.left < previous.left - height * 0.15) {
+          yield { text, segments };
+          text = '';
+          segments = [];
+        } else if (gap > height * 0.15 && !/\s$/.test(text) && !/^\s/.test(value)) {
+          text += ' ';
+        }
+      }
+      previous = current;
+    }
+    if (text || !whitespaceOnly) {
+      const walker = document.createTreeWalker(div, NodeFilter.SHOW_TEXT);
+      for (let child = walker.nextNode(); child; child = walker.nextNode()) {
+        const node = child as Text;
+        const start = text.length;
+        text += node.data;
+        segments.push({ node, start, end: text.length, whitespaceOnly: !node.data.trim() });
+      }
+    }
+    if (div.nextSibling instanceof HTMLBRElement && text) {
+      yield { text, segments };
+      text = '';
+      segments = [];
+      previous = undefined;
+    }
+  }
+  if (text) yield { text, segments };
+}
+
+function matchRects(segments: readonly TextSegment[], start: number, end: number) {
+  const range = document.createRange();
+  if (typeof range.getClientRects !== 'function') return [];
+  const rects: DOMRect[] = [];
+  for (const segment of segments) {
+    if (segment.start >= end) break;
+    if (segment.whitespaceOnly || segment.end <= start) continue;
+    const from = Math.max(0, start - segment.start);
+    const to = Math.min(segment.end, end) - segment.start;
+    if (!segment.node.data.slice(from, to).trim()) continue;
+    range.setStart(segment.node, from);
+    range.setEnd(segment.node, to);
+    rects.push(...Array.from(range.getClientRects()));
+  }
+  return rects;
 }
 
 /**
@@ -35,24 +113,13 @@ export async function attachTextReferences(options: {
   layer.className = 'text-reference-layer';
   layer.setAttribute('aria-hidden', 'true');
   const hits: Hit[] = [];
-  for (const div of textDivs) {
-    const node = div.firstChild;
-    const text = div.textContent ?? '';
-    if (!text || !node || node.nodeType !== Node.TEXT_NODE) continue;
+  const rotation = Number(page.querySelector('.textLayer')?.getAttribute('data-main-rotation'));
+  for (const { text, segments } of textLines(textDivs, rotation)) {
     for (const match of findTextReferences(text)) {
       const entry = resolveReference(index, match.keys);
       // A reference to the caption itself ("Figure 3:" on its own line) is not worth previewing.
       if (!entry || (entry.pageNumber === pageNumber && match.start === 0 && entry.kind !== 'reference')) continue;
-      let clientRects: DOMRect[] = [];
-      try {
-        const range = document.createRange();
-        range.setStart(node, match.start);
-        range.setEnd(node, Math.min(match.end, node.textContent?.length ?? match.end));
-        clientRects = typeof range.getClientRects === 'function' ? Array.from(range.getClientRects()) : [];
-      } catch {
-        continue;
-      }
-      const rects = clientRects.filter((rect) => rect.width > 0 && rect.height > 0).map((rect) => ({
+      const rects = matchRects(segments, match.start, match.end).filter((rect) => rect.width > 0 && rect.height > 0).map((rect) => ({
         left: (rect.left - box.left) / box.width,
         top: (rect.top - box.top) / box.height,
         right: (rect.right - box.left) / box.width,
@@ -105,6 +172,7 @@ export async function attachTextReferences(options: {
     if (!hit) return;
     hovered = hit;
     hit.element.dataset.hover = '';
+    preloadPeekCard();
     keepPeek();
     timer = setTimeout(() => {
       timer = undefined;

@@ -93,25 +93,26 @@
 .journey-dot { background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
 @keyframes journey-fade { to { opacity: 0; } }
 
-/* Return capsule at the departure point, in the page's left margin. */
+/* Return capsule at the bottom-left of the visible pane. */
 .jump-origin-marker {
   position: absolute;
-  left: 6px;
+  left: 12px;
   z-index: 3;
   display: inline-flex;
   align-items: center;
   gap: 4px;
   height: 22px;
-  margin-top: -11px;
   padding: 0 9px 0 7px;
   border: 1px solid color-mix(in srgb, var(--page-mark-accent) 40%, transparent);
   border-radius: 11px;
-  background: color-mix(in srgb, var(--raised) 86%, transparent);
+  background: color-mix(in srgb, var(--raised) 95%, transparent);
   color: var(--page-mark-accent);
   font: 500 11.5px/1 var(--sans, inherit);
-  opacity: .55;
+  opacity: .92;
   cursor: pointer;
-  box-shadow: 0 1px 3px #2c272014;
+  pointer-events: auto;
+  backdrop-filter: blur(8px);
+  box-shadow: var(--float-shadow, 0 2px 8px #2c27201f);
   animation: jump-origin-in var(--motion-base) var(--ease-out-soft) both;
   transition: opacity var(--motion-fast);
 }

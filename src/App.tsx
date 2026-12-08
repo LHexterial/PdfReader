@@ -530,7 +530,7 @@ function Workspace() {
         </Suspense>}
       </div>}
       {!readerOpen && <WelcomeScreen openPicker={openPicker} openBackup={openBackup} dragging={dragging} />}
-      {mobileReader && !focused && canGoBack && <button className="mobile-history-back" type="button" onClick={goBack}>
+      {mobileReader && !focused && canGoBack && <button className="mobile-history-back" type="button" onClick={() => goBack()}>
         <ArrowLeft aria-hidden="true" /> {t('topbar.back')}
       </button>}
       {mobileReader && !focused && <Suspense fallback={null}>

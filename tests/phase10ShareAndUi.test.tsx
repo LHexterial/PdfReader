@@ -307,14 +307,14 @@ describe('workspace backup and cloud sync', () => {
     fireEvent.click(dialog.getByRole('button', { name: '测试连接' }));
     expect(await dialog.findByRole('alert')).toHaveTextContent(/CORS.*GitHub 私有 Gist/);
     fireEvent.click(dialog.getByRole('button', { name: '测试连接' }));
-    expect(await dialog.findByText('连接成功。')).toBeVisible();
+    expect(await dialog.findByText('连接成功')).toBeVisible();
     fireEvent.click(dialog.getByRole('button', { name: '保存同步设置' }));
-    expect(await dialog.findByText('已保存同步设置。')).toBeVisible();
+    expect(await dialog.findByText('已保存同步设置')).toBeVisible();
     expect(await syncStorage.readSettings()).toMatchObject({
       backend: 'webdav', webdav: { url: davUrl, username: '读者', password: '应用密码' },
     });
     fireEvent.click(dialog.getByRole('button', { name: '立即同步' }));
-    expect(await dialog.findByText('同步完成。')).toBeVisible();
+    expect(await dialog.findByText('同步完成')).toBeVisible();
     expect(fetcher.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([
       [davUrl, 'OPTIONS'], [davUrl, 'OPTIONS'], [davUrl, 'GET'], [davUrl, 'PUT'],
     ]);
