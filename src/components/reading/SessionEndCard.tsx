@@ -7,6 +7,7 @@ import type { ReadingSession, ReadingTheme } from '../../types';
 import { shareOrDownloadFile } from '../../utils/download';
 import { IconButton } from '../layout/controls';
 import './reading.css';
+import { usePresenceClosing } from '../../utils/presence';
 
 const MAX_WORD_CHIPS = 5;
 
@@ -26,7 +27,10 @@ export function SessionEndCard({ session, theme, onOpenWord }: {
   const words = session.wordsSaved.slice(0, MAX_WORD_CHIPS);
   const done = goal.kind === 'minutes' ? Math.floor(progress.seconds / 60) : progress.pages;
 
+  const closing = usePresenceClosing();
   useEffect(() => {
+    // A card that is fading out leaves Escape to whatever is underneath.
+    if (closing) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
       event.preventDefault();
@@ -35,7 +39,7 @@ export function SessionEndCard({ session, theme, onOpenWord }: {
     };
     document.addEventListener('keydown', onKeyDown, true);
     return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, []);
+  }, [closing]);
 
   async function saveImage() {
     setStatus('saving');

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { DestinationTarget } from '../../core/pdf/outline';
 import type { OpenDocument } from '../../store/readerState';
@@ -30,7 +30,10 @@ export function PeekHost({ opened, windowId, paper, compact, onJump }: {
   useEffect(() => () => clearPeeks(windowId), [windowId]);
   const ownHover = hover && hover.windowId === windowId && hover.docInstance === instance ? hover : null;
   const ownPinned = pinned.filter((item) => item.windowId === windowId && item.docInstance === instance);
-  if ((!ownHover && !ownPinned.length) || typeof document === 'undefined') return null;
+  // Once a card has been shown the host stays, so the last card can play its exit animation.
+  const [engaged, setEngaged] = useState(false);
+  if (!engaged && (ownHover || ownPinned.length)) setEngaged(true);
+  if (!engaged || typeof document === 'undefined') return null;
   // Inside the app shell the cards inherit its theme variables; fixed positioning keeps them in the viewport.
   return createPortal(<Suspense fallback={null}>
     <PeekCards opened={opened} windowId={windowId} hover={ownHover} pinned={ownPinned} paper={paper}

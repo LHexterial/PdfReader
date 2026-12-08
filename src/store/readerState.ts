@@ -81,6 +81,7 @@ export const DEFAULT_AMBIENCE: ResolvedAmbience = {
   edgeDimmer: true,
   haptics: true,
   volumeKeys: 'off',
+  paper: { inferOutline: true, cleanCopy: true, quoteFormat: 'plain', columnPaging: true },
 };
 
 function isRecord(raw: unknown): raw is Record<string, unknown> {
@@ -120,6 +121,7 @@ export function sanitizeAmbience(raw: unknown): ResolvedAmbience | undefined {
   const preset = isRecord(value.focusPreset) ? value.focusPreset : {};
   const peek = isRecord(value.peek) ? value.peek : {};
   const rhythm = isRecord(value.rhythm) ? value.rhythm : {};
+  const paper = isRecord(value.paper) ? value.paper : {};
   const tapModes = ['off', 'screen', 'page'] as const;
   return {
     motion,
@@ -160,6 +162,12 @@ export function sanitizeAmbience(raw: unknown): ResolvedAmbience | undefined {
     edgeDimmer: flag('edgeDimmer'),
     haptics: flag('haptics'),
     volumeKeys: oneOf(value.volumeKeys, tapModes, defaults.volumeKeys),
+    paper: {
+      inferOutline: booleanOr(paper.inferOutline, defaults.paper.inferOutline),
+      cleanCopy: booleanOr(paper.cleanCopy, defaults.paper.cleanCopy),
+      quoteFormat: oneOf(paper.quoteFormat, ['plain', 'markdown'] as const, defaults.paper.quoteFormat),
+      columnPaging: booleanOr(paper.columnPaging, defaults.paper.columnPaging),
+    },
   };
 }
 
@@ -296,6 +304,7 @@ type Action =
   | { type: 'save-viewport-snapshot' }
   | { type: 'evict-runtime'; tabIds: string[] }
   | { type: 'doc-meta'; id: string; patch: Partial<PdfDocumentMeta> }
+  | { type: 'outline'; instance: number; outline: OutlineItem[] }
   | { type: 'sync-documents'; documents: PdfDocumentMeta[] }
   | { type: 'cancel' }
   | { type: 'closed'; all?: boolean }
@@ -647,11 +656,17 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
           ? { ...tab, runtime: null } : tab)),
       };
     }
+    case 'outline': {
+      const tabs = state.tabs.map((tab) => tab.runtime?.instance === action.instance
+        ? { ...tab, runtime: { ...tab.runtime, outline: action.outline } } : tab);
+      return mirrorActiveWindow({ ...state, tabs });
+    }
     case 'doc-meta': {
       const tabs = state.tabs.map((tab) => {
         if (tab.documentId !== action.id) return tab;
         const docMeta = { ...tab.docMeta, ...action.patch };
-        return { ...tab, docMeta, runtime: tab.runtime ? { ...tab.runtime, docMeta } : null };
+        // Patch the displayed copy rather than replacing it: it may hold back synced fields while the page is shown.
+        return { ...tab, docMeta, runtime: tab.runtime ? { ...tab.runtime, docMeta: { ...tab.runtime.docMeta, ...action.patch } } : null };
       });
       return mirrorActiveWindow({ ...state, tabs });
     }

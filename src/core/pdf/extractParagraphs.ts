@@ -17,6 +17,7 @@ interface TextRun extends Bounds {
   order: number;
   characters: number;
   mathLike: boolean;
+  fontName?: string;
 }
 
 interface Line extends Bounds {
@@ -26,6 +27,7 @@ interface Line extends Bounds {
   height: number;
   noise: boolean;
   mathLike: boolean;
+  fontName?: string;
 }
 
 interface Row {
@@ -214,11 +216,19 @@ function splitRow(row: Row, gutters: readonly Bounds[]): Line[] {
     || (/^\s*\p{L}\s*$/u.test(run.text) && [runs[index - 1], runs[index + 1]].some((neighbor) =>
       neighbor?.mathLike && Math.max(run.left - neighbor.right, neighbor.left - run.right) <= row.coreHeight * 5));
   let mathLike = looksMathLike(runs[0], 0);
+  // Characters per font in the segment; the line takes the font that sets most of it.
+  let fonts = new Map<string, number>();
+  const countFont = (run: TextRun) => {
+    if (run.fontName) fonts.set(run.fontName, (fonts.get(run.fontName) ?? 0) + run.characters);
+  };
+  countFont(runs[0]);
   const finish = () => {
     const { left, right, top, bottom } = box;
+    let fontName: string | undefined;
+    for (const [name, count] of fonts) if (!fontName || count > fonts.get(fontName)!) fontName = name;
     lines.push({
       left, right, top, bottom, text: text.trim(), proseText: text.slice(0, tagOffset).trim(),
-      baseline: row.coreBaseline, height: row.coreHeight, noise: isNoise(text), mathLike,
+      baseline: row.coreBaseline, height: row.coreHeight, noise: isNoise(text), mathLike, fontName,
     });
   };
   for (let index = 1; index < runs.length; index++) {
@@ -234,6 +244,8 @@ function splitRow(row: Row, gutters: readonly Bounds[]): Line[] {
       text = next.text;
       tagOffset = undefined;
       mathLike = nextMath;
+      fonts = new Map();
+      countFont(next);
     } else {
       // A detached tag can sit within the math join distance on a narrow column.
       // Keep it in the visual segment and leave it out of the semantic text.
@@ -243,6 +255,7 @@ function splitRow(row: Row, gutters: readonly Bounds[]): Line[] {
       text = joinRuns(text, previous, next);
       box = bounds(box, next);
       mathLike ||= nextMath;
+      countFont(next);
     }
   }
   finish();
@@ -274,6 +287,8 @@ export interface LayoutLine {
   noise: boolean;
   /** Contains math symbols or attached scripts. */
   mathLike: boolean;
+  /** PDF.js font id setting most of the line; a heading set in bold differs from the body font. */
+  fontName?: string;
 }
 
 export interface PageTextLayout {
@@ -334,6 +349,7 @@ export async function extractPageLayout(page: PDFPageProxy, pageNumber: number):
       text: item.str,
       left, right, top, bottom, baseline: origin[1], height: Math.hypot(upper[0] - origin[0], upper[1] - origin[1]), order,
       characters: [...item.str.trim()].length, mathLike: MATH_SYMBOL.test(item.str),
+      fontName: item.fontName || undefined,
     });
   }
 
@@ -409,9 +425,9 @@ export async function extractPageLayout(page: PDFPageProxy, pageNumber: number):
   return {
     paragraphs: paragraphs.map((paragraph, index) => ({ ...paragraph, pageNumber, index })),
     lineHeight: pitch && viewport.height > 0 ? Math.min(0.2, pitch / viewport.height) : undefined,
-    visualLines: lines.map(({ text, baseline, height, noise, mathLike, ...box }) => ({
+    visualLines: lines.map(({ text, baseline, height, noise, mathLike, fontName, proseText: _prose, ...box }) => ({
       text, rect: normalizedRect(box), baseline: clamp(baseline / viewport.height),
-      fontHeight: height / viewport.height, noise, mathLike,
+      fontHeight: height / viewport.height, noise, mathLike, ...(fontName ? { fontName } : {}),
     })),
     columnGutters: gutters.map(normalizedBounds),
   };

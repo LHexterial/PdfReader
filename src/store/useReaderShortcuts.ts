@@ -6,6 +6,7 @@ import { getSelectionReader } from '../utils/readerDom';
 import { pdfSelectionSignature, readPdfSelection } from '../utils/selection';
 import { getReaderShortcut, isWindowChordModifier } from '../utils/shortcuts';
 import { getAutoScroll, stopAutoScroll, toggleAutoScrollPlaying } from '../components/viewer/autoScrollState';
+import { requestFitColumn } from '../components/viewer/columnView';
 import type { OpenDocument, ReaderTab } from './readerState';
 import type { useAnnotationActions } from './useAnnotationStore';
 import type { useBookmarkActions } from './useBookmarkStore';
@@ -222,6 +223,8 @@ export function useReaderShortcuts({
       toggleRuler();
     } else if (command === 'toggle-auto-scroll') {
       toggleAutoScroll();
+    } else if (command === 'fit-column') {
+      requestFitColumn();
     } else if (command === 'fit-width' || command === 'fit-page') {
       setPreferences({ fitMode: command });
     } else {

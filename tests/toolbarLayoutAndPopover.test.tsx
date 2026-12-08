@@ -66,7 +66,9 @@ it('portals the panel into the app shell and keeps it open for pointer and focus
   trigger.focus();
   fireEvent.click(trigger);
   const panel = screen.getByRole('group', { name: 'Toolbar menu' });
-  expect(panel.parentElement).toBe(shell);
+  // The panel sits in the box-less exit-animation wrapper directly inside the shell.
+  expect(panel.parentElement).toHaveClass('presence');
+  expect(panel.parentElement?.parentElement).toBe(shell);
   expect(track).not.toContainElement(panel);
   expect(panel).toHaveClass('test-menu-panel', 'secondary-menu-panel');
   expect(trigger).toHaveAttribute('aria-controls', panel.id);

@@ -1,5 +1,7 @@
 import type { AnchorRect, NormalizedRect, SelectionPayload } from '../types';
 import { cleanPdfText, extractContextSentence, isSingleWord, wordQuery } from '../core/text/cleanPdfText';
+import { cleanCopiedText } from '../core/text/cleanCopy';
+import { collectCopyLines, textLayerPageHeight } from './copyLines';
 
 const clamp = (value: number) => Math.max(0, Math.min(value, 1));
 
@@ -29,9 +31,7 @@ function layerOf(node: Node | null) {
 
 function reconstructText(layer: HTMLElement, selection: Range) {
   const walker = document.createTreeWalker(layer, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
-  const scale = Number(layer.style.getPropertyValue('--scale-factor')) || 1;
-  const userUnit = Number(layer.style.getPropertyValue('--user-unit')) || 1;
-  const pageHeight = parseFloat(layer.style.height) / (scale * userUnit);
+  const pageHeight = textLayerPageHeight(layer);
   let previousLine: { top: number; fontHeight: number } | undefined;
   let lineBreak = false;
   let text = '';
@@ -112,8 +112,9 @@ export function readPdfSelection(selection = window.getSelection()): SelectionPa
   const viewport = layer.closest('.reader-scroll')?.getBoundingClientRect();
   const visible = viewport ? rects.filter((rect) => rect.right > viewport.left && rect.left < viewport.right
     && rect.bottom > viewport.top && rect.top < viewport.bottom) : rects;
+  const copyText = cleanCopiedText(collectCopyLines(range) ?? []).text;
   return {
-    text, cleanedText,
+    text, cleanedText, copyText: copyText || undefined,
     isSingleWord: isSingleWord(wordQuery(cleanedText)),
     pageNumber,
     contextSentence: extractContextSentence(reconstructed.text, cleanedText, reconstructed.start),

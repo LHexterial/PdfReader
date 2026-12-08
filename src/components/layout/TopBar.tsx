@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import {
   ArrowLeft, ArrowRight, Bookmark, BookImage, BookOpen, BookOpenText, Check, ChevronDown, ChevronLeft, ChevronRight, DatabaseBackup, Ellipsis,
   Columns2, File, FolderOpen, Keyboard, Maximize2, Minus, Moon, MoveHorizontal, PanelLeft, PanelRight, Plus,
-  ChevronsDown, RotateCw, Rows2, Scan, Search, Settings2, SlidersHorizontal, Square, Sun, X,
+  ChevronsDown, Crop, RotateCw, Rows2, Scan, Search, Settings2, SlidersHorizontal, Square, Sun, UnfoldHorizontal, X,
 } from 'lucide-react';
 import {
   clampScale, clampZoomStepPercent, MAX_SCALE, MAX_ZOOM_STEP_PERCENT, MIN_SCALE, MIN_ZOOM_STEP_PERCENT,
@@ -16,7 +16,7 @@ import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/u
 import { useTranslationActions } from '../../store/useTranslationStore';
 import { countLeaves, MAX_WINDOWS } from '../../store/windowTree';
 import { resolveAmbience } from '../../store/readerState';
-import type { AmbiencePreferences, DarkPaperMode, MotionPreference, ReadingTheme, Rotation, UiLocaleSetting } from '../../types';
+import type { AmbiencePreferences, DarkPaperMode, KeepFigureColors, MotionPreference, ReadingTheme, Rotation, UiLocaleSetting } from '../../types';
 import { abortActiveViewTransition, runViewTransition } from '../../utils/motion';
 import { resolveDarkPaperMode } from '../../utils/darkPaperMode';
 import { observeHorizontalScroll } from '../../utils/horizontalScroll';
@@ -24,6 +24,7 @@ import { IconButton, Popover } from './controls';
 import { AnnotationTools } from '../annotations/AnnotationTools';
 import { getLiveZoomScale, subscribeLiveZoom } from '../viewer/scrollActivity';
 import { toggleAutoScroll, useAutoScrollActive } from '../viewer/autoScrollState';
+import { requestFitColumn } from '../viewer/columnView';
 import { GoalRing } from '../reading/GoalRing';
 
 const menuZoomPresets = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4] as const;
@@ -39,6 +40,7 @@ const themes = [
 ] as const;
 
 const darkPaperModes = ['invert', 'dim', 'white'] as const satisfies readonly DarkPaperMode[];
+const figureColorModes = ['off', 'images', 'images-and-charts'] as const satisfies readonly KeepFigureColors[];
 
 const localeOptions: readonly { id: UiLocaleSetting; key: 'topbar.langAuto' | 'topbar.langZh' | 'topbar.langEn' }[] = [
   { id: 'auto', key: 'topbar.langAuto' },
@@ -95,7 +97,7 @@ function AmbienceSettings({ ambience, onChange, onMore }: {
 }
 
 export function BrandMark() {
-  return <span className="brand-mark" aria-hidden="true"><BookOpen size={18} /></span>;
+  return <span className="brand-mark" aria-hidden="true"><BookOpen /></span>;
 }
 
 export const TopBar = memo(function TopBar({
@@ -110,6 +112,7 @@ export const TopBar = memo(function TopBar({
   const {
     opened, deskOpen, showDocumentChip, splitDisabled, canGoBack, canGoForward, searchOpen,
     leftSidebarOpen, rightInspectorOpen, theme, fitMode, viewMode, rotation, darkPaperMode, coverPage, storedAmbience,
+    keepFigureColors,
   } = useReaderSelector(({ state, canGoBack, canGoForward }) => {
     const { opened, deskOpen, preferences } = state;
     const { leftSidebarOpen, rightInspectorOpen, theme, fitMode, viewMode, rotation } = preferences;
@@ -119,7 +122,7 @@ export const TopBar = memo(function TopBar({
       searchOpen: leftSidebarOpen && state.leftTab === 'search',
       leftSidebarOpen, rightInspectorOpen, theme, fitMode, viewMode, rotation,
       darkPaperMode: resolveDarkPaperMode(preferences), coverPage: Boolean(preferences.doublePageCover),
-      storedAmbience: preferences.ambience,
+      storedAmbience: preferences.ambience, keepFigureColors: preferences.keepFigureColors ?? 'images',
     };
   }, shallowEqual);
   const ambience = useMemo(() => resolveAmbience({ ambience: storedAmbience }), [storedAmbience]);
@@ -224,6 +227,9 @@ export const TopBar = memo(function TopBar({
                 <button type="button" aria-pressed={fitMode === 'fit-page'} onClick={() => {
                   setPreferences({ fitMode: 'fit-page' }); dismiss();
                 }}><Scan /> {t('topbar.fitPage')}</button>
+                <button type="button" onClick={() => {
+                  dismiss(); requestFitColumn();
+                }}><UnfoldHorizontal /> {t('topbar.fitColumn')}</button>
                 <button type="button" aria-pressed={viewMode === 'double'} onClick={() => {
                   toggleSpread(); dismiss();
                 }}><BookOpenText /> {t('topbar.twoPage')}</button>
@@ -274,6 +280,17 @@ export const TopBar = memo(function TopBar({
                       </button>
                     ))}
                   </div>
+                  {darkPaperMode === 'invert' && <>
+                    <div className="popover-heading" id="figure-colors-label">{t('topbar.figureColors')}</div>
+                    <div className="paper-segments" role="group" aria-labelledby="figure-colors-label">
+                      {figureColorModes.map((id) => (
+                        <button key={id} type="button" aria-pressed={keepFigureColors === id}
+                          onClick={() => setPreferences({ keepFigureColors: id })}>
+                          {t(`topbar.figureColors.${id}`)}
+                        </button>
+                      ))}
+                    </div>
+                  </>}
                 </div>}
                 <AmbienceSettings ambience={ambience} onChange={setAmbience} onMore={openAmbienceSettings && (() => {
                   dismiss();
@@ -357,8 +374,8 @@ const ZoomPercentLabel = memo(function ZoomPercentLabel({ activeWindowId, effect
 
 const ZoomMenu = memo(function ZoomMenu() {
   const { setPreferences } = useReaderActions();
-  const { activeWindowId, effectiveScale, fitMode, scale, zoomStepPercent } = useReaderSelector(({ state }) => ({
-    activeWindowId: state.activeWindowId,
+  const { activeWindowId, effectiveScale, fitMode, scale, zoomStepPercent, trimMargins } = useReaderSelector(({ state }) => ({
+    activeWindowId: state.activeWindowId, trimMargins: Boolean(state.preferences.trimMargins),
     effectiveScale: state.effectiveScale, fitMode: state.preferences.fitMode,
     scale: state.preferences.scale, zoomStepPercent: state.preferences.zoomStepPercent,
   }), shallowEqual);
@@ -396,6 +413,11 @@ const ZoomMenu = memo(function ZoomMenu() {
           <button type="button" aria-pressed={fitMode === 'fit-page'} aria-keyshortcuts="F" onClick={() => {
             setPreferences({ fitMode: 'fit-page' }); dismiss();
           }}><Scan /> {t('topbar.fitPage')} <kbd aria-hidden="true">F</kbd></button>
+          <button type="button" aria-keyshortcuts="Shift+W" onClick={() => {
+            dismiss(); requestFitColumn();
+          }}><UnfoldHorizontal /> {t('topbar.fitColumn')} <kbd aria-hidden="true">⇧ W</kbd></button>
+          <button type="button" aria-pressed={trimMargins} title={t('topbar.trimMarginsHint')}
+            onClick={() => setPreferences({ trimMargins: !trimMargins })}><Crop /> {t('topbar.trimMargins')}</button>
           <button type="button" aria-pressed={actualSize} aria-keyshortcuts="Control+0 Meta+0 0" onClick={() => setScale(1)}>
             <Square /> {t('topbar.actualSize')} <kbd aria-hidden="true">Ctrl / ⌘ 0</kbd>
           </button>

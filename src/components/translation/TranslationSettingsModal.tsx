@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Languages, X } from 'lucide-react';
 import { isAiConfigured, testAiConnection } from '../../core/translation/aiProvider';
 import { providerPresets, targetLanguages } from '../../core/translation/settings';
@@ -8,6 +8,7 @@ import { messageFromError } from '../../i18n/message';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
 import type { AiProviderConfig } from '../../types';
 import { IconButton, onDialogBackdropClick, SecretInput } from '../layout/controls';
+import { useModalDialog } from '../../utils/presence';
 
 export function TranslationSettingsModal() {
   const { settingsOpen, settingsReady } = useTranslationState();
@@ -27,11 +28,7 @@ function SettingsDialog() {
   const dialog = useRef<HTMLDialogElement>(null);
   const connectionRequest = useRef<AbortController | null>(null);
 
-  useLayoutEffect(() => {
-    const node = dialog.current!;
-    node.showModal();
-    return () => node.close();
-  }, []);
+  useModalDialog(dialog);
   useEffect(() => () => connectionRequest.current?.abort(), []);
 
   function editAi(patch: Partial<AiProviderConfig>) {

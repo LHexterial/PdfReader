@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bookmark, MessageSquarePlus, Strikethrough, Underline } from 'lucide-react';
+import { Bookmark, ClipboardType, MessageSquarePlus, Strikethrough, TextQuote, Underline } from 'lucide-react';
 import { annotationColorOptions } from '../../core/pdf/annotationStyles';
 import { wordQuery } from '../../core/text/cleanPdfText';
+import { cleanCopiedText, linesFromText } from '../../core/text/cleanCopy';
+import { formatQuote, loadQuoteSource } from '../../core/text/quote';
+import { copyToClipboard } from '../../utils/clipboard';
 import { annotationColorLabel, formatLocalizedMessage, useI18n } from '../../i18n';
 import type { LocalizedMessage } from '../../i18n';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
@@ -14,9 +17,11 @@ import type { ReaderStoreValue } from '../../store/useReaderStore';
 import { flyToVocab, isDelightsEnabled } from '../../utils/flyTo';
 import type { AnnotationColor, AnnotationKind, PdfDocumentMeta, SelectionPayload, TranslationResult } from '../../types';
 import { ColorDot } from '../annotations/ColorDot';
-import { IconButton } from '../layout/controls';
+import { CopyStateIcon, IconButton, useCopyConfirmation } from '../layout/controls';
 
 const selectDelights = (store: ReaderStoreValue | null) => !store || resolveAmbience(store.state.preferences).delights;
+const selectQuoteFormat = (store: ReaderStoreValue | null) =>
+  store ? resolveAmbience(store.state.preferences).paper.quoteFormat : 'plain';
 
 function selectionOrigin(fallback: HTMLElement): DOMRect {
   try {
@@ -45,6 +50,9 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
   const { ready: vocabReady, error: vocabError } = useVocabStore();
   const reader = useOptionalReaderActions();
   const delights = useOptionalReaderSelector(selectDelights);
+  const quoteFormat = useOptionalReaderSelector(selectQuoteFormat);
+  const [quoteCopied, confirmQuote] = useCopyConfirmation();
+  const [originalCopied, confirmOriginal] = useCopyConfirmation();
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -66,7 +74,7 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
     annotations.setColor(color);
     const note = await annotations.create({
       documentId: documentMeta.id, pageNumber: selection.pageNumber, kind, color,
-      rects: selection.normalizedRects, comment: '', quote: selection.cleanedText,
+      rects: selection.normalizedRects, comment: '', quote: selection.copyText ?? selection.cleanedText,
     });
     saving.current = false;
     setBusy(false);
@@ -101,6 +109,22 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
     }
   }
 
+  async function copy(text: string, confirm: () => void) {
+    setFeedback(undefined);
+    if (await copyToClipboard(text)) {
+      if (mounted.current) confirm();
+    } else if (mounted.current) setFeedback({ key: 'app.clipboardUnavailable' });
+  }
+
+  async function copyQuote() {
+    const text = selection.copyText ?? cleanCopiedText(linesFromText(selection.text, selection.pageNumber)).text;
+    const opened = reader?.getOpenedDocument();
+    const source = opened?.docMeta.id === documentMeta.id
+      ? await loadQuoteSource(opened.pdfDoc, selection.pageNumber, documentMeta.name, locale)
+      : { title: documentMeta.name.replace(/\.pdf$/i, ''), page: String(selection.pageNumber) };
+    await copy(formatQuote(text, source, quoteFormat, locale), confirmQuote);
+  }
+
   const status = feedback ?? vocabError;
   return <div className="selection-note-tools" role="group" aria-label={t('annot.selectionGroup')}>
     <div className="selection-colors">
@@ -120,6 +144,12 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
     <IconButton label={saved ? t('annot.removeWord') : t('annot.saveWord')} aria-pressed={saved}
       disabled={!selection.isSingleWord || !vocabReady || wordBusy || (!saved && pending && !result)}
       onClick={(event) => void bookmark(event.currentTarget)}><Bookmark fill={saved ? 'currentColor' : 'none'} /></IconButton>
+    <IconButton label={t('annot.copyAsQuote')} onClick={() => void copyQuote()}>
+      <CopyStateIcon copied={quoteCopied} icon={<TextQuote />} />
+    </IconButton>
+    <IconButton label={t('annot.copyOriginal')} onClick={() => void copy(selection.text, confirmOriginal)}>
+      <CopyStateIcon copied={originalCopied} icon={<ClipboardType />} />
+    </IconButton>
     {status && <span className="selection-note-feedback translation-feedback" role="status">
       {formatLocalizedMessage(t, status)}
     </span>}

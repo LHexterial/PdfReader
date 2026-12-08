@@ -34,7 +34,8 @@ export function Thumbnails({ opened, currentPage, rotation, goToPage }: {
     }, { root, rootMargin: '230px 0px' });
     for (const thumb of node.querySelectorAll('[data-thumbnail]')) observer.observe(thumb);
     return () => observer.disconnect();
-  }, [opened]);
+    // Not `opened` itself: it changes with document metadata and outline, which leave the pages as they are.
+  }, [opened.instance, opened.pages]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -54,7 +55,7 @@ export function Thumbnails({ opened, currentPage, rotation, goToPage }: {
         <span className="thumb-frame">
           <span className="thumb-paper" style={{ width: dimensions.width * scale, height: dimensions.height * scale }}>
             {visible.has(number)
-              ? <ThumbnailCanvas opened={opened} number={number} rotation={rotation} scale={scale} />
+              ? <ThumbnailCanvas doc={opened.pdfDoc} number={number} rotation={rotation} scale={scale} />
               : <FileText aria-hidden="true" />}
           </span>
           <span className="thumb-number">{number}</span>
@@ -64,15 +65,15 @@ export function Thumbnails({ opened, currentPage, rotation, goToPage }: {
   </div>;
 }
 
-function ThumbnailCanvas({ opened, number, rotation, scale }: {
-  opened: OpenDocument; number: number; rotation: number; scale: number;
+function ThumbnailCanvas({ doc, number, rotation, scale }: {
+  doc: OpenDocument['pdfDoc']; number: number; rotation: number; scale: number;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current!;
     let live = true;
     let task: ReturnType<typeof renderBitmap> | undefined;
-    void opened.pdfDoc.getPage(number).then((page) => {
+    void doc.getPage(number).then((page) => {
       if (!live) return;
       const viewport = page.getViewport({ scale, rotation: normalizeRotation(page.rotate + rotation) });
       task = renderBitmap(page, canvas, viewport, Math.min(window.devicePixelRatio || 1, 1.5));
@@ -89,6 +90,6 @@ function ThumbnailCanvas({ opened, number, rotation, scale }: {
       canvas.width = 0;
       canvas.height = 0;
     };
-  }, [opened, number, rotation, scale]);
+  }, [doc, number, rotation, scale]);
   return <canvas aria-hidden="true" ref={ref} />;
 }

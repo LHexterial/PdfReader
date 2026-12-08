@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { CSSProperties } from 'react';
+import { DURATION, EASING } from '../../utils/motionTokens';
 
 /** The dot's slide, matching the arrival half of the fly-to transition. */
-export const JOURNEY_TRAVEL_MS = 260;
+export const JOURNEY_TRAVEL_MS = DURATION[3];
 /** How long the rail lingers, fading, after the dot arrives. */
 export const JOURNEY_FADE_MS = 600;
 
@@ -28,7 +29,7 @@ export function JourneyRail({ journey, height, onDone }: { journey: Journey; hei
     const to = journey.to * height;
     const travel = node.animate(
       [{ transform: `translateY(${from.toFixed(1)}px)` }, { transform: `translateY(${to.toFixed(1)}px)` }],
-      { duration: JOURNEY_TRAVEL_MS, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' },
+      { duration: JOURNEY_TRAVEL_MS, easing: EASING.enter, fill: 'forwards' },
     );
     return () => travel.cancel();
   }, [journey, height]);

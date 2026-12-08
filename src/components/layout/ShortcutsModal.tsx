@@ -1,10 +1,11 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { Keyboard, X } from 'lucide-react';
 import { annotationColorOptions } from '../../core/pdf/annotationStyles';
 import { annotationColorLabel, useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
 import { shortcutsDialogId } from '../../utils/shortcuts';
 import { IconButton, onDialogBackdropClick } from './controls';
+import { useModalDialog } from '../../utils/presence';
 
 const sections: readonly {
   id: 'nav' | 'peek' | 'windows' | 'translate' | 'annot';
@@ -29,6 +30,7 @@ const sections: readonly {
       { labelKey: 'shortcuts.resetZoom', keys: ['Ctrl / ⌘', '0'], alternative: '0' },
       { labelKey: 'topbar.fitWidth', keys: ['W'] },
       { labelKey: 'topbar.fitPage', keys: ['F'] },
+      { labelKey: 'topbar.fitColumn', keys: ['Shift', 'W'] },
       { labelKey: 'topbar.rotateCw', keys: ['R'] },
       { labelKey: 'shortcuts.focusMode', keys: ['Shift', 'F'] },
       { labelKey: 'shortcuts.toggleLamp', keys: ['L'] },
@@ -84,11 +86,7 @@ const sections: readonly {
 export function ShortcutsModal({ onClose }: { onClose: () => void }) {
   const { locale, t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => {
-    const node = dialog.current!;
-    node.showModal();
-    return () => node.close();
-  }, []);
+  useModalDialog(dialog);
 
   return <dialog ref={dialog} id={shortcutsDialogId} className="password-dialog shortcuts-dialog"
     aria-labelledby="shortcuts-title" onClick={(event) => onDialogBackdropClick(event, onClose)}

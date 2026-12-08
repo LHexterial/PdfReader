@@ -5,6 +5,7 @@ import { useI18n } from '../../i18n';
 import { closeEyeRest } from '../../store/useReadingSessionStore';
 import { IconButton } from '../layout/controls';
 import './reading.css';
+import { usePresenceClosing } from '../../utils/presence';
 
 /**
  * The 20-20-20 reminder: a card with a 20-second countdown ring that fades out by itself. Any scroll, key or click
@@ -14,7 +15,9 @@ export function EyeRestCard() {
   const { t } = useI18n();
   const card = useRef<HTMLElement>(null);
   const [left, setLeft] = useState(EYE_REST_SECONDS);
+  const closing = usePresenceClosing();
   useLayoutEffect(() => {
+    if (closing) return;
     const onEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !document.querySelector('dialog[open]')) {
         event.preventDefault();
@@ -24,7 +27,7 @@ export function EyeRestCard() {
     };
     window.addEventListener('keydown', onEscape, { capture: true, passive: false });
     return () => window.removeEventListener('keydown', onEscape, true);
-  }, []);
+  }, [closing]);
   useEffect(() => {
     const started = Date.now();
     const timer = window.setInterval(() => {

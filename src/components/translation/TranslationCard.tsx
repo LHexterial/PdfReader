@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Copy, LoaderCircle, Pin, RotateCw, Sparkles, Volume2, X } from 'lucide-react';
+import { LoaderCircle, Pin, RotateCw, Sparkles, Volume2, X } from 'lucide-react';
 import type { TranslationResult } from '../../types';
 import { cleanPdfText, selectionMatches } from '../../core/text/cleanPdfText';
 import { isAiConfigured } from '../../core/translation/aiProvider';
@@ -9,7 +9,7 @@ import { useTranslationActions } from '../../store/useTranslationStore';
 import { copyToClipboard } from '../../utils/clipboard';
 import { pronounce } from '../../utils/speech';
 import { useTransientState } from '../../utils/useTransientState';
-import { IconButton } from '../layout/controls';
+import { CopyStateIcon, IconButton, useCopyConfirmation } from '../layout/controls';
 
 export function TranslationActions({ query, result, pending, pin, close, closeLabel, leading }: {
   query: string;
@@ -23,6 +23,7 @@ export function TranslationActions({ query, result, pending, pin, close, closeLa
   const { t } = useI18n();
   const store = useTranslationActions();
   const [feedback, setFeedback] = useTransientState<MessageKey>();
+  const [copyConfirmed, confirmCopy] = useCopyConfirmation();
   const canSpeak = Boolean(query.trim());
   const ai = () => {
     setFeedback();
@@ -42,8 +43,9 @@ export function TranslationActions({ query, result, pending, pin, close, closeLa
         <IconButton label={t('translate.copy')} disabled={!result?.summaryZh} onClick={async () => {
           setFeedback();
           const copied = await copyToClipboard(result!.summaryZh);
+          if (copied) confirmCopy();
           setFeedback(copied ? 'app.copied' : 'app.clipboardUnavailable', copied);
-        }}><Copy /></IconButton>
+        }}><CopyStateIcon copied={copyConfirmed} /></IconButton>
         <IconButton label={t('translate.aiContext')} className="context-action" onClick={ai} disabled={!query.trim()}>
           <Sparkles />
         </IconButton>

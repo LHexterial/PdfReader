@@ -56,7 +56,7 @@
   color: var(--ink);
   border: 1px solid rgb(var(--annotation-rgb));
   background: color-mix(in srgb, rgb(var(--annotation-rgb)) 23%, var(--raised));
-  box-shadow: 0 1px 4px #0003;
+  box-shadow: var(--shadow-marker);
   pointer-events: auto;
 }
 .annotation-markers .annotation-marker:hover { background: color-mix(in srgb, rgb(var(--annotation-rgb)) 45%, var(--raised)); }
@@ -160,7 +160,7 @@
   min-height: 9px;
   border: 2px solid var(--accent);
   border-radius: 3px;
-  animation: anchor-pulse 650ms ease-out 2;
+  animation: anchor-pulse var(--dur-pulse) ease-out 2;
 }
 .mark-note .overlay-pulse {
   width: 26px;
@@ -233,7 +233,7 @@
   border: 1px solid rgb(var(--annotation-rgb));
   border-radius: 50%;
   background: rgb(var(--annotation-rgb) / .75);
-  transition: transform var(--ease);
+  transition: transform var(--dur-2) var(--ease-standard);
 }
 .top-bar .annotation-color-dot { width: 16px; height: 16px; }
 .annotation-color-button:is(:hover:not(:disabled), :focus-visible, [aria-pressed="true"]) .annotation-color-dot {
@@ -311,7 +311,7 @@
   background: var(--raised);
 }
 .study-card[data-focused="true"] { box-shadow: 0 0 0 1px var(--accent); }
-.vocab-card[data-focused="true"] { border-color: var(--accent); animation: anchor-pulse 650ms ease-out 2; }
+.vocab-card[data-focused="true"] { border-color: var(--accent); animation: anchor-pulse var(--dur-pulse) ease-out 2; }
 .note-card { border-inline-start: 3px solid rgb(var(--annotation-rgb)); cursor: pointer; }
 .study-card-head { display: flex; gap: 4px; align-items: center; }
 .study-card-head .icon-button { width: 24px; height: 24px; }
@@ -400,7 +400,7 @@ button.vocab-source { color: var(--accent-ink); }
   box-shadow: var(--float-shadow);
   font-size: 12px;
   color: var(--ink);
-  animation: appear var(--ease) both;
+  animation: appear var(--dur-2) var(--ease-standard) both;
 }
 .native-import-banner > svg { width: 15px; height: 15px; color: var(--accent); }
 .native-import-banner .button { min-height: 26px; padding: 3px 10px; font-size: 11px; }
@@ -466,12 +466,11 @@ button.vocab-source { color: var(--accent-ink); }
   margin: 0;
   padding: 7px 9px;
   border-radius: 7px;
-  background: color-mix(in srgb, #dc2626 10%, var(--raised));
-  border: 1px solid color-mix(in srgb, #dc2626 30%, var(--line));
-  color: #b91c1c;
+  background: color-mix(in srgb, var(--danger) 10%, var(--raised));
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--line));
+  color: var(--danger-ink);
   font-size: 11px;
 }
-[data-theme="dark"] .backup-warning { color: #fca5a5; }
 .backup-warning svg { width: 14px; height: 14px; }
 
 /* Phase 6: Links, Bookmarks, History, Document Tabs, and PWA update toast */
@@ -495,7 +494,7 @@ button.vocab-source { color: var(--accent-ink); }
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
-  transition: background-color 140ms ease, box-shadow 140ms ease;
+  transition: background-color var(--dur-2) var(--ease-standard), box-shadow var(--dur-2) var(--ease-standard);
 }
 .pdf-link-hotspot:hover, .pdf-link-hotspot:focus-visible {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
@@ -562,7 +561,7 @@ button.vocab-source { color: var(--accent-ink); }
   background: transparent;
   color: var(--muted);
   font-size: 11.5px;
-  transition: background-color var(--ease), color var(--ease), border-color var(--ease);
+  transition: background-color var(--dur-2) var(--ease-standard), color var(--dur-2) var(--ease-standard), border-color var(--dur-2) var(--ease-standard);
 }
 .document-tab:hover { background: var(--hover); color: var(--ink); }
 .document-tab[data-active="true"] {
@@ -570,7 +569,7 @@ button.vocab-source { color: var(--accent-ink); }
   border-color: var(--line);
   color: var(--ink);
   font-weight: 620;
-  box-shadow: 0 1px 2px #0000000a;
+  box-shadow: var(--shadow-hairline);
 }
 .document-tab-trigger {
   display: flex;
@@ -667,7 +666,7 @@ button.vocab-source { color: var(--accent-ink); }
 
 .selection-popover[data-sheet="true"], .annotation-popover[data-sheet="true"] {
   touch-action: pan-y;
-  transition: transform var(--ease);
+  transition: transform var(--dur-2) var(--ease-standard);
 }
 :is(.selection-popover, .annotation-popover)[data-sheet="true"][data-dragging="true"] {
   transition: none;
@@ -680,7 +679,7 @@ button.vocab-source { color: var(--accent-ink); }
   margin-inline: auto;
   padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
   border-radius: 18px 18px 0 0;
-  animation: selection-sheet-in var(--ease);
+  animation: selection-sheet-in var(--dur-2) var(--ease-standard);
 }
 .selection-popover[data-sheet="true"]::before {
   content: "";
@@ -715,7 +714,7 @@ button.vocab-source { color: var(--accent-ink); }
   color: var(--ink);
   box-shadow: var(--float-shadow);
   font-size: 12px;
-  animation: appear var(--ease) both;
+  animation: appear var(--dur-2) var(--ease-standard) both;
 }
 .pwa-update-toast > svg { width: 15px; height: 15px; color: var(--accent); }
 .pwa-update-toast .button { min-height: 26px; padding: 3px 10px; font-size: 11px; }
@@ -738,7 +737,7 @@ button.vocab-source { color: var(--accent-ink); }
   color: var(--ink);
   box-shadow: var(--float-shadow);
   font-size: 13px;
-  animation: appear var(--ease) both;
+  animation: appear var(--dur-2) var(--ease-standard) both;
 }
 .history-toast-host > button { flex: none; }
 
@@ -795,7 +794,7 @@ button.vocab-source { color: var(--accent-ink); }
   border: 2px solid var(--accent);
   border-radius: 3px;
   opacity: 0;
-  animation: paragraph-pulse 650ms ease-out 2;
+  animation: paragraph-pulse var(--dur-pulse) ease-out 2;
 }
 @keyframes paragraph-pulse {
   from { opacity: 1; box-shadow: 0 0 0 0 var(--accent); }
@@ -809,7 +808,7 @@ button.vocab-source { color: var(--accent-ink); }
 
 /* Phase 11 · ink strokes for annotations the reader just created */
 .annotation-mark[data-fresh]::before {
-  animation: var(--motion-fast) var(--ease-out-soft) calc(var(--stroke-index, 0) * 40ms) both ink-stroke;
+  animation: var(--dur-2) var(--ease-enter) calc(var(--stroke-index, 0) * var(--stagger)) both ink-stroke;
 }
 .annotation-mark:is(.mark-underline, .mark-strikethrough)[data-fresh]::before {
   transform-origin: left center;
@@ -821,7 +820,7 @@ button.vocab-source { color: var(--accent-ink); }
 }
 .annotation-mark.mark-area[data-fresh] {
   border-color: transparent;
-  animation: ink-area-fill var(--motion-base) var(--ease-out-soft) both;
+  animation: ink-area-fill var(--dur-3) var(--ease-enter) both;
 }
 .ink-area-frame {
   position: absolute;
@@ -837,10 +836,10 @@ button.vocab-source { color: var(--accent-ink); }
   stroke-width: 1.5px;
   stroke-dasharray: 100;
   stroke-dashoffset: 100;
-  animation: ink-area-stroke var(--motion-base) var(--ease-out-soft) both;
+  animation: ink-area-stroke var(--dur-3) var(--ease-enter) both;
 }
 .annotation-markers .annotation-marker[data-fresh] {
-  animation: note-pop var(--motion-fast) var(--ease-out-soft) both;
+  animation: note-pop var(--dur-2) var(--ease-enter) both;
 }
 html[data-delights="off"] .annotation-mark[data-fresh]::before,
 html[data-delights="off"] .annotation-markers .annotation-marker[data-fresh] { animation: none; }

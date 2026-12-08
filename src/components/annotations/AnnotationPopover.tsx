@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
-import { ArrowUpRight, Copy, Sparkles, Trash2, X } from 'lucide-react';
+import { ArrowUpRight, ScanText, Trash2, X } from 'lucide-react';
 import { annotationColorOptions } from '../../core/pdf/annotationStyles';
 import { annotationKindLabel, useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
@@ -14,7 +14,8 @@ import { positionPopover } from '../../utils/positioning';
 import { getActiveReader } from '../../utils/readerDom';
 import { useSheetDragDismiss } from '../../utils/useSheetDragDismiss';
 import { useTransientState } from '../../utils/useTransientState';
-import { IconButton } from '../layout/controls';
+import { CopyStateIcon, IconButton, useCopyConfirmation } from '../layout/controls';
+import { Presence } from '../../utils/presence';
 import { ColorDot } from './ColorDot';
 import { NoteCommentField } from './NoteCommentField';
 
@@ -31,9 +32,12 @@ export function AnnotationPopover({ documentId, layout, focusMode }: {
     previousLayout.current = layout;
   }, [actions, layout]);
 
-  if (!documentId || currentId !== documentId || !activePopover) return null;
-  const note = annotations.find(({ id, pageNumber }) => id === activePopover.id && pageNumber === activePopover.pageNumber);
-  return note && <AnnotationCard key={note.id} note={note} popover={activePopover} focusMode={focusMode} />;
+  const note = documentId && currentId === documentId && activePopover
+    ? annotations.find(({ id, pageNumber }) => id === activePopover.id && pageNumber === activePopover.pageNumber)
+    : undefined;
+  return <Presence show={Boolean(note)}>
+    {note && activePopover && <AnnotationCard key={note.id} note={note} popover={activePopover} focusMode={focusMode} />}
+  </Presence>;
 }
 
 function AnnotationCard({ note, popover, focusMode }: {
@@ -49,6 +53,7 @@ function AnnotationCard({ note, popover, focusMode }: {
   const root = useRef<HTMLElement>(null);
   const comment = useRef<HTMLTextAreaElement>(null);
   const [copyStatus, setCopyStatus] = useTransientState<MessageKey>();
+  const [copyConfirmed, confirmCopy] = useCopyConfirmation();
   const kind = annotationKindLabel(locale, note.kind);
   const labels = { kind: locale === 'en' ? kind.toLowerCase() : kind };
   const hasQuote = Boolean(note.quote.trim());
@@ -129,13 +134,14 @@ function AnnotationCard({ note, popover, focusMode }: {
         {hasQuote && <IconButton label={t('annot.copyQuote')} onClick={async () => {
           setCopyStatus();
           const copied = await copyToClipboard(note.quote);
+          if (copied) confirmCopy();
           setCopyStatus(copied ? 'app.copied' : 'app.clipboardUnavailable', copied);
-        }}><Copy /></IconButton>}
+        }}><CopyStateIcon copied={copyConfirmed} /></IconButton>}
         {!focusMode && note.kind === 'area' && note.rects.length > 0 &&
           <IconButton label={t('phase7.recognizeArea')} onClick={() => {
             actions.closePopover();
             recognizeArea(note);
-          }}><Sparkles /></IconButton>}
+          }}><ScanText /></IconButton>}
         {!focusMode && <IconButton label={t('annot.openInNotes')} onClick={() => {
           actions.closePopover();
           openEditor(note);

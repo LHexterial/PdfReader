@@ -17,7 +17,7 @@
   right: 2px;
   width: 8px;
   pointer-events: none;
-  transition: opacity var(--motion-base) var(--ease-out-soft);
+  transition: opacity var(--dur-3) var(--ease-enter);
 }
 .margin-map[data-touch] { opacity: 0; }
 .margin-map[data-touch][data-visible] { opacity: 1; }
@@ -64,7 +64,7 @@
   height: 1.5px;
   margin: -.75px 0 0 -4px;
   border-radius: 0;
-  background: #d99a1e;
+  background: var(--search-mark);
 }
 .margin-mark[data-kind="section"] {
   left: 0;
@@ -84,7 +84,7 @@
   width: 3px;
   border-radius: 2px;
   background: color-mix(in srgb, var(--ink) 7%, transparent);
-  animation: journey-fade var(--journey-fade, 600ms) ease-in var(--journey-fade-delay, 260ms) both;
+  animation: journey-fade var(--journey-fade) ease-in var(--journey-fade-delay) both;
 }
 .journey-trail, .journey-origin, .journey-dot { position: absolute; top: 0; left: 0; }
 .journey-trail { width: 3px; border-radius: 2px; background: color-mix(in srgb, var(--accent) 35%, transparent); }
@@ -112,9 +112,9 @@
   cursor: pointer;
   pointer-events: auto;
   backdrop-filter: blur(8px);
-  box-shadow: var(--float-shadow, 0 2px 8px #2c27201f);
-  animation: jump-origin-in var(--motion-base) var(--ease-out-soft) both;
-  transition: opacity var(--motion-fast);
+  box-shadow: var(--float-shadow);
+  animation: jump-origin-in var(--dur-3) var(--ease-enter) both;
+  transition: opacity var(--dur-2);
 }
 .jump-origin-marker:hover, .jump-origin-marker:focus-visible { opacity: 1; }
 .jump-origin-marker:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -125,6 +125,6 @@
 .text-reference {
   position: absolute;
   border-bottom: 1.5px dotted transparent;
-  transition: border-color var(--motion-fast);
+  transition: border-color var(--dur-2);
 }
 .text-reference[data-hover] { border-bottom-color: color-mix(in srgb, var(--page-mark-accent) 70%, transparent); }

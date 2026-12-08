@@ -6,10 +6,11 @@ import { useI18n } from '../../i18n';
 import { useBookmarkActions } from '../../store/useBookmarkStore';
 import type { BookmarkToggleEvent } from '../../store/useBookmarkStore';
 import type { BookmarkRecord } from '../../types';
+import { DURATION } from '../../utils/motionTokens';
 
-/** Match the ribbon's drop and lift-away animations in ambience.css (--motion-slow and 240ms). */
-const RIBBON_DROP_MS = 320;
-const RIBBON_LEAVE_MS = 240;
+/** Match the ribbon's drop and lift-away animations in ambience.css (--dur-4 and --dur-3). */
+const RIBBON_DROP_MS = DURATION[4];
+const RIBBON_LEAVE_MS = DURATION[3];
 
 type RibbonState = 'resting' | 'dropping' | 'leaving';
 
@@ -228,7 +229,7 @@ export const BookmarkRibbon = memo(function BookmarkRibbon({ documentId, pageNum
                 void bookmarks.remove(bookmark);
               }}
             >
-              <Trash2 size={14} aria-hidden="true" />
+              <Trash2 aria-hidden="true" />
               {t('bookmarks.delete')}
             </button>
           </div>

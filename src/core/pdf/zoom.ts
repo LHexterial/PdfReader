@@ -1,4 +1,4 @@
-import type { FitMode, ViewMode } from '../../types';
+import type { FitMode, NormalizedRect, ViewMode } from '../../types';
 
 export const MIN_SCALE = 0.25;
 export const MAX_SCALE = 5;
@@ -46,6 +46,11 @@ export function pageRowLength(start: number, pageCount: number, viewMode: ViewMo
   return viewMode === 'double' && start + 1 < pageCount && !(coverPage && start === 0) ? 2 : 1;
 }
 
+/** A page's size reduced to its content box, when there is one. */
+function trimmed(page: Dimensions, box?: NormalizedRect): Dimensions {
+  return box ? { width: page.width * box.width, height: page.height * box.height } : page;
+}
+
 export function fitScale(
   pages: readonly Dimensions[],
   available: Dimensions,
@@ -54,14 +59,16 @@ export function fitScale(
   rotation = 0,
   gap = PAGE_GAP,
   coverPage = false,
+  /** Phase 15 · fit this part of each page (its text block) instead of the whole sheet; unrotated fractions. */
+  contentBox?: NormalizedRect,
 ): number {
   if (!pages.length || available.width <= 0 || available.height <= 0) return 1;
   let scale = MAX_SCALE;
   for (let i = 0; i < pages.length;) {
     const rowLength = pageRowLength(i, pages.length, viewMode, coverPage);
-    const first = rotateDimensions(pages[i], rotation);
+    const first = rotateDimensions(trimmed(pages[i], contentBox), rotation);
     const second = rowLength === 2
-      ? rotateDimensions(pages[i + 1], rotation)
+      ? rotateDimensions(trimmed(pages[i + 1], contentBox), rotation)
       : null;
     const width = first.width + (second?.width ?? 0);
     scale = Math.min(scale, (available.width - (second ? gap : 0)) / width);

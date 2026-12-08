@@ -1,7 +1,7 @@
 import { openDB } from 'idb';
 import type { DBSchema, IDBPDatabase, IDBPTransaction } from 'idb';
 import type {
-  AnnotationRecord, BookmarkRecord, DictEntry, NormalizedRect, PdfDocumentMeta,
+  AnnotationRecord, BookmarkRecord, DictEntry, InferredOutline, NormalizedRect, OutlineItem, PdfDocumentMeta,
   ReaderPreferences, ReadingGoal, ReadingSession, SyncSettings, SyncTombstones, TranslationResult, TranslationSettings,
   VocabEntry,
 } from '../../types';
@@ -249,9 +249,36 @@ function mergeImportedIds(a?: readonly string[], b?: readonly string[]) {
 }
 
 export function sanitizeDocumentMeta(meta: PdfDocumentMeta): PdfDocumentMeta {
-  if (meta.lastAnchor === undefined || isReadingAnchor(meta.lastAnchor, meta.numPages)) return meta;
-  const { lastAnchor: _invalid, ...rest } = meta;
-  return rest;
+  let clean = meta;
+  if (clean.lastAnchor !== undefined && !isReadingAnchor(clean.lastAnchor, clean.numPages)) {
+    const { lastAnchor: _invalid, ...rest } = clean;
+    clean = rest;
+  }
+  if (clean.inferredOutline !== undefined && !isInferredOutline(clean.inferredOutline)) {
+    const { inferredOutline: _invalid, ...rest } = clean;
+    clean = rest;
+  }
+  return clean;
+}
+
+function isOutlineItems(value: unknown, depth = 0): value is OutlineItem[] {
+  return Array.isArray(value) && depth < 8 && value.every((item: Partial<OutlineItem>) => Boolean(item)
+    && typeof item.id === 'string' && typeof item.title === 'string'
+    && (item.pageNumber === null || Number.isInteger(item.pageNumber))
+    && (item.top === undefined || Number.isFinite(item.top)) && isOutlineItems(item.items, depth + 1));
+}
+
+/** Phase 15 · an inferred outline as stored with a document; anything else is dropped. */
+export function isInferredOutline(value: unknown): value is InferredOutline {
+  if (!value || typeof value !== 'object') return false;
+  const record = value as Partial<InferredOutline>;
+  const edits = record.edits;
+  return Number.isInteger(record.algorithm) && isOutlineItems(record.items)
+    && (record.hidden === undefined || typeof record.hidden === 'boolean')
+    && (edits === undefined || (typeof edits === 'object' && edits !== null
+      && (edits.removed === undefined || (Array.isArray(edits.removed) && edits.removed.every((id) => typeof id === 'string')))
+      && (edits.renamed === undefined || (typeof edits.renamed === 'object' && edits.renamed !== null
+        && Object.values(edits.renamed).every((title) => typeof title === 'string')))));
 }
 
 function sanitizeStoredPreferences(raw: ReaderPreferences | undefined): ReaderPreferences | undefined {
@@ -338,6 +365,8 @@ export const readerStorage: StorageAdapter = {
           ...clean,
           importedPdfAnnotIds: existing.importedPdfAnnotIds,
           pdfAnnotationsSuppressed: existing.pdfAnnotationsSuppressed,
+          ...(clean.inferredOutline ?? existing.inferredOutline
+            ? { inferredOutline: clean.inferredOutline ?? existing.inferredOutline } : {}),
         } : clean);
       };
       const [operation, completion] = await Promise.allSettled([write().catch((error: unknown) => {
@@ -424,6 +453,9 @@ export const readerStorage: StorageAdapter = {
         importedPdfAnnotIds: mergeImportedIds(existing.importedPdfAnnotIds, incoming.importedPdfAnnotIds),
         pdfAnnotationsSuppressed: Boolean(existing.pdfAnnotationsSuppressed || incoming.pdfAnnotationsSuppressed) || undefined,
       };
+      // A device that has not detected the outline yet keeps the other one's result and edits.
+      const inferredOutline = newer.inferredOutline ?? (newer === incoming ? existing : incoming).inferredOutline;
+      if (inferredOutline) merged.inferredOutline = inferredOutline;
       await tx.store.put(merged);
       count++;
     }

@@ -13,10 +13,12 @@ import { SAMPLE_TITLE } from '../core/pdf/sampleTitle';
 import { nextMatchIndex, searchDocument } from '../core/pdf/search';
 import type { LocalizedMessage } from '../i18n';
 import { getRenderBudget, isMobileViewport, isNarrowReaderViewport, subscribeRuntimeViewport } from '../platform/runtime';
-import type { NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences, ReadingAnchor } from '../types';
+import type { InferredOutline, NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences, ReadingAnchor } from '../types';
 import { synchronizeDarkPaperPreferences } from '../utils/darkPaperMode';
 import { canGoBack, canGoForward } from './navigationHistory';
-import { clampPage, DEFAULT_PREFERENCES, initialState, readerReducer, resolveNavigationWindow } from './readerState';
+import { clampPage, DEFAULT_PREFERENCES, initialState, readerReducer, resolveAmbience, resolveNavigationWindow } from './readerState';
+import { useInferredOutline } from './inferredOutline';
+import { storedInferredOutline } from '../core/pdf/inferOutline';
 import type { LeftTab, PageTarget, RightTab, ViewportSnapshot, WindowPreferencesPatch } from './readerState';
 import { findLeaf, listLeaves } from './windowTree';
 import type { FocusDirection, SplitDirection, ViewportAnchor } from './windowTree';
@@ -594,6 +596,7 @@ function useReaderController() {
         ...(previous?.importedPdfAnnotIds ? { importedPdfAnnotIds: previous.importedPdfAnnotIds } : {}),
         ...(previous?.pdfAnnotationsSuppressed ? { pdfAnnotationsSuppressed: previous.pdfAnnotationsSuppressed } : {}),
         ...(isReadingAnchor(previous?.lastAnchor, pdfDoc.numPages) ? { lastAnchor: previous.lastAnchor } : {}),
+        ...(previous?.inferredOutline ? { inferredOutline: previous.inferredOutline } : {}),
       };
 
       const cacheable = bytes.byteLength <= MAX_CACHED_PDF_SIZE;
@@ -946,6 +949,35 @@ function useReaderController() {
     }
   }, [queueWrite]);
 
+  const showOutline = useCallback((instance: number, outline: OutlineItem[]) => {
+    dispatch({ type: 'outline', instance, outline });
+  }, []);
+  const saveInferredOutline = useCallback((id: string, record: InferredOutline) => {
+    void queueWrite(async () => {
+      const saved = await readerStorage.updateDocumentMeta(id, { inferredOutline: record });
+      const inferredOutline = saved?.inferredOutline ?? record;
+      dispatch({ type: 'doc-meta', id, patch: { inferredOutline } });
+      setRecents((entries) => entries.map((entry) => entry.id === id ? { ...entry, inferredOutline } : entry));
+    });
+  }, [queueWrite]);
+  useInferredOutline({
+    opened: state.opened, enabled: resolveAmbience(state.preferences).paper.inferOutline,
+    showOutline, saveRecord: saveInferredOutline,
+  });
+  /** Phase 15 · rename or remove an inferred heading, or turn the inferred outline off or on for this document. */
+  const editInferredOutline = useCallback((edit: { rename: { id: string; title: string } } | { remove: string } | { hidden: boolean }) => {
+    const opened = stateRef.current.opened;
+    const record = opened?.docMeta.inferredOutline;
+    if (!opened || !record) return;
+    const edits = { ...record.edits };
+    if ('rename' in edit) edits.renamed = { ...edits.renamed, [edit.rename.id]: edit.rename.title.trim() };
+    if ('remove' in edit) edits.removed = [...new Set([...(edits.removed ?? []), edit.remove])];
+    const next: InferredOutline = { ...record, edits, ...('hidden' in edit ? { hidden: edit.hidden || undefined } : {}) };
+    if (!next.hidden) delete next.hidden;
+    showOutline(opened.instance, storedInferredOutline(next) ?? []);
+    saveInferredOutline(opened.docMeta.id, next);
+  }, [showOutline, saveInferredOutline]);
+
   const reloadFromStorage = useCallback(async (source: 'backup' | 'sync' = 'backup') => {
     await flushProgress();
     const [savedPrefs, entries, ids] = await Promise.all([
@@ -991,7 +1023,7 @@ function useReaderController() {
     setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
     reportViewport, getWindowViewport, registerViewportReader, registerProgressReader, saveViewportSnapshot,
     setVisiblePage, setEffectiveScale, setLeftTab, setRightTab,
-    changeQuery, selectMatch, updateOpenedDocMeta, reloadFromStorage, getOpenedDocument, flushProgress,
+    changeQuery, selectMatch, updateOpenedDocMeta, reloadFromStorage, getOpenedDocument, flushProgress, editInferredOutline,
     submitSearch: () => {
       const { isSearching, searchError, searchQuery, activeMatchIndex, searchMatches } = stateRef.current;
       if (isSearching || searchError) {
@@ -1026,7 +1058,7 @@ function useReaderController() {
     setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
     reportViewport, getWindowViewport, registerViewportReader, registerProgressReader, saveViewportSnapshot,
     setVisiblePage, setEffectiveScale, setLeftTab, setRightTab,
-    changeQuery, selectMatch, updateOpenedDocMeta, reloadFromStorage, getOpenedDocument, flushProgress,
+    changeQuery, selectMatch, updateOpenedDocMeta, reloadFromStorage, getOpenedDocument, flushProgress, editInferredOutline,
   ]);
   const store = useMemo(() => ({
     ...actions, state, recents, cachedRecentIds, storageStatus, passwordPrompt,

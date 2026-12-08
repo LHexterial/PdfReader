@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { Check, Copy, StickyNote } from 'lucide-react';
+import { Check, StickyNote } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
 import { copyToClipboard } from '../../utils/clipboard';
 import { useTransientState } from '../../utils/useTransientState';
 import { MathFormula } from './MathFormula';
+import { CopyStateIcon, useCopyConfirmation } from '../layout/controls';
 
 const inlineToken = /\\([\\`*$])|`([^`\n]+)`|(?<!\$)\$(?![\s$])([^$\n]*?[^\s$])\$(?![\d$])|\*\*(\S(?:[^\n]*?\S)?)\*\*|\*(?!\*)([^*\s](?:[^*\n]*?[^*\s])?)\*(?!\*)/g;
 
@@ -135,20 +136,25 @@ export function StudyResultActions({ content, latex, save, saveLabel, copyLabel 
 }) {
   const { t } = useI18n();
   const [feedback, setFeedback] = useTransientState<MessageKey>();
+  const [latexCopied, confirmLatex] = useCopyConfirmation();
+  const [contentCopied, confirmContent] = useCopyConfirmation();
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const copy = async (text: string) => {
+  const copy = async (text: string, confirm: () => void) => {
     setFeedback();
     const copied = await copyToClipboard(text);
+    if (copied) confirm();
     setFeedback(copied ? 'app.copied' : 'app.clipboardUnavailable', copied);
   };
 
   return <>
     <div className="study-result-actions">
-      {latex && <button type="button" className="button secondary" onClick={() => void copy(latex)}>
-        <Copy />{t('phase7.copyLatex')}
+      {latex && <button type="button" className="button secondary" onClick={() => void copy(latex, confirmLatex)}>
+        <CopyStateIcon copied={latexCopied} />{t('phase7.copyLatex')}
       </button>}
-      <button type="button" className="button secondary" onClick={() => void copy(content)}><Copy />{t(copyLabel)}</button>
+      <button type="button" className="button secondary" onClick={() => void copy(content, confirmContent)}>
+        <CopyStateIcon copied={contentCopied} />{t(copyLabel)}
+      </button>
       {save && saveLabel && <button type="button" className="button secondary" disabled={saving || saved}
         onClick={async () => {
           setFeedback();

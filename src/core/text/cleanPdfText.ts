@@ -20,6 +20,18 @@ export const joinedPrefixOrSuffixWords: ReadonlySet<string> = new Set([
   'subsequent', 'subset', 'substitute',
 ]);
 
+/**
+ * Whether a word broken across lines as `left-` / `right` is a real compound ("high-level") that keeps its hyphen,
+ * rather than one word split by the typesetter ("algo-rithm").
+ */
+export function keepsLineEndHyphen(left: string, right: string) {
+  const first = left.toLowerCase();
+  const second = right.toLowerCase();
+  return hyphenatedCompounds.has(first + '-' + second) || (
+    (compoundPrefixes.has(first) || compoundSuffixes.has(second)) && !joinedPrefixOrSuffixWords.has(first + second)
+  );
+}
+
 export function cleanPdfText(text: string) {
   return text.normalize('NFKC')
     .replace(/[‘’‛]/g, "'")
@@ -28,14 +40,8 @@ export function cleanPdfText(text: string) {
     .replace(/‐|‑/g, '-')
     .replace(/\r\n?/g, '\n')
     .replace(/\u00ad[^\S\n]*\n?[^\S\n]*/g, '')
-    .replace(/([a-z]+)-[^\S\n]*\n[^\S\n]*(?=([a-z]+))/gi, (_, left: string, right: string) => {
-      const first = left.toLowerCase();
-      const second = right.toLowerCase();
-      const compound = hyphenatedCompounds.has(first + '-' + second) || (
-        (compoundPrefixes.has(first) || compoundSuffixes.has(second)) && !joinedPrefixOrSuffixWords.has(first + second)
-      );
-      return left + (compound ? '-' : '');
-    })
+    .replace(/([a-z]+)-[^\S\n]*\n[^\S\n]*(?=([a-z]+))/gi,
+      (_, left: string, right: string) => left + (keepsLineEndHyphen(left, right) ? '-' : ''))
     .replace(/[^\S\n]*\n[^\S\n]*/g, '\n')
     .replace(/\n{2,}|\n/g, (breaks) => breaks.length > 1 ? '\n\n' : ' ')
     .replace(/[^\S\n]+/g, ' ')

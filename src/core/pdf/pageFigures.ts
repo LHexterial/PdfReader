@@ -436,3 +436,19 @@ export function detectPageFigures(
     .filter((rect) => area(rect) < BACKGROUND_AREA)
     .sort((a, b) => a.y - b.y || a.x - b.x);
 }
+
+/**
+ * Phase 15 · regions that keep their colors on night paper: raster images by default, plus charts (vector
+ * figures and forms, as detectPageFigures finds them) when asked. Background images, header logos and tiny
+ * glyph images are left to the night filter.
+ */
+export function figureColorRegions(
+  drawings: PageFigureDrawings,
+  paragraphs: readonly { text: string; rect: NormalizedRect }[] = [],
+  includeCharts = false,
+): NormalizedRect[] {
+  const images = mergeRects(drawings.images.filter((rect) => area(rect) < BACKGROUND_AREA
+    && rect.width >= 0.04 && rect.height >= 0.03 && !edgeBand(rect, 0.06)));
+  if (!includeCharts) return images;
+  return mergeRects([...images, ...detectPageFigures(drawings, paragraphs)]).filter((rect) => area(rect) < BACKGROUND_AREA);
+}

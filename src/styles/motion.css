@@ -1,0 +1,28 @@
+/*
+ * Phase 15 · motion tokens. Every transition and animation timing in the app comes from here; the guard in
+ * tests/phase15MotionTokens.test.ts rejects easing curves and sub-second durations written anywhere else.
+ * src/utils/motionTokens.ts mirrors these values for element.animate().
+ */
+:root {
+  --dur-1: 100ms;   /* press, hover, icon state */
+  --dur-2: 160ms;   /* popovers, tooltips, menus */
+  --dur-3: 240ms;   /* sheets, cards, panel content */
+  --dur-4: 360ms;   /* page-level movement, column paging */
+  /* Attention pulses and indicators that are deliberately slower than interface motion. */
+  --dur-pulse: 650ms;
+  --dur-spin: 800ms;
+  /* Delay between staggered children (ink strokes, list items). */
+  --stagger: 40ms;
+
+  --ease-standard: cubic-bezier(.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(.05, .7, .1, 1);
+  --ease-exit: cubic-bezier(.3, 0, .8, .15);
+  --ease-spring: var(--ease-enter);
+  /* Exit animations run at this fraction of their entrance duration. */
+  --exit-factor: .7;
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  /* A small overshoot for buttons and badges only, never for panels or pages. */
+  :root { --ease-spring: linear(0, .36 12%, .82 28%, 1.03 45%, 1.01 60%, 1); }
+}

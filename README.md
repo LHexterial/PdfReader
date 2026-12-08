@@ -2,6 +2,16 @@
 
 LexiPDF is a browser-based PDF reading desk for close reading and vocabulary study, with full **English and Simplified Chinese (简体中文)** UI support and offline PWA installation. Open a local PDF, drop one onto the desk, or try the built-in four-page sample.
 
+## New in v0.6 — papers, read comfortably
+
+- **An outline for PDFs that don't have one.** When a paper has no bookmarks, LexiPDF reads its headings while you read: numbered sections ("2.1 Data", "IV. EXPERIMENTS", "第三章"), larger or bolder lines with space above them, and common section names such as Abstract or References. Numbered lists, figure captions, running heads and the paper's title are left out. The outline appears in the sidebar marked **Detected sections · may be incomplete**; rename or remove any entry, or hide the detected outline for that document. Chapter cards, chapter progress and the margin map use it too. Turn it off under **More ambience settings… → Reading papers**.
+- **Clean copy.** Copying text from a PDF gives you text you can paste: line breaks inside paragraphs are joined, words split by the typesetter are rejoined (while "state-of-the-art" keeps its hyphens), paragraphs are separated by a blank line, Chinese and Japanese lines are joined without spaces, display equations keep their lines, and page numbers and running heads disappear when a selection crosses pages. The selection menu can still **Copy original text**.
+- **Copy as quote.** The selection menu copies the passage with its source: `"…" (Author, 2024, p. xii)` in plain text, or a Markdown block quote with author, title and page. The page is the one printed in the PDF where it has page labels. Exported Markdown notes use the same clean text.
+- **Night paper that keeps photos in colour.** With **Night invert** paper, photos keep their colours (a little darker, to sit on the dark page) while text and line drawings are inverted as before. Choose **Keep photos**, **Photos & charts**, or **Invert all** under **Reading theme → Figure colors**.
+- **Column view for two-column papers.** Double-tap a column on a phone, or press **Shift + W** (or **Zoom → Fit column**) on a computer, to zoom to that column. **Space**, **Page Down** and the tap zones then step down the column, across to the next one, and on to the next page. Double-tap or press **Shift + W** again to go back. Pages with a different layout end column view.
+- **Trim margins.** **Zoom → Trim margins** makes fit width and fit page fit the text block instead of the whole sheet, so typical papers read about a fifth larger.
+- **Calmer, more consistent motion.** Popovers, cards, dialogs and toasts now fade out as smoothly as they appear, pages show faint text lines until they are drawn, copy buttons confirm with a check mark, and every animation shares one set of timings. **Reduced motion** still turns all of it off.
+
 ## New in v0.5 — immersive reading
 
 - **Pick up exactly where you left off.** LexiPDF remembers the position within the page, not just the page number. When you reopen a PDF, it scrolls back to that line and briefly marks it. The position syncs with your reading progress.
@@ -130,6 +140,7 @@ Press **?** or use the keyboard button in the top bar for the full reference:
 - **L** / **Shift + L**: Toggle the reading lamp / reading ruler
 - **Shift + F**: Toggle focus reading mode
 - **Shift + A**: Toggle auto-scroll; **Space** pauses or resumes it, **Esc** stops it
+- **W** / **F** / **Shift + W**: Fit width / fit page / fit column (column view); in column view **Space** and **Page Down** step through the columns
 - **Enter** / **P** / **Esc** (link preview open): Jump to the target / pin the preview / close it
 - **1–5** (with selection popover open): Apply Amber, Mint, Sky, Rose, or Violet highlight
 - **Esc**: Dismiss active dialog/popover or exit an annotation placement tool

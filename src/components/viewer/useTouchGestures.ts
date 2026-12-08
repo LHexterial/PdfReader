@@ -45,6 +45,8 @@ interface GestureOptions {
   scale: number;
   fitMode: FitMode;
   onZoom: (zoom: GestureZoom, from: Point, to: Point) => void;
+  /** Phase 15: handles a double tap first (column view); returns false to fall back to the usual zoom. */
+  onDoubleTap?: (where: Point) => boolean;
   onImmersiveTap?: () => void;
   /** Called for a single tap in the left (`prev`) or right (`next`) tap zone. Omitted when tap zones are off. */
   onZoneTap?: (side: TapZoneSide) => void;
@@ -70,12 +72,13 @@ function isCentralTap(node: HTMLElement, where: Point) {
 }
 
 export function useTouchGestures({
-  root, stack, enabled, scale, fitMode, onZoom, onImmersiveTap, onZoneTap, canTap,
+  root, stack, enabled, scale, fitMode, onZoom, onDoubleTap, onImmersiveTap, onZoneTap, canTap,
 }: GestureOptions) {
   const readScale = useEffectEvent(() => scale);
   const tapAllowed = useEffectEvent(() => canTap());
   const zoom = useEffectEvent(onZoom);
   const doubleTap = useEffectEvent((where: Point) => {
+    if (onDoubleTap?.(where)) return;
     onZoom(fitMode === 'manual' ? { fitMode: 'fit-width' }
       : { fitMode: 'manual', scale: clampScale(scale * 1.65) }, where, where);
   });

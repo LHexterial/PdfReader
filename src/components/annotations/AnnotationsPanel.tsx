@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Check, Copy, Download, FileDown, FileText, Search, Sparkles, Trash2, X } from 'lucide-react';
+import { ArrowUpRight, Check, Copy, Download, FileDown, FileText, ScanText, Search, Trash2, X } from 'lucide-react';
 import { annotationColorOptions, annotationLabels } from '../../core/pdf/annotationStyles';
 import { exportAnnotationsMarkdown } from '../../core/storage/exporters';
 import type { MarkdownExportPreset } from '../../core/storage/exporters';
@@ -217,7 +217,7 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
                 {annotationColorOptions.map((option) => <option key={option} value={option}>{annotationColorLabel(locale, option)}</option>)}
               </select>
               {note.kind === 'area' && note.rects.length > 0 && <IconButton label={t('phase7.recognizeArea')}
-                className="recognize-area" onClick={() => recognizeArea(note)}><Sparkles /></IconButton>}
+                className="recognize-area" onClick={() => recognizeArea(note)}><ScanText /></IconButton>}
               <IconButton label={t('notes.deleteAria', { kind: kindLower })}
                 onClick={() => {
                   void actions.flushComments(note.documentId);

@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from 'react';
+import { useId, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { SlidersHorizontal, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
@@ -7,11 +7,12 @@ import { LAMP_DIM_RANGE, resolveAmbience } from '../../store/readerState';
 import { rememberLampMode } from '../../store/ambienceRuntime';
 import { useReaderActions, useReaderSelector } from '../../store/useReaderStore';
 import type {
-  EyeRestInterval, LampMode, ReadingGoal, ResolvedAmbience, RulerPreferences, TapZoneMode, WarmthSchedule,
+  EyeRestInterval, LampMode, QuoteFormat, ReadingGoal, ResolvedAmbience, RulerPreferences, TapZoneMode, WarmthSchedule,
 } from '../../types';
 import { GOAL_LIMITS } from '../../core/reading/session';
 import { setReadingGoal, useReadingGoal } from '../../store/useReadingSessionStore';
 import { IconButton, onDialogBackdropClick } from './controls';
+import { useModalDialog } from '../../utils/presence';
 
 const lampModes = [
   { id: 'off', key: 'ambience.lamp.off' },
@@ -28,6 +29,11 @@ const warmthSchedules = [
   { id: 'evening', key: 'ambience.warmth.evening' },
   { id: 'always', key: 'ambience.warmth.always' },
 ] as const satisfies readonly { id: WarmthSchedule; key: MessageKey }[];
+
+const quoteFormats = [
+  { id: 'plain', key: 'ambience.paper.quotePlain' },
+  { id: 'markdown', key: 'ambience.paper.quoteMarkdown' },
+] as const satisfies readonly { id: QuoteFormat; key: MessageKey }[];
 
 const goalKinds = [
   { id: 'off', key: 'goal.off' },
@@ -114,14 +120,10 @@ export function AmbienceSettingsPanel({ onClose }: { onClose: () => void }) {
   const { setPreferences } = useReaderActions();
   const stored = useReaderSelector(({ state }) => state.preferences.ambience);
   const ambience = resolveAmbience({ ambience: stored });
-  const { lamp, ruler, warmth, focusPreset, peek, rhythm } = ambience;
+  const { lamp, ruler, warmth, focusPreset, peek, rhythm, paper } = ambience;
   const goal = useReadingGoal();
   const change = (patch: Partial<ResolvedAmbience>) => setPreferences({ ambience: { ...ambience, ...patch } });
-  useLayoutEffect(() => {
-    const node = dialog.current!;
-    node.showModal();
-    return () => node.close();
-  }, []);
+  useModalDialog(dialog);
 
   return <dialog ref={dialog} className="password-dialog ambience-dialog" aria-labelledby="ambience-panel-title"
     onClick={(event) => onDialogBackdropClick(event, onClose)}
@@ -187,6 +189,23 @@ export function AmbienceSettingsPanel({ onClose }: { onClose: () => void }) {
         {t('ambience.gloss.fading')}
       </Toggle>
       <p className="ambience-hint">{t('ambience.gloss.hint')}</p>
+    </section>
+
+    <section className="ambience-group">
+      <h3>{t('ambience.groupPaper')}</h3>
+      <Toggle pressed={paper.inferOutline} onClick={() => change({ paper: { ...paper, inferOutline: !paper.inferOutline } })}>
+        {t('ambience.paper.inferOutline')}
+      </Toggle>
+      <Toggle pressed={paper.cleanCopy} onClick={() => change({ paper: { ...paper, cleanCopy: !paper.cleanCopy } })}>
+        {t('ambience.paper.cleanCopy')}
+      </Toggle>
+      <Segments label={t('ambience.paper.quoteFormat')} value={paper.quoteFormat}
+        options={quoteFormats.map(({ id, key }) => ({ id, text: t(key) }))}
+        onChange={(quoteFormat) => change({ paper: { ...paper, quoteFormat } })} />
+      <Toggle pressed={paper.columnPaging} onClick={() => change({ paper: { ...paper, columnPaging: !paper.columnPaging } })}>
+        {t('ambience.paper.columnPaging')}
+      </Toggle>
+      <p className="ambience-hint">{t('ambience.paper.hint')}</p>
     </section>
 
     <section className="ambience-group">

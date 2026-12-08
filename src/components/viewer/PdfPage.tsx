@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
 import { TextLayer } from 'pdfjs-dist';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
@@ -13,11 +13,14 @@ import type { PageGeometry } from '../../core/pdf/document';
 import { normalizeRotation, rotateDimensions } from '../../core/pdf/zoom';
 import type { useI18n } from '../../i18n';
 import { useAnnotationActions } from '../../store/useAnnotationStore';
-import type { NormalizedRect } from '../../types';
+import type { KeepFigureColors, NormalizedRect } from '../../types';
+import { FigureColorLayer, PAINT_EVENT } from './FigureColorLayer';
 import { AnnotationLayer } from './AnnotationLayer';
 import { BookmarkRibbon } from './BookmarkRibbon';
 import { GlossLayer } from './GlossLayer';
 import { LinkLayer } from './LinkLayer';
+import { PageSkeleton } from './PageSkeleton';
+import { Presence } from '../../utils/presence';
 import { rectStyle } from './overlayPosition';
 import {
   clearPaneScrolling, isAnyPaneScrolling, isAnyPaneZooming, isPaneScrolling, isPaneZooming, subscribeScrollActivity,
@@ -51,10 +54,15 @@ interface PageProps {
   fadingGloss?: boolean;
   /** Phase 13: recognise "Figure 3" / "[12]" in the text layer and preview their targets. */
   textReferences?: boolean;
+  /** Phase 15: on night paper, which figures keep their colors ('off' elsewhere). */
+  figureColors?: KeepFigureColors;
 }
 
 type CanvasProps = Pick<PageProps, 'doc' | 'docInstance' | 'number' | 'scale' | 'rotation' | 'dpr'
-  | 'isVisible' | 'paneScrollKey' | 'getRenderPriority' | 'suppressMarkupAnnotations' | 't'>;
+  | 'isVisible' | 'paneScrollKey' | 'getRenderPriority' | 'suppressMarkupAnnotations' | 't' | 'figureColors'> & {
+    /** Page rotation plus view rotation, for the placeholder lines. */
+    pageRotation: number;
+  };
 
 interface CanvasStage {
   front: HTMLCanvasElement;
@@ -127,7 +135,7 @@ function blit(canvas: HTMLCanvasElement, source: CanvasImageSource, width: numbe
 
 export const PdfPage = memo(function PdfPage(props: PageProps) {
   const { doc, docInstance, documentId, geometry, number, scale, rotation, active, isVisible, paneScrollKey, t,
-    dpr, getRenderPriority, suppressMarkupAnnotations } = props;
+    dpr, getRenderPriority, suppressMarkupAnnotations, figureColors } = props;
   const { width, height } = rotateDimensions(geometry, rotation);
   const effectiveRotation = normalizeRotation(geometry.rotation + rotation);
   return (
@@ -145,7 +153,8 @@ export const PdfPage = memo(function PdfPage(props: PageProps) {
     >
       {active && <RenderedPage doc={doc} docInstance={docInstance} number={number} scale={scale} rotation={rotation}
         dpr={dpr} isVisible={isVisible} paneScrollKey={paneScrollKey} getRenderPriority={getRenderPriority}
-        suppressMarkupAnnotations={suppressMarkupAnnotations} t={t} />}
+        suppressMarkupAnnotations={suppressMarkupAnnotations} t={t} pageRotation={effectiveRotation}
+        figureColors={figureColors} />}
       {isVisible && <VisiblePageLayers {...props} />}
       {active && <>
         <AnnotationLayer documentId={documentId} pageNumber={number} rotation={effectiveRotation} />
@@ -163,7 +172,7 @@ export const PdfPage = memo(function PdfPage(props: PageProps) {
 
 const RenderedPage = memo(function RenderedPage({
   doc, docInstance, number, scale, rotation, dpr, suppressMarkupAnnotations = false, isVisible, paneScrollKey,
-  getRenderPriority, t,
+  getRenderPriority, t, pageRotation, figureColors = 'off',
 }: CanvasProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const canvases = useRef<CanvasStage | null>(null);
@@ -175,6 +184,18 @@ const RenderedPage = memo(function RenderedPage({
     docInstance, pageNumber: number, scaleKey, rotation, dpr, suppressMarkupAnnotations,
   }), [docInstance, number, scaleKey, rotation, dpr, suppressMarkupAnnotations]);
   const [failed, setFailed] = useState(false);
+  // Phase 15: false until the first pixels of this page reach a canvas (a render, a cached or a fallback bitmap).
+  const [painted, setPainted] = useState(false);
+  const paintedRef = useRef(false);
+  // Phase 15: tells the figure color layer that the page canvas has new pixels, without rendering this component.
+  const paintSignal = useMemo(() => new EventTarget(), []);
+  const currentCanvas = useCallback(() => canvases.current?.front, []);
+  const markPainted = () => {
+    paintSignal.dispatchEvent(new Event(PAINT_EVENT));
+    if (paintedRef.current) return;
+    paintedRef.current = true;
+    setPainted(true);
+  };
   useLayoutEffect(() => {
     const stage = stageRef.current!;
     const previous = canvases.current ??= {
@@ -186,7 +207,8 @@ const RenderedPage = memo(function RenderedPage({
       previous.back.hidden = true;
       clearCanvas(previous.front);
       clearCanvas(previous.back);
-      stage.append(previous.front, previous.back);
+      // Before any React-rendered overlay in the stage (the figure color layer sits above the page canvas).
+      stage.prepend(previous.front, previous.back);
     }
     const drawnKey = previous.drawnKey;
     if (drawnKey?.scaleKey === scaleKey && drawnKey.dpr === dpr
@@ -218,6 +240,7 @@ const RenderedPage = memo(function RenderedPage({
         previous.back = oldFront;
       }
       previous.drawnKey = key;
+      markPainted();
     }
 
     function drawCached(cached: ReturnType<typeof pageRenderCache.getBitmap>) {
@@ -298,6 +321,7 @@ const RenderedPage = memo(function RenderedPage({
         if (fallback && fallback !== cached) {
           if (blit(previous.front, fallback.bitmap, fallback.width, fallback.height)) {
             previous.drawnKey = { suppressMarkupAnnotations };
+            markPainted();
           } else {
             clearCanvas(previous.front);
           }
@@ -337,11 +361,19 @@ const RenderedPage = memo(function RenderedPage({
     previous.drawnKey = undefined;
     clearCanvas(previous.front);
     clearCanvas(previous.back);
+    paintedRef.current = false;
+    setPainted(false);
   }, [doc, docInstance, number, rotation]);
 
   return (
     <>
-      <div className="pdf-canvas-stage" ref={stageRef} aria-hidden="true" />
+      <div className="pdf-canvas-stage" ref={stageRef} aria-hidden="true" data-painted={painted || undefined}>
+        {figureColors !== 'off' && <FigureColorLayer doc={doc} docInstance={docInstance} number={number}
+          rotation={pageRotation} mode={figureColors} signal={paintSignal} source={currentCanvas} />}
+      </div>
+      <Presence show={!painted && !failed}>
+        <PageSkeleton doc={doc} docInstance={docInstance} number={number} rotation={pageRotation} />
+      </Presence>
       {failed && <div className="page-error" role="status">{t('error.pageRenderFailed', { page: number })}</div>}
     </>
   );

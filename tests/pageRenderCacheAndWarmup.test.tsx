@@ -285,6 +285,21 @@ describe('viewer bitmap warm-up', () => {
     expect(viewer.page(1).querySelector('canvas')?.width).toBe(240);
   });
 
+  it('shows placeholder lines on a page until its first paint, then marks the stage painted (Phase 15)', async () => {
+    const pdf = mockDocument(20);
+    const renders = Array.from({ length: 40 }, pendingRender);
+    for (const task of renders) pdf.renderPage.mockReturnValueOnce(task);
+    const viewer = openViewer(pdf.opened);
+    fireEvent.click(within(screen.getByRole('status')).getByRole('button', { name: 'Skip' }));
+    await settle();
+    expect(viewer.page(1).querySelector('.page-skeleton i')).not.toBeNull();
+    expect(viewer.page(1).querySelector('.pdf-canvas-stage')).not.toHaveAttribute('data-painted');
+    for (const task of renders) await act(async () => task.finish());
+    await settle();
+    expect(viewer.page(1).querySelector('.pdf-canvas-stage')).toHaveAttribute('data-painted');
+    expect(viewer.page(1).querySelector('.page-skeleton')).toBeNull();
+  });
+
   it.each([{ compact: false, total: 12 }, { compact: true, total: 6 }])(
     'warms $total pages around the starting page for larger documents (compact=$compact)',
     async ({ compact, total }) => {

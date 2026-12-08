@@ -5,12 +5,12 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--raised, #fffefa);
-  color: var(--ink, #1c1917);
+  background: var(--raised);
+  color: var(--ink);
   border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
   border-radius: 12px;
-  box-shadow: var(--float-shadow, 0 14px 36px #30261c1a, 0 2px 5px #30261c0d), 0 0 0 1px #30261d0d;
-  animation: peek-in var(--motion-fast, 150ms) var(--ease-out-soft, ease-out) both;
+  box-shadow: var(--float-shadow), var(--peek-ring);
+  animation: peek-in var(--dur-2) var(--ease-enter) both;
   font-size: 13px;
 }
 .peek-card[data-placement="above"] { animation-name: peek-in-above; }
@@ -20,7 +20,7 @@
   bottom: max(12px, env(safe-area-inset-bottom));
   translate: -50% 0;
 }
-.peek-card:focus-visible { outline: 2px solid var(--accent, #4f46e5); outline-offset: 2px; }
+.peek-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @keyframes peek-in { from { opacity: 0; transform: translateY(4px); } }
 @keyframes peek-in-above { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { html:not([data-motion="full"]) .peek-card { animation-name: peek-fade; } }
@@ -62,9 +62,9 @@
 .peek-icon { width: 28px; justify-content: center; padding: 0; }
 .peek-action svg, .peek-icon svg { width: 15px; height: 15px; }
 .peek-action:hover, .peek-icon:hover { background: color-mix(in srgb, currentColor 9%, transparent); }
-.peek-action:focus-visible, .peek-icon:focus-visible { outline: 2px solid var(--accent, #4f46e5); }
+.peek-action:focus-visible, .peek-icon:focus-visible { outline: 2px solid var(--accent); }
 
-.peek-body { position: relative; overflow: hidden; background: #fff; }
+.peek-body { position: relative; overflow: hidden; background: var(--paper-white); }
 .peek-body[data-scrolls] { overflow-y: auto; overscroll-behavior: contain; }
 .peek-page { position: relative; width: 100%; min-height: 100%; }
 .peek-canvas { display: block; width: 100%; height: auto; }
@@ -72,8 +72,8 @@
   position: absolute;
   inset: 0;
   background:
-    repeating-linear-gradient(transparent 0 14px, rgb(0 0 0 / .045) 14px 22px) 18px 18px / calc(100% - 36px) 100% no-repeat,
-    #fbfaf6;
+    repeating-linear-gradient(transparent 0 14px, var(--skeleton-line) 14px 22px) 18px 18px / calc(100% - 36px) 100% no-repeat,
+    var(--skeleton-paper);
 }
 .peek-failed { margin: 0; padding: 16px; opacity: .7; }
 .peek-hint {
@@ -102,8 +102,8 @@
 
 /* Previews follow the reading pane's paper, as the page canvases do. */
 .peek-card[data-paper="sepia"] .peek-canvas { filter: sepia(.32) brightness(.975); }
-.peek-card[data-paper="sepia"] .peek-body { background: #f9f2df; }
+.peek-card[data-paper="sepia"] .peek-body { background: var(--paper-sepia); }
 .peek-card[data-paper="night"] .peek-canvas { filter: invert(.9) hue-rotate(180deg) saturate(.78) brightness(.92); }
-.peek-card[data-paper="night"] .peek-body, .peek-card[data-paper="night"] .peek-skeleton { background: #1a1a1a; }
+.peek-card[data-paper="night"] .peek-body, .peek-card[data-paper="night"] .peek-skeleton { background: var(--paper-night); }
 .peek-card[data-paper="dim"] .peek-canvas { filter: brightness(.84) contrast(.96) sepia(.08); }
-.peek-card[data-paper="dim"] .peek-body { background: #d8d4ca; }
+.peek-card[data-paper="dim"] .peek-body { background: var(--paper-dim); }

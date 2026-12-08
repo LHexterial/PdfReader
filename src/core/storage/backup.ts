@@ -16,7 +16,7 @@ import type { LocalSyncSettings } from './db';
 import { mergeWorkspaceSnapshots, redactTranslation, stableJson } from './syncMerge';
 import { pruneTombstones } from './tombstones';
 
-const APP_VERSION = '0.5.0';
+const APP_VERSION = '0.6.0';
 const workspaceStores = ['documents', 'annotations', 'vocab', 'bookmarks', 'settings'] as const;
 
 async function readWorkspace(now: number, sync: boolean) {
@@ -161,6 +161,9 @@ function sanitizeReaderPreferences(raw: unknown): ReaderPreferences | undefined 
     ...(typeof raw.rightInspectorWidth === 'number' ? { rightInspectorWidth: clampSidebarWidth('right', raw.rightInspectorWidth) } : {}),
     ...(locale ? { locale } : {}),
     ...(ambience ? { ambience } : {}),
+    ...(raw.keepFigureColors === 'off' || raw.keepFigureColors === 'images' || raw.keepFigureColors === 'images-and-charts'
+      ? { keepFigureColors: raw.keepFigureColors } : {}),
+    ...(typeof raw.trimMargins === 'boolean' ? { trimMargins: raw.trimMargins } : {}),
   };
 }
 

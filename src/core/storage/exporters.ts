@@ -1,5 +1,6 @@
 import type { AnnotationColor, AnnotationRecord, VocabEntry } from '../../types';
 import { annotationColors, annotationLabels } from '../pdf/annotationStyles';
+import { cleanCopiedText, linesFromText } from '../text/cleanCopy';
 
 export type MarkdownExportPreset = 'standard' | 'obsidian' | 'outline';
 
@@ -7,6 +8,8 @@ const lines = (text: string) => text.split(/\r\n?|\n/);
 const inline = (text: string) => lines(text).join(' ').replace(/[\\`*_{}\[\]<>#!|~]/g, '\\$&');
 const quote = (text: string) => lines(text).map((line) => line ? `> ${inline(line)}` : '>').join('\n');
 const finish = (sections: string[]) => sections.join('\n\n') + '\n';
+/** The excerpt as clean copy would paste it, so exported notes and copied text read the same. */
+const excerpt = (note: AnnotationRecord) => cleanCopiedText(linesFromText(note.quote)).text;
 
 const obsidianCalloutByColor: Record<AnnotationColor, string> = {
   amber: 'quote',
@@ -45,11 +48,12 @@ export function exportAnnotationsMarkdown(
       const callout = obsidianCalloutByColor[note.color];
       const title = `Page ${note.pageNumber} · ${annotationLabels[note.kind]} (${annotationColors[note.color].label})`;
       const body: string[] = [`> [!${callout}] ${title}`];
-      if (note.quote.trim()) {
-        for (const line of lines(note.quote.trim())) body.push(line ? `> ${inline(line)}` : '>');
+      const text = excerpt(note);
+      if (text) {
+        for (const line of lines(text)) body.push(line ? `> ${inline(line)}` : '>');
       }
       if (note.comment.trim()) {
-        if (note.quote.trim()) body.push('>');
+        if (text) body.push('>');
         for (const line of lines(note.comment.trim())) body.push(line ? `> ${line}` : '>');
       }
       body.push(`> #p${note.pageNumber}`);
@@ -62,7 +66,8 @@ export function exportAnnotationsMarkdown(
     const sections = [`# ${inline(docName)}`];
     const items = ordered.map((note) => {
       const parts: string[] = [`**p.${note.pageNumber}** (${annotationLabels[note.kind]})`];
-      if (note.quote.trim()) parts.push(`"${inline(note.quote.trim())}"`);
+      const text = excerpt(note);
+      if (text) parts.push(`"${inline(text)}"`);
       if (note.comment.trim()) parts.push(`— ${lines(note.comment.trim()).join(' ')}`);
       return `- ${parts.join(' ')}`;
     });
@@ -78,7 +83,8 @@ export function exportAnnotationsMarkdown(
       sections.push(`## Page ${pageNumber}`);
     }
     sections.push(`### ${annotationLabels[note.kind]} · ${annotationColors[note.color].label}`);
-    if (note.quote.trim()) sections.push(quote(note.quote));
+    const text = excerpt(note);
+    if (text) sections.push(quote(text));
     if (note.comment.trim()) sections.push(note.comment.trim());
   }
   return finish(sections);

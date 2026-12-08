@@ -63,7 +63,7 @@ function whenIdle(run: () => void): () => void {
   };
 }
 
-function createPageCache<T>(extract: (doc: PDFDocumentProxy, pageNumber: number) => Promise<T>) {
+function createPageCache<T>(extract: (doc: PDFDocumentProxy, pageNumber: number, key: string) => Promise<T>) {
   const entries = new Map<string, Entry<T>>();
 
   function touch(key: string, entry: Entry<T>) {
@@ -97,7 +97,7 @@ function createPageCache<T>(extract: (doc: PDFDocumentProxy, pageNumber: number)
         cancelWait?.();
         begin();
       },
-      promise: ready.then(() => extract(doc, pageNumber)).then((value) => {
+      promise: ready.then(() => extract(doc, pageNumber, key)).then((value) => {
         entry.value = value;
         return value;
       }, (error: unknown) => {
@@ -111,11 +111,30 @@ function createPageCache<T>(extract: (doc: PDFDocumentProxy, pageNumber: number)
     return entry.promise;
   }
 
-  return { peek, load, clear: () => entries.clear() };
+  /** The pending or finished extraction for a page, without starting or reordering anything. */
+  function pending(doc: PDFDocumentProxy, docInstance: number, pageNumber: number): Promise<T> | undefined {
+    return entries.get(keyOf(doc, docInstance, pageNumber))?.promise;
+  }
+
+  /** Keeps a value extracted elsewhere, but only while there is room: it never evicts a page being read. */
+  function offer(doc: PDFDocumentProxy, docInstance: number, pageNumber: number, value: T) {
+    const key = keyOf(doc, docInstance, pageNumber);
+    if (entries.has(key) || entries.size >= PARAGRAPH_CACHE_LIMIT) return;
+    entries.set(key, { promise: Promise.resolve(value), value, start: () => undefined });
+  }
+
+  return { peek, load, pending, offer, clear: () => entries.clear() };
 }
 
-const layouts = createPageCache((doc, pageNumber) => Promise.all([doc.getPage(pageNumber), import('./extractParagraphs')])
-  .then(([page, { extractPageLayout }]) => extractPageLayout(page, pageNumber)));
+/** Layouts a whole-document scan is extracting beside the cache; a reader asking for one meanwhile shares it. */
+const scanning = new Map<string, Promise<PageTextLayout>>();
+
+function extractLayout(doc: PDFDocumentProxy, pageNumber: number) {
+  return Promise.all([doc.getPage(pageNumber), import('./extractParagraphs')])
+    .then(([page, { extractPageLayout }]) => extractPageLayout(page, pageNumber));
+}
+
+const layouts = createPageCache((doc, pageNumber, key) => scanning.get(key) ?? extractLayout(doc, pageNumber));
 
 /** Drawing geometry is loaded independently of text, only for the reading lamp. */
 const drawings = createPageCache((doc, pageNumber) => doc.getPage(pageNumber).then(extractPageDrawings));
@@ -155,4 +174,32 @@ export const loadPageDrawings = drawings.load;
 export function clearParagraphCache() {
   layouts.clear();
   drawings.clear();
+}
+
+/** Resolves once no pane is scrolling or zooming and the browser is idle; never resolves after `signal` aborts. */
+export function readerIdle(signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) return;
+    const cancel = whenIdle(resolve);
+    signal.addEventListener('abort', cancel, { once: true });
+  });
+}
+
+/**
+ * A page's layout for a whole-document scan (Phase 15 inferred outline): the cached one when present, otherwise
+ * extracted beside the cache, so a scan never evicts the pages being read.
+ */
+export async function scanPageLayout(doc: PDFDocumentProxy, docInstance: number, pageNumber: number) {
+  const cached = layouts.pending(doc, docInstance, pageNumber);
+  if (cached) return cached;
+  const key = keyOf(doc, docInstance, pageNumber);
+  const extraction = extractLayout(doc, pageNumber);
+  scanning.set(key, extraction);
+  try {
+    const layout = await extraction;
+    layouts.offer(doc, docInstance, pageNumber, layout);
+    return layout;
+  } finally {
+    scanning.delete(key);
+  }
 }

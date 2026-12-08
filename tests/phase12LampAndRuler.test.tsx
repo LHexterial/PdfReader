@@ -428,9 +428,12 @@ describe('reading lamp', () => {
     await openPdf('Late.pdf', 126);
     fireEvent(activeReader(), new Event('scrollend'));
     fireEvent.keyDown(activeReader(), { key: 'l' });
-    await waitFor(() => expect(textGate.calls).toContain(1), { timeout: 2000 });
-    // While the page is still being extracted the lamp shows a band at the reading line.
-    expect(lamp()).toHaveAttribute('data-band');
+    // While the page is still being extracted the lamp shows a band at the reading line. (The background outline
+    // scan may be the one that started the extraction, so wait for the lamp itself.)
+    await waitFor(() => {
+      expect(textGate.calls).toContain(1);
+      expect(lamp()).toHaveAttribute('data-band');
+    }, { timeout: 2000 });
 
     fireEvent.keyDown(activeReader(), { key: 'l' });
     await waitFor(() => expect(lamp()).toBeNull());

@@ -66,6 +66,21 @@ export interface AmbiencePreferences {
   haptics?: boolean;
   /** Phase 14: volume keys turn pages (read by the Android shell only). */
   volumeKeys?: TapZoneMode;
+  /** Phase 15: aids for reading papers (inferred outline, clean copy, column paging). */
+  paper?: PaperReadingPreferences;
+}
+
+export type QuoteFormat = 'plain' | 'markdown';
+
+export interface PaperReadingPreferences {
+  /** Build an outline from the page layout when a PDF has no bookmarks. */
+  inferOutline: boolean;
+  /** Join hard line breaks and broken words when copying PDF text. */
+  cleanCopy: boolean;
+  /** Format of "Copy as quote". */
+  quoteFormat: QuoteFormat;
+  /** While zoomed to a column, paging follows the reading order from column to column. */
+  columnPaging: boolean;
 }
 
 export type TapZoneMode = 'off' | 'screen' | 'page';
@@ -96,6 +111,26 @@ export interface OutlineItem {
   title: string;
   pageNumber: number | null;
   items: OutlineItem[];
+  /** Normalized vertical position on the unrotated page (0 = top); when set, jumps go to the line, not just the page. */
+  top?: number;
+  /** 'inferred' when read from the page layout (Phase 15). Missing means a bookmark from the PDF itself. */
+  source?: 'pdf' | 'inferred';
+}
+
+/** The reader's changes to an inferred outline, kept across re-detection. */
+export interface OutlineEdits {
+  renamed?: Record<string, string>;
+  removed?: string[];
+}
+
+/** Phase 15 · headings read from the layout of a PDF without bookmarks, stored with the document. */
+export interface InferredOutline {
+  /** INFER_OUTLINE_ALGORITHM at detection; a different value means detect again. */
+  algorithm: number;
+  items: OutlineItem[];
+  edits?: OutlineEdits;
+  /** The reader turned the inferred outline off for this document. */
+  hidden?: boolean;
 }
 
 export interface BookmarkRecord {
@@ -130,7 +165,12 @@ export interface PdfDocumentMeta {
   pdfAnnotationsSuppressed?: boolean;
   /** Exact position within `lastPage`'s neighbourhood, used to resume reading precisely. */
   lastAnchor?: ReadingAnchor;
+  /** Phase 15 · inferred outline for a PDF without bookmarks. */
+  inferredOutline?: InferredOutline;
 }
+
+/** Phase 15 · which figures keep their colors on night paper. */
+export type KeepFigureColors = 'off' | 'images' | 'images-and-charts';
 
 export interface ReaderPreferences {
   theme: ReadingTheme;
@@ -142,6 +182,10 @@ export interface ReaderPreferences {
   rotation: Rotation;
   darkPdfInvert: boolean;
   darkPaperMode?: DarkPaperMode;
+  /** Phase 15 · on night paper, keep photos (and optionally charts) in color. Default 'images'. */
+  keepFigureColors?: KeepFigureColors;
+  /** Phase 15 · fit width / page to the text block instead of the whole sheet. Default false. */
+  trimMargins?: boolean;
   leftSidebarOpen: boolean;
   rightInspectorOpen: boolean;
   leftSidebarWidth?: number;

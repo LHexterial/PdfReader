@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BookType, Download, Highlighter, LoaderCircle, MousePointer2, Redo2, Sparkles, SquareDashed, StickyNote, Undo2 } from 'lucide-react';
+import { BookType, Download, Highlighter, LoaderCircle, MousePointer2, Redo2, ScanText, SquareDashed, StickyNote, Undo2 } from 'lucide-react';
 import { annotationColorOptions } from '../../core/pdf/annotationStyles';
 import { annotationColorLabel, formatLocalizedMessage, useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
@@ -15,7 +15,7 @@ import { ColorDot } from './ColorDot';
 export const annotationToolLabels = {
   select: 'annot.toolSelect', area: 'annot.toolArea', 'area-ai': 'phase7.areaTool', note: 'annot.toolNote',
 } satisfies Record<AnnotationTool, MessageKey>;
-const tools = { area: SquareDashed, 'area-ai': Sparkles, note: StickyNote };
+const tools = { area: SquareDashed, 'area-ai': ScanText, note: StickyNote };
 const toolIds = Object.keys(tools) as (keyof typeof tools)[];
 
 export function AnnotationTools({ opened }: { opened: OpenDocument }) {

@@ -17,6 +17,8 @@ export interface AnchorRect {
 export interface SelectionPayload {
   text: string;
   cleanedText: string;
+  /** Phase 15 · the selection as clean copy would paste it: joined lines, rejoined words, paragraphs. */
+  copyText?: string;
   isSingleWord: boolean;
   pageNumber: number;
   contextSentence: string;

@@ -1,8 +1,9 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ButtonHTMLAttributes, InputHTMLAttributes, KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Eye, EyeOff } from 'lucide-react';
+import { Check, Copy, Eye, EyeOff } from 'lucide-react';
 import { useI18n } from '../../i18n';
+import { PresenceFrame, usePresence } from '../../utils/presence';
 
 export function IconButton({
   label, shortcutHint, className = '', children, ...props
@@ -10,6 +11,27 @@ export function IconButton({
   return <button type="button" className={`icon-button ${className}`}
     title={shortcutHint ? `${label} (${shortcutHint})` : label} aria-label={label}
     {...props}>{children}</button>;
+}
+
+/** How long a copy button shows its check mark after a successful copy. */
+export const COPY_CONFIRM_MS = 1200;
+
+/** `copied` turns true for COPY_CONFIRM_MS after `confirm()`; text feedback stays with the caller's status line. */
+export function useCopyConfirmation() {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const confirm = useCallback(() => {
+    clearTimeout(timer.current);
+    setCopied(true);
+    timer.current = setTimeout(() => setCopied(false), COPY_CONFIRM_MS);
+  }, []);
+  return [copied, confirm] as const;
+}
+
+/** The copy glyph (or `icon`), cross-fading to a check mark while `copied` is true. */
+export function CopyStateIcon({ copied, icon = <Copy /> }: { copied: boolean; icon?: ReactNode }) {
+  return <span className="copy-state-icon" data-copied={copied || undefined} aria-hidden="true">{icon}<Check /></span>;
 }
 
 export function onDialogBackdropClick(event: MouseEvent<HTMLDialogElement>, close: () => void) {
@@ -137,6 +159,7 @@ export function Popover({ label, trigger, children, className = '', align = 'end
   });
 
   const panelClasses = className.split(/\s+/).filter(Boolean).map((name) => `${name}-panel`);
+  const presence = usePresence<HTMLDivElement>(open);
   return <div className={`popover ${className}`} ref={root} onBlur={(event) => {
     if (!contains(event.relatedTarget)) setOpen(false);
   }}>
@@ -152,7 +175,7 @@ export function Popover({ label, trigger, children, className = '', align = 'end
       }}>
       {trigger}
     </button>
-    {open && createPortal(
+    {presence.mounted && createPortal(<PresenceFrame presence={presence}>
       <div className={['popover-panel', ...panelClasses].join(' ')} ref={panelRef} id={id} role="group" aria-label={label} tabIndex={-1}
         onKeyDown={(event) => {
           if (event.key !== 'Tab') return;
@@ -164,7 +187,8 @@ export function Popover({ label, trigger, children, className = '', align = 'end
             // Continue the browser's tab order from the trigger's original position.
             dismiss();
           }
-        }}>{children(dismiss, () => button.current)}</div>,
+        }}>{children(dismiss, () => button.current)}</div>
+    </PresenceFrame>,
       root.current?.closest('.app-shell') ?? document.body,
     )}
   </div>;

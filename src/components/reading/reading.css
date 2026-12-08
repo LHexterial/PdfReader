@@ -12,7 +12,7 @@
   background: var(--raised);
   box-shadow: var(--float-shadow);
   transform: translateX(-50%);
-  animation: rhythm-card-in var(--motion-slow) var(--ease-out-soft) both;
+  animation: rhythm-card-in var(--dur-4) var(--ease-enter) both;
 }
 @keyframes rhythm-card-in {
   from { opacity: 0; transform: translate(-50%, 10px); }
@@ -86,7 +86,7 @@
 .eye-rest-countdown > svg:last-child { position: absolute; inset: 12px; width: 20px; height: 20px; transform: none; }
 .eye-rest-countdown circle { fill: none; stroke-width: 2.5; }
 .eye-rest-countdown-track { stroke: color-mix(in srgb, var(--accent) 14%, transparent); }
-.eye-rest-countdown-fill { stroke: var(--accent); stroke-dasharray: 100; stroke-linecap: round; transition: stroke-dashoffset 250ms linear; }
+.eye-rest-countdown-fill { stroke: var(--accent); stroke-dasharray: 100; stroke-linecap: round; transition: stroke-dashoffset var(--dur-3) linear; }
 .eye-rest-text { display: grid; gap: 2px; overflow-wrap: anywhere; }
 .eye-rest-text strong { font-size: 14.5px; }
 .eye-rest-text span { color: var(--muted); font-size: 13px; line-height: 1.4; }
@@ -108,8 +108,8 @@
   background: color-mix(in srgb, var(--raised) 94%, transparent);
   box-shadow: var(--float-shadow);
   backdrop-filter: blur(10px);
-  transition: opacity var(--motion-base) ease;
-  animation: rhythm-capsule-in var(--motion-base) var(--ease-out-soft) both;
+  transition: opacity var(--dur-3) ease;
+  animation: rhythm-capsule-in var(--dur-3) var(--ease-enter) both;
 }
 @keyframes rhythm-capsule-in {
   from { transform: scale(.92); }

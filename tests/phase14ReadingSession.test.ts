@@ -281,7 +281,7 @@ describe('Phase 14 reading statistics stay on this device', () => {
 
     const plain = await createWorkspaceBackup();
     expect(plain.data).not.toHaveProperty('readingStats');
-    expect(plain.appVersion).toBe('0.5.0');
+    expect(plain.appVersion).toBe('0.6.0');
 
     const opted = await createWorkspaceBackup({ includeReadingStats: true });
     expect(opted.data.readingStats).toEqual({ sessions: stored, goal: { kind: 'pages', target: 12 } });

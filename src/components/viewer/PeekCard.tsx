@@ -15,6 +15,7 @@ import {
 } from '../../store/usePeekStore';
 import type { HoverPeek, PeekSubject, PinnedPeek } from '../../store/usePeekStore';
 import type { AnchorRect } from '../../types';
+import { PresenceList } from '../../utils/presence';
 import './peek.css';
 
 const HEADER_HEIGHT = 40;
@@ -363,8 +364,11 @@ export default function PeekCards({ opened, windowId, hover, pinned, paper, comp
   onJump: (target: DestinationTarget) => void;
 }) {
   return <>
-    {pinned.map((item) => <PinnedCard key={item.id} pinned={item} opened={opened} paper={paper} onJump={onJump} />)}
-    {hover && <HoverCard key={hover.id} hover={hover} opened={opened} windowId={windowId} paper={paper}
-      compact={compact} onJump={onJump} />}
+    <PresenceList items={pinned} getKey={(item) => item.id}>
+      {(item) => <PinnedCard pinned={item} opened={opened} paper={paper} onJump={onJump} />}
+    </PresenceList>
+    <PresenceList items={hover ? [hover] : []} getKey={(item) => item.id}>
+      {(item) => <HoverCard hover={item} opened={opened} windowId={windowId} paper={paper} compact={compact} onJump={onJump} />}
+    </PresenceList>
   </>;
 }

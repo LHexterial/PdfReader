@@ -1,7 +1,8 @@
 import { prefersReducedMotion } from './motion';
+import { DURATION, EASING } from './motionTokens';
 
-/** Duration of the flight, matching the --motion-slow token. */
-export const FLY_DURATION_MS = 320;
+/** Duration of the flight, matching the --dur-4 token. */
+export const FLY_DURATION_MS = DURATION[4];
 const BEZIER_STEPS = 12;
 const TARGET_SELECTOR = '#inspector-tab-vocab, [data-vocab-target]';
 
@@ -32,7 +33,7 @@ export function bumpTarget(target: Element) {
   if (!isDelightsEnabled() || prefersReducedMotion() || typeof target.animate !== 'function') return;
   target.animate([
     { transform: 'scale(1)' }, { transform: 'scale(1.18)' }, { transform: 'scale(1)' },
-  ], { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  ], { duration: DURATION[3], easing: EASING.enter });
 }
 
 export function clearPendingVocabBump() {
@@ -118,7 +119,7 @@ export async function flyToVocab(from: DOMRect, label: string): Promise<void> {
   try {
     const flight = chip.animate(
       buildQuadraticArcKeyframes(dx, dy, lift),
-      { duration: FLY_DURATION_MS, easing: 'cubic-bezier(.2,.8,.2,1)' },
+      { duration: FLY_DURATION_MS, easing: EASING.enter },
     );
     await flight.finished;
   } catch { /* An interrupted flight still ends with the bump. */ } finally {

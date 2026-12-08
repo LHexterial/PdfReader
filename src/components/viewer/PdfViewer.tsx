@@ -1,5 +1,7 @@
 import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { LoaderCircle } from 'lucide-react';
+import { DURATION, EASING } from '../../utils/motionTokens';
+import { openOverlay } from '../../utils/presence';
 import { groupMatches } from '../../core/pdf/search';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
 import {
@@ -37,6 +39,12 @@ import { ReadingLampLayer } from './ReadingLampLayer';
 import type { PageLocator } from './ReadingLampLayer';
 import { ReadingRuler } from './ReadingRuler';
 import { effectiveLampMode, useAmbienceRuntime } from '../../store/ambienceRuntime';
+import { useCleanCopy } from './useCleanCopy';
+import { FIT_COLUMN_EVENT, useColumnView } from './useColumnView';
+import { loadContentBoxes } from '../../core/pdf/contentBox';
+import type { ContentBoxes } from '../../core/pdf/contentBox';
+import { loadPageDrawings, scanPageLayout } from '../../core/pdf/paragraphCache';
+import { useOptionalHistoryActions } from '../../store/useHistoryStore';
 import {
   clearPaneJumping, clearPaneScrolling, clearPaneZooming, isPaneScrolling, isPaneZooming, isSplitResizing,
   markPaneJumping, markPaneScrolling, markPaneZooming, setLiveZoomScale, subscribeScrollActivity, subscribeSplitResizing,
@@ -83,9 +91,9 @@ const RESUME_MARKER_MS = 2400;
 /** Phase 13 spatial jumps: farther than this many pages, a jump flies instead of scrolling. */
 export const FLY_MIN_PAGE_DISTANCE = 2;
 /** Leaving: the pages shrink and dim slightly before the instant scroll. */
-export const FLY_OUT_MS = 100;
+export const FLY_OUT_MS = DURATION[1];
 /** Arriving: the destination grows back to full size. Out + in stays under the 320ms budget. */
-export const FLY_IN_MS = 160;
+export const FLY_IN_MS = DURATION[2];
 const FLY_SCALE = 0.985;
 const FLY_DIM = 0.6;
 /** The "return" capsule at the departure point fades after two minutes unused. */
@@ -105,9 +113,9 @@ function chapterCardDepth(preferences: ReaderPreferences) {
 
 /** Lamp, ruler and fading-gloss settings, flattened so the selector stays shallow-comparable. */
 function focusAmbience(preferences: ReaderPreferences) {
-  const { lamp, ruler, fadingGloss, marginMap, peek, tapZones } = resolveAmbience(preferences);
+  const { lamp, ruler, fadingGloss, marginMap, peek, tapZones, paper } = resolveAmbience(preferences);
   return {
-    tapZones,
+    tapZones, cleanCopy: paper.cleanCopy, columnPaging: paper.columnPaging,
     storedLampMode: lamp.mode, lampDim: lamp.dim, fadingGloss,
     rulerEnabled: ruler.enabled, rulerLines: ruler.lines, rulerTint: ruler.tint,
     marginMapEnabled: marginMap, peekEnabled: peek.enabled, textReferences: peek.enabled && peek.textReferences,
@@ -150,7 +158,7 @@ export const PdfViewer = memo(function PdfViewer({
     deskOpen, id, tabId, activeWindow, navigation, currentPage, savedViewport, visibleMatches, activeMatchIndex,
     paper, fitMode, rotation, viewMode, doublePageCover, zoomStepPercent, scale: preferredScale, chapterCardDepth: cardDepth,
     storedLampMode, lampDim, rulerEnabled, rulerLines, rulerTint, fadingGloss, marginMapEnabled, peekEnabled, textReferences,
-    tapZones,
+    tapZones, cleanCopy, keepFigureColors, columnPaging, trimMargins,
   } = useReaderSelector(({ state }) => {
     const id = windowId ?? state.activeWindowId ?? undefined;
     const leaf = id ? findLeaf(state.windowTree, id) : undefined;
@@ -182,6 +190,8 @@ export const PdfViewer = memo(function PdfViewer({
       viewMode: panePreferences?.viewMode ?? leafView?.viewMode ?? preferences.viewMode,
       doublePageCover: cover,
       chapterCardDepth: chapterCardDepth(preferences),
+      keepFigureColors: preferences.keepFigureColors ?? 'images',
+      trimMargins: Boolean(preferences.trimMargins),
       ...focusAmbience(preferences),
     };
   }, shallowEqual);
@@ -256,6 +266,7 @@ export const PdfViewer = memo(function PdfViewer({
   const coverPage = viewMode === 'double' && Boolean(doublePageCover);
   const root = useRef<HTMLDivElement>(null);
   const stack = useRef<HTMLDivElement>(null);
+  useCleanCopy({ root, doc: opened.pdfDoc, docInstance: opened.instance, enabled: cleanCopy });
   const slots = useRef<HTMLElement[]>([]);
   const [view, setView] = useState({ width: 0, height: 0, topInset: 0, dpr: window.devicePixelRatio || 1 });
   const [canvasPages, setCanvasPages] = useState(() => new Set([currentPage]));
@@ -309,13 +320,30 @@ export const PdfViewer = memo(function PdfViewer({
   const matches = useMemo(() => groupMatches(visibleMatches), [visibleMatches]);
   const activeMatch = visibleMatches[activeMatchIndex];
   const rows = useMemo(() => buildPageRows(opened.pages, viewMode, coverPage), [opened.pages, viewMode, coverPage]);
+  // Phase 15 · trim margins: fit the sampled text block instead of the whole sheet, once it is known.
+  const [contentBox, setContentBox] = useState<{ doc: OpenDocument['pdfDoc']; boxes?: ContentBoxes }>();
+  useEffect(() => {
+    if (!trimMargins) return;
+    let live = true;
+    const { pdfDoc: doc, instance } = opened;
+    void loadContentBoxes(doc, async (pageNumber) => ({
+      layout: await scanPageLayout(doc, instance, pageNumber),
+      drawings: await loadPageDrawings(doc, instance, pageNumber, { idle: true }),
+    })).then((boxes) => {
+      if (live) setContentBox({ doc, boxes });
+    });
+    return () => {
+      live = false;
+    };
+  }, [trimMargins, opened]);
+  const fitBox = trimMargins && fitMode !== 'manual' && contentBox?.doc === opened.pdfDoc ? contentBox.boxes?.all : undefined;
   const scale = useMemo(() => fitMode === 'manual'
     ? preferredScale
     : fitScale(opened.pages, {
       width: view.width - stageInset * 2,
       height: view.height - stageInset * 2,
-    }, fitMode, viewMode, rotation, pageGap, coverPage), [
-    fitMode, preferredScale, opened.pages, view.width, view.height, viewMode, rotation, coverPage, stageInset, pageGap,
+    }, fitMode, viewMode, rotation, pageGap, coverPage, fitBox), [
+    fitMode, preferredScale, opened.pages, view.width, view.height, viewMode, rotation, coverPage, stageInset, pageGap, fitBox,
   ]);
   const baseLayout = useMemo(() => buildBaseLayout(rows, rotation), [rows, rotation]);
 
@@ -456,12 +484,44 @@ export const PdfViewer = memo(function PdfViewer({
     const offset = forward ? -6 : 6;
     stack.current?.animate?.([
       { transform: 'translateY(0)' }, { transform: `translateY(${offset}px)` }, { transform: 'translateY(0)' },
-    ], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+    ], { duration: DURATION[3], easing: EASING.enter });
   }, []);
+  const history = useOptionalHistoryActions();
+  /** A zoom anchor that keeps the page point under (x, y) at (x, y). */
+  const anchorAt = (x: number, y: number) => {
+    const point = getZoomAnchor(x, y);
+    return point && { ...point, clientX: x, clientY: y };
+  };
+  const columnView = useColumnView({
+    root, slots, doc: opened.pdfDoc, docInstance: opened.instance, pages: opened.pages, rotation, scale, fitMode,
+    paging: columnPaging,
+    readingPage: () => reportedPage.current,
+    applyZoom: (patch, point) => {
+      zoomAnchor.current = point;
+      preferencesChanged(patch);
+    },
+    scrollTo: (left, top, behavior) => {
+      beginProgrammaticScroll(behavior);
+      root.current?.scrollTo({ left, top, behavior });
+    },
+    bounce: (forward) => bounceAtBoundary(forward),
+    onStructureChange: (page) => {
+      history?.showToast({ key: 'columnView.ended' });
+      goToPage(page, undefined, undefined, true, id);
+    },
+  });
+  useEffect(() => {
+    const node = root.current;
+    if (!node) return;
+    const toggle = () => columnView.toggle(anchorAt);
+    node.addEventListener(FIT_COLUMN_EVENT, toggle);
+    return () => node.removeEventListener(FIT_COLUMN_EVENT, toggle);
+  });
   const turnByZone = useEffectEvent((side: TapZoneSide) => {
     const node = root.current;
     if (!node) return;
     const forward = side === 'next';
+    if (columnView.step(forward)) return;
     const maxScroll = node.scrollHeight - node.clientHeight;
     if (tapZones === 'page') {
       const target = currentPage + (forward ? 1 : -1);
@@ -479,12 +539,16 @@ export const PdfViewer = memo(function PdfViewer({
   });
   useTouchGestures({
     root, stack, enabled: compactTouchUi, scale, fitMode, onZoom: gestureZoom, onImmersiveTap,
+    onDoubleTap: (where) => {
+      const hit = document.elementFromPoint?.(where.x, where.y)?.closest('.pdf-page');
+      return columnView.doubleTap(hit ? anchorAt(where.x, where.y) : null);
+    },
     onZoneTap: tapZones !== 'off' ? turnByZone : undefined,
     canTap: () => {
       const selection = window.getSelection();
       const { activeTool, activePopover } = annotations.getSnapshot();
       return (!selection || selection.isCollapsed) && !translations?.getSnapshot().popoverOpen
-        && activeTool === 'select' && !activePopover && !document.querySelector('.peek-card');
+        && activeTool === 'select' && !activePopover && !openOverlay('.peek-card');
     },
   });
 
@@ -793,7 +857,7 @@ export const PdfViewer = memo(function PdfViewer({
     stackNode.style.transformOrigin = centre();
     const leaving = stackNode.animate(
       [{ transform: 'scale(1)', opacity: 1 }, { transform: `scale(${FLY_SCALE})`, opacity: FLY_DIM }],
-      { duration: FLY_OUT_MS, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' },
+      { duration: FLY_OUT_MS, easing: EASING.exit, fill: 'forwards' },
     );
     const current: Flight = { phase: 'out', stackNode, animation: leaving };
     current.timer = window.setTimeout(() => {
@@ -804,7 +868,7 @@ export const PdfViewer = memo(function PdfViewer({
       stackNode.style.transformOrigin = centre();
       const arriving = stackNode.animate(
         [{ transform: `scale(${FLY_SCALE})`, opacity: FLY_DIM }, { transform: 'scale(1)', opacity: 1 }],
-        { duration: FLY_IN_MS, easing: 'cubic-bezier(.2,.8,.2,1)' },
+        { duration: FLY_IN_MS, easing: EASING.enter },
       );
       leaving.cancel();
       current.animation = arriving;
@@ -1244,7 +1308,7 @@ export const PdfViewer = memo(function PdfViewer({
   useAutoScroll(root, {
     paneId: paneScrollKey, playing: autoScrollRunning,
     isBlocked: () => Boolean(annotations.getSnapshot().activePopover || translations?.getSnapshot().popoverOpen
-      || document.querySelector('dialog[open], .peek-card, .session-end-card, .eye-rest-card')),
+      || openOverlay('dialog[open], .peek-card, .session-end-card, .eye-rest-card')),
   });
 
   const focusPaneRef = useRef(focusPane);
@@ -1286,15 +1350,30 @@ export const PdfViewer = memo(function PdfViewer({
           resumeMarkerKey={resumeMarker?.page === number ? resumeMarker.key : undefined}
           fadingGloss={fadingGloss}
           textReferences={textReferences}
+          figureColors={paper === 'night' ? keepFigureColors : 'off'}
         />;
       })}
     </div>
   )), [rows, opened.pdfDoc, opened.instance, opened.docMeta.id, opened.docMeta.pdfAnnotationsSuppressed, scale, rotation, dpr,
     hasViewport, pending, canvasPages, visiblePages, t, paneScrollKey, getRenderPriority, matches, activeMatch,
-    onMatchReady, navigation, pageGap, resumeMarker, fadingGloss, textReferences]);
+    onMatchReady, navigation, pageGap, resumeMarker, fadingGloss, textReferences, paper, keepFigureColors]);
 
   // Lamp and ruler belong to the active window only; inactive panes are shaded by CSS instead.
   const focusLayers = activeWindow && hasViewport && !pending && !blocking && !deskOpen;
+
+  // Trimmed fits are wider than the screen: centre the text block, not the sheet. Single-page rows only.
+  useLayoutEffect(() => {
+    const node = root.current;
+    const pageNumber = reportedPage.current;
+    const element = slots.current[pageNumber - 1];
+    const geometry = opened.pages[pageNumber - 1];
+    if (!node || !fitBox || !element || !geometry || viewMode === 'double' || columnView.view) return;
+    const box = denormalizeRect(fitBox, geometry.rotation + rotation);
+    const frame = node.getBoundingClientRect();
+    const page = element.getBoundingClientRect();
+    const left = page.left - frame.left + node.scrollLeft + (box.x + box.width / 2) * page.width - node.clientWidth / 2;
+    if (Math.abs(node.scrollLeft - left) > 1) node.scrollLeft = Math.max(0, left);
+  }, [fitBox, scale, rotation, view.width, viewMode, opened.pages, columnView.view]);
 
   return (
     <main
@@ -1310,6 +1389,7 @@ export const PdfViewer = memo(function PdfViewer({
         ? t(onImmersiveTap ? 'mobile.readerGestures' : 'mobile.zoomGestures') : undefined}
       data-touch={compactTouchUi || undefined}
       data-paper={paper}
+      data-column-view={columnView.view ? 'on' : undefined}
     >
       <ChapterCard outline={opened.outline} numPages={pageCount} currentPage={currentPage}
         navigationSequence={navigation.sequence} instance={opened.instance} depth={cardDepth} />

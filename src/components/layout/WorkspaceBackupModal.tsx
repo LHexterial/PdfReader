@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DatabaseBackup, Download, TriangleAlert, Upload, X } from 'lucide-react';
 import {
   createWorkspaceBackup, getWorkspaceStats, parseWorkspaceBackup, restoreWorkspaceBackup,
@@ -10,6 +10,7 @@ import type { BackupImportMode, SyncResult, SyncSettings, WorkspaceBackupV1 } fr
 import { shareOrDownloadFile } from '../../utils/download';
 import { IconButton, onDialogBackdropClick } from './controls';
 import { WorkspaceCloudSync } from './WorkspaceCloudSync';
+import { useModalDialog } from '../../utils/presence';
 
 const tabs = ['cloud', 'local'] as const;
 
@@ -38,11 +39,7 @@ export function WorkspaceBackupModal({
   const [importError, setImportError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  useLayoutEffect(() => {
-    const node = dialog.current!;
-    node.showModal();
-    return () => node.close();
-  }, []);
+  useModalDialog(dialog);
 
   useEffect(() => {
     if (tab !== 'local' || syncing) return;

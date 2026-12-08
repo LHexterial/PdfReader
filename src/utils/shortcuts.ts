@@ -10,7 +10,7 @@ type Command = 'open' | 'search' | 'previous' | 'next' | 'zoom-in' | 'zoom-out'
   | 'prev-tab' | 'next-tab' | 'window-prefix' | 'split-vertical' | 'split-horizontal'
   | 'window-left' | 'window-down' | 'window-up' | 'window-right' | 'window-next' | 'window-prev'
   | 'window-close' | 'window-only' | 'window-equalize' | 'toggle-lamp' | 'toggle-ruler'
-  | 'toggle-auto-scroll' | 'auto-scroll-space';
+  | 'toggle-auto-scroll' | 'auto-scroll-space' | 'fit-column';
 
 export type ReaderShortcut =
   | { command: Command }
@@ -113,6 +113,7 @@ export function getReaderShortcut(event: KeyboardEvent, windowPrefix = false): R
     if (key === 'f') return { command: 'toggle-focus-mode' };
     if (key === 'l') return { command: 'toggle-ruler' };
     if (key === 'a') return { command: 'toggle-auto-scroll' };
+    if (key === 'w') return { command: 'fit-column' };
     return;
   }
   // Space pauses / resumes auto-scroll; the handler lets it through to the browser when auto-scroll is off.

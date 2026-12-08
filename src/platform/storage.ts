@@ -15,7 +15,7 @@ export interface StorageAdapter {
   ): Promise<void>;
   updateDocumentMeta(
     id: string,
-    patch: Partial<Pick<PdfDocumentMeta, 'importedPdfAnnotIds' | 'pdfAnnotationsSuppressed'>>,
+    patch: Partial<Pick<PdfDocumentMeta, 'importedPdfAnnotIds' | 'pdfAnnotationsSuppressed' | 'inferredOutline'>>,
   ): Promise<PdfDocumentMeta | undefined>;
   mergeDocuments(metas: readonly PdfDocumentMeta[]): Promise<number>;
   replaceDocuments(metas: readonly PdfDocumentMeta[]): Promise<number>;

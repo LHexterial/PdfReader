@@ -39,6 +39,7 @@ import { countLeaves } from './store/windowTree';
 import type { SyncSettings } from './types';
 import { getActiveReader } from './utils/readerDom';
 import { getReaderShortcut } from './utils/shortcuts';
+import { Presence, useModalDialog } from './utils/presence';
 
 const themeColors = { light: '#f4f3ef', sepia: '#eae2d0', dark: '#141517' };
 
@@ -596,32 +597,32 @@ function Workspace() {
         </Suspense>
       </>}
       {readerOpen && compactTouchUi && ambience.edgeDimmer && <TouchDimmer enabled />}
-      {readerOpen && autoScrollActive && <Suspense fallback={null}>
+      <Presence show={readerOpen && autoScrollActive}><Suspense fallback={null}>
         <AutoScrollControl scale={effectiveScale} activeWindowId={activeWindowId} />
-      </Suspense>}
-      {endCard && <Suspense fallback={null}>
+      </Suspense></Presence>
+      <Presence show={Boolean(endCard)}>{endCard && <Suspense fallback={null}>
         <SessionEndCard key={endCard.id} session={endCard} theme={preferences.theme}
           onOpenWord={hasWorkspace ? openWordFromSession : undefined} />
-      </Suspense>}
-      {readerOpen && eyeRest && !endCard && <Suspense fallback={null}>
+      </Suspense>}</Presence>
+      <Presence show={Boolean(readerOpen && eyeRest && !endCard)}>{eyeRest && <Suspense fallback={null}>
         <EyeRestCard key={eyeRest.key} />
-      </Suspense>}
+      </Suspense>}</Presence>
       <TranslationSettings />
       <LaunchSync readerReady={preferencesReady} runSync={runSync} />
-      {backupOpen && <Suspense fallback={null}>
+      <Presence show={backupOpen}><Suspense fallback={null}>
         <WorkspaceBackupModal
           onClose={() => setBackupOpen(false)}
           onRestored={refreshWorkspace}
           onSync={runSync}
           syncing={syncCount > 0}
         />
-      </Suspense>}
-      {ambiencePanelOpen && <Suspense fallback={null}>
+      </Suspense></Presence>
+      <Presence show={ambiencePanelOpen}><Suspense fallback={null}>
         <AmbienceSettingsPanel onClose={() => setAmbiencePanelOpen(false)} />
-      </Suspense>}
-      {shortcutsOpen && <Suspense fallback={null}>
+      </Suspense></Presence>
+      <Presence show={shortcutsOpen}><Suspense fallback={null}>
         <ShortcutsModal onClose={() => setShortcutsOpen(false)} />
-      </Suspense>}
+      </Suspense></Presence>
       {dragging && <div className="drop-overlay" aria-hidden="true">
         <span><Upload /> {t('app.dropToOpen')}</span>
       </div>}
@@ -641,8 +642,8 @@ function Workspace() {
         <div><strong>{t('app.openingPdf')}</strong><span>{loading}</span></div>
         <IconButton label={t('app.cancelOpening')} onClick={cancel}><X /></IconButton>
       </div>}
-      {passwordPrompt && <PasswordDialog name={passwordPrompt.name} incorrect={passwordPrompt.incorrect}
-        submit={submitPassword} cancel={cancel} />}
+      <Presence show={Boolean(passwordPrompt)}>{passwordPrompt && <PasswordDialog name={passwordPrompt.name}
+        incorrect={passwordPrompt.incorrect} submit={submitPassword} cancel={cancel} />}</Presence>
       {windowChord && canUseWindowChord && <div className="window-chord-hint" role="status" aria-live="polite">
         {t('windows.chordHint')}
       </div>}
@@ -673,9 +674,9 @@ function LaunchSync({ readerReady, runSync }: {
 
 function TranslationSettings() {
   const { settingsOpen, settingsReady } = useTranslationState();
-  return settingsOpen && settingsReady ? <Suspense fallback={null}>
+  return <Presence show={settingsOpen && settingsReady}><Suspense fallback={null}>
     <TranslationSettingsModal />
-  </Suspense> : null;
+  </Suspense></Presence>;
 }
 
 function PasswordDialog({ name, incorrect, submit, cancel }: {
@@ -684,11 +685,7 @@ function PasswordDialog({ name, incorrect, submit, cancel }: {
   const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const [value, setValue] = useState('');
-  useLayoutEffect(() => {
-    const node = dialog.current!;
-    node.showModal();
-    return () => node.close();
-  }, []);
+  useModalDialog(dialog);
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     submit(value);

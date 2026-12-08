@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { useI18n } from '../../i18n';
+import { Presence } from '../../utils/presence';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
@@ -215,16 +216,19 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
     viewport?.addEventListener('resize', position);
     viewport?.addEventListener('scroll', position);
     return () => {
-      for (const property of ['left', 'top', 'max-width', 'max-height', 'visibility']) card.style.removeProperty(property);
-      delete card.dataset.placement;
+      // A closing popover keeps its place while it fades out; it only resets to re-anchor while still open.
+      if (store.getSnapshot().popoverOpen) {
+        for (const property of ['left', 'top', 'max-width', 'max-height', 'visibility']) card.style.removeProperty(property);
+        delete card.dataset.placement;
+      }
       observer?.disconnect();
       viewport?.removeEventListener('resize', position);
       viewport?.removeEventListener('scroll', position);
     };
-  }, [anchor, popoverOpen, compactTouchUi]);
+  }, [anchor, popoverOpen, compactTouchUi, store]);
 
-  if (documentId === undefined || !activeSelection || !popoverOpen) return null;
-  return <section className="selection-popover" ref={root} data-sheet={compactTouchUi || undefined}
+  const visible = documentId !== undefined && Boolean(activeSelection) && popoverOpen;
+  return <Presence show={visible}>{visible && activeSelection && <section className="selection-popover" ref={root} data-sheet={compactTouchUi || undefined}
     aria-label={t(compactTouchUi ? 'mobile.selectionAria' : 'translate.selectedAria')}>
     <TranslationActions key={query} query={query} result={result} pending={pending}
       close={() => closeSelection.current()} closeLabel={compactTouchUi ? t('mobile.closeSelection') : undefined}
@@ -233,5 +237,5 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
         result={result} pending={pending} dismiss={() => closeSelection.current()} canOpenInspector={Boolean(onPin)} />} />
     <TranslationCard query={activeSelection.cleanedText} result={result} pending={pending} error={error}
       streamPreview={streamPreview} streamStopped={streamStopped} compact />
-  </section>;
+  </section>}</Presence>;
 }

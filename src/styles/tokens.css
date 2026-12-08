@@ -1,0 +1,170 @@
+/*
+ * Phase 15 · design tokens (colors and icon sizes). Every interface color lives here; tests/phase15MotionTokens.test.ts rejects color
+ * literals anywhere else. Values were moved here unchanged. Phase 16 restyles the app by editing this file.
+ * Annotation colors are content (they are written into exported PDFs) and stay in src/core/pdf/annotationStyles.ts.
+ */
+
+/* Paper and constant colors that do not follow the interface theme, and icon sizes. */
+:root {
+  --icon-xs: 12px;
+  --icon-sm: 14px;
+  --icon-md: 16px;
+  --icon-lg: 20px;
+  --paper-white: #fff;
+  --paper-sepia: #f9f2df;
+  --paper-night: #1a1a1a;
+  --paper-dim: #d8d4ca;
+  --swatch-light: #f9f7f0;
+  --swatch-sepia: #e7d4ad;
+  --swatch-dark: #222429;
+  --swatch-dark-border: #797885;
+  --swatch-border: #766d6150;
+  --warmth-tint: #ff9f43;
+  --dimmer-veil: #000;
+  --hud-ink: #fff;
+  --hud-bg: rgb(20 20 22 / .78);
+  --search-mark: #d99a1e;
+  --ruler-amber: #e09b2d;
+  --skeleton-paper: #fbfaf6;
+  --skeleton-line: rgb(0 0 0 / .045);
+  --skeleton-heading: rgb(0 0 0 / .075);
+}
+
+.app-shell {
+  --desk: #f4f3ef;
+  --surface: #fafaf8;
+  --toolbar: rgb(250 250 248 / 0.92);
+  --paper: #fff;
+  --raised: #fffefa;
+  --line: #e7e5e0;
+  --strong-line: #d9d6ce;
+  --ink: #1c1917;
+  --muted: #66635e;
+  --quiet: #78736d;
+  --hover: #eeede8;
+  --inset: #f0efea;
+  --accent: #4f46e5;
+  --accent-ink: #483cc1;
+  --accent-fill: #eeebfb;
+  --primary: #4f46e5;
+  --primary-hover: #4238d1;
+  --primary-text: #fff;
+  --preview-bg: #eae6f5;
+  --preview-outline: #ded7ee;
+  --preview-grid: rgb(99 79 151 / .075);
+  --selection: rgb(102 83 224 / .27);
+  --pdf-match: rgb(251 214 77 / .40);
+  --pdf-match-active: rgb(250 183 56 / .57);
+  --pdf-match-edge: rgb(163 92 13 / .25);
+  --page-shadow: 0 1px 3px #2c272013, 0 8px 25px #2c272010, 0 0 0 1px #30261d11;
+  --float-shadow: 0 14px 36px #30261c1a, 0 2px 5px #30261c0d;
+  --shadow-inset-highlight: inset 0 1px 0 #ffffff24;
+  --shadow-hairline: 0 1px 2px #0000000a;
+  --shadow-knob: 0 1px 2px #0002;
+  --shadow-marker: 0 1px 4px #0003;
+  --shadow-thumb: 0 1px 4px #0002, 0 0 0 1px #0001;
+  --shadow-welcome-card: 0 3px 12px #221b1506;
+  --shadow-primary-button: 0 2px 3px #201d3918;
+  --shadow-reading-page: 0 6px 24px #2c27200f;
+  --peek-ring: 0 0 0 1px #30261d0d;
+  --page-error-ink: #68636c;
+  --thumb-ink: #9c96a6;
+  --danger: #dc2626;
+  --danger-ink: #b91c1c;
+  --scrim-drawer: rgb(20 21 23 / 0.28);
+  --lamp-shade: 24 20 14;
+  --lamp-pane-shade: 24 20 14;
+  --ruler-ink: #7a756c;
+  /* High-contrast reading markers and ribbons per paper appearance (WCAG AA >= 4.3:1 even composited). */
+  --chapter-rule: #7e776c;
+  --page-mark-accent: #4f46e5;
+  --ribbon-fill: #6b3f96;
+  /* Built-in sample cover illustration on the welcome screen. */
+  --sample-page-border: #aaa0c071;
+  --sample-page-shadow: 0 14px 39px #372a5924, 0 3px 7px #382e5c13;
+  --sample-back-bg: #e2d9ef;
+  --sample-back-rule: #aba0c857;
+  --sample-front-bg: #fefcfa;
+  --sample-front-ink: #242139;
+  --sample-masthead: #51458b;
+  --sample-masthead-rule: #b5a8ce9c;
+  --sample-deck: #575266;
+  --sample-figure-bg: #eee8f5;
+  --sample-figure-rule: #af9ac231;
+  --sample-tile-bg: #fcf9ff;
+  --sample-tile-rule: #9580b66c;
+  --sample-tile-border: #9989bb;
+  --sample-line: #bfb7c3;
+}
+
+.app-shell[data-theme="sepia"] {
+  --desk: #eae2d0;
+  --surface: #f4eddd;
+  --toolbar: rgb(247 240 225 / .93);
+  --raised: #faf3e5;
+  --line: #e1d5bb;
+  --strong-line: #d0c1a3;
+  --ink: #32271d;
+  --muted: #685a49;
+  --quiet: #756653;
+  --hover: #ebe1ca;
+  --inset: #eae0cb;
+  --accent: #805a32;
+  --accent-ink: #75512e;
+  --accent-fill: #ede0c4;
+  --primary: #75512e;
+  --primary-hover: #63401e;
+  --primary-text: #fff9ed;
+  --preview-bg: #e8d8bf;
+  --preview-outline: #dac7a8;
+  --preview-grid: rgb(107 73 39 / .085);
+  --selection: rgb(164 119 61 / .32);
+  --page-shadow: 0 1px 3px #432b1719, 0 8px 25px #432b1716, 0 0 0 1px #62462a18;
+  --chapter-rule: #7c6c57;
+  --sample-front-bg: #fff6df;
+}
+
+.app-shell[data-theme="dark"] {
+  color-scheme: dark;
+  --desk: #141517;
+  --surface: #1d1f23;
+  --toolbar: rgb(29 31 35 / .92);
+  --raised: #23262b;
+  --line: #303237;
+  --strong-line: #41434b;
+  --ink: #f0efed;
+  --muted: #b4b4be;
+  --quiet: #a39faa;
+  --hover: #292b31;
+  --inset: #181a1d;
+  --accent: #a9a3ff;
+  --accent-ink: #c4beff;
+  --accent-fill: #312d49;
+  --primary: #ada6ff;
+  --primary-hover: #c0baff;
+  --primary-text: #211c42;
+  --preview-bg: #25233a;
+  --preview-outline: #39364b;
+  --preview-grid: rgb(171 155 233 / .09);
+  --selection: rgb(156 143 255 / .43);
+  --pdf-match: rgb(245 194 81 / .27);
+  --pdf-match-active: rgb(248 194 69 / .44);
+  --pdf-match-edge: rgb(253 212 107 / .52);
+  --page-shadow: 0 1px 4px #0006, 0 8px 28px #0006, 0 0 0 1px #ffffff1a;
+  --float-shadow: 0 14px 36px #0005, 0 2px 5px #0005;
+  --chapter-rule: #9497a6;
+  --danger-ink: #fca5a5;
+  --scrim-drawer: rgb(0 0 0 / 0.48);
+  --lamp-shade: 0 0 0;
+  --lamp-pane-shade: 0 0 0;
+  --ruler-ink: #c9c4ba;
+  --sample-front-bg: #dfdae9;
+  --sample-back-bg: #aaa0c4;
+}
+
+[data-paper="white"] { --page-mark-accent: #4f46e5; --ribbon-fill: #6b3f96; }
+[data-paper="sepia"] { --page-mark-accent: #7b4c24; --ribbon-fill: #8a4424; }
+[data-paper="dim"] { --page-mark-accent: #4338ca; --ribbon-fill: #5b3a8c; }
+[data-paper="night"] { --page-mark-accent: #b4aeff; --ribbon-fill: #b896e8; }
+[data-paper="night"] { --figure-edge-color: rgb(255 255 255 / .1); }
+[data-paper="night"] { --skeleton-line: rgb(255 255 255 / .06); --skeleton-heading: rgb(255 255 255 / .09); }
