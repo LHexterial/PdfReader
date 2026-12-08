@@ -4,6 +4,7 @@ import { useI18n } from '../../i18n';
 import { useReaderStore } from '../../store/useReaderStore';
 import { useVocabActions } from '../../store/useVocabStore';
 import { consumePendingVocabBump } from '../../utils/flyTo';
+import { GoalRing } from '../reading/GoalRing';
 
 const inspectorTabs = [
   { tab: 'translate', label: 'inspector.tabTranslate', icon: Languages },
@@ -54,6 +55,7 @@ export function MobileBottomBar({ immersive, onToggleImmersive }: {
     <button type="button" aria-label={t('mobile.immerseAtPage', { page: currentPage, total })}
       onClick={onToggleImmersive}>
       <Maximize aria-hidden="true" />{currentPage} / {total}
+      <GoalRing />
     </button>
   </nav>;
 }

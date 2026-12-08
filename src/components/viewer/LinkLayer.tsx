@@ -16,6 +16,7 @@ import type { PeekSubject, PeekTrigger } from '../../store/usePeekStore';
 import { useOptionalReaderSelector, useReaderActions } from '../../store/useReaderStore';
 import { rectStyle } from './overlayPosition';
 import { preloadPeekCard } from './PeekHost';
+import { haptic } from '../../utils/haptics';
 
 /** Finger travel that turns a press into a scroll and cancels the long-press preview. */
 const LONG_PRESS_SLOP_PX = 8;
@@ -134,7 +135,7 @@ export const LinkLayer = memo(function LinkLayer({
           pending.current = undefined;
           suppressClick.current = true;
           open(link, element, 'touch');
-          navigator.vibrate?.(10);
+          haptic('selection', true);
         }, PEEK_LONG_PRESS_MS),
       };
     },

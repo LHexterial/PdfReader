@@ -5,6 +5,7 @@ import { WARMTH_TICK_MS, warmthAt } from '../core/ambience/warmth';
 import { createReadingWakeLock } from '../platform/wakeLock';
 import type { ReaderPreferences } from '../types';
 import { clearPendingVocabBump } from '../utils/flyTo';
+import { setHapticsEnabled } from '../utils/haptics';
 import { prefersReducedMotion, setMotionPreference, subscribeReducedMotion } from '../utils/motion';
 import { effectiveLampMode, useAmbienceRuntime } from './ambienceRuntime';
 import { resolveAmbience } from './readerState';
@@ -15,7 +16,7 @@ export function useAmbienceEffects({ shell, preferences, readerOpen }: {
   readerOpen: boolean;
 }) {
   const ambience = resolveAmbience(preferences);
-  const { motion, delights, keepAwake, warmth, lamp } = ambience;
+  const { motion, delights, keepAwake, warmth, lamp, haptics } = ambience;
   const ambienceRuntime = useAmbienceRuntime();
   const lampMode = effectiveLampMode(lamp.mode, ambienceRuntime);
   const { schedule: warmthSchedule, strength: warmthStrength, startMinutes, endMinutes } = warmth;
@@ -56,6 +57,9 @@ export function useAmbienceEffects({ shell, preferences, readerOpen }: {
     apply();
     return subscribeReducedMotion(apply);
   }, [motion]);
+  useEffect(() => {
+    setHapticsEnabled(haptics);
+  }, [haptics]);
   useEffect(() => {
     document.documentElement.dataset.delights = delights ? 'on' : 'off';
     if (!delights) clearPendingVocabBump();

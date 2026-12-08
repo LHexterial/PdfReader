@@ -3,6 +3,7 @@ import type { AnnotationRecord } from './annotation';
 import type { BookmarkRecord, PdfDocumentMeta, ReaderPreferences } from './pdf';
 import type { TranslationSettings } from './translation';
 import type { VocabEntry } from './vocab';
+import type { ReadingStatsBackup } from './reading';
 
 export type BackupTranslationSettings = Omit<TranslationSettings, 'ai'> & {
   ai: Omit<TranslationSettings['ai'], 'apiKey'> & { apiKey?: string };
@@ -22,6 +23,8 @@ export interface WorkspaceBackupV1 {
     bookmarks?: BookmarkRecord[];
     readerPreferences?: ReaderPreferences;
     translationSettings?: BackupTranslationSettings;
+    /** Device-local reading statistics; only present when the reader opted in. Never part of sync snapshots. */
+    readingStats?: ReadingStatsBackup;
   };
 }
 
@@ -33,4 +36,5 @@ export interface BackupImportSummary {
   vocab: number;
   bookmarks: number;
   settingsApplied: boolean;
+  readingSessions?: number;
 }

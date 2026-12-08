@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import {
   ArrowLeft, ArrowRight, Bookmark, BookImage, BookOpen, BookOpenText, Check, ChevronDown, ChevronLeft, ChevronRight, DatabaseBackup, Ellipsis,
   Columns2, File, FolderOpen, Keyboard, Maximize2, Minus, Moon, MoveHorizontal, PanelLeft, PanelRight, Plus,
-  RotateCw, Rows2, Scan, Search, Settings2, SlidersHorizontal, Square, Sun, X,
+  ChevronsDown, RotateCw, Rows2, Scan, Search, Settings2, SlidersHorizontal, Square, Sun, X,
 } from 'lucide-react';
 import {
   clampScale, clampZoomStepPercent, MAX_SCALE, MAX_ZOOM_STEP_PERCENT, MIN_SCALE, MIN_ZOOM_STEP_PERCENT,
@@ -23,6 +23,8 @@ import { observeHorizontalScroll } from '../../utils/horizontalScroll';
 import { IconButton, Popover } from './controls';
 import { AnnotationTools } from '../annotations/AnnotationTools';
 import { getLiveZoomScale, subscribeLiveZoom } from '../viewer/scrollActivity';
+import { toggleAutoScroll, useAutoScrollActive } from '../viewer/autoScrollState';
+import { GoalRing } from '../reading/GoalRing';
 
 const menuZoomPresets = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4] as const;
 const splitActions = [
@@ -121,6 +123,7 @@ export const TopBar = memo(function TopBar({
     };
   }, shallowEqual);
   const ambience = useMemo(() => resolveAmbience({ ambience: storedAmbience }), [storedAmbience]);
+  const autoScrollActive = useAutoScrollActive();
   const { localeSetting, setLocale, t } = useI18n();
   const translations = useTranslationActions();
   const { compactTouchUi } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
@@ -229,6 +232,9 @@ export const TopBar = memo(function TopBar({
                 }}><BookImage /> {t('topbar.separateCover')}</button>}
                 <button type="button" aria-keyshortcuts="R" title={`${t('topbar.rotateCw')} (R)`}
                   onClick={() => { turn(); dismiss(); }}><RotateCw /> {t('topbar.rotateCw')}</button>
+                <button type="button" aria-pressed={autoScrollActive} aria-keyshortcuts="Shift+A"
+                  title={`${t('autoScroll.label')} (Shift + A)`}
+                  onClick={() => { toggleAutoScroll(); dismiss(); }}><ChevronsDown /> {t('autoScroll.label')}</button>
                 {!compactTouchUi && splitActions.map(({ direction, label, hint, Icon }) =>
                   <button key={direction} type="button" title={`${t(label)} (${hint})`} disabled={splitDisabled}
                     onClick={() => { splitWindow(direction); dismiss(); }}><Icon /> {t(label)}</button>)}
@@ -313,7 +319,7 @@ const TopBarPageNav = memo(function TopBarPageNav({ documentId, count }: { docum
   return <div className="page-navigation">
     <IconButton label={t('topbar.prevPage')} shortcutHint="[" className="page-arrow" disabled={currentPage <= 1}
       onClick={() => goToPage(currentPage - 1, undefined, undefined, true)}><ChevronLeft /></IconButton>
-    <PageNumber current={currentPage} count={count} go={goToPage} />
+    <span className="goal-ring-host"><PageNumber current={currentPage} count={count} go={goToPage} /><GoalRing /></span>
     <IconButton label={t('topbar.nextPage')} shortcutHint="]" className="page-arrow" disabled={currentPage >= count}
       onClick={() => goToPage(currentPage + 1, undefined, undefined, true)}><ChevronRight /></IconButton>
     <IconButton label={t(pageBookmarked ? 'topbar.removeBookmark' : 'topbar.bookmarkPage')}

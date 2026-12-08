@@ -92,6 +92,21 @@ describe('reader shortcut keys', () => {
     expect(key('w', { repeat: true })).toBeUndefined();
   });
 
+  it('toggles auto-scroll with Shift+A and offers Space to pause it, except on buttons or while repeating', () => {
+    expect(key('A', { shiftKey: true })).toEqual({ command: 'toggle-auto-scroll' });
+    expect(key('A', { shiftKey: true, repeat: true })).toBeUndefined();
+    expect(key('A', { shiftKey: true, metaKey: true })).toBeUndefined();
+    expect(key('a')).not.toEqual({ command: 'toggle-auto-scroll' });
+    expect(key(' ')).toEqual({ command: 'auto-scroll-space' });
+    expect(key(' ', { repeat: true })).toBeUndefined();
+    expect(key(' ', { ctrlKey: true })).toBeUndefined();
+    const button = document.body.appendChild(document.createElement('button'));
+    const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true });
+    button.dispatchEvent(event);
+    expect(getReaderShortcut(event)).toBeUndefined();
+    button.remove();
+  });
+
   it('supports shifted question and plus, Ctrl/Command chords, and only repeats navigation and zoom actions', () => {
     expect(key('/', { shiftKey: true })).toEqual({ command: 'shortcuts' });
     expect(key('+', { shiftKey: true, repeat: true })).toEqual({ command: 'zoom-in' });
@@ -219,6 +234,8 @@ describe('Keyboard shortcuts dialog', () => {
     expect(keysFor('Previous match from the search box')).toEqual(['Shift', 'Enter']);
     expect(keysFor('Return focus to the PDF from search')).toEqual(['Esc']);
     expect(keysFor('Toggle focus reading mode')).toEqual(['Shift', 'F']);
+    expect(keysFor('Toggle auto-scroll')).toEqual(['Shift', 'A']);
+    expect(keysFor('Pause or resume auto-scroll')).toHaveLength(1);
     expect(keysFor('Undo')).toEqual(['Ctrl / ⌘', 'Z']);
     expect(keysFor('Redo')).toEqual(['Ctrl / ⌘', 'Shift', 'Z']);
     expect(dialog.getByRole('list', { name: 'Highlight colors by key' })).toHaveTextContent(/1 Amber.*5 Violet/);

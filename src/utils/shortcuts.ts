@@ -9,7 +9,8 @@ type Command = 'open' | 'search' | 'previous' | 'next' | 'zoom-in' | 'zoom-out'
   | 'focus-page-input' | 'rotate-cw' | 'toggle-left-sidebar' | 'toggle-right-inspector'
   | 'prev-tab' | 'next-tab' | 'window-prefix' | 'split-vertical' | 'split-horizontal'
   | 'window-left' | 'window-down' | 'window-up' | 'window-right' | 'window-next' | 'window-prev'
-  | 'window-close' | 'window-only' | 'window-equalize' | 'toggle-lamp' | 'toggle-ruler';
+  | 'window-close' | 'window-only' | 'window-equalize' | 'toggle-lamp' | 'toggle-ruler'
+  | 'toggle-auto-scroll' | 'auto-scroll-space';
 
 export type ReaderShortcut =
   | { command: Command }
@@ -111,7 +112,13 @@ export function getReaderShortcut(event: KeyboardEvent, windowPrefix = false): R
     if (event.repeat) return;
     if (key === 'f') return { command: 'toggle-focus-mode' };
     if (key === 'l') return { command: 'toggle-ruler' };
+    if (key === 'a') return { command: 'toggle-auto-scroll' };
     return;
+  }
+  // Space pauses / resumes auto-scroll; the handler lets it through to the browser when auto-scroll is off.
+  if (key === ' ') {
+    const control = target instanceof Element ? target.closest('button, a[href], summary, [role="button"], [role="slider"], label') : null;
+    return event.repeat || control ? undefined : { command: 'auto-scroll-space' };
   }
   switch (key) {
     case '[': return { command: 'previous' };

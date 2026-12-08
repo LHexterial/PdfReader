@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import type { RefObject } from 'react';
+import { getAutoScroll } from './autoScrollState';
 
 const BUTTONS = 'button, a, [role="button"]';
 const SPACE_CONTROLS = `input, textarea, select, [contenteditable], ${BUTTONS}`;
@@ -25,6 +26,7 @@ export function useHandPan(root: RefObject<HTMLElement | null>, enabled: boolean
 
     function keyDown(event: KeyboardEvent) {
       if (event.code !== 'Space' || event.ctrlKey || event.metaKey || event.altKey
+        || event.defaultPrevented || getAutoScroll().active
         || (event.target instanceof Element && event.target.closest(SPACE_CONTROLS))
         || document.activeElement?.closest(SPACE_CONTROLS) || document.querySelector('dialog[open]')) return;
       event.preventDefault();

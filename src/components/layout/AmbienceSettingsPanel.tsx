@@ -6,7 +6,11 @@ import type { MessageKey } from '../../i18n';
 import { LAMP_DIM_RANGE, resolveAmbience } from '../../store/readerState';
 import { rememberLampMode } from '../../store/ambienceRuntime';
 import { useReaderActions, useReaderSelector } from '../../store/useReaderStore';
-import type { LampMode, ResolvedAmbience, RulerPreferences, WarmthSchedule } from '../../types';
+import type {
+  EyeRestInterval, LampMode, ReadingGoal, ResolvedAmbience, RulerPreferences, TapZoneMode, WarmthSchedule,
+} from '../../types';
+import { GOAL_LIMITS } from '../../core/reading/session';
+import { setReadingGoal, useReadingGoal } from '../../store/useReadingSessionStore';
 import { IconButton, onDialogBackdropClick } from './controls';
 
 const lampModes = [
@@ -24,6 +28,22 @@ const warmthSchedules = [
   { id: 'evening', key: 'ambience.warmth.evening' },
   { id: 'always', key: 'ambience.warmth.always' },
 ] as const satisfies readonly { id: WarmthSchedule; key: MessageKey }[];
+
+const goalKinds = [
+  { id: 'off', key: 'goal.off' },
+  { id: 'minutes', key: 'goal.minutes' },
+  { id: 'pages', key: 'goal.pages' },
+] as const satisfies readonly { id: ReadingGoal['kind']; key: MessageKey }[];
+const goalDefaults = { minutes: 20, pages: 10 } as const;
+const eyeRestIntervals = [0, 20, 30, 45] as const satisfies readonly EyeRestInterval[];
+const tapZoneModes = [
+  { id: 'off', key: 'touch.tapZonesOff' },
+  { id: 'screen', key: 'touch.tapZonesScreen' },
+  { id: 'page', key: 'touch.tapZonesPage' },
+] as const satisfies readonly { id: TapZoneMode; key: MessageKey }[];
+
+/** The Android shell marks the document root; volume-key paging only exists there. */
+const inAndroidShell = () => typeof document !== 'undefined' && document.documentElement.classList.contains('lexipdf-android');
 
 export function minutesToTime(minutes: number) {
   const pad = (value: number) => String(value).padStart(2, '0');
@@ -75,6 +95,18 @@ function Slider({ label, value, min, max, step, disabled, onChange }: {
   </label>;
 }
 
+function GoalTarget({ goal }: { goal: ReadingGoal }) {
+  const { t } = useI18n();
+  if (goal.kind === 'off') return null;
+  const limits = GOAL_LIMITS[goal.kind];
+  return <label className="ambience-slider">
+    <span>{t(goal.kind === 'minutes' ? 'goal.targetMinutes' : 'goal.targetPages')}</span>
+    <input type="range" min={limits.min} max={limits.max} step={goal.kind === 'minutes' ? 5 : 1} value={goal.target}
+      onChange={(event) => setReadingGoal({ ...goal, target: Number(event.currentTarget.value) })} />
+    <output>{goal.target}</output>
+  </label>;
+}
+
 /** Secondary panel for the Phase 12 focus and atmosphere settings, opened from the theme menu. Loaded on demand. */
 export function AmbienceSettingsPanel({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();
@@ -82,7 +114,8 @@ export function AmbienceSettingsPanel({ onClose }: { onClose: () => void }) {
   const { setPreferences } = useReaderActions();
   const stored = useReaderSelector(({ state }) => state.preferences.ambience);
   const ambience = resolveAmbience({ ambience: stored });
-  const { lamp, ruler, warmth, focusPreset, peek } = ambience;
+  const { lamp, ruler, warmth, focusPreset, peek, rhythm } = ambience;
+  const goal = useReadingGoal();
   const change = (patch: Partial<ResolvedAmbience>) => setPreferences({ ambience: { ...ambience, ...patch } });
   useLayoutEffect(() => {
     const node = dialog.current!;
@@ -170,6 +203,43 @@ export function AmbienceSettingsPanel({ onClose }: { onClose: () => void }) {
         {t('ambience.marginMap')}
       </Toggle>
       <p className="ambience-hint">{t('ambience.marginMap.hint')}</p>
+    </section>
+
+    <section className="ambience-group">
+      <h3>{t('ambience.groupRhythm')}</h3>
+      <Segments label={t('goal.label')} value={goal.kind}
+        options={goalKinds.map(({ id, key }) => ({ id, text: t(key) }))}
+        onChange={(kind) => setReadingGoal(kind === 'off' || kind === goal.kind ? { ...goal, kind }
+          : { kind, target: goal.kind === 'off' && goal.target >= GOAL_LIMITS[kind].min && goal.target <= GOAL_LIMITS[kind].max
+            ? goal.target : goalDefaults[kind] })} />
+      <GoalTarget goal={goal} />
+      <p className="ambience-hint">{t('goal.hint')}</p>
+      <Toggle pressed={rhythm.endCard} onClick={() => change({ rhythm: { ...rhythm, endCard: !rhythm.endCard } })}>
+        {t('session.endCardToggle')}
+      </Toggle>
+      <Segments label={t('eyeRest.label')} value={rhythm.eyeRest}
+        options={eyeRestIntervals.map((id) => ({ id, text: id ? t('eyeRest.every', { minutes: id }) : t('eyeRest.off') }))}
+        onChange={(eyeRest) => change({ rhythm: { ...rhythm, eyeRest } })} />
+      <p className="ambience-hint">{t('eyeRest.hint')}</p>
+      <p className="ambience-hint">{t('session.privacyHint')}</p>
+    </section>
+
+    <section className="ambience-group">
+      <h3>{t('ambience.groupTouch')}</h3>
+      <Segments label={t('touch.tapZones')} value={ambience.tapZones}
+        options={tapZoneModes.map(({ id, key }) => ({ id, text: t(key) }))}
+        onChange={(tapZones) => change({ tapZones })} />
+      <p className="ambience-hint">{t('touch.tapZonesHint')}</p>
+      <Toggle pressed={ambience.edgeDimmer} onClick={() => change({ edgeDimmer: !ambience.edgeDimmer })}>
+        {t('touch.edgeDimmer')}
+      </Toggle>
+      <p className="ambience-hint">{t('touch.edgeDimmerHint')}</p>
+      <Toggle pressed={ambience.haptics} onClick={() => change({ haptics: !ambience.haptics })}>
+        {t('touch.haptics')}
+      </Toggle>
+      {inAndroidShell() && <Segments label={t('touch.volumeKeys')} value={ambience.volumeKeys}
+        options={tapZoneModes.map(({ id, key }) => ({ id, text: t(key) }))}
+        onChange={(volumeKeys) => change({ volumeKeys })} />}
     </section>
 
     <section className="ambience-group">

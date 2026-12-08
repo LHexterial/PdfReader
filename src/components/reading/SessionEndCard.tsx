@@ -1,0 +1,90 @@
+import { useEffect, useRef, useState } from 'react';
+import { Check, ImageDown, X } from 'lucide-react';
+import { sessionDate, sessionStats } from '../../core/reading/sessionFormat';
+import { useI18n } from '../../i18n';
+import { dismissSessionEndCard, selectGoalProgress, useReadingRhythm } from '../../store/useReadingSessionStore';
+import type { ReadingSession, ReadingTheme } from '../../types';
+import { shareOrDownloadFile } from '../../utils/download';
+import { IconButton } from '../layout/controls';
+import './reading.css';
+
+const MAX_WORD_CHIPS = 5;
+
+/** A quiet summary of a reading session of five minutes or more. Loaded on demand. */
+export function SessionEndCard({ session, theme, onOpenWord }: {
+  session: ReadingSession;
+  theme: ReadingTheme;
+  /** Opens the word in the vocabulary book; omitted when no document is open to show it in. */
+  onOpenWord?: (word: string) => void;
+}) {
+  const { locale, t } = useI18n();
+  const rhythm = useReadingRhythm();
+  const { goal, progress, reached } = selectGoalProgress(rhythm);
+  const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'shared' | 'failed'>('idle');
+  const card = useRef<HTMLElement>(null);
+  const stats = sessionStats(session, locale, t);
+  const words = session.wordsSaved.slice(0, MAX_WORD_CHIPS);
+  const done = goal.kind === 'minutes' ? Math.floor(progress.seconds / 60) : progress.pages;
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      dismissSessionEndCard();
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => document.removeEventListener('keydown', onKeyDown, true);
+  }, []);
+
+  async function saveImage() {
+    setStatus('saving');
+    try {
+      const { renderSessionImage } = await import('../../core/reading/sessionImage');
+      const blob = await renderSessionImage(session, { theme, locale });
+      const stamp = new Date(session.endedAt).toISOString().slice(0, 10);
+      const result = await shareOrDownloadFile(`lexipdf-reading-${stamp}.png`, blob, 'image/png');
+      setStatus(result === 'cancelled' ? 'idle' : result === 'shared' ? 'shared' : 'saved');
+    } catch {
+      setStatus('failed');
+    }
+  }
+
+  const message = status === 'saving' ? t('session.savingImage') : status === 'saved' ? t('session.imageSaved')
+    : status === 'shared' ? t('session.imageShared') : status === 'failed' ? t('session.imageFailed') : '';
+
+  return <section ref={card} className="session-end-card" aria-labelledby="session-end-title" data-theme-card={theme}>
+    <header>
+      <div>
+        <h2 id="session-end-title">{session.documentName || t('session.untitled')}</h2>
+        <p className="session-end-date">{sessionDate(session, locale)}</p>
+      </div>
+      <IconButton label={t('session.done')} onClick={dismissSessionEndCard}><X /></IconButton>
+    </header>
+    <p className="session-end-stats" role="status" aria-label={t('session.ariaLabel')}>
+      {stats.map((stat, index) => <span key={stat.id}>{index > 0 && <i aria-hidden="true"> · </i>}{stat.text}</span>)}
+    </p>
+    {session.firstHighlightText && <figure className="session-end-quote">
+      <figcaption>{t('session.firstHighlight')}</figcaption>
+      <blockquote>{session.firstHighlightText}</blockquote>
+    </figure>}
+    {words.length > 0 && <div className="session-end-words" role="group" aria-label={t('session.savedWords')}>
+      {words.map((word) => onOpenWord ? <button key={word} type="button" title={t('session.openWord', { word })}
+        aria-label={t('session.openWord', { word })} onClick={() => onOpenWord(word)}>{word}</button>
+        : <span key={word}>{word}</span>)}
+    </div>}
+    {goal.kind !== 'off' && <p className="session-end-goal" data-reached={reached || undefined}>
+      {reached && <Check aria-hidden="true" />}
+      {reached ? t('session.goalReached') : t(goal.kind === 'minutes' ? 'session.goalMinutes' : 'session.goalPages', {
+        done: Math.min(done, goal.target), target: goal.target,
+      })}
+    </p>}
+    <footer>
+      {message && <span className="session-end-message" role="status">{message}</span>}
+      <button type="button" className="button secondary" disabled={status === 'saving'} onClick={() => void saveImage()}>
+        <ImageDown aria-hidden="true" />{t('session.saveImage')}
+      </button>
+      <button type="button" className="button primary" onClick={dismissSessionEndCard}>{t('session.done')}</button>
+    </footer>
+  </section>;
+}

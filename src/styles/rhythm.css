@@ -1,0 +1,78 @@
+/* Phase 14: goal ring, edge dimmer and the eye-rest shade. Cards and the auto-scroll capsule load their own CSS. */
+
+.goal-ring-host { position: relative; display: inline-flex; }
+.goal-ring {
+  position: absolute;
+  inset: -3px;
+  width: calc(100% + 6px);
+  height: calc(100% + 6px);
+  overflow: visible;
+  pointer-events: none;
+}
+.goal-ring rect {
+  x: .75px;
+  y: .75px;
+  width: calc(100% - 1.5px);
+  height: calc(100% - 1.5px);
+  rx: 10px;
+  fill: none;
+  stroke-width: 1.5px;
+}
+.goal-ring-track { stroke: color-mix(in srgb, var(--accent) 12%, transparent); }
+.goal-ring-progress {
+  stroke: color-mix(in srgb, var(--accent) 60%, transparent);
+  stroke-dasharray: 100;
+  stroke-linecap: round;
+  transition: stroke-dashoffset var(--motion-slow) var(--ease-out-soft);
+}
+.goal-ring[data-reached] .goal-ring-progress { stroke: color-mix(in srgb, var(--accent) 60%, transparent); stroke-linecap: butt; }
+.goal-ring-glow {
+  stroke: var(--accent);
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 70%, transparent));
+  opacity: 0;
+  animation: goal-glow calc(var(--motion-slow) * 4) var(--ease-out-soft) both;
+}
+@keyframes goal-glow {
+  30% { opacity: .9; }
+  to { opacity: 0; }
+}
+:root[data-motion="reduced"] .goal-ring-glow { animation-duration: 1ms; }
+:root[data-motion="reduced"] .goal-ring-progress { transition: none; }
+.mobile-bottom-bar .goal-ring { inset: 5px 4px; width: calc(100% - 8px); height: calc(100% - 10px); }
+
+/* The edge-swipe dimmer: an in-app veil, not the system brightness. */
+.touch-dimmer {
+  position: fixed;
+  z-index: 6;
+  inset: 0;
+  background: #000;
+  pointer-events: none;
+  transition: opacity 90ms linear;
+}
+.touch-dimmer-hud {
+  position: fixed;
+  z-index: 22;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  color: #fff;
+  background: rgb(20 20 22 / .78);
+  font-size: 15px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(.96);
+  transition: opacity var(--motion-base) ease, transform var(--motion-base) var(--ease-out-soft);
+}
+.touch-dimmer-hud:empty { padding: 0; }
+.touch-dimmer-hud[data-visible] { opacity: 1; transform: translate(-50%, -50%); }
+.touch-dimmer-hud svg { width: 18px; height: 18px; }
+
+/* The eye-rest reminder dims the reading area a little while it shows. */
+.app-shell .workspace { transition: opacity var(--motion-slow) var(--ease-out-soft); }
+.app-shell[data-eye-rest] .workspace { opacity: .85; }

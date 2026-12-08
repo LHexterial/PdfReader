@@ -20,6 +20,15 @@ LexiPDF is a browser-based PDF reading desk for close reading and vocabulary stu
 - **Jumps you can follow.** Jumps of more than a couple of pages ease out and back in instead of cutting abruptly. A dot on the right edge shows where you came from and where you landed. The spot you left keeps a small **↩ Back** marker for two minutes. **Alt + ←** returns to the exact line, not just the page.
 - **Margin map.** A thin strip on the right edge of the reading pane marks chapters, highlights in their colours, bookmarks and search matches across the whole document, along with the part you are looking at now. Click a mark to go there. On touch screens it only appears while you scroll.
 - Turn these off under **More ambience settings… → Links and navigation**.
+- **Reading rhythm.** Set a daily goal in minutes or pages under **More ambience settings… → Reading rhythm**. A thin ring around the page number fills as you read and glows once when you reach the goal. There are no streaks and nothing to lose. LexiPDF only counts time while you are actually reading: scrolling, tapping or typing in the last 90 seconds.
+  - **Session summary.** When you finish a session of five minutes or more (close the PDF, return to the desk, or step away for 15 minutes), a small card shows how long you read, how many pages and words you covered, and the first passage you highlighted. Tap a word to open it in the vocabulary notebook, or **Save as image** to share a 1080 × 1350 card.
+  - **Eye rest (20-20-20).** Optional, off by default. After 20, 30 or 45 minutes of continuous reading, the reading area dims slightly and a quiet card asks you to look at something 20 feet away for 20 seconds. Any key or tap dismisses it.
+- **Touch and feel** (phones and tablets).
+  - **Tap zones**: tap the left or right 22% of the reading area to go back or forward, by a screen with a little overlap or by a whole page. Off by default. Links, annotations and text selection always win over a tap zone, and a double tap still zooms. At the first or last page the pages bounce gently.
+  - **Edge dimmer**: swipe up or down just inside the right edge of the screen to darken the page below the system minimum brightness.
+  - **Haptics**: short, light vibrations when you save a word, add a bookmark, open the selection menu or reach your goal, on devices that support it.
+- **Auto-scroll** (**Shift + A**, or **View options** (⋯) on a phone): scrolls the page at a steady speed from 10 to 240 pixels per second. **Space** pauses and resumes, **Esc** stops it. It pauses when you touch the page, use the wheel or paging keys, select text, open a dialog or switch away, and stops at the end of the document.
+- **Stays on this device.** Reading sessions, the daily goal, your reading pace, gloss fading counts and the dimmer level are never synced. Workspace backups include reading statistics only if you tick **Include reading statistics**.
 
 ## New in v0.4
 
@@ -120,6 +129,7 @@ Press **?** or use the keyboard button in the top bar for the full reference:
 - **G**: Toggle inline word glosses
 - **L** / **Shift + L**: Toggle the reading lamp / reading ruler
 - **Shift + F**: Toggle focus reading mode
+- **Shift + A**: Toggle auto-scroll; **Space** pauses or resumes it, **Esc** stops it
 - **Enter** / **P** / **Esc** (link preview open): Jump to the target / pin the preview / close it
 - **1–5** (with selection popover open): Apply Amber, Mint, Sky, Rose, or Violet highlight
 - **Esc**: Dismiss active dialog/popover or exit an annotation placement tool

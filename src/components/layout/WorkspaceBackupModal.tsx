@@ -30,6 +30,7 @@ export function WorkspaceBackupModal({
   const [tab, setTab] = useState<typeof tabs[number]>('cloud');
   const [stats, setStats] = useState<WorkspaceStats>();
   const [includeApiKey, setIncludeApiKey] = useState(false);
+  const [includeReadingStats, setIncludeReadingStats] = useState(false);
   const [exportMessage, setExportMessage] = useState('');
   const [preview, setPreview] = useState<WorkspaceBackupV1>();
   const [mode, setMode] = useState<BackupImportMode>('merge');
@@ -57,7 +58,7 @@ export function WorkspaceBackupModal({
     setExportMessage('');
     try {
       await flushProgress();
-      const snapshot = await createWorkspaceBackup({ includeApiKey });
+      const snapshot = await createWorkspaceBackup({ includeApiKey, includeReadingStats });
       const stamp = new Date(snapshot.exportedAt).toISOString().slice(0, 10);
       const result = await shareOrDownloadFile(
         `lexipdf-backup-${stamp}.lexipdf.json`,
@@ -164,6 +165,14 @@ export function WorkspaceBackupModal({
                 type="checkbox"
                 checked={includeApiKey}
                 onChange={(event) => setIncludeApiKey(event.target.checked)}
+              />
+            </label>
+            <label className="translation-setting-toggle">
+              <span>{t('backup.includeReadingStats')}</span>
+              <input
+                type="checkbox"
+                checked={includeReadingStats}
+                onChange={(event) => setIncludeReadingStats(event.target.checked)}
               />
             </label>
             <div className="translation-setting-actions">

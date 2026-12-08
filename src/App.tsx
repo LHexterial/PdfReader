@@ -16,7 +16,12 @@ import { consumeLaunchQueue, registerServiceWorker } from './platform/pwa';
 import type { ServiceWorkerUpdateHandle } from './platform/pwa';
 import { getRenderBudget, isMobileViewport, isNarrowReaderViewport, subscribeRuntimeViewport } from './platform/runtime';
 import { clampSidebarWidth, resolveAmbience } from './store/readerState';
-import { useReadingPace, useReadingPaceTracker } from './store/readingPace';
+import { useReadingPace } from './store/readingPace';
+import {
+  closeEyeRest, dismissSessionEndCard, reloadReadingRhythm, useReadingEndCard, useReadingEyeRest, useReadingSessionTracker,
+} from './store/useReadingSessionStore';
+import { stopAutoScroll, toggleAutoScroll, useAutoScrollActive } from './components/viewer/autoScrollState';
+import { TouchDimmer } from './components/viewer/TouchDimmer';
 import { flattenSections, sectionEntryAt } from './core/pdf/outlineSections';
 import { estimateRemainingSeconds } from './core/reading/pace';
 import {
@@ -57,6 +62,15 @@ const AmbienceSettingsPanel = lazy(() => import('./components/layout/AmbienceSet
   .then(({ AmbienceSettingsPanel }) => ({ default: AmbienceSettingsPanel })));
 const TranslationSettingsModal = lazy(() => import('./components/translation/TranslationSettingsModal')
   .then(({ TranslationSettingsModal }) => ({ default: TranslationSettingsModal })));
+const SessionEndCard = lazy(() => import('./components/reading/SessionEndCard')
+  .then(({ SessionEndCard }) => ({ default: SessionEndCard })));
+const EyeRestCard = lazy(() => import('./components/reading/EyeRestCard')
+  .then(({ EyeRestCard }) => ({ default: EyeRestCard })));
+const AutoScrollControl = lazy(() => import('./components/reading/AutoScrollControl')
+  .then(({ AutoScrollControl }) => ({ default: AutoScrollControl })));
+
+/** Shown once, the first time a touch reader opens a document, while tap zones are still off. */
+const tapZonesHintKey = 'lexipdf-tap-zones-hint';
 
 interface PanelFocusRequest {
   id: 'reader-search-query' | 'focus-search-query' | 'manual-translation';
@@ -95,12 +109,11 @@ const MAX_PROGRESS_TICKS = 60;
 
 function ChromeProgressBar() {
   const { t } = useI18n();
-  const { currentPage, numPages, documentId, activeWindowId, outline, sectionProgress } = useReaderSelector(({ state }) => ({
-    currentPage: state.currentPage, numPages: state.opened?.docMeta.numPages ?? 0, documentId: state.opened?.docMeta.id,
-    activeWindowId: state.activeWindowId,
+  const { currentPage, numPages, outline, sectionProgress } = useReaderSelector(({ state }) => ({
+    currentPage: state.currentPage, numPages: state.opened?.docMeta.numPages ?? 0,
     outline: state.opened?.outline, sectionProgress: resolveAmbience(state.preferences).sectionProgress,
   }), shallowEqual);
-  useReadingPaceTracker(documentId, currentPage, true, activeWindowId);
+  // Page dwell for the pace estimate comes from the reading session tracker (useReadingSessionTracker).
   const pace = useReadingPace();
   const sections = useMemo(() => sectionProgress && outline ? flattenSections(outline, numPages, 0) : [],
     [sectionProgress, outline, numPages]);
@@ -212,6 +225,9 @@ function Workspace() {
   const shell = useRef<HTMLDivElement>(null);
   const { ambience, lampMode } = useAmbienceEffects({ shell, preferences, readerOpen });
   const { lamp, paperTexture, warmth: { schedule: warmthSchedule } } = ambience;
+  const endCard = useReadingEndCard();
+  const eyeRest = useReadingEyeRest();
+  const autoScrollActive = useAutoScrollActive();
   useEffect(() => {
     document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
       ?.setAttribute('content', themeColors[preferences.theme]);
@@ -224,6 +240,36 @@ function Workspace() {
   const vocab = useVocabActions();
   const openedId = opened?.docMeta.id;
   const openedInstance = opened?.instance;
+  const currentPage = useReaderSelector(({ state }) => state.currentPage);
+  const openDocumentIds = useMemo(() => [...new Set(tabs.map(({ documentId }) => documentId))], [tabs]);
+  useReadingSessionTracker({
+    readerOpen: readerOpen && Boolean(opened), documentId: openedId, documentName: opened?.docMeta.name,
+    page: opened ? currentPage : undefined, openDocumentIds, annotations: annotationActions, vocab, rhythm: ambience.rhythm,
+  });
+  useEffect(() => {
+    if (!readerOpen) {
+      stopAutoScroll();
+      closeEyeRest();
+    }
+  }, [readerOpen]);
+  useEffect(() => stopAutoScroll(), [openedInstance]);
+  useEffect(() => {
+    if (!readerOpen || !openedInstance || !compactTouchUi || ambience.tapZones !== 'off') return;
+    try {
+      if (window.localStorage.getItem(tapZonesHintKey)) return;
+      window.localStorage.setItem(tapZonesHintKey, '1');
+    } catch {
+      return;
+    }
+    history.showToast({ key: 'touch.tapZonesTip' });
+  }, [readerOpen, openedInstance, compactTouchUi, ambience.tapZones, history]);
+  const openWordFromSession = useCallback((word: string) => {
+    const entry = vocab.getSnapshot().entries.find(({ normalized }) => normalized === word);
+    dismissSessionEndCard();
+    if (deskOpen) readerActions.closeDesk();
+    setRightTab('vocab', true);
+    if (entry) vocab.focus(entry.id);
+  }, [vocab, deskOpen, readerActions, setRightTab]);
   const previousDocumentIds = useRef(new Set<string>());
   useEffect(() => {
     history.setActiveDocument(openedId);
@@ -382,6 +428,7 @@ function Workspace() {
       bookmarkActions.reload(),
       vocab.reload(),
       translations.reload(),
+      source === 'backup' ? reloadReadingRhythm() : undefined,
     ]);
   }, [annotationActions, bookmarkActions, history, reloadFromStorage, translations, vocab]);
 
@@ -418,7 +465,7 @@ function Workspace() {
     readerActions, annotationActions, bookmarkActions, history, translations, vocab, t,
     opened, preferences, tabs, activeTabId, activeWindowId, deskOpen, focused, immersive,
     canUseWindowChord, shortcutsOpen, openPicker, openSearch, openShortcuts, setShortcutsOpen,
-    setImmersiveChrome, setFocusSearch, toggleFocusMode, toggleLamp, toggleRuler,
+    setImmersiveChrome, setFocusSearch, toggleFocusMode, toggleLamp, toggleRuler, toggleAutoScroll,
   });
 
   const isFileDrag = (event: DragEvent) => event.dataTransfer.types.includes('Files');
@@ -443,7 +490,10 @@ function Workspace() {
       data-lamp={readerOpen && lampMode !== 'off' ? lampMode : undefined}
       data-warmth={warmthSchedule !== 'off' || undefined}
       data-paper-texture={paperTexture && !compactTouchUi || undefined}
-      data-mobile-reader={mobileReader || undefined} data-immersive={immersive || undefined} onDrop={handleDrop}
+      data-mobile-reader={mobileReader || undefined} data-immersive={immersive || undefined}
+      data-reader-open={readerOpen ? 'true' : 'false'} data-volume-keys={ambience.volumeKeys}
+      data-auto-scroll={autoScrollActive ? 'on' : 'off'}
+      data-eye-rest={readerOpen && eyeRest ? 'true' : undefined} onDrop={handleDrop}
       onDragEnter={(event) => {
         if (!isFileDrag(event)) return;
         event.preventDefault();
@@ -545,6 +595,17 @@ function Workspace() {
           <AnnotationPopover documentId={readerOpen ? openedId : undefined} layout={popoverLayout} focusMode={focused} />
         </Suspense>
       </>}
+      {readerOpen && compactTouchUi && ambience.edgeDimmer && <TouchDimmer enabled />}
+      {readerOpen && autoScrollActive && <Suspense fallback={null}>
+        <AutoScrollControl scale={effectiveScale} activeWindowId={activeWindowId} />
+      </Suspense>}
+      {endCard && <Suspense fallback={null}>
+        <SessionEndCard key={endCard.id} session={endCard} theme={preferences.theme}
+          onOpenWord={hasWorkspace ? openWordFromSession : undefined} />
+      </Suspense>}
+      {readerOpen && eyeRest && !endCard && <Suspense fallback={null}>
+        <EyeRestCard key={eyeRest.key} />
+      </Suspense>}
       <TranslationSettings />
       <LaunchSync readerReady={preferencesReady} runSync={runSync} />
       {backupOpen && <Suspense fallback={null}>

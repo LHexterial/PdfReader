@@ -12,6 +12,7 @@ import { getReaderShortcut } from '../src/utils/shortcuts';
 afterEach(() => {
   delete window.launchQueue;
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('Phase 6 PWA registration & File Handling API', () => {
@@ -44,6 +45,7 @@ describe('Phase 6 PWA registration & File Handling API', () => {
         'pdf.worker', 'pdf.renderer', 'pdfInteropWorker', 'exportPdf', 'importPdfAnnotations', 'katex', 'syncEngine',
         'samplePdf', 'WorkspaceBackupModal', 'TranslationSettingsModal', 'ShortcutsModal',
         'coreLexicon', 'LeftSidebar', 'RightInspector', 'SelectionPopover', 'AnnotationPopover', 'FocusSearchBar',
+        'SessionEndCard-', 'sessionImage-', 'EyeRestCard-', 'AutoScrollControl-', 'reading-',
       ]) {
         expect(assets.some((asset) => asset.startsWith(prefix))).toBe(true);
         expect(coreAssets.some((asset) => asset.startsWith(`./assets/${prefix}`))).toBe(false);
@@ -83,6 +85,42 @@ describe('Phase 6 PWA registration & File Handling API', () => {
     handle.applyUpdate();
     expect(postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
     dispose();
+  });
+
+  it.each([
+    { name: 'an initial claim followed by an update', priorController: null },
+    { name: 'an update with an existing controller', priorController: {} },
+  ])('reloads exactly once for $name', ({ priorController }) => {
+    const reload = vi.fn();
+    const serviceWorker = Object.assign(new EventTarget(), {
+      controller: priorController,
+      register: vi.fn(async () => ({
+        waiting: null,
+        installing: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    });
+    vi.stubGlobal('window', { location: { reload } });
+    vi.stubGlobal('navigator', { serviceWorker });
+    const dispose = registerServiceWorker(vi.fn(), { enabled: true });
+    const changeController = () => {
+      serviceWorker.controller = {};
+      serviceWorker.dispatchEvent(new Event('controllerchange'));
+    };
+
+    try {
+      if (!priorController) {
+        changeController();
+        expect(reload).not.toHaveBeenCalled();
+      }
+      changeController();
+      expect(reload).toHaveBeenCalledTimes(1);
+      changeController();
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      dispose();
+    }
   });
 
   it('consumes OS file handles from window.launchQueue', async () => {

@@ -33,6 +33,8 @@ const sections: readonly {
       { labelKey: 'shortcuts.focusMode', keys: ['Shift', 'F'] },
       { labelKey: 'shortcuts.toggleLamp', keys: ['L'] },
       { labelKey: 'shortcuts.toggleRuler', keys: ['Shift', 'L'] },
+      { labelKey: 'shortcuts.autoScroll', keys: ['Shift', 'A'] },
+      { labelKey: 'shortcuts.autoScrollPause', keys: ['Space'] },
       { labelKey: 'shortcuts.switchTab', keys: ['Alt', '1–9'] },
       { labelKey: 'shortcuts.cycleTabs', keys: ['Alt', '[ / ]'] },
       { labelKey: 'shortcuts.toggleShortcuts', keys: ['?'] },

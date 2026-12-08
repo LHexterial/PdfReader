@@ -8,6 +8,7 @@ import { createExternalState } from './externalState';
 import { createId } from '../utils/id';
 import { useOptionalHistoryActions } from './useHistoryStore';
 import type { HistoryActions } from './useHistoryStore';
+import { haptic } from '../utils/haptics';
 
 const glossKey = 'lexipdf-inline-gloss';
 
@@ -118,7 +119,9 @@ export function createVocabStore(history?: HistoryActions) {
     isSaved(word: string) {
       return normalizedWords.has(normalizeVocabWord(word));
     },
-    save: (entry: NewWord) => write(async () => { await save(entry); }),
+    save: (entry: NewWord) => write(async () => {
+      if (await save(entry)) haptic('light');
+    }),
     update(entry: VocabEntry, change: VocabChange) {
       const recordHistory = history?.captureRecord(history.getSnapshot().activeDocumentId ?? entry.documentId);
       return write(async () => {

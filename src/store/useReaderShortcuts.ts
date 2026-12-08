@@ -5,6 +5,7 @@ import type { ReaderPreferences, Rotation } from '../types';
 import { getSelectionReader } from '../utils/readerDom';
 import { pdfSelectionSignature, readPdfSelection } from '../utils/selection';
 import { getReaderShortcut, isWindowChordModifier } from '../utils/shortcuts';
+import { getAutoScroll, stopAutoScroll, toggleAutoScrollPlaying } from '../components/viewer/autoScrollState';
 import type { OpenDocument, ReaderTab } from './readerState';
 import type { useAnnotationActions } from './useAnnotationStore';
 import type { useBookmarkActions } from './useBookmarkStore';
@@ -43,13 +44,14 @@ interface ReaderShortcutOptions {
   toggleFocusMode: () => void;
   toggleLamp: () => void;
   toggleRuler: () => void;
+  toggleAutoScroll: () => void;
 }
 
 export function useReaderShortcuts({
   readerActions, annotationActions, bookmarkActions, history, translations, vocab, t,
   opened, preferences, tabs, activeTabId, activeWindowId, deskOpen, focused, immersive,
   canUseWindowChord, shortcutsOpen, openPicker, openSearch, openShortcuts, setShortcutsOpen,
-  setImmersiveChrome, setFocusSearch, toggleFocusMode, toggleLamp, toggleRuler,
+  setImmersiveChrome, setFocusSearch, toggleFocusMode, toggleLamp, toggleRuler, toggleAutoScroll,
 }: ReaderShortcutOptions) {
   const {
     splitWindow, focusWindowDirection, cycleWindow, closeWindow, onlyWindow, equalizeSplits,
@@ -126,6 +128,13 @@ export function useReaderShortcuts({
       return;
     }
     if (!opened || deskOpen) return;
+    if (command === 'auto-scroll-space') {
+      // With auto-scroll off, useHandPan handles Space + drag.
+      if (!getAutoScroll().active) return;
+      toggleAutoScrollPlaying();
+      event.preventDefault();
+      return;
+    }
     const currentState = getReaderState();
     const { currentPage, effectiveScale, searchQuery } = currentState;
     if (command === 'highlight') {
@@ -156,7 +165,9 @@ export function useReaderShortcuts({
       }).finally(() => { quickHighlightPending.current = false; });
     } else if (command === 'escape') {
       const { activeTool, activePopover } = annotationActions.getSnapshot();
-      if (activeTool !== 'select') {
+      // After overlay handlers, Escape stops auto-scroll before clearing reader tools.
+      if (getAutoScroll().active) stopAutoScroll();
+      else if (activeTool !== 'select') {
         annotationActions.setTool('select');
         translations.dismissPopover();
       } else if (activePopover) annotationActions.closePopover();
@@ -209,6 +220,8 @@ export function useReaderShortcuts({
       toggleLamp();
     } else if (command === 'toggle-ruler') {
       toggleRuler();
+    } else if (command === 'toggle-auto-scroll') {
+      toggleAutoScroll();
     } else if (command === 'fit-width' || command === 'fit-page') {
       setPreferences({ fitMode: command });
     } else {

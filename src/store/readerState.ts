@@ -76,6 +76,11 @@ export const DEFAULT_AMBIENCE: ResolvedAmbience = {
   focusPreset: { lamp: true },
   marginMap: true,
   peek: { enabled: true, textReferences: true },
+  rhythm: { endCard: true, eyeRest: 0 },
+  tapZones: 'off',
+  edgeDimmer: true,
+  haptics: true,
+  volumeKeys: 'off',
 };
 
 function isRecord(raw: unknown): raw is Record<string, unknown> {
@@ -107,13 +112,15 @@ export function sanitizeAmbience(raw: unknown): ResolvedAmbience | undefined {
   const defaults = DEFAULT_AMBIENCE;
   const motion = oneOf(value.motion, ['system', 'reduced', 'full'] as const, defaults.motion);
   const depth = oneOf(value.chapterCardDepth, [0, 1, 2] as const, defaults.chapterCardDepth);
-  const flag = (key: 'delights' | 'keepAwake' | 'sectionProgress' | 'paperTexture' | 'fadingGloss') =>
+  const flag = (key: 'delights' | 'keepAwake' | 'sectionProgress' | 'paperTexture' | 'fadingGloss' | 'edgeDimmer' | 'haptics') =>
     booleanOr(value[key], defaults[key]);
   const lamp = isRecord(value.lamp) ? value.lamp : {};
   const ruler = isRecord(value.ruler) ? value.ruler : {};
   const warmth = isRecord(value.warmth) ? value.warmth : {};
   const preset = isRecord(value.focusPreset) ? value.focusPreset : {};
   const peek = isRecord(value.peek) ? value.peek : {};
+  const rhythm = isRecord(value.rhythm) ? value.rhythm : {};
+  const tapModes = ['off', 'screen', 'page'] as const;
   return {
     motion,
     delights: flag('delights'),
@@ -145,6 +152,14 @@ export function sanitizeAmbience(raw: unknown): ResolvedAmbience | undefined {
       enabled: booleanOr(peek.enabled, defaults.peek.enabled),
       textReferences: booleanOr(peek.textReferences, defaults.peek.textReferences),
     },
+    rhythm: {
+      endCard: booleanOr(rhythm.endCard, defaults.rhythm.endCard),
+      eyeRest: oneOf(rhythm.eyeRest, [0, 20, 30, 45] as const, defaults.rhythm.eyeRest),
+    },
+    tapZones: oneOf(value.tapZones, tapModes, defaults.tapZones),
+    edgeDimmer: flag('edgeDimmer'),
+    haptics: flag('haptics'),
+    volumeKeys: oneOf(value.volumeKeys, tapModes, defaults.volumeKeys),
   };
 }
 

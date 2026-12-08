@@ -45,7 +45,10 @@ import { createSmoothWheelController } from './smoothWheel';
 import { useHandPan } from './useHandPan';
 import { usePageWarmup } from './usePageWarmup';
 import { useTouchGestures, zoomScrollOffset } from './useTouchGestures';
-import type { GestureZoom } from './useTouchGestures';
+import type { GestureZoom, TapZoneSide } from './useTouchGestures';
+import { useAutoScroll } from './useAutoScroll';
+import { useAutoScrollPlaying } from './autoScrollState';
+import { haptic } from '../../utils/haptics';
 import { buildBaseLayout, buildPageRows, computePageBoxAtScale, computeViewerMetrics, firstIntersectingRow, pageBounds } from './viewerLayout';
 
 export { buildWarmupOrder } from './usePageWarmup';
@@ -102,8 +105,9 @@ function chapterCardDepth(preferences: ReaderPreferences) {
 
 /** Lamp, ruler and fading-gloss settings, flattened so the selector stays shallow-comparable. */
 function focusAmbience(preferences: ReaderPreferences) {
-  const { lamp, ruler, fadingGloss, marginMap, peek } = resolveAmbience(preferences);
+  const { lamp, ruler, fadingGloss, marginMap, peek, tapZones } = resolveAmbience(preferences);
   return {
+    tapZones,
     storedLampMode: lamp.mode, lampDim: lamp.dim, fadingGloss,
     rulerEnabled: ruler.enabled, rulerLines: ruler.lines, rulerTint: ruler.tint,
     marginMapEnabled: marginMap, peekEnabled: peek.enabled, textReferences: peek.enabled && peek.textReferences,
@@ -146,6 +150,7 @@ export const PdfViewer = memo(function PdfViewer({
     deskOpen, id, tabId, activeWindow, navigation, currentPage, savedViewport, visibleMatches, activeMatchIndex,
     paper, fitMode, rotation, viewMode, doublePageCover, zoomStepPercent, scale: preferredScale, chapterCardDepth: cardDepth,
     storedLampMode, lampDim, rulerEnabled, rulerLines, rulerTint, fadingGloss, marginMapEnabled, peekEnabled, textReferences,
+    tapZones,
   } = useReaderSelector(({ state }) => {
     const id = windowId ?? state.activeWindowId ?? undefined;
     const leaf = id ? findLeaf(state.windowTree, id) : undefined;
@@ -444,13 +449,42 @@ export const PdfViewer = memo(function PdfViewer({
   }, [clearProgrammaticTracking]);
 
   useHandPan(root, !deskOpen, releaseTracking);
+  /** At the first or last page a tap-zone turn nudges the pages 6px and back instead. */
+  const bounceAtBoundary = useCallback((forward: boolean) => {
+    haptic('light', true);
+    if (prefersReducedMotion()) return;
+    const offset = forward ? -6 : 6;
+    stack.current?.animate?.([
+      { transform: 'translateY(0)' }, { transform: `translateY(${offset}px)` }, { transform: 'translateY(0)' },
+    ], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+  }, []);
+  const turnByZone = useEffectEvent((side: TapZoneSide) => {
+    const node = root.current;
+    if (!node) return;
+    const forward = side === 'next';
+    const maxScroll = node.scrollHeight - node.clientHeight;
+    if (tapZones === 'page') {
+      const target = currentPage + (forward ? 1 : -1);
+      if (target >= 1 && target <= pageCount) goToPage(target, undefined, undefined, true, id);
+      else if (!forward && node.scrollTop > 1) goToPage(1, undefined, undefined, true, id);
+      else bounceAtBoundary(forward);
+      return;
+    }
+    if (forward ? node.scrollTop >= maxScroll - 1 : node.scrollTop <= 1) {
+      bounceAtBoundary(forward);
+      return;
+    }
+    // One screen less a 10% overlap, so the last lines stay in view as the first lines of the next screen.
+    node.scrollBy({ top: (forward ? 1 : -1) * node.clientHeight * 0.9, behavior: prefersReducedMotion() ? 'instant' : 'smooth' });
+  });
   useTouchGestures({
     root, stack, enabled: compactTouchUi, scale, fitMode, onZoom: gestureZoom, onImmersiveTap,
+    onZoneTap: tapZones !== 'off' ? turnByZone : undefined,
     canTap: () => {
       const selection = window.getSelection();
       const { activeTool, activePopover } = annotations.getSnapshot();
       return (!selection || selection.isCollapsed) && !translations?.getSnapshot().popoverOpen
-        && activeTool === 'select' && !activePopover;
+        && activeTool === 'select' && !activePopover && !document.querySelector('.peek-card');
     },
   });
 
@@ -1201,6 +1235,17 @@ export const PdfViewer = memo(function PdfViewer({
       window.removeEventListener('blur', onBlur);
     };
   }, [clearProgrammaticTracking, releaseTracking]);
+
+  const autoScrollPlaying = useAutoScrollPlaying();
+  const autoScrollRunning = autoScrollPlaying && activeWindow && !deskOpen && hasViewport && !pending && !blocking;
+  useLayoutEffect(() => {
+    if (autoScrollRunning) smoothWheel.current?.cancel();
+  }, [autoScrollRunning, paneScrollKey]);
+  useAutoScroll(root, {
+    paneId: paneScrollKey, playing: autoScrollRunning,
+    isBlocked: () => Boolean(annotations.getSnapshot().activePopover || translations?.getSnapshot().popoverOpen
+      || document.querySelector('dialog[open], .peek-card, .session-end-card, .eye-rest-card')),
+  });
 
   const focusPaneRef = useRef(focusPane);
   focusPaneRef.current = focusPane;

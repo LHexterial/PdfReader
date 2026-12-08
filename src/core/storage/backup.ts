@@ -1,5 +1,5 @@
 import type {
-  BackupImportMode, BackupImportSummary, ReaderPreferences, TranslationSettings, WorkspaceBackupV1,
+  BackupImportMode, BackupImportSummary, ReaderPreferences, ReadingStatsBackup, TranslationSettings, WorkspaceBackupV1,
 } from '../../types';
 import { clampSidebarWidth, sanitizeAmbience } from '../../store/readerState';
 import { isDarkPaperMode } from '../../utils/darkPaperMode';
@@ -8,13 +8,15 @@ import { defaultTranslationSettings } from '../translation/settings';
 import { normalizeVocabWord } from '../text/normalizeVocabWord';
 import {
   annotationStorage, bookmarkStorage, defaultSyncSettings, getDatabase, isAnnotationRecord, isBookmarkRecord,
-  isDocumentMeta, isVocabEntryRecord, readerStorage, sanitizeDocumentMeta, translationStorage, vocabStorage,
+  isDocumentMeta, isVocabEntryRecord, readerStorage, readingStatsStorage, sanitizeDocumentMeta, translationStorage,
+  vocabStorage,
 } from './db';
+import { sanitizeGoal, sanitizeSessions } from '../reading/session';
 import type { LocalSyncSettings } from './db';
 import { mergeWorkspaceSnapshots, redactTranslation, stableJson } from './syncMerge';
 import { pruneTombstones } from './tombstones';
 
-const APP_VERSION = '0.4.0';
+const APP_VERSION = '0.5.0';
 const workspaceStores = ['documents', 'annotations', 'vocab', 'bookmarks', 'settings'] as const;
 
 async function readWorkspace(now: number, sync: boolean) {
@@ -89,9 +91,10 @@ export async function getWorkspaceStats(): Promise<WorkspaceStats> {
 }
 
 export async function createWorkspaceBackup(
-  options: { includeApiKey?: boolean } = {},
+  options: { includeApiKey?: boolean; includeReadingStats?: boolean } = {},
 ): Promise<WorkspaceBackupV1> {
   const includeApiKey = Boolean(options.includeApiKey);
+  const readingStats = options.includeReadingStats ? await readReadingStats() : undefined;
   const { tx, snapshot, tombstones } = await readWorkspace(Date.now(), false);
   const { data } = snapshot;
   if (tombstones && stableJson(tombstones) !== stableJson(data.tombstones)) {
@@ -112,8 +115,19 @@ export async function createWorkspaceBackup(
       ...(data.translationSettings ? {
         translationSettings: withApiKey(data.translationSettings, includeApiKey ? data.translationSettings.ai.apiKey ?? '' : ''),
       } : {}),
+      ...(readingStats ? { readingStats } : {}),
     },
   };
+}
+
+async function readReadingStats(): Promise<ReadingStatsBackup> {
+  const [sessions, goal] = await Promise.all([readingStatsStorage.readSessions(), readingStatsStorage.readGoal()]);
+  return { sessions, ...(goal.kind !== 'off' ? { goal } : {}) };
+}
+
+function sanitizeReadingStats(raw: unknown): ReadingStatsBackup | undefined {
+  if (!isObject(raw)) return undefined;
+  return { sessions: sanitizeSessions(raw.sessions), ...(isObject(raw.goal) ? { goal: sanitizeGoal(raw.goal) } : {}) };
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -189,6 +203,7 @@ export function parseWorkspaceBackup(rawText: string): WorkspaceBackupV1 {
   const readerPreferences = sanitizeReaderPreferences(data.readerPreferences);
   const translationSettings = sanitizeTranslationSettings(data.translationSettings);
   const tombstones = isObject(data.tombstones) ? pruneTombstones(data.tombstones, -Infinity) : undefined;
+  const readingStats = sanitizeReadingStats(data.readingStats);
 
   return {
     format: 'lexipdf-workspace-backup',
@@ -204,6 +219,7 @@ export function parseWorkspaceBackup(rawText: string): WorkspaceBackupV1 {
       ...(tombstones ? { tombstones } : {}),
       ...(readerPreferences ? { readerPreferences } : {}),
       ...(translationSettings ? { translationSettings } : {}),
+      ...(readingStats ? { readingStats } : {}),
     },
   };
 }
@@ -296,11 +312,21 @@ export async function restoreWorkspaceBackup(
     }, Date.now());
   }
 
+  let readingSessions: number | undefined;
+  if (backup.data.readingStats) {
+    const { sessions, goal } = backup.data.readingStats;
+    if (mode === 'replace') await readingStatsStorage.writeSessions(sessions);
+    else await readingStatsStorage.addSessions(sessions);
+    if (goal) await readingStatsStorage.writeGoal(goal);
+    readingSessions = sessions.length;
+  }
+
   return {
     documents: docCount,
     annotations: noteCount,
     vocab: vocabCount,
     bookmarks: bookmarkCount,
     settingsApplied,
+    ...(readingSessions !== undefined ? { readingSessions } : {}),
   };
 }

@@ -142,9 +142,13 @@ function HoverCard({ hover, opened, windowId, paper, compact, onJump }: {
   const close = () => closePeek(hover.id);
 
   useEffect(() => {
-    const dismissOutside = (event: PointerEvent) => {
+    const dismissOutside = (event: Event) => {
       if (card.current?.contains(event.target as Node)) return;
-      if (hover.trigger !== 'pointer' || event.pointerType === 'touch') closePeek(hover.id);
+      closePeek(hover.id);
+    };
+    const dismissOnPointer = (event: PointerEvent) => {
+      // Touch dismissal runs after the viewer sees touchstart with the peek still open.
+      if (event.pointerType !== 'touch' && hover.trigger !== 'pointer') dismissOutside(event);
     };
     const dismissOnScroll = (event: Event) => {
       if (!card.current?.contains(event.target as Node)) closePeek(hover.id);
@@ -154,11 +158,13 @@ function HoverCard({ hover, opened, windowId, paper, compact, onJump }: {
       event.stopPropagation();
       closePeek(hover.id);
     };
-    document.addEventListener('pointerdown', dismissOutside, true);
+    document.addEventListener('pointerdown', dismissOnPointer, true);
+    document.addEventListener('touchstart', dismissOutside, { passive: true });
     document.addEventListener('scroll', dismissOnScroll, { capture: true, passive: true });
     window.addEventListener('keydown', escape, true);
     return () => {
-      document.removeEventListener('pointerdown', dismissOutside, true);
+      document.removeEventListener('pointerdown', dismissOnPointer, true);
+      document.removeEventListener('touchstart', dismissOutside);
       document.removeEventListener('scroll', dismissOnScroll, true);
       window.removeEventListener('keydown', escape, true);
     };

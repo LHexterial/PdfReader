@@ -7,6 +7,7 @@ import { createExternalState } from './externalState';
 import { createId } from '../utils/id';
 import { useOptionalHistoryActions } from './useHistoryStore';
 import type { HistoryActions } from './useHistoryStore';
+import { haptic } from '../utils/haptics';
 
 export interface BookmarkToggleEvent {
   documentId: string;
@@ -192,6 +193,7 @@ export function createBookmarkStore(history?: HistoryActions) {
         });
         upsertBookmark(record, 'added');
         saved = record;
+        haptic('light');
         recordHistory?.({
           labelKey: 'history.actionAddBookmark',
           undo: () => enqueue(() => removeById(record)),

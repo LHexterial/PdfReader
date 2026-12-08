@@ -7,6 +7,8 @@ interface Point { x: number; y: number }
 export type GestureZoom = { fitMode: 'manual'; scale: number } | { fitMode: 'fit-width' };
 
 const TAP_INTERVAL = 240;
+/** Taps within this share of the reader's width on either side turn the page when tap zones are on. */
+export const TAP_ZONE_RATIO = 0.22;
 const TAP_DISTANCE = 16;
 const INTERACTIVE = 'a, button, input, select, textarea, [role="button"], [contenteditable], .annotation-placement, .annotation-marker, .pdf-link-hotspot';
 
@@ -44,7 +46,21 @@ interface GestureOptions {
   fitMode: FitMode;
   onZoom: (zoom: GestureZoom, from: Point, to: Point) => void;
   onImmersiveTap?: () => void;
+  /** Called for a single tap in the left (`prev`) or right (`next`) tap zone. Omitted when tap zones are off. */
+  onZoneTap?: (side: TapZoneSide) => void;
   canTap: () => boolean;
+}
+
+export type TapZoneSide = 'prev' | 'next';
+
+/** Which edge zone a tap at `x` falls in, if any. */
+export function tapZoneAt(bounds: Pick<DOMRect, 'left' | 'width'>, x: number): TapZoneSide | undefined {
+  if (bounds.width <= 0) return undefined;
+  const ratio = (x - bounds.left) / bounds.width;
+  if (ratio < 0 || ratio > 1) return undefined;
+  if (ratio <= TAP_ZONE_RATIO) return 'prev';
+  if (ratio >= 1 - TAP_ZONE_RATIO) return 'next';
+  return undefined;
 }
 
 function isCentralTap(node: HTMLElement, where: Point) {
@@ -53,7 +69,9 @@ function isCentralTap(node: HTMLElement, where: Point) {
     && where.y > top + height * .15 && where.y < top + height * .85;
 }
 
-export function useTouchGestures({ root, stack, enabled, scale, fitMode, onZoom, onImmersiveTap, canTap }: GestureOptions) {
+export function useTouchGestures({
+  root, stack, enabled, scale, fitMode, onZoom, onImmersiveTap, onZoneTap, canTap,
+}: GestureOptions) {
   const readScale = useEffectEvent(() => scale);
   const tapAllowed = useEffectEvent(() => canTap());
   const zoom = useEffectEvent(onZoom);
@@ -61,15 +79,23 @@ export function useTouchGestures({ root, stack, enabled, scale, fitMode, onZoom,
     onZoom(fitMode === 'manual' ? { fitMode: 'fit-width' }
       : { fitMode: 'manual', scale: clampScale(scale * 1.65) }, where, where);
   });
+  // Priority: links and annotations never start a tap; a live selection blocks it (the tap only clears it); then
+  // the edge zones; then the centre toggles the immersive chrome.
   const singleTap = useEffectEvent((where: Point) => {
-    if (tapAllowed() && root.current && isCentralTap(root.current, where)) onImmersiveTap?.();
+    const node = root.current;
+    if (!tapAllowed() || !node) return;
+    const side = onZoneTap ? tapZoneAt(node.getBoundingClientRect(), where.x) : undefined;
+    if (side) onZoneTap!(side);
+    else if (isCentralTap(node, where)) onImmersiveTap?.();
   });
+  const zonesOn = useEffectEvent(() => Boolean(onZoneTap));
 
   useEffect(() => {
     const node = root.current;
     const stackElement = stack.current;
     if (!enabled || !node || !stackElement) return;
     const pages = stackElement;
+    const reader = node;
     let frame = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let tapStart: { where: Point; time: number } | undefined;
@@ -111,7 +137,8 @@ export function useTouchGestures({ root, stack, enabled, scale, fitMode, onZoom,
         };
         pages.style.transformOrigin = `${origin.x - bounds.left}px ${origin.y - bounds.top}px`;
         pages.style.willChange = 'transform';
-      } else if (!multitouch && event.touches.length === 1 && target instanceof Element && target.closest('.pdf-page')
+      } else if (!multitouch && event.touches.length === 1 && target instanceof Element
+        && (target.closest('.pdf-page') || (zonesOn() && reader.contains(target)))
         && !target.closest(INTERACTIVE) && tapAllowed()) {
         tapStart = { where: point(event.touches[0]), time: event.timeStamp };
       } else {

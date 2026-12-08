@@ -327,7 +327,7 @@ html[data-view-transition="theme"]::view-transition-new(root) {
 /* Ambience settings inside the reading theme menu */
 .ambience-setting { display: grid; gap: 2px; padding-top: 4px; border-top: 1px solid var(--line); margin-top: 4px; }
 .ambience-row { display: grid; gap: 4px; padding: 2px 8px 6px; color: var(--muted); font-size: 12px; }
-.ambience-row .locale-segments { margin: 0; }
+.ambience-row .locale-segments { margin: 0; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .ambience-row[data-disabled] { opacity: .55; }
 .popover-panel button.ambience-toggle { display: flex; align-items: center; gap: 9px; font-size: 13px; }
 .ambience-switch {

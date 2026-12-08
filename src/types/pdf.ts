@@ -56,6 +56,26 @@ export interface AmbiencePreferences {
   marginMap?: boolean;
   /** Phase 13: in-place previews of link targets, and of figure / table / citation references found in the text. */
   peek?: PeekPreferences;
+  /** Phase 14: end-of-session card and the 20-20-20 eye-rest reminder. */
+  rhythm?: RhythmPreferences;
+  /** Phase 14: tapping the left / right edge turns a screen or a page. */
+  tapZones?: TapZoneMode;
+  /** Phase 14: a vertical swipe along the right edge dims the page. */
+  edgeDimmer?: boolean;
+  /** Phase 14: light vibration on supported touch devices. */
+  haptics?: boolean;
+  /** Phase 14: volume keys turn pages (read by the Android shell only). */
+  volumeKeys?: TapZoneMode;
+}
+
+export type TapZoneMode = 'off' | 'screen' | 'page';
+export type EyeRestInterval = 0 | 20 | 30 | 45;
+
+export interface RhythmPreferences {
+  /** Show a quiet summary when a session of five minutes or more ends. */
+  endCard: boolean;
+  /** Minutes of continuous reading before the eye-rest reminder; 0 turns it off. */
+  eyeRest: EyeRestInterval;
 }
 
 export interface PeekPreferences {

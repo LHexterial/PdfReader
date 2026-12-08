@@ -10,6 +10,7 @@ import { pdfSelectionSignature, readPdfSelection } from '../../utils/selection';
 import { useSheetDragDismiss } from '../../utils/useSheetDragDismiss';
 import { TranslationActions, TranslationCard } from './TranslationCard';
 import { SelectionAnnotationActions } from './SelectionAnnotationActions';
+import { haptic } from '../../utils/haptics';
 
 export function SelectionPopover({ documentId, documentMeta, windowId, layout, onPin }: {
   documentId?: number;
@@ -31,8 +32,11 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
   const anchor = activeSelection?.anchorRect;
   const enabled = documentId !== undefined;
 
-  useSheetDragDismiss(root, compactTouchUi && documentId !== undefined && Boolean(activeSelection) && popoverOpen,
-    () => closeSelection.current());
+  const sheetOpen = compactTouchUi && documentId !== undefined && Boolean(activeSelection) && popoverOpen;
+  useSheetDragDismiss(root, sheetOpen, () => closeSelection.current());
+  useEffect(() => {
+    if (sheetOpen) haptic('selection');
+  }, [sheetOpen]);
 
   useLayoutEffect(() => store.resetPdfSelection(), [documentId, windowId, store]);
   useLayoutEffect(() => {

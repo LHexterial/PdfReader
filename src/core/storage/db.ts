@@ -2,7 +2,8 @@ import { openDB } from 'idb';
 import type { DBSchema, IDBPDatabase, IDBPTransaction } from 'idb';
 import type {
   AnnotationRecord, BookmarkRecord, DictEntry, NormalizedRect, PdfDocumentMeta,
-  ReaderPreferences, SyncSettings, SyncTombstones, TranslationResult, TranslationSettings, VocabEntry,
+  ReaderPreferences, ReadingGoal, ReadingSession, SyncSettings, SyncTombstones, TranslationResult, TranslationSettings,
+  VocabEntry,
 } from '../../types';
 import type { StorageAdapter } from '../../platform/storage';
 import { annotationColors, annotationLabels } from '../pdf/annotationStyles';
@@ -10,6 +11,7 @@ import { normalizeVocabWord } from '../text/normalizeVocabWord';
 import { pruneTombstones } from './tombstones';
 import { anchorsClose, isReadingAnchor } from '../reading/anchor';
 import { isReadingPace } from '../reading/pace';
+import { mergeSessions, sanitizeGoal, sanitizeSessions } from '../reading/session';
 import type { ReadingPace } from '../reading/pace';
 import { sanitizeExposureMap } from '../vocab/glossExposure';
 import type { GlossExposureMap } from '../vocab/glossExposure';
@@ -32,8 +34,9 @@ interface LexiDatabase extends DBSchema {
   translationCache: { key: string; value: TranslationResult };
   customDict: { key: string; value: DictEntry };
   settings: {
-    key: 'reader' | 'translation' | 'sync' | 'tombstones' | 'readingPace' | 'glossExposure';
-    value: ReaderPreferences | TranslationSettings | LocalSyncSettings | SyncTombstones | ReadingPace | GlossExposureMap;
+    key: 'reader' | 'translation' | 'sync' | 'tombstones' | 'readingPace' | 'glossExposure' | 'readingSessions' | 'readingGoal';
+    value: ReaderPreferences | TranslationSettings | LocalSyncSettings | SyncTombstones | ReadingPace | GlossExposureMap
+      | ReadingSession[] | ReadingGoal;
   };
 }
 
@@ -103,6 +106,27 @@ export const readingStatsStorage = {
   },
   async writeGlossExposure(map: GlossExposureMap) {
     await (await getDatabase()).put('settings', sanitizeExposureMap(map), 'glossExposure');
+  },
+  /** Phase 14 reading sessions: the newest 200, oldest first. */
+  async readSessions(): Promise<ReadingSession[]> {
+    return sanitizeSessions(await (await getDatabase()).get('settings', 'readingSessions'));
+  },
+  async writeSessions(sessions: readonly ReadingSession[]) {
+    await (await getDatabase()).put('settings', sanitizeSessions(sessions), 'readingSessions');
+  },
+  /** Adds sessions to what is stored in one transaction, so two tabs never overwrite each other's sessions. */
+  async addSessions(sessions: readonly ReadingSession[]) {
+    const tx = (await getDatabase()).transaction('settings', 'readwrite');
+    const store = tx.objectStore('settings');
+    const merged = mergeSessions(sanitizeSessions(await store.get('readingSessions')), sanitizeSessions(sessions));
+    await Promise.all([store.put(merged, 'readingSessions'), tx.done]);
+    return merged;
+  },
+  async readGoal(): Promise<ReadingGoal> {
+    return sanitizeGoal(await (await getDatabase()).get('settings', 'readingGoal'));
+  },
+  async writeGoal(goal: ReadingGoal) {
+    await (await getDatabase()).put('settings', sanitizeGoal(goal), 'readingGoal');
   },
 };
 

@@ -38,7 +38,12 @@ export function registerServiceWorker(
     });
   };
 
+  let hadController = Boolean(navigator.serviceWorker.controller);
   const onControllerChange = () => {
+    if (!hadController) {
+      hadController = true;
+      return;
+    }
     if (reloading) return;
     reloading = true;
     window.location.reload();
