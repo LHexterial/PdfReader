@@ -117,8 +117,10 @@ describe('Phase 16 shell', () => {
     await openReader(name);
     const title = screen.getByRole('heading', { level: 1, name });
     expect(title).toHaveAttribute('title', name);
-    expect(title.textContent).toContain('…');
-    expect(title.textContent?.endsWith('.pdf')).toBe(true);
+    // The head truncates with CSS at any width while the tail (version, extension) stays visible.
+    expect(title.querySelector('.middle-ellipsis-head')?.textContent).toBe(name.slice(0, -'going on.pdf'.length));
+    expect(title.querySelector('.middle-ellipsis-tail')).toHaveTextContent(/^going on\.pdf$/);
+    expect(title.textContent).toBe(name);
   });
 
   it('keeps the quiet pill and its portaled controls usable in focus mode', async () => {

@@ -89,18 +89,31 @@ describe('Phase 17 physical toggle states', () => {
 
   it('uses a recessed well, a clay bar and a contrast outline while reserving row fill for hover or focus', () => {
     const css = readFileSync(resolve(__dirname, '../src/styles/app.css'), 'utf8');
-    const pressed = /\.icon-button\[aria-pressed="true"\]/.source;
-    const well = css.match(new RegExp(pressed + '\\s*\\{([^{}]+)\\}'))?.[1];
+    const pressed = '.icon-button[aria-pressed="true"]';
+    const textToggles = ['.study-chip', '.study-filter', '.tool-mode-banner .button'];
+    // Rule bodies keyed by selector list, read with the enclosing @media (if any) so overrides can be told apart.
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]+)\}/g)].map(([, selector, body]) => ({
+      selectors: selector.split(/,(?![^(]*\))/).map((part) => part.trim()), body,
+    }));
+    const rule = (selector: string, extra?: (body: string) => boolean) => rules.find(({ selectors, body }) => (
+      selectors.includes(selector) && (!extra || extra(body))))?.body;
+    const well = rule(pressed, (body) => body.includes('--pressed-fill'));
     expect(well).toMatch(/background:\s*var\(--pressed-fill\)/);
     expect(well).toMatch(/box-shadow:\s*var\(--pressed-shadow\)/);
     expect(well).toMatch(/color:\s*var\(--pressed-ink\)/);
-    const bar = css.match(new RegExp(pressed + '::after\\s*\\{([^{}]+)\\}'))?.[1];
+    // Text toggles share the same well, so "on" is never the hover colour alone.
+    for (const toggle of textToggles) expect(rule(`${toggle}[aria-pressed="true"]`)).toBe(well);
+    const bar = rule('.icon-button[aria-pressed]::after');
     expect(bar).toMatch(/width:\s*12px;\s*height:\s*3px/);
     expect(bar).toMatch(/background:\s*var\(--pressed-bar\)/);
-    expect(css).toMatch(new RegExp(
-      /@media \(prefers-contrast: more\), \(forced-colors: active\)\s*\{[^{}]*/.source +
-      pressed + /\s*\{\s*outline:\s*2px solid var\(--focus-ring\);\s*outline-offset:\s*-2px/.source,
-    ));
+    for (const toggle of textToggles) expect(rule(`${toggle}[aria-pressed]::after`)).toBe(bar);
+    expect(rule(`:is(.icon-button, ${textToggles.join(', ')})[aria-pressed="true"]::after`))
+      .toMatch(/transform:\s*scaleX\(1\);\s*opacity:\s*1/);
+    const contrastBlock = css.slice(css.indexOf('@media (prefers-contrast: more), (forced-colors: active)'));
+    const [, outlineSelectors, outlineBody] = contrastBlock.match(/\{([^{}]+)\{([^{}]+)\}/)!;
+    const outline = { selectors: outlineSelectors.split(/,(?![^(]*\))/).map((part) => part.trim()), body: outlineBody };
+    expect(outline.selectors).toEqual(expect.arrayContaining([pressed, `:is(${textToggles.join(', ')})[aria-pressed="true"]`]));
+    expect(outline.body).toMatch(/outline:\s*2px solid var\(--focus-ring\);\s*outline-offset:\s*-2px/);
     expect(css).toMatch(/@media \(forced-colors: active\)\s*\{[^{}]*::after[^{}]*\{\s*background: Highlight;\s*forced-color-adjust: none;/);
     const hoverRules = [...css.matchAll(/([^{}]+)\{([^{}]+)\}/g)]
       .filter(([, selector, body]) => selector.includes('.popover-panel button') && /background:\s*var\(--hover\)/.test(body))

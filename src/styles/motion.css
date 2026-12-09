@@ -12,6 +12,8 @@
   --dur-pulse: 650ms;
   --dur-spin: 800ms;
   --dur-toast: 5s;
+  /* How long page folios stay after scrolling stops (Phase 17 U6). */
+  --dur-folio-hold: 1200ms;
   /* Delay between staggered children (ink strokes, list items). */
   --stagger: 40ms;
 

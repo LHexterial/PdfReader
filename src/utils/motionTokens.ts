@@ -11,6 +11,8 @@ export const DURATION = {
   4: 360,
   pulse: 650,
   spin: 800,
+  /** Page folios stay this long after scrolling stops (Phase 17 U6); a hold, not an animation, so reduced motion keeps it. */
+  folioHold: 1200,
 } as const;
 
 export const STAGGER_MS = 40;

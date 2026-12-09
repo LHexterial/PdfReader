@@ -269,7 +269,10 @@
   letter-spacing: var(--tracking-title);
   white-space: nowrap;
 }
-.document-title span { display: block; overflow: hidden; text-overflow: ellipsis; }
+/* File names truncate in the middle: the head takes the ellipsis, the tail (version, extension) stays visible. */
+.middle-ellipsis { display: flex; min-width: 0; overflow: hidden; white-space: pre; }
+.middle-ellipsis-head { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.middle-ellipsis-tail { flex: none; }
 .page-pill {
   --focus-gap: var(--well);
   display: flex;
@@ -309,9 +312,12 @@
 @media (hover: hover) {
   .icon-button:hover:where(:not(:disabled)), .wordmark:hover { background: var(--hover); color: var(--ink); }
 }
+/* Text toggles share the pressed-in well and clay bar, so "on" never relies on colour alone. */
 .wordmark[aria-pressed="true"],
-.icon-button[aria-pressed="true"] { background: var(--pressed-fill); box-shadow: var(--pressed-shadow); color: var(--pressed-ink); }
-.icon-button[aria-pressed]::after {
+.icon-button[aria-pressed="true"], .study-chip[aria-pressed="true"], .study-filter[aria-pressed="true"],
+.tool-mode-banner .button[aria-pressed="true"] { background: var(--pressed-fill); box-shadow: var(--pressed-shadow); color: var(--pressed-ink); }
+.icon-button[aria-pressed]::after, .study-chip[aria-pressed]::after, .study-filter[aria-pressed]::after,
+.tool-mode-banner .button[aria-pressed]::after {
   content: "";
   position: absolute;
   left: 50%;
@@ -326,10 +332,13 @@
   opacity: 0;
   transition: transform var(--dur-1) var(--ease-spring), opacity var(--dur-1) var(--ease-standard);
 }
-.icon-button[aria-pressed="true"]::after { width: 12px; height: 3px; background: var(--pressed-bar); transform: scaleX(1); opacity: 1; }
+:is(.icon-button, .study-chip, .study-filter, .tool-mode-banner .button)[aria-pressed="true"]::after { transform: scaleX(1); opacity: 1; }
 :is(.page-pill, .document-tabs-actions, .annotation-pill) .icon-button[aria-pressed]::after { bottom: 2px; }
+:is(.study-chip, .study-filter, .tool-mode-banner .button)[aria-pressed] { position: relative; }
+:is(.study-chip, .study-filter, .tool-mode-banner .button)[aria-pressed]::after { bottom: 1px; }
 @media (hover: hover) {
-  .icon-button[aria-pressed="true"]:hover:where(:not(:disabled)) {
+  .icon-button[aria-pressed="true"]:hover:where(:not(:disabled)), .study-chip[aria-pressed="true"]:hover,
+  .study-filter[aria-pressed="true"]:hover, .tool-mode-banner .button[aria-pressed="true"]:hover {
     background: linear-gradient(var(--hover), var(--hover)), var(--pressed-fill);
     color: var(--pressed-ink);
   }
@@ -584,7 +593,6 @@
   font-weight: 560;
 }
 .tool-mode-banner .button { min-height: 24px; padding: 2px 7px; font-size: inherit; }
-.tool-mode-banner button[aria-pressed="true"] { background: var(--accent-fill); color: var(--accent-ink); }
 .workspace[hidden], .reader-sidebar[hidden] { display: none; }
 .reader-scroll, .viewer-wait { grid-column: 2; grid-row: var(--reader-row); min-width: 0; min-height: 0; }
 .split-workspace {
@@ -1561,10 +1569,7 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
   font-size: var(--text-xs);
   font-weight: 560;
 }
-.study-chip:hover, .study-chip[aria-pressed="true"] {
-  background: var(--accent-fill);
-  color: var(--accent-ink);
-}
+.study-chip:hover:where(:not(:disabled)) { background: var(--hover); color: var(--ink); }
 .study-turns, .bilingual-paragraphs { display: grid; list-style: none; gap: 8px; min-width: 0; }
 .study-turns > li, .bilingual-paragraphs > li {
   display: grid;
@@ -1698,10 +1703,12 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
 .sidebar-rail .icon-button[aria-pressed="true"]::after { content: none; }
 @media (prefers-contrast: more), (forced-colors: active) {
   .wordmark[aria-pressed="true"],
-  .icon-button[aria-pressed="true"] { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+  .icon-button[aria-pressed="true"],
+  :is(.study-chip, .study-filter, .tool-mode-banner .button)[aria-pressed="true"] { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 }
 @media (forced-colors: active) {
-  .icon-button[aria-pressed="true"]::after, .sidebar-rail .icon-button[aria-pressed="true"]::before {
+  .icon-button[aria-pressed="true"]::after, .sidebar-rail .icon-button[aria-pressed="true"]::before,
+  :is(.study-chip, .study-filter, .tool-mode-banner .button)[aria-pressed="true"]::after {
     background: Highlight;
     forced-color-adjust: none;
   }

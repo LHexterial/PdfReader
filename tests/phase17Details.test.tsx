@@ -20,6 +20,7 @@ import { defaultTranslationSettings } from '../src/core/translation/settings';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
 import type { OpenDocument } from '../src/store/readerState';
 import { createHistoryStore, HistoryProvider, useOptionalHistoryActions } from '../src/store/useHistoryStore';
+import { DURATION } from '../src/utils/motionTokens';
 import type { HistoryActions } from '../src/store/useHistoryStore';
 import type { HoverPeek } from '../src/store/usePeekStore';
 import { ReaderProvider } from '../src/store/useReaderStore';
@@ -283,7 +284,7 @@ it('shows folios outside their page surfaces and refreshes the DOM timer without
   expect(reader).toHaveAttribute('data-folio-visible', 'true');
   advance(1000);
   fireEvent.scroll(reader);
-  advance(1199);
+  advance(DURATION.folioHold - 1);
   expect(reader).toHaveAttribute('data-folio-visible', 'true');
   advance(1);
   expect(reader).not.toHaveAttribute('data-folio-visible');
@@ -373,7 +374,8 @@ it('emits the illustration geometry and styles only in lazy chunks, within the e
     const entryCss = coreAssets.find((name) => /^\.\/assets\/index-.*\.css$/.test(name));
     expect(entryCss).toBeDefined();
     const mainCss = await readFile(join(outDir, entryCss!));
-    expect(mainCss.byteLength).toBeLessThanOrEqual(132_500);
+    // Ratchet below the plan's D10 budget (136.7 kB); raised from 132.5 kB for middle-truncated names and text-toggle cues.
+    expect(mainCss.byteLength).toBeLessThanOrEqual(133_000);
   } finally {
     await rm(outDir, { recursive: true, force: true });
   }

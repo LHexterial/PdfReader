@@ -294,7 +294,6 @@
   white-space: nowrap;
 }
 .study-filter:hover { background: var(--hover); }
-.study-filter[aria-pressed="true"] { color: var(--accent-ink); border-color: var(--line); background: var(--accent-fill); }
 .note-search-controls { display: flex; align-items: center; gap: 5px; }
 .note-search-controls .search-field { flex: 1; min-width: 0; }
 .study-filters .search-field input { min-width: 0; }
@@ -595,7 +594,6 @@ button.vocab-source { color: var(--accent-ink); }
   background: var(--accent);
   opacity: .65;
 }
-.document-tab-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .document-tab-cap { display: none; }
 .document-tab-progress {
   position: absolute;

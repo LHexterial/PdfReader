@@ -1283,7 +1283,7 @@ export const PdfViewer = memo(function PdfViewer({
       window.clearTimeout(folioTimer.current);
       folioTimer.current = window.setTimeout(() => {
         delete node.dataset.folioVisible;
-      }, 1200);
+      }, DURATION.folioHold);
       if (programmaticScroll.current !== 'instant') markScrolling();
       schedule('scroll');
     }

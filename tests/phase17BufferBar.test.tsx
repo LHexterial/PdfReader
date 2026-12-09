@@ -8,7 +8,7 @@ import { createWorkspaceBackup, parseWorkspaceBackup, restoreWorkspaceBackup } f
 import { getDatabase, readerStorage } from '../src/core/storage/db';
 import { DEFAULT_PREFERENCES, resolveBufferBarMode } from '../src/store/readerState';
 import type { OpenDocument } from '../src/store/readerState';
-import { middleEllipsis } from '../src/utils/middleEllipsis';
+import { splitNameTail } from '../src/utils/middleEllipsis';
 import { closeSettings, deskHeading, menuAction, openSettings, runMenuAction } from './shellHelpers';
 
 vi.mock('../src/core/pdf/loadPdf', () => ({
@@ -134,6 +134,15 @@ describe('Phase 17 open documents bar', () => {
     expect(resolveBufferBarMode(invalidBackup.data.readerPreferences!)).toBe('always');
   });
 
+  it('keeps the distinguishing end of a name outside the truncated head, starting at a word boundary', () => {
+    expect(splitNameTail('paper-final-v2.pdf')).toEqual(['paper-', 'final-v2.pdf']);
+    expect(splitNameTail('paper-final-v3.pdf')).toEqual(['paper-', 'final-v3.pdf']);
+    expect(splitNameTail('The Architecture of Modern Document Intelligence'))
+      .toEqual(['The Architecture of Modern Document ', 'Intelligence']);
+    expect(splitNameTail('深度学习中的注意力机制与记忆网络综述论文.pdf')).toEqual(['深度学习中的注意力机制与记忆网络', '综述论文.pdf']);
+    expect(splitNameTail('Short.pdf')).toEqual(['Short.pdf', '']);
+  });
+
   it('shows the connected tab cap, page icons, reading progress, and split-window marker', async () => {
     const { container } = render(<App />);
     await openPdf('Alpha.pdf');
@@ -153,8 +162,11 @@ describe('Phase 17 open documents bar', () => {
     runMenuAction('Split vertically');
     const name = 'A long filename with enough words to require middle truncation.pdf';
     await openPdf(name);
-    const beta = within(tablist()).getByRole('tab', { name: middleEllipsis(name, 40), selected: true });
+    const beta = within(tablist()).getByRole('tab', { name, selected: true });
     expect(beta).toHaveAttribute('title', name);
+    // The tail (version, extension) stays outside the part CSS truncates, so the ellipsis lands in the middle.
+    expect(beta.querySelector('.middle-ellipsis-tail')).toHaveTextContent(/^truncation\.pdf$/);
+    expect(beta.querySelector('.middle-ellipsis')).toHaveTextContent(name);
     expect(beta.closest('.document-tab')?.querySelector('.document-tab-cap')).toBeInTheDocument();
     expect(alphaTab).toHaveAttribute('data-in-window', 'true');
     expect(alpha).toHaveAttribute('aria-description', 'Visible in another window');

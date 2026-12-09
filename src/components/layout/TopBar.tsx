@@ -11,7 +11,7 @@ import { useBookmarkActions } from '../../store/useBookmarkStore';
 import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
 import type { DarkPaperMode, KeepFigureColors, ReadingTheme } from '../../types';
 import { resolveDarkPaperMode } from '../../utils/darkPaperMode';
-import { middleEllipsis } from '../../utils/middleEllipsis';
+import { MiddleEllipsisText } from './MiddleEllipsisText';
 import { platformShortcut } from '../../utils/platformKeys';
 import { useSlidingIndicator } from '../../utils/slidingIndicator';
 import { IconButton, MenuCheckSlot, MenuSwitch, Popover } from './controls';
@@ -156,7 +156,7 @@ export const TopBar = memo(function TopBar({ syncing }: { syncing?: boolean }) {
             </button>
           : <div className="wordmark"><BrandMark /><span>{t('app.name')}</span></div>}
         {reader && <h1 className="document-title" title={reader.docMeta.name} aria-label={reader.docMeta.name}>
-          <span>{middleEllipsis(reader.docMeta.name, 72)}</span>
+          <MiddleEllipsisText name={reader.docMeta.name} />
         </h1>}
       </div>
 

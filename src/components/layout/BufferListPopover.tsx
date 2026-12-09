@@ -6,7 +6,7 @@ import { useI18n } from '../../i18n';
 import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
 import { listLeaves } from '../../store/windowTree';
 import { usePresenceClosing } from '../../utils/presence';
-import { middleEllipsis } from '../../utils/middleEllipsis';
+import { MiddleEllipsisText } from './MiddleEllipsisText';
 import { EmptyBuffersIllustration, EmptyState } from '../icons/EmptyIllustrations';
 import { DISMISS_POPOVERS_EVENT, IconButton } from './controls';
 import { useShellCommands } from './shellActions';
@@ -168,7 +168,7 @@ export default function BufferListPopover({ anchor, onClose, openPicker }: {
             data-current={active || undefined} title={docMeta.name} onClick={() => activate(tabId)}>
             <span className="buffer-thumb" aria-hidden="true"><i /><i /><i /></span>
             <span className="buffer-option-copy">
-              <strong>{middleEllipsis(docMeta.name, 48)}</strong>
+              <strong><MiddleEllipsisText name={docMeta.name} /></strong>
               <small>{subtitle}</small>
               <span className="buffer-progress" aria-hidden="true"><i style={{ transform: `scaleX(${progress})` }} /></span>
             </span>

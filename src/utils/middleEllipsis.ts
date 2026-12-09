@@ -30,3 +30,32 @@ export function middleEllipsis(name: string, max: number): string {
   }
   return `${head.join('').trimEnd()}…${tail.join('').trimStart()}${extension}`;
 }
+
+/**
+ * Splits a name into a head that CSS may truncate and a tail that always stays visible: the extension plus the last
+ * `tailWidth` characters of the stem (CJK counted as two). Rendered side by side, the browser places the ellipsis in
+ * the middle at whatever width the container has, instead of cutting off the distinguishing end of the name.
+ */
+export function splitNameTail(name: string, tailWidth = 8): [head: string, tail: string] {
+  const dot = name.lastIndexOf('.');
+  const extension = dot > 0 && name.length - dot <= 6 ? name.slice(dot) : '';
+  const stem = [...(extension ? name.slice(0, dot) : name)];
+  let used = 0;
+  let start = stem.length;
+  while (start > 0) {
+    const size = /[⺀-鿿豈-﫿＀-￯]/.test(stem[start - 1]) ? 2 : 1;
+    if (used + size > tailWidth) break;
+    used += size;
+    start--;
+  }
+  // Prefer starting the tail at a word boundary a few characters back ("…Intelligence", not "…lligence").
+  for (let back = 0; back <= 6 && start - back > 0; back++) {
+    if (/[\s\-_.·]/.test(stem[start - back - 1])) {
+      start -= back;
+      break;
+    }
+  }
+  // Leave at least a few characters for the head so a short name never collapses to just its tail.
+  if (start < 4) return [name, ''];
+  return [stem.slice(0, start).join(''), stem.slice(start).join('') + extension];
+}

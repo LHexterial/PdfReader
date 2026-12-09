@@ -9,9 +9,9 @@ import { observeHorizontalScroll } from '../../utils/horizontalScroll';
 import { useReducedMotion } from '../../utils/motion';
 import { DURATION } from '../../utils/motionTokens';
 import { animateMotion, useFlipItems } from '../../utils/slidingIndicator';
-import { middleEllipsis } from '../../utils/middleEllipsis';
 import { Buffers, MiniPage, MiniPageActive } from '../icons/phase17';
 import { IconButton } from './controls';
+import { MiddleEllipsisText } from './MiddleEllipsisText';
 import { useShellCommands } from './shellActions';
 
 export const DocumentTabs = memo(function DocumentTabs({ openPicker, focusMode = false, onExitFocusMode, onOpenBuffers }: {
@@ -154,6 +154,7 @@ export const DocumentTabs = memo(function DocumentTabs({ openPicker, focusMode =
                 onDragEnd={() => setDragging(undefined)}
                 className="document-tab-trigger"
                 aria-selected={active}
+                aria-label={tab.docMeta.name}
                 aria-description={inOtherWindow ? t('windows.tabInOtherWindow') : undefined}
                 title={tab.docMeta.name}
                 onClick={() => {
@@ -162,7 +163,7 @@ export const DocumentTabs = memo(function DocumentTabs({ openPicker, focusMode =
                 }}
               >
                 <PageIcon aria-hidden="true" />
-                <span>{middleEllipsis(tab.docMeta.name, 40)}</span>
+                <MiddleEllipsisText name={tab.docMeta.name} />
               </button>
               {active && <i className="document-tab-cap" aria-hidden="true" />}
               <span className="document-tab-progress" aria-hidden="true"><i style={{ transform: `scaleX(${progress})` }} /></span>

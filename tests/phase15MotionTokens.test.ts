@@ -43,6 +43,7 @@ describe('Phase 15 motion tokens', () => {
     expect(`${DURATION[4]}ms`).toBe(token('dur-4'));
     expect(`${DURATION.pulse}ms`).toBe(token('dur-pulse'));
     expect(`${DURATION.spin}ms`).toBe(token('dur-spin'));
+    expect(`${DURATION.folioHold}ms`).toBe(token('dur-folio-hold'));
     expect(`${STAGGER_MS}ms`).toBe(token('stagger'));
     expect(EASING.standard).toBe(token('ease-standard'));
     expect(EASING.enter).toBe(token('ease-enter'));

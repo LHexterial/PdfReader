@@ -8,7 +8,7 @@ import { translate, useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
 import type { PdfDocumentMeta, ResolvedLocale } from '../../types';
 import { useReaderStore } from '../../store/useReaderStore';
-import { middleEllipsis } from '../../utils/middleEllipsis';
+import { MiddleEllipsisText } from './MiddleEllipsisText';
 import { modifierLabel } from '../../utils/platformKeys';
 import { IconButton } from './controls';
 
@@ -169,7 +169,7 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
                   aria-label={t('welcome.resumeAria', { name: meta.name, page: meta.lastPage })}>
                   <RecentThumb documentId={meta.id} sheets={meta.numPages > 40 ? 3 : 2} />
                   <span className="recent-text">
-                    <strong title={meta.name}>{middleEllipsis(meta.name, 64)}</strong>
+                    <strong title={meta.name}><MiddleEllipsisText name={meta.name} /></strong>
                     <small>{t('welcome.pageOf', { page: meta.lastPage, total: meta.numPages })}
                       {meta.size > MAX_CACHED_PDF_SIZE && t('welcome.originalRequired')}</small>
                   </span>
