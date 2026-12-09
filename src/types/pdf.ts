@@ -177,6 +177,11 @@ export interface PdfDocumentMeta {
 export type KeepFigureColors = 'off' | 'images' | 'images-and-charts';
 export type BufferBarMode = 'always' | 'auto' | 'never';
 
+export interface ToolbarPreferences {
+  items: string[];
+  version: 1;
+}
+
 export interface ReaderPreferences {
   theme: ReadingTheme;
   viewMode: ViewMode;
@@ -196,6 +201,7 @@ export interface ReaderPreferences {
   leftSidebarWidth?: number;
   rightInspectorWidth?: number;
   bufferBar?: BufferBarMode;
+  toolbar?: ToolbarPreferences;
   locale?: UiLocaleSetting;
   ambience?: AmbiencePreferences;
 }

@@ -104,7 +104,9 @@ describe('fading glosses in the page', () => {
     </VocabProvider>);
     const first = getByTestId('first');
     const secondPage = getByTestId('second');
-    await waitFor(() => expect(secondPage).toHaveTextContent('惯性'));
+    // Settle hydration and its passive effects before measuring updates caused by vocabulary edits.
+    await act(async () => { await actions.load(); });
+    expect(secondPage).toHaveTextContent('惯性');
     expect(renderSecond).toHaveBeenCalled();
     renderSecond.mockClear();
 

@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 import type { CSSProperties, DragEvent, FormEvent } from 'react';
 import { ArrowLeft, FileDown, FileText, LoaderCircle, RefreshCw, TriangleAlert, Upload, X } from 'lucide-react';
 import { AnnotationPill, annotationToolLabels } from './components/annotations/AnnotationTools';
+import { resolveToolbarItems } from './components/annotations/toolbarRegistry';
 import { DocumentTabs } from './components/layout/DocumentTabs';
 import { SettingsHost } from './components/layout/SettingsHost';
 import { ShellCommandsProvider } from './components/layout/shellActions';
@@ -64,6 +65,7 @@ const MobileBottomBar = lazy(() => import('./components/layout/MobileBottomBar')
   .then(({ MobileBottomBar }) => ({ default: MobileBottomBar })));
 const CommandPalette = lazy(() => import('./components/layout/CommandPalette'));
 const BufferListPopover = lazy(() => import('./components/layout/BufferListPopover'));
+const ToolbarCustomizeTray = lazy(() => import('./components/annotations/ToolbarCustomizeTray'));
 const SessionEndCard = lazy(() => import('./components/reading/SessionEndCard')
   .then(({ SessionEndCard }) => ({ default: SessionEndCard })));
 const EyeRestCard = lazy(() => import('./components/reading/EyeRestCard')
@@ -179,6 +181,12 @@ function Workspace() {
   const [focusMode, setFocusMode] = useState(false);
   const preFocusPanels = useRef<Pick<typeof preferences, 'leftSidebarOpen' | 'rightInspectorOpen'> | null>(null);
   const focused = readerOpen && focusMode;
+  const [toolbarEditorDocument, setToolbarEditorDocument] = useState<number>();
+  const toolbarEditing = readerOpen && !!opened && toolbarEditorDocument === opened.instance;
+  const toolbarItems = useMemo(() => resolveToolbarItems(preferences.toolbar), [preferences.toolbar]);
+  useEffect(() => {
+    if (!toolbarEditing) setToolbarEditorDocument(undefined);
+  }, [toolbarEditing, opened?.instance, readerOpen]);
   const [focusSearch, setFocusSearch] = useState<PanelFocusRequest | null>(null);
   const [panelFocus, setPanelFocus] = useState<PanelFocusRequest | null>(null);
   const focusSearchOpen = focused && !!opened && focusSearch?.instance === opened.instance;
@@ -406,6 +414,36 @@ function Workspace() {
     setBufferList((current) => anchor && current?.anchor === anchor ? null : { anchor });
   }, [translations]);
   const closeBufferList = useCallback(() => setBufferList(null), []);
+  const openToolbarEditor = useCallback(() => {
+    if (!readerOpen || openedInstance === undefined) return;
+    annotationActions.closePopover();
+    translations.dismissPopover();
+    translations.closeSettings();
+    setSettingsCategory(null);
+    setBufferList(null);
+    closeCommandPalette(false);
+    setToolbarEditorDocument(openedInstance);
+  }, [annotationActions, closeCommandPalette, openedInstance, readerOpen, translations]);
+  const closeToolbarEditor = useCallback(() => {
+    setToolbarEditorDocument(undefined);
+    requestAnimationFrame(() => {
+      if (!document.querySelector('dialog[open]')) {
+        shell.current?.querySelector<HTMLElement>('.annotation-pill:not([data-editing]) button:not(:disabled)')
+          ?.focus({ preventScroll: true });
+      }
+    });
+  }, []);
+  useEffect(() => {
+    if (!toolbarEditing) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || getReaderShortcut(event)?.command !== 'escape') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      closeToolbarEditor();
+    };
+    window.addEventListener('keydown', onEscape, true);
+    return () => window.removeEventListener('keydown', onEscape, true);
+  }, [closeToolbarEditor, toolbarEditing]);
   const setTheme = useCallback((next: ReadingTheme, origin?: HTMLElement | null) => {
     if (next === preferences.theme) {
       // Cancel any pending transition to another theme if the reader clicked back to the current theme.
@@ -445,6 +483,7 @@ function Workspace() {
       translations.dismissPopover();
       setImmersiveChrome(false);
       setLampOverride(ambience.focusPreset.lamp && ambience.lamp.mode === 'off' ? lastLampMode() : null);
+      setToolbarEditorDocument(undefined);
       setFocusMode(true);
     }
   }, [focused, exitFocusMode, readerOpen, leftSidebarOpen, rightInspectorOpen, annotationActions, translations, ambience]);
@@ -459,8 +498,10 @@ function Workspace() {
     setPreferences({ ambience: { ...ambience, ruler: { ...ambience.ruler, enabled: !ambience.ruler.enabled } } });
   }, [ambience, setPreferences]);
   const shellCommands = useMemo<ShellCommands>(() => ({
-    openPicker, openSearch, openSettings, openCommandPalette, openBufferList, toggleFocusMode, toggleLamp, toggleRuler, setTheme,
-  }), [openPicker, openSearch, openSettings, openCommandPalette, openBufferList, toggleFocusMode, toggleLamp, toggleRuler, setTheme]);
+    openPicker, openSearch, openSettings, openCommandPalette, openBufferList, openToolbarEditor,
+    toggleFocusMode, toggleLamp, toggleRuler, setTheme,
+  }), [openPicker, openSearch, openSettings, openCommandPalette, openBufferList, openToolbarEditor,
+    toggleFocusMode, toggleLamp, toggleRuler, setTheme]);
 
   useEffect(() => registerServiceWorker((handle) => setPwaUpdate(handle)), []);
   useEffect(() => {
@@ -512,7 +553,7 @@ function Workspace() {
     return () => { active = false; };
   }, [openFiles]);
 
-  const canUseWindowChord = readerOpen && !compactTouchUi;
+  const canUseWindowChord = readerOpen && !compactTouchUi && !toolbarEditing;
   const { windowChord } = useReaderShortcuts({
     readerActions, annotationActions, bookmarkActions, history, translations, vocab, t,
     opened, preferences, tabs, activeTabId, activeWindowId, deskOpen, focused, immersive,
@@ -605,8 +646,12 @@ function Workspace() {
             && <FocusPanelInput request={panelFocus} onHandled={clearPanelFocus} />}
         </Suspense>}
         <SplitWorkspace immersive={immersive} onImmersiveTap={mobileReader && !focused ? toggleImmersive : undefined} />
-        {readerOpen && opened && !compactTouchUi && <AnnotationPill opened={opened} focused={focused}
-          quiet={focused || lampMode !== 'off' || autoScrollActive} />}
+        {readerOpen && opened && (toolbarEditing
+          ? <Suspense fallback={<AnnotationPill opened={opened} focused={focused} items={toolbarItems} quiet={false} editing />}>
+            <ToolbarCustomizeTray opened={opened} focused={focused} items={toolbarItems} onDone={closeToolbarEditor} />
+          </Suspense>
+          : !compactTouchUi && <AnnotationPill opened={opened} focused={focused} items={toolbarItems}
+            quiet={focused || lampMode !== 'off' || autoScrollActive} />)}
         {opened && !focused && nativeAnnotCount > 0 && !nativeBannerDismissed && (
           <div className="native-import-banner" role="status">
             <FileDown aria-hidden="true" />

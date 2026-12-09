@@ -14,6 +14,8 @@ import { GOAL_LIMITS } from '../../core/reading/session';
 import { setReadingGoal, useReadingGoal } from '../../store/useReadingSessionStore';
 import { resolveDarkPaperMode } from '../../utils/darkPaperMode';
 import { shallowEqual } from '../../store/useReaderStore';
+import { isDefaultToolbar, resolveToolbarItems } from '../annotations/toolbarRegistry';
+import { useRestoreToolbar } from '../annotations/useRestoreToolbar';
 import { themeOptions, useShellCommands } from './shellActions';
 import type { SettingsCategory } from './shellActions';
 
@@ -144,14 +146,18 @@ export const preferencePaneTitles = {
  * The preference panes of the settings dialog (Phase 16 §2.5.4): General, Reading, Ambience and Papers. They read and
  * write the same stored preferences the old theme menu and "Reading ambience" panel did, so nothing changes in storage.
  */
-export function PreferencesContent({ category }: { category: Extract<SettingsCategory, keyof typeof preferencePaneTitles> }) {
+export function PreferencesContent({ category, onClose }: {
+  category: Extract<SettingsCategory, keyof typeof preferencePaneTitles>; onClose: () => void;
+}) {
   const { t, localeSetting, setLocale } = useI18n();
   const commands = useShellCommands();
   const { setPreferences } = useReaderActions();
-  const { stored, theme, darkPaperMode, keepFigureColors, bufferBar } = useReaderSelector(({ state }) => ({
+  const restoreToolbar = useRestoreToolbar();
+  const { stored, theme, darkPaperMode, keepFigureColors, bufferBar, toolbar, documentOpen } = useReaderSelector(({ state }) => ({
     stored: state.preferences.ambience, theme: state.preferences.theme,
     darkPaperMode: resolveDarkPaperMode(state.preferences), keepFigureColors: state.preferences.keepFigureColors ?? 'images',
     bufferBar: resolveBufferBarMode(state.preferences),
+    toolbar: state.preferences.toolbar, documentOpen: Boolean(state.opened && !state.deskOpen),
   }), shallowEqual);
   const ambience = resolveAmbience({ ambience: stored });
   const { lamp, ruler, warmth, focusPreset, peek, rhythm, paper } = ambience;
@@ -198,6 +204,15 @@ export function PreferencesContent({ category }: { category: Extract<SettingsCat
     </>}
 
     {category === 'reading' && <>
+      <section className="ambience-group">
+        <h3>{t('toolbar.sectionTitle')}</h3>
+        <div className="settings-toolbar-actions">
+          <button type="button" className="button secondary" disabled={!documentOpen}
+            onClick={commands?.openToolbarEditor}>{t('toolbar.customize')}</button>
+          {!isDefaultToolbar(resolveToolbarItems(toolbar)) && <button type="button" className="button secondary"
+            onClick={() => { onClose(); restoreToolbar(); }}>{t('toolbar.restore')}</button>}
+        </div>
+      </section>
       <section className="ambience-group">
         <Segments label={t('buffers.bar')} value={bufferBar}
           options={bufferBarModes.map((id) => ({ id, text: t(`buffers.bar.${id}`) }))}

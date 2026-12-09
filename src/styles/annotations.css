@@ -177,6 +177,15 @@
 
 .top-annotation-tools, .wide-annotation-tools, .toolbar-history-actions { display: flex; align-items: center; gap: 4px; }
 .toolbar-divider { width: 1px; height: 16px; background: var(--engrave-dark); box-shadow: var(--engrave-rule-v); flex: none; }
+.top-annotation-tools[data-customized] { flex-wrap: wrap; }
+.toolbar-overflow-divider {
+  border: 0;
+  height: 1px;
+  margin: var(--space-1) var(--space-2);
+  background: var(--engrave-dark);
+  box-shadow: var(--engrave-rule-h);
+}
+.toolbar-context-menu { --popover-min-width: 0px; }
 .compact-annotation-tools { display: none; }
 .compact-annotation-tools svg[data-active="true"] { color: var(--accent-ink); }
 .compact-annotation-tools-panel button:disabled { opacity: .38; }

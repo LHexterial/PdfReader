@@ -20,7 +20,7 @@ import { normalizeRotation } from '../../core/pdf/zoom';
 import { toggleAutoScroll, useAutoScrollActive } from '../viewer/autoScrollState';
 import { requestFitColumn } from '../viewer/columnView';
 import { AutoScroll, FitColumn, FocusMode, InlineGloss, ReadingLamp, ReadingRuler, TrimMargins } from '../icons';
-import { Buffers } from '../icons/phase17';
+import { Buffers, ToolbarCustomize } from '../icons/phase17';
 
 export type SettingsCategory = 'general' | 'reading' | 'ambience' | 'papers' | 'translation' | 'backup' | 'shortcuts';
 export const settingsCategories = [
@@ -34,6 +34,7 @@ export interface ShellCommands {
   openSettings: (category: SettingsCategory) => void;
   openCommandPalette: () => void;
   openBufferList: (anchor?: HTMLElement | null) => void;
+  openToolbarEditor: () => void;
   toggleFocusMode: () => void;
   toggleLamp: () => void;
   toggleRuler: () => void;
@@ -77,7 +78,7 @@ const themeOptions = [
 export { themeOptions };
 
 /** Every action the old top bar offered, plus the app-level ones; shared by the "⋯" menu and the command palette. */
-export function useShellActions(): ShellAction[] {
+export function useShellActions(forToolbar = false): ShellAction[] {
   const { t } = useI18n();
   const commands = useShellCommands();
   const reader = useReaderActions();
@@ -174,15 +175,19 @@ export function useShellActions(): ShellAction[] {
         }
       } });
 
-    if (!compactTouchUi) {
+    if (!compactTouchUi || forToolbar) {
       add({ id: 'split-vertical', group: 'windows', label: t('windows.splitVertical'), Icon: Columns2, shortcut: 'Alt + W  V',
-        needsDocument: true, disabled: docOnly || state.splitDisabled, run: () => reader.splitWindow('vertical') });
+        needsDocument: true, disabled: docOnly || state.splitDisabled || compactTouchUi, run: () => reader.splitWindow('vertical') });
+    }
+    if (!compactTouchUi) {
       add({ id: 'split-horizontal', group: 'windows', label: t('windows.splitHorizontal'), Icon: Rows2, shortcut: 'Alt + W  S',
         needsDocument: true, disabled: docOnly || state.splitDisabled, run: () => reader.splitWindow('horizontal') });
     }
 
     add({ id: 'export', group: 'annotations', label: t('annot.exportPdf'), Icon: Download, needsDocument: true,
       disabled: docOnly || !annotationsReady || exporting, run: () => { if (opened) void annotations.exportPdf(opened); } });
+    add({ id: 'customize-toolbar', group: 'annotations', label: t('toolbar.customizeAction'), Icon: ToolbarCustomize,
+      needsDocument: true, disabled: docOnly, dialog: true, run: () => commands?.openToolbarEditor() });
 
     add({ id: 'settings', group: 'app', label: t('topbar.settings'), Icon: Settings, dialog: true, run: settings('general') });
     add({ id: 'translation-settings', group: 'app', label: t('topbar.translationSettings'), Icon: Languages, dialog: true,
@@ -201,5 +206,5 @@ export function useShellActions(): ShellAction[] {
     }
     return list;
   }, [t, commands, reader, translations, annotations, annotationsReady, exporting, vocab, showInlineGloss, autoScrollActive,
-    compactTouchUi, state, lampOn, bookmarks]);
+    compactTouchUi, forToolbar, state, lampOn, bookmarks]);
 }

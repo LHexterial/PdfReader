@@ -1,6 +1,7 @@
 import type {
   BackupImportMode, BackupImportSummary, ReaderPreferences, ReadingStatsBackup, TranslationSettings, WorkspaceBackupV1,
 } from '../../types';
+import { sanitizeToolbarPreferences } from '../../components/annotations/toolbarRegistry';
 import { clampSidebarWidth, isBufferBarMode, sanitizeAmbience } from '../../store/readerState';
 import { isDarkPaperMode } from '../../utils/darkPaperMode';
 import { clampZoomStepPercent } from '../pdf/zoom';
@@ -144,6 +145,7 @@ function sanitizeReaderPreferences(raw: unknown): ReaderPreferences | undefined 
   const darkPaperMode = isDarkPaperMode(raw.darkPaperMode) ? raw.darkPaperMode : undefined;
   const darkPdfInvert = typeof raw.darkPdfInvert === 'boolean' ? raw.darkPdfInvert : true;
   const ambience = sanitizeAmbience(raw.ambience);
+  const toolbar = sanitizeToolbarPreferences(raw.toolbar);
   if (!theme || !viewMode || !fitMode || rotation === undefined) return undefined;
   return {
     theme,
@@ -160,6 +162,7 @@ function sanitizeReaderPreferences(raw: unknown): ReaderPreferences | undefined 
     ...(typeof raw.leftSidebarWidth === 'number' ? { leftSidebarWidth: clampSidebarWidth('left', raw.leftSidebarWidth) } : {}),
     ...(typeof raw.rightInspectorWidth === 'number' ? { rightInspectorWidth: clampSidebarWidth('right', raw.rightInspectorWidth) } : {}),
     ...(isBufferBarMode(raw.bufferBar) ? { bufferBar: raw.bufferBar } : {}),
+    ...(toolbar ? { toolbar } : {}),
     ...(locale ? { locale } : {}),
     ...(ambience ? { ambience } : {}),
     ...(raw.keepFigureColors === 'off' || raw.keepFigureColors === 'images' || raw.keepFigureColors === 'images-and-charts'

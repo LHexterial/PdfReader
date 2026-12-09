@@ -477,6 +477,8 @@ html[data-view-transition="theme"]::view-transition-new(root) {
   border-top: var(--rule);
 }
 .ambience-group .ambience-row { padding-inline: 0; }
+.settings-toolbar-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.settings-toolbar-actions .button:disabled { opacity: .45; }
 .ambience-dialog button.ambience-toggle {
   display: flex;
   align-items: center;

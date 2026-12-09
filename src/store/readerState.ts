@@ -2,6 +2,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { LocalizedMessage } from '../i18n';
 import type { IndexedMatch } from '../core/pdf/search';
 import type { PageGeometry } from '../core/pdf/document';
+import { sanitizeToolbarPreferences } from '../components/annotations/toolbarRegistry';
 import { clampZoomStepPercent, DEFAULT_ZOOM_STEP_PERCENT } from '../core/pdf/zoom';
 import { storedInferredOutline } from '../core/pdf/inferOutline';
 import { isReadingAnchor } from '../core/reading/anchor';
@@ -59,6 +60,7 @@ export const DEFAULT_PREFERENCES: ReaderPreferences = {
   leftSidebarWidth: SIDEBAR_WIDTHS.left.defaultWidth,
   rightInspectorWidth: SIDEBAR_WIDTHS.right.defaultWidth,
   bufferBar: 'always',
+  toolbar: undefined,
   locale: 'auto',
 };
 
@@ -547,6 +549,11 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
     case 'preferences': {
       const patch = (action.type === 'hydrate' ? action.preferences : action.patch) ?? {};
       const preferences = { ...state.preferences, ...synchronizeDarkPaperPreferences(patch) };
+      if ('toolbar' in patch) {
+        const toolbar = sanitizeToolbarPreferences(patch.toolbar);
+        // Valid layouts retain identity across hydration, so merely reading one doesn't schedule a write.
+        if (!toolbar || toolbar.items.length !== patch.toolbar?.items.length) preferences.toolbar = toolbar;
+      }
       preferences.leftSidebarWidth = clampSidebarWidth('left', preferences.leftSidebarWidth);
       preferences.rightInspectorWidth = clampSidebarWidth('right', preferences.rightInspectorWidth);
       preferences.zoomStepPercent = clampZoomStepPercent(preferences.zoomStepPercent);

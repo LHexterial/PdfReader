@@ -95,7 +95,7 @@ export default function SettingsDialog({ category, detail, onCategory, onBack, o
       </div>
       <Suspense fallback={<div className="settings-pane-loading" aria-hidden="true" />}>
         {(category === 'general' || category === 'reading' || category === 'ambience' || category === 'papers')
-          && <PreferencesContent category={category} />}
+          && <PreferencesContent category={category} onClose={onClose} />}
         {category === 'translation' && <TranslationSettingsContent onClose={onClose} />}
         {category === 'backup' && <WorkspaceBackupContent onClose={onClose} {...backup} />}
         {category === 'shortcuts' && <ShortcutsContent />}

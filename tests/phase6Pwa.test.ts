@@ -45,7 +45,7 @@ describe('Phase 6 PWA registration & File Handling API', () => {
         'pdf.worker', 'pdf.renderer', 'pdfInteropWorker', 'exportPdf', 'importPdfAnnotations', 'katex', 'syncEngine',
         'samplePdf', 'WorkspaceBackupModal', 'TranslationSettingsModal', 'ShortcutsModal',
         'coreLexicon', 'LeftSidebar', 'RightInspector', 'SelectionPopover', 'AnnotationPopover', 'FocusSearchBar', 'BufferListPopover-',
-        'EmptyIllustrations-',
+        'EmptyIllustrations-', 'ToolbarCustomizeTray-',
         'SessionEndCard-', 'sessionImage-', 'EyeRestCard-', 'AutoScrollControl-', 'reading-',
       ]) {
         expect(assets.some((asset) => asset.startsWith(prefix))).toBe(true);
@@ -54,9 +54,17 @@ describe('Phase 6 PWA registration & File Handling API', () => {
       expect(assets).toEqual(expect.arrayContaining([
         expect.stringMatching(/^BufferListPopover-.*\.js$/),
         expect.stringMatching(/^BufferListPopover-.*\.css$/),
+        expect.stringMatching(/^ToolbarCustomizeTray-.*\.js$/),
+        expect.stringMatching(/^ToolbarCustomizeTray-.*\.css$/),
         expect.stringMatching(/^EmptyIllustrations-.*\.js$/),
         expect.stringMatching(/^EmptyIllustrations-.*\.css$/),
       ]));
+      const mainJs = await readFile(join(outDir, entryAssets.find((asset) => /\/index-.*\.js$/.test(asset))!), 'utf8');
+      const mainCss = await readFile(join(outDir, entryAssets.find((asset) => /\/index-.*\.css$/.test(asset))!), 'utf8');
+      expect(Buffer.byteLength(mainJs)).toBeLessThan(500_000);
+      expect(Buffer.byteLength(mainCss)).toBeLessThanOrEqual(136_700);
+      expect(mainJs).not.toContain('toolbar-tray-cell');
+      expect(mainCss).not.toMatch(/\.toolbar-(?:tray|edit-scrim)\b/);
       expect(pdfAssets.toSorted()).toEqual(['cmaps', 'iccs', 'standard_fonts', 'wasm']);
       expect(coreAssets.some((asset) => /^\.\/(?:pdf-assets\/|assets\/KaTeX_)/.test(asset))).toBe(false);
       expect(swSource).toMatch(/const CACHE_NAME = "lexipdf-shell-[a-f0-9]{12}"/);

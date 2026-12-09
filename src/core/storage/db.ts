@@ -6,6 +6,7 @@ import type {
   VocabEntry,
 } from '../../types';
 import type { StorageAdapter } from '../../platform/storage';
+import { sanitizeToolbarPreferences } from '../../components/annotations/toolbarRegistry';
 import { annotationColors, annotationLabels } from '../pdf/annotationStyles';
 import { normalizeVocabWord } from '../text/normalizeVocabWord';
 import { mergeInferredOutlines } from './syncMerge';
@@ -297,12 +298,14 @@ export function isInferredOutline(value: unknown, numPages = Infinity): value is
 
 function sanitizeStoredPreferences(raw: ReaderPreferences | undefined): ReaderPreferences | undefined {
   if (!raw) return;
-  const { ambience, bufferBar, keepFigureColors, trimMargins, ...rest } = raw;
+  const { ambience, bufferBar, keepFigureColors, toolbar, trimMargins, ...rest } = raw;
   const cleanAmbience = sanitizeAmbience(ambience);
+  const cleanToolbar = sanitizeToolbarPreferences(toolbar);
   return {
     ...rest,
     ...(cleanAmbience ? { ambience: cleanAmbience } : {}),
     ...(isBufferBarMode(bufferBar) ? { bufferBar } : {}),
+    ...(cleanToolbar ? { toolbar: cleanToolbar } : {}),
     ...(keepFigureColors === 'off' || keepFigureColors === 'images' || keepFigureColors === 'images-and-charts' ? { keepFigureColors } : {}),
     ...(typeof trimMargins === 'boolean' ? { trimMargins } : {}),
   };
