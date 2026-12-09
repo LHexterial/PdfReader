@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AnnotationPopover } from '../src/components/annotations/AnnotationPopover';
 import { ToastHost } from '../src/components/layout/ToastHost';
 import { EyeRestCard } from '../src/components/reading/EyeRestCard';
-import { TranslationSettingsModal } from '../src/components/translation/TranslationSettingsModal';
+import { SettingsHost } from '../src/components/layout/SettingsHost';
 import { ChapterCard, CHAPTER_CARD_SETTLE_MS } from '../src/components/viewer/ChapterCard';
 import PeekCards from '../src/components/viewer/PeekCard';
 import { annotationStorage } from '../src/core/storage/db';
@@ -199,19 +199,19 @@ it('retains the real settings dialog on close and reopens the same modal before 
   installAnimations();
   function Settings() {
     const store = useTranslationActions();
-    const { settingsOpen, settingsReady } = useTranslationState();
+    const { settingsReady } = useTranslationState();
     return <>
       <button type="button" disabled={!settingsReady} onClick={store.openSettings}>Open settings</button>
-      <Presence show={settingsOpen && settingsReady}><TranslationSettingsModal /></Presence>
+      <SettingsHost category={null} onCategory={() => {}} />
     </>;
   }
   render(<TranslationProvider><Settings /></TranslationProvider>);
   const open = screen.getByRole('button', { name: 'Open settings' });
   await waitFor(() => expect(open).toBeEnabled());
   fireEvent.click(open);
-  const dialog = screen.getByRole<HTMLDialogElement>('dialog');
+  const dialog = await screen.findByRole<HTMLDialogElement>('dialog');
   expect(dialog.open).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: 'Close translation settings' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Close settings' }));
   expect(dialog).toBeInTheDocument();
   expect(dialog.closest('.presence')).toHaveAttribute('data-presence', 'closing');
   expect(dialog.open).toBe(false);

@@ -13,6 +13,7 @@ import { bookmarkStorage, getDatabase, readerStorage } from '../src/core/storage
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
 import { setMotionPreference } from '../src/utils/motion';
 import { sha256 } from '../src/utils/sha256';
+import { runMenuAction } from './shellHelpers';
 
 const layoutReads = vi.hoisted(() => vi.fn<(page: number) => Promise<PageTextLayout>>());
 const layoutScan = vi.hoisted(() => vi.fn<(page: number) => Promise<PageTextLayout>>());
@@ -307,7 +308,7 @@ it('centers asymmetric trimmed text after page, outline, and history navigation'
   fireEvent.click(await screen.findByText('Embedded bookmark'));
   expect(pageInput()).toHaveValue('1');
   expect(center()).toBeCloseTo(0, 6);
-  fireEvent.click(screen.getByRole('button', { name: 'Jump back' }));
+  runMenuAction('Jump back');
   expect(pageInput()).toHaveValue('2');
   expect(center()).toBeCloseTo(0, 6);
 });

@@ -1,18 +1,21 @@
-import { useId, useRef } from 'react';
+import { useId } from 'react';
 import type { ReactNode } from 'react';
-import { SlidersHorizontal, X } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
 import { LAMP_DIM_RANGE, resolveAmbience } from '../../store/readerState';
 import { rememberLampMode } from '../../store/ambienceRuntime';
 import { useReaderActions, useReaderSelector } from '../../store/useReaderStore';
 import type {
-  EyeRestInterval, LampMode, QuoteFormat, ReadingGoal, ResolvedAmbience, RulerPreferences, TapZoneMode, WarmthSchedule,
+  AmbiencePreferences, DarkPaperMode, EyeRestInterval, KeepFigureColors, LampMode, MotionPreference, QuoteFormat, ReadingGoal,
+  ResolvedAmbience, RulerPreferences, TapZoneMode, UiLocaleSetting, WarmthSchedule,
 } from '../../types';
 import { GOAL_LIMITS } from '../../core/reading/session';
 import { setReadingGoal, useReadingGoal } from '../../store/useReadingSessionStore';
-import { IconButton, onDialogBackdropClick } from './controls';
-import { useModalDialog } from '../../utils/presence';
+import { resolveDarkPaperMode } from '../../utils/darkPaperMode';
+import { shallowEqual } from '../../store/useReaderStore';
+import { themeOptions, useShellCommands } from './shellActions';
+import type { SettingsCategory } from './shellActions';
 
 const lampModes = [
   { id: 'off', key: 'ambience.lamp.off' },
@@ -41,6 +44,23 @@ const goalKinds = [
   { id: 'pages', key: 'goal.pages' },
 ] as const satisfies readonly { id: ReadingGoal['kind']; key: MessageKey }[];
 const goalDefaults = { minutes: 20, pages: 10 } as const;
+const motionOptions = [
+  { id: 'system', key: 'ambience.motionSystem' },
+  { id: 'reduced', key: 'ambience.motionReduced' },
+  { id: 'full', key: 'ambience.motionFull' },
+] as const satisfies readonly { id: MotionPreference; key: MessageKey }[];
+const chapterCardOptions = [
+  { id: 0, key: 'ambience.chapterOff' },
+  { id: 1, key: 'ambience.chapterTop' },
+  { id: 2, key: 'ambience.chapterNested' },
+] as const satisfies readonly { id: AmbiencePreferences['chapterCardDepth']; key: MessageKey }[];
+const localeOptions = [
+  { id: 'auto', key: 'topbar.langAuto' },
+  { id: 'zh-CN', key: 'topbar.langZh' },
+  { id: 'en', key: 'topbar.langEn' },
+] as const satisfies readonly { id: UiLocaleSetting; key: MessageKey }[];
+const darkPaperModes = ['invert', 'dim', 'white'] as const satisfies readonly DarkPaperMode[];
+const figureColorModes = ['off', 'images', 'images-and-charts'] as const satisfies readonly KeepFigureColors[];
 const eyeRestIntervals = [0, 20, 30, 45] as const satisfies readonly EyeRestInterval[];
 const tapZoneModes = [
   { id: 'off', key: 'touch.tapZonesOff' },
@@ -113,86 +133,201 @@ function GoalTarget({ goal }: { goal: ReadingGoal }) {
   </label>;
 }
 
-/** Secondary panel for the Phase 12 focus and atmosphere settings, opened from the theme menu. Loaded on demand. */
-export function AmbienceSettingsPanel({ onClose }: { onClose: () => void }) {
-  const { t } = useI18n();
-  const dialog = useRef<HTMLDialogElement>(null);
+/** Pane titles; the settings dialog is named after the pane it shows (aria-labelledby). */
+export const preferencePaneTitles = {
+  general: 'settings-general-title', reading: 'settings-reading-title',
+  ambience: 'ambience-panel-title', papers: 'settings-papers-title',
+} as const;
+
+/**
+ * The preference panes of the settings dialog (Phase 16 §2.5.4): General, Reading, Ambience and Papers. They read and
+ * write the same stored preferences the old theme menu and "Reading ambience" panel did, so nothing changes in storage.
+ */
+export function PreferencesContent({ category }: { category: Extract<SettingsCategory, keyof typeof preferencePaneTitles> }) {
+  const { t, localeSetting, setLocale } = useI18n();
+  const commands = useShellCommands();
   const { setPreferences } = useReaderActions();
-  const stored = useReaderSelector(({ state }) => state.preferences.ambience);
+  const { stored, theme, darkPaperMode, keepFigureColors } = useReaderSelector(({ state }) => ({
+    stored: state.preferences.ambience, theme: state.preferences.theme,
+    darkPaperMode: resolveDarkPaperMode(state.preferences), keepFigureColors: state.preferences.keepFigureColors ?? 'images',
+  }), shallowEqual);
   const ambience = resolveAmbience({ ambience: stored });
   const { lamp, ruler, warmth, focusPreset, peek, rhythm, paper } = ambience;
   const goal = useReadingGoal();
   const change = (patch: Partial<ResolvedAmbience>) => setPreferences({ ambience: { ...ambience, ...patch } });
-  useModalDialog(dialog);
+  const titleId = preferencePaneTitles[category];
+  const title = {
+    general: t('prefs.category.general'), reading: t('prefs.category.reading'),
+    ambience: t('ambience.heading'), papers: t('ambience.groupPaper'),
+  }[category];
 
-  return <dialog ref={dialog} className="password-dialog ambience-dialog" aria-labelledby="ambience-panel-title"
-    onClick={(event) => onDialogBackdropClick(event, onClose)}
-    onCancel={(event) => { event.preventDefault(); onClose(); }}>
-    <header className="shortcuts-head">
-      <span className="panel-icon" aria-hidden="true"><SlidersHorizontal /></span>
-      <IconButton label={t('ambience.panelClose')} onClick={onClose} autoFocus><X /></IconButton>
-      <h2 id="ambience-panel-title">{t('ambience.heading')}</h2>
+  return <div className="settings-pane ambience-dialog" data-pane={category}>
+    <header className="settings-pane-head">
+      <h2 id={titleId}>{title}</h2>
+      {category !== 'general' && <p>{t('prefs.reading.scope')}</p>}
     </header>
 
-    <section className="ambience-group">
-      <h3>{t('ambience.groupGuides')}</h3>
-      <Segments label={t('ambience.lamp.label')} value={lamp.mode}
-        options={lampModes.map(({ id, key }) => ({ id, text: t(key) }))}
-        onChange={(mode) => {
-          rememberLampMode(mode);
-          change({ lamp: { ...lamp, mode } });
-        }} />
-      <Slider label={t('ambience.lamp.dim')} value={Math.round(lamp.dim * 100)} step={5}
-        min={LAMP_DIM_RANGE.min * 100} max={LAMP_DIM_RANGE.max * 100}
-        onChange={(dim) => change({ lamp: { ...lamp, dim: dim / 100 } })} />
-      <p className="ambience-hint">{t('ambience.lamp.hint')}</p>
-      <Toggle pressed={ruler.enabled} onClick={() => change({ ruler: { ...ruler, enabled: !ruler.enabled } })}>
-        {t('ambience.ruler.label')}
-      </Toggle>
-      <Segments label={t('ambience.ruler.lines')} value={ruler.lines} disabled={!ruler.enabled}
-        options={([1, 2, 3] as const).map((id) => ({ id, text: String(id) }))}
-        onChange={(lines) => change({ ruler: { ...ruler, lines } })} />
-      <Segments label={t('ambience.ruler.tint')} value={ruler.tint} disabled={!ruler.enabled}
-        options={rulerTints.map(({ id, key }) => ({ id, text: t(key) }))}
-        onChange={(tint) => change({ ruler: { ...ruler, tint } })} />
-    </section>
+    {category === 'general' && <>
+      <section className="ambience-group">
+        <h3>{t('prefs.general.theme')}</h3>
+        <div className="theme-cards" role="group" aria-label={t('prefs.general.theme')}>
+          {themeOptions.map(({ id, key }) => <button key={id} type="button" className="theme-card" aria-pressed={theme === id}
+            onClick={(event) => commands ? commands.setTheme(id, event.currentTarget) : setPreferences({ theme: id })}>
+            <span className={`theme-card-preview ${id}`} aria-hidden="true"><i /><i /><i /></span>
+            <span>{t(key)}{theme === id && <Check aria-hidden="true" />}</span>
+          </button>)}
+        </div>
+        <Segments label={t('topbar.interfaceLanguage')} value={localeSetting}
+          options={localeOptions.map(({ id, key }) => ({ id, text: t(key) }))} onChange={setLocale} />
+      </section>
+      <section className="ambience-group">
+        <h3>{t('prefs.general.feel')}</h3>
+        <Segments label={t('ambience.motion')} value={ambience.motion}
+          options={motionOptions.map(({ id, key }) => ({ id, text: t(key) }))} onChange={(motion) => change({ motion })} />
+        <Toggle pressed={ambience.delights} onClick={() => change({ delights: !ambience.delights })}>{t('ambience.delights')}</Toggle>
+        <Segments label={t('ambience.chapterCards')} value={ambience.chapterCardDepth} disabled={!ambience.delights}
+          options={chapterCardOptions.map(({ id, key }) => ({ id, text: t(key) }))}
+          onChange={(chapterCardDepth) => change({ chapterCardDepth })} />
+        <Toggle pressed={ambience.keepAwake} onClick={() => change({ keepAwake: !ambience.keepAwake })}>{t('ambience.keepAwake')}</Toggle>
+        <Toggle pressed={ambience.sectionProgress} onClick={() => change({ sectionProgress: !ambience.sectionProgress })}>
+          {t('ambience.sectionProgress')}
+        </Toggle>
+      </section>
+    </>}
 
-    <section className="ambience-group">
-      <h3>{t('ambience.groupEnvironment')}</h3>
-      <Segments label={t('ambience.warmth.label')} value={warmth.schedule}
-        options={warmthSchedules.map(({ id, key }) => ({ id, text: t(key) }))}
-        onChange={(schedule) => change({ warmth: { ...warmth, schedule } })} />
-      <Slider label={t('ambience.warmth.strength')} value={Math.round(warmth.strength * 100)} min={0} max={100} step={5}
-        disabled={warmth.schedule === 'off'}
-        onChange={(strength) => change({ warmth: { ...warmth, strength: strength / 100 } })} />
-      {warmth.schedule === 'evening' && <div className="ambience-times">
-        <label><span>{t('ambience.warmth.start')}</span>
-          <input type="time" value={minutesToTime(warmth.startMinutes)} onChange={(event) => {
-            const startMinutes = timeToMinutes(event.currentTarget.value);
-            if (startMinutes !== undefined) change({ warmth: { ...warmth, startMinutes } });
-          }} /></label>
-        <label><span>{t('ambience.warmth.end')}</span>
-          <input type="time" value={minutesToTime(warmth.endMinutes)} onChange={(event) => {
-            const endMinutes = timeToMinutes(event.currentTarget.value);
-            if (endMinutes !== undefined) change({ warmth: { ...warmth, endMinutes } });
-          }} /></label>
-      </div>}
-      <p className="ambience-hint">{t('ambience.warmth.hint')}</p>
-      <Toggle pressed={ambience.paperTexture} onClick={() => change({ paperTexture: !ambience.paperTexture })}>
-        {t('ambience.paperTexture')}
-      </Toggle>
-    </section>
+    {category === 'reading' && <>
+      <section className="ambience-group">
+        <h3>{t('topbar.paperAppearance')}</h3>
+        {theme === 'dark' ? <>
+          <Segments label={t('topbar.paperAppearance')} value={darkPaperMode}
+            options={darkPaperModes.map((id) => ({ id, text: t(`topbar.darkPaper.${id}`) }))}
+            onChange={(id) => setPreferences({ darkPaperMode: id })} />
+          <Segments label={t('topbar.figureColors')} value={keepFigureColors} disabled={darkPaperMode !== 'invert'}
+            options={figureColorModes.map((id) => ({ id, text: t(`topbar.figureColors.${id}`) }))}
+            onChange={(id) => setPreferences({ keepFigureColors: id })} />
+        </> : <p className="ambience-hint">{t('prefs.reading.paperHint')}</p>}
+      </section>
+      <section className="ambience-group">
+        <h3>{t('ambience.groupGuides')}</h3>
+        <Segments label={t('ambience.lamp.label')} value={lamp.mode}
+          options={lampModes.map(({ id, key }) => ({ id, text: t(key) }))}
+          onChange={(mode) => {
+            rememberLampMode(mode);
+            change({ lamp: { ...lamp, mode } });
+          }} />
+        <Slider label={t('ambience.lamp.dim')} value={Math.round(lamp.dim * 100)} step={5}
+          min={LAMP_DIM_RANGE.min * 100} max={LAMP_DIM_RANGE.max * 100}
+          onChange={(dim) => change({ lamp: { ...lamp, dim: dim / 100 } })} />
+        <p className="ambience-hint">{t('ambience.lamp.hint')}</p>
+        <Toggle pressed={ruler.enabled} onClick={() => change({ ruler: { ...ruler, enabled: !ruler.enabled } })}>
+          {t('ambience.ruler.label')}
+        </Toggle>
+        <Segments label={t('ambience.ruler.lines')} value={ruler.lines} disabled={!ruler.enabled}
+          options={([1, 2, 3] as const).map((id) => ({ id, text: String(id) }))}
+          onChange={(lines) => change({ ruler: { ...ruler, lines } })} />
+        <Segments label={t('ambience.ruler.tint')} value={ruler.tint} disabled={!ruler.enabled}
+          options={rulerTints.map(({ id, key }) => ({ id, text: t(key) }))}
+          onChange={(tint) => change({ ruler: { ...ruler, tint } })} />
+      </section>
+      <section className="ambience-group">
+        <h3>{t('ambience.groupNavigation')}</h3>
+        <Toggle pressed={peek.enabled} onClick={() => change({ peek: { ...peek, enabled: !peek.enabled } })}>
+          {t('ambience.peek.enabled')}
+        </Toggle>
+        <Toggle pressed={peek.enabled && peek.textReferences} disabled={!peek.enabled}
+          onClick={() => change({ peek: { ...peek, textReferences: !peek.textReferences } })}>
+          {t('ambience.peek.textReferences')}
+        </Toggle>
+        <p className="ambience-hint">{t('ambience.peek.hint')}</p>
+        <Toggle pressed={ambience.marginMap} onClick={() => change({ marginMap: !ambience.marginMap })}>
+          {t('ambience.marginMap')}
+        </Toggle>
+        <p className="ambience-hint">{t('ambience.marginMap.hint')}</p>
+      </section>
+    </>}
 
-    <section className="ambience-group">
-      <h3>{t('ambience.groupGloss')}</h3>
-      <Toggle pressed={ambience.fadingGloss} onClick={() => change({ fadingGloss: !ambience.fadingGloss })}>
-        {t('ambience.gloss.fading')}
-      </Toggle>
-      <p className="ambience-hint">{t('ambience.gloss.hint')}</p>
-    </section>
+    {category === 'ambience' && <>
+      <section className="ambience-group">
+        <h3>{t('ambience.groupEnvironment')}</h3>
+        <Segments label={t('ambience.warmth.label')} value={warmth.schedule}
+          options={warmthSchedules.map(({ id, key }) => ({ id, text: t(key) }))}
+          onChange={(schedule) => change({ warmth: { ...warmth, schedule } })} />
+        <Slider label={t('ambience.warmth.strength')} value={Math.round(warmth.strength * 100)} min={0} max={100} step={5}
+          disabled={warmth.schedule === 'off'}
+          onChange={(strength) => change({ warmth: { ...warmth, strength: strength / 100 } })} />
+        {warmth.schedule === 'evening' && <div className="ambience-times">
+          <label><span>{t('ambience.warmth.start')}</span>
+            <input type="time" value={minutesToTime(warmth.startMinutes)} onChange={(event) => {
+              const startMinutes = timeToMinutes(event.currentTarget.value);
+              if (startMinutes !== undefined) change({ warmth: { ...warmth, startMinutes } });
+            }} /></label>
+          <label><span>{t('ambience.warmth.end')}</span>
+            <input type="time" value={minutesToTime(warmth.endMinutes)} onChange={(event) => {
+              const endMinutes = timeToMinutes(event.currentTarget.value);
+              if (endMinutes !== undefined) change({ warmth: { ...warmth, endMinutes } });
+            }} /></label>
+        </div>}
+        <p className="ambience-hint">{t('ambience.warmth.hint')}</p>
+        <Toggle pressed={ambience.paperTexture} onClick={() => change({ paperTexture: !ambience.paperTexture })}>
+          {t('ambience.paperTexture')}
+        </Toggle>
+      </section>
 
-    <section className="ambience-group">
-      <h3>{t('ambience.groupPaper')}</h3>
+      <section className="ambience-group">
+        <h3>{t('ambience.groupGloss')}</h3>
+        <Toggle pressed={ambience.fadingGloss} onClick={() => change({ fadingGloss: !ambience.fadingGloss })}>
+          {t('ambience.gloss.fading')}
+        </Toggle>
+        <p className="ambience-hint">{t('ambience.gloss.hint')}</p>
+      </section>
+
+      <section className="ambience-group">
+        <h3>{t('ambience.groupRhythm')}</h3>
+        <Segments label={t('goal.label')} value={goal.kind}
+          options={goalKinds.map(({ id, key }) => ({ id, text: t(key) }))}
+          onChange={(kind) => setReadingGoal(kind === 'off' || kind === goal.kind ? { ...goal, kind }
+            : { kind, target: goal.kind === 'off' && goal.target >= GOAL_LIMITS[kind].min && goal.target <= GOAL_LIMITS[kind].max
+              ? goal.target : goalDefaults[kind] })} />
+        <GoalTarget goal={goal} />
+        <p className="ambience-hint">{t('goal.hint')}</p>
+        <Toggle pressed={rhythm.endCard} onClick={() => change({ rhythm: { ...rhythm, endCard: !rhythm.endCard } })}>
+          {t('session.endCardToggle')}
+        </Toggle>
+        <Segments label={t('eyeRest.label')} value={rhythm.eyeRest}
+          options={eyeRestIntervals.map((id) => ({ id, text: id ? t('eyeRest.every', { minutes: id }) : t('eyeRest.off') }))}
+          onChange={(eyeRest) => change({ rhythm: { ...rhythm, eyeRest } })} />
+        <p className="ambience-hint">{t('eyeRest.hint')}</p>
+        <p className="ambience-hint">{t('session.privacyHint')}</p>
+      </section>
+
+      <section className="ambience-group">
+        <h3>{t('ambience.groupTouch')}</h3>
+        <Segments label={t('touch.tapZones')} value={ambience.tapZones}
+          options={tapZoneModes.map(({ id, key }) => ({ id, text: t(key) }))}
+          onChange={(tapZones) => change({ tapZones })} />
+        <p className="ambience-hint">{t('touch.tapZonesHint')}</p>
+        <Toggle pressed={ambience.edgeDimmer} onClick={() => change({ edgeDimmer: !ambience.edgeDimmer })}>
+          {t('touch.edgeDimmer')}
+        </Toggle>
+        <p className="ambience-hint">{t('touch.edgeDimmerHint')}</p>
+        <Toggle pressed={ambience.haptics} onClick={() => change({ haptics: !ambience.haptics })}>
+          {t('touch.haptics')}
+        </Toggle>
+        {inAndroidShell() && <Segments label={t('touch.volumeKeys')} value={ambience.volumeKeys}
+          options={tapZoneModes.map(({ id, key }) => ({ id, text: t(key) }))}
+          onChange={(volumeKeys) => change({ volumeKeys })} />}
+      </section>
+
+      <section className="ambience-group">
+        <h3>{t('ambience.groupFocus')}</h3>
+        <Toggle pressed={focusPreset.lamp} onClick={() => change({ focusPreset: { ...focusPreset, lamp: !focusPreset.lamp } })}>
+          {t('ambience.focus.lamp')}
+        </Toggle>
+        <p className="ambience-hint">{t('ambience.focus.hint')}</p>
+      </section>
+    </>}
+
+    {category === 'papers' && <section className="ambience-group">
       <Toggle pressed={paper.inferOutline} onClick={() => change({ paper: { ...paper, inferOutline: !paper.inferOutline } })}>
         {t('ambience.paper.inferOutline')}
       </Toggle>
@@ -206,67 +341,6 @@ export function AmbienceSettingsPanel({ onClose }: { onClose: () => void }) {
         {t('ambience.paper.columnPaging')}
       </Toggle>
       <p className="ambience-hint">{t('ambience.paper.hint')}</p>
-    </section>
-
-    <section className="ambience-group">
-      <h3>{t('ambience.groupNavigation')}</h3>
-      <Toggle pressed={peek.enabled} onClick={() => change({ peek: { ...peek, enabled: !peek.enabled } })}>
-        {t('ambience.peek.enabled')}
-      </Toggle>
-      <Toggle pressed={peek.enabled && peek.textReferences} disabled={!peek.enabled}
-        onClick={() => change({ peek: { ...peek, textReferences: !peek.textReferences } })}>
-        {t('ambience.peek.textReferences')}
-      </Toggle>
-      <p className="ambience-hint">{t('ambience.peek.hint')}</p>
-      <Toggle pressed={ambience.marginMap} onClick={() => change({ marginMap: !ambience.marginMap })}>
-        {t('ambience.marginMap')}
-      </Toggle>
-      <p className="ambience-hint">{t('ambience.marginMap.hint')}</p>
-    </section>
-
-    <section className="ambience-group">
-      <h3>{t('ambience.groupRhythm')}</h3>
-      <Segments label={t('goal.label')} value={goal.kind}
-        options={goalKinds.map(({ id, key }) => ({ id, text: t(key) }))}
-        onChange={(kind) => setReadingGoal(kind === 'off' || kind === goal.kind ? { ...goal, kind }
-          : { kind, target: goal.kind === 'off' && goal.target >= GOAL_LIMITS[kind].min && goal.target <= GOAL_LIMITS[kind].max
-            ? goal.target : goalDefaults[kind] })} />
-      <GoalTarget goal={goal} />
-      <p className="ambience-hint">{t('goal.hint')}</p>
-      <Toggle pressed={rhythm.endCard} onClick={() => change({ rhythm: { ...rhythm, endCard: !rhythm.endCard } })}>
-        {t('session.endCardToggle')}
-      </Toggle>
-      <Segments label={t('eyeRest.label')} value={rhythm.eyeRest}
-        options={eyeRestIntervals.map((id) => ({ id, text: id ? t('eyeRest.every', { minutes: id }) : t('eyeRest.off') }))}
-        onChange={(eyeRest) => change({ rhythm: { ...rhythm, eyeRest } })} />
-      <p className="ambience-hint">{t('eyeRest.hint')}</p>
-      <p className="ambience-hint">{t('session.privacyHint')}</p>
-    </section>
-
-    <section className="ambience-group">
-      <h3>{t('ambience.groupTouch')}</h3>
-      <Segments label={t('touch.tapZones')} value={ambience.tapZones}
-        options={tapZoneModes.map(({ id, key }) => ({ id, text: t(key) }))}
-        onChange={(tapZones) => change({ tapZones })} />
-      <p className="ambience-hint">{t('touch.tapZonesHint')}</p>
-      <Toggle pressed={ambience.edgeDimmer} onClick={() => change({ edgeDimmer: !ambience.edgeDimmer })}>
-        {t('touch.edgeDimmer')}
-      </Toggle>
-      <p className="ambience-hint">{t('touch.edgeDimmerHint')}</p>
-      <Toggle pressed={ambience.haptics} onClick={() => change({ haptics: !ambience.haptics })}>
-        {t('touch.haptics')}
-      </Toggle>
-      {inAndroidShell() && <Segments label={t('touch.volumeKeys')} value={ambience.volumeKeys}
-        options={tapZoneModes.map(({ id, key }) => ({ id, text: t(key) }))}
-        onChange={(volumeKeys) => change({ volumeKeys })} />}
-    </section>
-
-    <section className="ambience-group">
-      <h3>{t('ambience.groupFocus')}</h3>
-      <Toggle pressed={focusPreset.lamp} onClick={() => change({ focusPreset: { ...focusPreset, lamp: !focusPreset.lamp } })}>
-        {t('ambience.focus.lamp')}
-      </Toggle>
-      <p className="ambience-hint">{t('ambience.focus.hint')}</p>
-    </section>
-  </dialog>;
+    </section>}
+  </div>;
 }

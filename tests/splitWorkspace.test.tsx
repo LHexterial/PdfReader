@@ -11,6 +11,7 @@ import { resetScrollActivity } from '../src/components/viewer/scrollActivity';
 import pageRenderCache from '../src/core/pdf/pageRenderCache';
 import { annotationStorage, getDatabase } from '../src/core/storage/db';
 import { sha256 } from '../src/utils/sha256';
+import { runMenuAction } from './shellHelpers';
 
 const destroyed = vi.fn();
 let delayLoad: ((seed: number) => Promise<void> | undefined) | undefined;
@@ -84,7 +85,7 @@ it('blocks modified wheel on reader chrome while the workspace is open', async (
   expect(fireEvent.wheel(topBar, zoom)).toBe(true);
 
   await openPdf('Alpha.pdf', 101);
-  fireEvent.click(toolbar().getByRole('button', { name: 'Split vertically' }));
+  runMenuAction('Split vertically');
   await screen.findByRole('complementary', { name: 'Document navigation' });
   await screen.findByRole('complementary', { name: 'Reader inspector' });
   for (const selector of ['.top-bar', '.window-winbar', '.split-divider', '.left-sidebar', '.right-inspector']) {
@@ -103,7 +104,7 @@ it('splits one PDF into independent panes, resizes nested dividers, and keeps th
   await openPdf('Alpha.pdf', 101);
   expect(container.querySelector('.workspace > .reader-scroll')).toBeInTheDocument();
   expect(container.querySelector('.window-winbar')).toBeNull();
-  fireEvent.click(toolbar().getByRole('button', { name: 'Split vertically' }));
+  runMenuAction('Split vertically');
   const [first, second] = panes();
   expect(reader(first).dataset.instance).toBe(reader(second).dataset.instance);
   expect(reader(first).dataset.windowId).not.toBe(reader(second).dataset.windowId);
@@ -111,7 +112,7 @@ it('splits one PDF into independent panes, resizes nested dividers, and keeps th
   const pageInput = toolbar().getByRole('textbox', { name: 'Page number' });
   fireEvent.change(pageInput, { target: { value: '3' } });
   fireEvent.submit(pageInput.closest('form')!);
-  fireEvent.click(toolbar().getByRole('button', { name: 'Rotate clockwise' }));
+  runMenuAction('Rotate clockwise');
   expect(second.querySelector('.window-page')).toHaveTextContent('3 / 5');
   expect(first.querySelector('.window-page')).toHaveTextContent('1 / 5');
   expect(reader(second)).toHaveAttribute('data-rotation', '90');
@@ -173,7 +174,7 @@ it('splits one PDF into independent panes, resizes nested dividers, and keeps th
 it('keeps a fresh selection when its pane takes focus and dismisses it only on its own scroll', async () => {
   render(<App />);
   await openPdf('Alpha.pdf', 101);
-  fireEvent.click(toolbar().getByRole('button', { name: 'Split vertically' }));
+  runMenuAction('Split vertically');
   await openPdf('Beta.pdf', 102);
   const alpha = reader(screen.getByRole('region', { name: 'PDF window for Alpha.pdf' }));
   const beta = reader(screen.getByRole('region', { name: 'PDF window for Beta.pdf' }));
@@ -190,6 +191,8 @@ it('keeps a fresh selection when its pane takes focus and dismisses it only on i
   range.setStart(text.firstChild!, 4);
   range.setEnd(text.firstChild!, 16);
   Object.assign(range, { getClientRects: () => [new DOMRect(100, 100, 70, 15)] });
+  // jsdom parks a selection on the More button when focus returns to it; addRange() is a no-op while one exists.
+  window.getSelection()!.removeAllRanges();
   window.getSelection()!.addRange(range);
   fireEvent.pointerUp(text, { button: 0, pointerId: 1 });
 
@@ -210,7 +213,7 @@ it('shows only the active document’s annotations and dismisses the card when t
   });
   render(<App />);
   await openPdf('Alpha.pdf', 101);
-  fireEvent.click(toolbar().getByRole('button', { name: 'Split vertically' }));
+  runMenuAction('Split vertically');
   await openPdf('Beta.pdf', 102);
   const alpha = reader(screen.getByRole('region', { name: 'PDF window for Alpha.pdf' }));
   const beta = reader(screen.getByRole('region', { name: 'PDF window for Beta.pdf' }));
@@ -231,7 +234,7 @@ it('shows only the active document’s annotations and dismisses the card when t
 it('hydrates an evicted tab in a background pane without replacing the focused PDF', async () => {
   render(<App />);
   await openPdf('Alpha.pdf', 101);
-  fireEvent.click(toolbar().getByRole('button', { name: 'Split vertically' }));
+  runMenuAction('Split vertically');
   await openPdf('Beta.pdf', 102);
   await openPdf('Gamma.pdf', 103);
   await openPdf('Delta.pdf', 104);

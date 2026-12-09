@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
-import { ArrowUpRight, ScanText, Trash2, X } from 'lucide-react';
+import { ArrowUpRight, Trash2, X } from 'lucide-react';
+import { RegionRecognize } from '../icons';
 import { annotationColorOptions } from '../../core/pdf/annotationStyles';
 import { annotationKindLabel, useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
@@ -145,7 +146,7 @@ function AnnotationCard({ note, popover, focusMode }: {
           <IconButton label={t('phase7.recognizeArea')} onClick={() => {
             actions.closePopover();
             recognizeArea(note);
-          }}><ScanText /></IconButton>}
+          }}><RegionRecognize /></IconButton>}
         {!focusMode && <IconButton label={t('annot.openInNotes')} onClick={() => {
           actions.closePopover();
           openEditor(note);

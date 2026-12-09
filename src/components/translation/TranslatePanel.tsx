@@ -3,6 +3,7 @@ import { ArrowRight, Settings2, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { OpenDocument } from '../../store/readerState';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
+import { ParallelText } from '../icons';
 import { IconButton, SegmentedTabs } from '../layout/controls';
 import { AreaVisionCard } from './AreaVisionCard';
 import { PageBilingualPanel } from './PageBilingualPanel';
@@ -20,7 +21,7 @@ export function TranslatePanel({ opened, pageNumber }: { opened?: OpenDocument; 
     {opened && <div className="translation-modes">
       <SegmentedTabs name="translation-mode" ariaLabel={t('phase7.modeLabel')} tabs={[
         { id: 'lookup', label: t('phase7.lookupTab'), icon: null },
-        { id: 'bilingual', label: t('phase7.pageTab'), icon: null },
+        { id: 'bilingual', label: t('phase7.pageTab'), icon: <ParallelText /> },
       ]} active={inspectorMode} setTab={store.setInspectorMode} />
     </div>}
     <div id="translation-mode-panel" role={opened ? 'tabpanel' : undefined}

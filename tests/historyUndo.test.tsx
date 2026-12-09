@@ -11,6 +11,7 @@ import { useAnnotationActions } from '../src/store/useAnnotationStore';
 import { createBookmarkStore } from '../src/store/useBookmarkStore';
 import { createHistoryStore } from '../src/store/useHistoryStore';
 import { createVocabStore } from '../src/store/useVocabStore';
+import { runMenuAction } from './shellHelpers';
 
 vi.mock('../src/core/pdf/loadPdf', () => ({
   loadPdf: () => ({
@@ -218,7 +219,7 @@ it('clears both history stacks after restoring a workspace backup', async () => 
   fireEvent.click(toolbarButton('Undo'));
   await waitFor(() => expect(toolbarButton('Redo')).toBeEnabled());
   expect(toolbarButton('Undo')).toBeEnabled();
-  fireEvent.click(screen.getByRole('button', { name: 'Backup & sync' }));
+  runMenuAction('Backup & sync');
   const dialog = await screen.findByRole('dialog', { name: 'Workspace backup & sync' });
   fireEvent.click(within(dialog).getByRole('tab', { name: 'Local Backup' }));
   const json = JSON.stringify({

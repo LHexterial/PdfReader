@@ -1,0 +1,324 @@
+/*
+ * Phase 16 · proposed design tokens ("design=next"). DRAFT, prepared ahead of Phase 16 PR A.
+ *
+ * How it is meant to land (plan §2.2, §4 PR A):
+ *   - It is an overlay. Every selector is scoped to [data-design="next"], so the current Phase 15 tokens stay the fallback
+ *     and anything Phase 15 adds later keeps working until it is re-valued here.
+ *   - PR A appends this file's blocks to src/styles/tokens.css and sets data-design="next" on .app-shell when the URL has
+ *     ?design=next. PR I removes the old values and the scoping.
+ *   - Contrast is checked by design/phase16/tools/contrast.mjs (the seed of tests/phase16Contrast.test.ts).
+ *
+ * Not changed on purpose: annotation colors, --paper in light mode (#fff), search-highlight yellows, paper modes in dark.
+ * All values are our own (warm grey hue 40–50°, clay hue 15–20°); nothing is sampled from any other product.
+ */
+
+/* ── 1. Primitives (used only inside this file) ─────────────────────────────────────────────────────────── */
+:root {
+  /* Warm grey, ivory → warm charcoal. */
+  --warm-0: #fffdf9;
+  --warm-10: #f6f4ee;
+  --warm-20: #e8e4da;
+  --warm-30: #d2cdc2;
+  --warm-40: #a8a298;
+  --warm-50: #827d75;
+  --warm-60: #5c5852;
+  --warm-70: #3b3935;
+  --warm-80: #2e2d2a;
+  --warm-90: #1f1e1c;
+  --warm-100: #141312;
+
+  /* Clay. */
+  --clay-10: #faf0ea;
+  --clay-20: #f4e6dd;
+  --clay-30: #ebc8b5;
+  --clay-40: #e79a7a;
+  --clay-50: #d9805c;
+  --clay-60: #c0603c;
+  --clay-70: #a24e2e;
+  --clay-80: #7c3a21;
+  --clay-90: #3a2c25;
+
+  /* ── 2. Scales that do not depend on the theme ── */
+  /* Radius (§2.4). PDF pages stay square. */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-full: 999px;
+
+  /* Spacing, 4px base (§2.4). */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --space-9: 48px;
+  --space-10: 64px;
+
+  /* Type scale (§2.3): size / line-height pairs. Minimum is 12px. */
+  --text-xs: 12px;      --leading-xs: 16px;
+  --text-sm: 13px;      --leading-sm: 18px;
+  --text-md: 14px;      --leading-md: 20px;
+  --text-lg: 16px;      --leading-lg: 26px;
+  --text-xl: 20px;      --leading-xl: 28px;
+  --text-2xl: 28px;     --leading-2xl: 34px;
+  --text-display: 40px; --leading-display: 46px;
+  --weight-sans: 420;
+  --weight-sans-strong: 560;
+  --weight-serif: 400;
+  --weight-serif-strong: 500;
+  --measure-prose: 62ch;
+
+  /* Layout constants (§2.5). */
+  --rail-width: 52px;
+  --sidebar-width: 280px;
+  --topbar-height-next: 48px;
+  --inspector-gap: 8px;
+  --welcome-width: 720px;
+  --settings-width: 880px;
+
+  /* ── Refinement details (design/phase16/details.md) ── */
+  /* Tracking: display type tightens, tiny labels open up. */
+  --tracking-display: -0.015em;
+  --tracking-title: -0.005em;
+  --tracking-label: 0.02em;
+  /* Hairlines drop to half a pixel on dense screens (see the media query below). */
+  --hairline: 1px;
+  /* Focus: a desk-colored gap, then the ring, so it reads on any surface and follows border-radius (box-shadow, not outline). */
+  --focus-ring-width: 2px;
+  --focus-ring-gap: 2px;
+  /* Hit areas: 32px visuals keep a 44px target on coarse pointers via an invisible ::before. */
+  --hit-min: 44px;
+  /* Tooltips: slow first, fast while "warm", cool down after a pause. */
+  --tooltip-delay: 500ms;
+  --tooltip-warm-delay: 120ms;
+  --tooltip-cooldown: 800ms;
+  /* Loading: never flash a spinner; once shown, keep it long enough to read. */
+  --loading-delay: 300ms;
+  --loading-min: 450ms;
+  /* Sequenced entrances (welcome greeting, then input, then list). */
+  --stagger: 60ms;
+  /* Scroll edges fade instead of drawing a divider. */
+  --edge-fade: 20px;
+}
+
+@media (min-resolution: 2dppx) {
+  :root { --hairline: .5px; }
+}
+
+@media (max-width: 640px) {
+  :root { --text-display: 32px; --leading-display: 38px; }
+}
+
+/* ── 3. Semantic tokens · light (ivory) ─────────────────────────────────────────────────────────────────── */
+.app-shell[data-design="next"] {
+  --desk: var(--warm-10);
+  --sidebar: #efece4;
+  --surface: #faf9f5;
+  --raised: var(--warm-0);
+  --toolbar: rgb(246 244 238 / .94);
+  --paper: #fff;
+  --line: rgb(70 55 35 / .12);
+  --strong-line: rgb(70 55 35 / .20);
+  --ink: #1f1d1a;
+  --muted: var(--warm-60);
+  --quiet: #736e67;
+  --hover: rgb(70 55 35 / .06);
+  --inset: #f1eee7;
+  --accent: var(--clay-60);
+  --accent-ink: var(--clay-70);
+  --accent-fill: var(--clay-20);
+  --primary: #b4573a;
+  --primary-hover: #9d4a30;
+  --primary-text: #fff;
+  --focus-ring: var(--clay-60);
+  --selection: rgb(192 96 60 / .22);
+  --caret: var(--clay-60);
+  --match-ink: var(--clay-70);
+  --tooltip-bg: var(--warm-80);
+  --tooltip-ink: #f3f0e9;
+  --scrollbar-thumb: rgb(70 55 35 / .22);
+  --scrollbar-thumb-hover: rgb(70 55 35 / .38);
+  --skeleton: rgb(70 55 35 / .07);
+  --skeleton-sheen: rgb(255 253 249 / .7);
+  --inner-highlight: inset 0 0 0 0 transparent;
+  --composer-glow: 0 0 0 4px rgb(192 96 60 / .10);
+  /* Barely-there paper fibre on the desk only (never on panels or the PDF). Static tile: no repaint cost. */
+  --desk-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .28 0 0 0 0 .22 0 0 0 0 .14 0 0 0 .09 -.02'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --danger: #b4321f;
+  --danger-ink: #9c2b1b;
+
+  --preview-bg: #efe7dc;
+  --preview-outline: #e2d6c6;
+  --preview-grid: rgb(120 80 40 / .07);
+
+  /* Elevation (§2.4). Level 1 has no shadow, only --line. */
+  --shadow-2: 0 4px 16px rgb(40 30 20 / .08), 0 0 0 1px rgb(70 55 35 / .06);
+  --shadow-3: 0 16px 48px rgb(40 30 20 / .14), 0 0 0 1px rgb(70 55 35 / .06);
+  --scrim-dialog: rgb(31 29 26 / .32);
+  --float-shadow: var(--shadow-2);
+  --page-shadow: 0 0 0 1px rgb(60 45 30 / .08), 0 2px 10px rgb(60 45 30 / .06);
+  --shadow-reading-page: 0 4px 18px rgb(60 45 30 / .07);
+  --shadow-welcome-card: none;
+  --shadow-primary-button: none;
+  --shadow-hairline: 0 1px 2px rgb(40 30 20 / .04);
+  --scrim-drawer: rgb(31 29 26 / .28);
+  --peek-ring: 0 0 0 1px rgb(70 55 35 / .06);
+
+  --chapter-rule: #7b7368;
+  --page-error-ink: #6b655c;
+  --thumb-ink: #9a9288;
+  --ruler-ink: #7a7368;
+  --lamp-shade: 28 22 14;
+  --lamp-pane-shade: 28 22 14;
+  --theme-wipe: var(--warm-10);
+
+  /* Welcome sample (now a list row thumbnail, §2.5.1). */
+  --sample-front-bg: #fffdf9;
+  --sample-front-ink: #2a2622;
+  --sample-masthead: var(--clay-70);
+  --sample-masthead-rule: rgb(162 78 46 / .35);
+  --sample-deck: #5c5852;
+  --sample-line: #cfc8bd;
+  --sample-back-bg: #ece5d9;
+  --sample-back-rule: rgb(120 90 60 / .25);
+  --sample-page-border: rgb(70 55 35 / .16);
+  --sample-page-shadow: 0 2px 8px rgb(40 30 20 / .08);
+  --sample-figure-bg: #f3ece2;
+  --sample-figure-rule: rgb(120 90 60 / .18);
+  --sample-tile-bg: #fffaf4;
+  --sample-tile-rule: rgb(162 78 46 / .3);
+  --sample-tile-border: #d8b9a6;
+}
+
+/* ── 4. Semantic tokens · sepia (eye-care paper, re-tuned to sit with ivory) ────────────────────────────── */
+.app-shell[data-design="next"][data-theme="sepia"] {
+  --desk: #ece4d3;
+  --sidebar: #e5dcc8;
+  --surface: #f4eddf;
+  --raised: #faf5ea;
+  --toolbar: rgb(236 228 211 / .94);
+  --line: rgb(90 60 25 / .14);
+  --strong-line: rgb(90 60 25 / .24);
+  --ink: #2f261c;
+  --muted: #5f5242;
+  --quiet: #6e604e;
+  --hover: rgb(90 60 25 / .07);
+  --inset: #e9e0cc;
+  --accent: #a8542f;
+  --accent-ink: #8c4425;
+  --accent-fill: #eedac6;
+  --primary: #96482a;
+  --primary-hover: #823d23;
+  --primary-text: #fffaf0;
+  --focus-ring: #a8542f;
+  --selection: rgb(168 84 47 / .24);
+  --caret: #a8542f;
+  --match-ink: #8c4425;
+  --preview-bg: #e6d8bf;
+  --preview-outline: #d8c6a6;
+  --page-shadow: 0 0 0 1px rgb(90 60 25 / .10), 0 2px 10px rgb(90 60 25 / .08);
+  --chapter-rule: #7a6a55;
+  --theme-wipe: #ece4d3;
+  --sample-front-bg: #fff8e8;
+}
+
+/* ── 5. Semantic tokens · dark (warm charcoal) ──────────────────────────────────────────────────────────── */
+.app-shell[data-design="next"][data-theme="dark"] {
+  color-scheme: dark;
+  --desk: var(--warm-90);
+  --sidebar: #1a1917;
+  --surface: #262523;
+  --raised: var(--warm-80);
+  --toolbar: rgb(31 30 28 / .94);
+  --line: rgb(255 245 230 / .10);
+  --strong-line: rgb(255 245 230 / .18);
+  --ink: #ece9e2;
+  --muted: #b5b0a7;
+  --quiet: #97928a;
+  --hover: rgb(255 245 230 / .06);
+  --inset: #1b1a18;
+  --accent: var(--clay-50);
+  --accent-ink: var(--clay-40);
+  --accent-fill: var(--clay-90);
+  --primary: var(--clay-50);
+  --primary-hover: #e3906d;
+  --primary-text: var(--warm-90);
+  --focus-ring: var(--clay-50);
+  --selection: rgb(217 128 92 / .34);
+  --caret: var(--clay-50);
+  --match-ink: var(--clay-40);
+  --tooltip-bg: #ece9e2;
+  --tooltip-ink: var(--warm-90);
+  --scrollbar-thumb: rgb(255 245 230 / .18);
+  --scrollbar-thumb-hover: rgb(255 245 230 / .3);
+  --skeleton: rgb(255 245 230 / .06);
+  --skeleton-sheen: rgb(255 245 230 / .06);
+  /* In the dark, raised things catch a faint top light instead of casting shadows you can't see. */
+  --inner-highlight: inset 0 1px 0 rgb(255 245 230 / .05);
+  --composer-glow: 0 0 0 4px rgb(217 128 92 / .14);
+  --desk-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .95 0 0 0 0 .88 0 0 0 .06 -.015'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --danger: #f07a62;
+  --danger-ink: #f6a08c;
+  --preview-bg: #2c2824;
+  --preview-outline: #3a342e;
+  --preview-grid: rgb(230 180 140 / .07);
+  --shadow-2: 0 4px 16px rgb(0 0 0 / .32), 0 0 0 1px rgb(255 245 230 / .06);
+  --shadow-3: 0 16px 48px rgb(0 0 0 / .45), 0 0 0 1px rgb(255 245 230 / .06);
+  --scrim-dialog: rgb(10 9 8 / .55);
+  --float-shadow: var(--shadow-2);
+  --page-shadow: 0 0 0 1px rgb(255 245 230 / .08), 0 2px 14px rgb(0 0 0 / .4);
+  --scrim-drawer: rgb(10 9 8 / .5);
+  --chapter-rule: #9a948a;
+  --ruler-ink: #c9c3b8;
+  --lamp-shade: 0 0 0;
+  --lamp-pane-shade: 0 0 0;
+  --theme-wipe: var(--warm-90);
+  --sample-front-bg: #e4ded3;
+  --sample-back-bg: #a99f92;
+}
+
+/* Reading markers per paper appearance, re-tinted from indigo to clay. Must stay ≥ 4.3:1 on their paper. */
+.app-shell[data-design="next"] [data-paper="white"] { --page-mark-accent: #a24e2e; --ribbon-fill: #9a3f26; }
+.app-shell[data-design="next"] [data-paper="sepia"] { --page-mark-accent: #8c4425; --ribbon-fill: #82361f; }
+.app-shell[data-design="next"] [data-paper="dim"]   { --page-mark-accent: #7c3a21; --ribbon-fill: #74321c; }
+.app-shell[data-design="next"] [data-paper="night"] { --page-mark-accent: #e79a7a; --ribbon-fill: #e8a487; }
+
+/* ── 6. System preferences ──────────────────────────────────────────────────────────────────────────────── */
+/* More contrast: lines and secondary text step up; quiet text becomes muted; no half-pixel hairlines; no grain. */
+@media (prefers-contrast: more) {
+  :root { --hairline: 1px; }
+  .app-shell[data-design="next"] {
+    --line: rgb(70 55 35 / .30);
+    --strong-line: rgb(70 55 35 / .60);
+    --muted: #45413b;
+    --quiet: #45413b;
+    --desk-grain: none;
+  }
+  .app-shell[data-design="next"][data-theme="sepia"] {
+    --line: rgb(90 60 25 / .32);
+    --strong-line: rgb(90 60 25 / .64);
+    --muted: #46392b;
+    --quiet: #46392b;
+  }
+  .app-shell[data-design="next"][data-theme="dark"] {
+    --line: rgb(255 245 230 / .28);
+    --strong-line: rgb(255 245 230 / .45);
+    --muted: #d6d1c8;
+    --quiet: #d6d1c8;
+  }
+}
+
+/* Less transparency: frosted bars become solid. */
+@media (prefers-reduced-transparency: reduce) {
+  .app-shell[data-design="next"] { --toolbar: var(--desk); }
+}
+
+/* Windows high contrast: hand focus and accent to the system palette. */
+@media (forced-colors: active) {
+  .app-shell[data-design="next"] { --focus-ring: Highlight; --accent: Highlight; --desk-grain: none; }
+}

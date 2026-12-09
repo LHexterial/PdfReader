@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SelectionPopover } from '../src/components/translation/SelectionPopover';
 import { TranslatePanel } from '../src/components/translation/TranslatePanel';
-import { TranslationSettingsModal } from '../src/components/translation/TranslationSettingsModal';
+import { SettingsHost } from '../src/components/layout/SettingsHost';
 import { translationStorage } from '../src/core/storage/db';
 import { defaultTranslationSettings } from '../src/core/translation/settings';
 import { TranslationProvider, useTranslationActions } from '../src/store/useTranslationStore';
@@ -125,7 +125,7 @@ describe('PDF DOM selection', () => {
       return <button type="button" onClick={store.openSettings}>Open settings</button>;
     }
     const result = render(<TranslationProvider>
-      <Viewer /><TranslatePanel /><SettingsButton /><TranslationSettingsModal />
+      <Viewer /><TranslatePanel /><SettingsButton /><SettingsHost category={null} onCategory={() => {}} />
       <SelectionPopover documentId={1} layout="initial" onPin={pinned} />
     </TranslationProvider>);
     const layer = result.container.querySelector('.textLayer')!;
@@ -204,7 +204,7 @@ describe('PDF DOM selection', () => {
       </>;
     }
     render(<TranslationProvider><Harness /><TranslatePanel />
-      <SelectionPopover documentId={1} layout="initial" onPin={() => {}} /><TranslationSettingsModal />
+      <SelectionPopover documentId={1} layout="initial" onPin={() => {}} /><SettingsHost category={null} onCategory={() => {}} />
     </TranslationProvider>);
     fireEvent.click(screen.getByRole('button', { name: 'Open settings' }));
     const dialog = await screen.findByRole('dialog', { name: 'Translation settings' });

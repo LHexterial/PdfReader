@@ -8,6 +8,7 @@ import App from '../src/App';
 import { PAGE_GAP, STAGE_INSET } from '../src/core/pdf/zoom';
 import { getDatabase, readerStorage } from '../src/core/storage/db';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
+import { runMenuAction } from './shellHelpers';
 
 const preferences = { ...DEFAULT_PREFERENCES, locale: 'en', fitMode: 'manual',
   leftSidebarOpen: false, rightInspectorOpen: false } as const;
@@ -342,7 +343,9 @@ it.each([
   });
   await readerStorage.writePreferences({ ...preferences, locale });
   render(<App />);
-  fireEvent.click(await screen.findByRole('button', { name: trigger }));
+  // Wait for the stored locale to load before looking up the localized menu item.
+  await screen.findAllByRole('button', { name: locale === 'zh-CN' ? '更多' : 'More' });
+  runMenuAction(trigger);
   const dialog = await screen.findByRole('dialog', { name: title });
   const windows = within(dialog).getByRole('heading', { name: section }).closest('section')!;
   expect(within(windows).getAllByRole('term').map((term) => term.textContent)).toEqual(labels);

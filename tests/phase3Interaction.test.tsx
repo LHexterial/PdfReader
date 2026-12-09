@@ -14,6 +14,7 @@ import { createAnnotationStore } from '../src/store/useAnnotationStore';
 import type { AnnotationRecord } from '../src/types';
 import { normalizeSelectionRect } from '../src/utils/selection';
 import { sha256 } from '../src/utils/sha256';
+import { runMenuAction, switchLanguage } from './shellHelpers';
 
 const mocks = vi.hoisted(() => ({
   rasterize: vi.fn(() => ({ promise: Promise.resolve(), cancel: vi.fn() })),
@@ -168,7 +169,7 @@ describe('Phase 3 reading workflow', () => {
     fireEvent.click(screen.getByRole('button', { name: '收藏第 1 页' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('无法保存书签');
 
-    fireEvent.click(screen.getByRole('button', { name: '文档内搜索' }));
+    runMenuAction('文档内搜索');
     const search = screen.getByRole('searchbox', { name: '搜索当前 PDF' });
     fireEvent.change(search, { target: { value: 'architecture' } });
     fireEvent.submit(search.closest('form')!);
@@ -179,8 +180,7 @@ describe('Phase 3 reading workflow', () => {
     const { pages, viewer, meta } = await openEdition();
     vi.spyOn(annotationStorage, 'save').mockRejectedValueOnce(new Error('Annotation write failed'));
     vi.spyOn(vocabStorage, 'save').mockRejectedValueOnce(new Error('Vocabulary write failed'));
-    fireEvent.click(screen.getByRole('button', { name: 'Reading theme' }));
-    fireEvent.click(screen.getByRole('button', { name: '中文' }));
+    await switchLanguage('中文');
     fireEvent.pointerDown(viewer);
 
     const { span, range } = wordRange(pages[0]);

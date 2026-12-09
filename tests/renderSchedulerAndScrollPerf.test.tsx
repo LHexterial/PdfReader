@@ -178,14 +178,13 @@ const scrollTo = vi.fn<(options: ScrollToOptions) => void>();
 function setupReader(viewer: 'single' | 'split' | 'none' = 'single', chrome = false) {
   let reader!: ReturnType<typeof useReaderStore>;
   let actions!: ReturnType<typeof useReaderActions>;
-  const noop = () => {};
   function Harness() {
     reader = useReaderStore();
     actions = useReaderActions();
     const opened = reader.state.opened;
     if (viewer === 'split') return <SplitWorkspace />;
     return viewer === 'single' && opened ? <>
-      {chrome && <TopBar openPicker={noop} openSearch={noop} openShortcuts={noop} openBackup={noop} onToggleFocusMode={noop} />}
+      {chrome && <TopBar />}
       {chrome && <LeftSidebar opened={opened} />}
       <PdfViewer key={opened.instance} opened={opened} />
       {chrome && <RightInspector opened={opened} />}

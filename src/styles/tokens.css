@@ -1,28 +1,96 @@
 /*
- * Phase 15 · design tokens (colors and icon sizes). Every interface color lives here; tests/phase15MotionTokens.test.ts rejects color
- * literals anywhere else. Values were moved here unchanged. Phase 16 restyles the app by editing this file.
+ * Design tokens. Every interface color lives here; tests/phase15MotionTokens.test.ts and tests/phase16Tokens.test.ts reject color,
+ * radius and font-size literals anywhere else. Phase 16 re-valued the palette: warm ivory and warm charcoal neutrals (hue 40–50°)
+ * with one clay accent (hue 15–20°). All values are our own and are checked by tests/phase16Contrast.test.ts.
  * Annotation colors are content (they are written into exported PDFs) and stay in src/core/pdf/annotationStyles.ts.
+ * Not changed on purpose: annotation colors, --paper in light mode (#fff), search-highlight yellows, paper modes in dark.
  */
 
-/* Paper and constant colors that do not follow the interface theme, and icon sizes. */
+/* ── 1. Primitives (used only inside this file), scales, and colors that do not follow the interface theme ── */
 :root {
+  /* Warm grey, ivory → warm charcoal. */
+  --warm-0: #fffdf9;
+  --warm-10: #f6f4ee;
+  --warm-60: #5c5852;
+  --warm-80: #2e2d2a;
+  --warm-90: #1f1e1c;
+
+  /* Clay. */
+  --clay-20: #f4e6dd;
+  --clay-40: #e79a7a;
+  --clay-50: #d9805c;
+  --clay-60: #c0603c;
+  --clay-70: #a24e2e;
+  --clay-90: #3a2c25;
+
+  /* Radius (§2.4). PDF pages stay square. */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-full: 999px;
+
+  /* Spacing, 4px base (§2.4). */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --space-9: 48px;
+  --space-10: 64px;
+
+  /* Type scale (§2.3): size / line-height pairs. The minimum is 12px. */
+  --text-xs: 12px;      --leading-xs: 16px;
+  --text-sm: 13px;      --leading-sm: 18px;
+  --text-md: 14px;      --leading-md: 20px;
+  --text-lg: 16px;      --leading-lg: 26px;
+  --text-xl: 20px;      --leading-xl: 28px;
+  --text-2xl: 28px;     --leading-2xl: 34px;
+  --text-display: 40px; --leading-display: 46px;
+  --weight-sans: 420;
+  --weight-sans-strong: 560;
+  --weight-serif: 400;
+  --weight-serif-strong: 500;
+
+  /* Tracking: display type tightens, tiny labels open up. */
+  --tracking-display: -0.015em;
+  --tracking-title: -0.005em;
+  --tracking-label: 0.02em;
+
+  /* Layout constants (§2.5). */
+  --rail-width: 52px;
+  --inspector-gap: 8px;
+  --welcome-width: 720px;
+  --settings-width: 880px;
+
+  /* Hairlines drop to half a pixel on dense screens (see the media query below). */
+  --hairline: 1px;
+  /* Focus: a desk-colored gap, then the ring (box-shadow, so it follows border-radius). */
+  --focus-ring-width: 2px;
+  --focus-ring-gap: 2px;
+
   --icon-xs: 12px;
   --icon-sm: 14px;
   --icon-md: 16px;
   --icon-lg: 20px;
+
   --paper-white: #fff;
   --paper-sepia: #f9f2df;
   --paper-night: #1a1a1a;
   --paper-dim: #d8d4ca;
-  --swatch-light: #f9f7f0;
-  --swatch-sepia: #e7d4ad;
-  --swatch-dark: #222429;
-  --swatch-dark-border: #797885;
-  --swatch-border: #766d6150;
+  --swatch-light: #f6f4ee;
+  --swatch-sepia: #e8dcc4;
+  --swatch-dark: #1f1e1c;
+  --swatch-dark-border: #827d75;
+  --swatch-border: rgb(70 55 35 / .28);
   --warmth-tint: #ff9f43;
   --dimmer-veil: #000;
   --hud-ink: #fff;
-  --hud-bg: rgb(20 20 22 / .78);
+  --hud-bg: rgb(31 29 26 / .8);
   --search-mark: #d99a1e;
   --ruler-amber: #e09b2d;
   --skeleton-paper: #fbfaf6;
@@ -30,143 +98,204 @@
   --skeleton-heading: rgb(0 0 0 / .075);
 }
 
-:root, ::backdrop { --scrim-dialog: #13122165; }
+@media (min-resolution: 2dppx) {
+  :root { --hairline: .5px; }
+}
 
+@media (max-width: 640px) {
+  :root { --text-display: 32px; --leading-display: 38px; }
+}
+
+/* Dialog backdrops inherit from the dialog in current browsers; the root value covers older engines. */
+:root, ::backdrop { --scrim-dialog: rgb(31 29 26 / .32); }
+.app-shell[data-theme="dark"] ::backdrop { --scrim-dialog: rgb(10 9 8 / .55); }
+
+/* ── 2. Semantic tokens · light (ivory) ─────────────────────────────────────────────────────────────────── */
 .app-shell {
-  --desk: #f4f3ef;
-  --surface: #fafaf8;
-  --toolbar: rgb(250 250 248 / 0.92);
+  --desk: var(--warm-10);
+  --sidebar: #efece4;
+  --surface: #faf9f5;
+  --raised: var(--warm-0);
+  --toolbar: rgb(246 244 238 / .94);
   --paper: #fff;
-  --raised: #fffefa;
-  --line: #e7e5e0;
-  --strong-line: #d9d6ce;
-  --ink: #1c1917;
-  --muted: #66635e;
-  --quiet: #78736d;
-  --hover: #eeede8;
-  --inset: #f0efea;
-  --accent: #4f46e5;
-  --accent-ink: #483cc1;
-  --accent-fill: #eeebfb;
-  --primary: #4f46e5;
-  --primary-hover: #4238d1;
+  --line: rgb(70 55 35 / .12);
+  /* The one-hairline divider, declared where --line is so every theme's --line resolves in it. */
+  --rule: var(--hairline) solid var(--line);
+  --strong-line: rgb(70 55 35 / .20);
+  --ink: #1f1d1a;
+  --muted: var(--warm-60);
+  --quiet: #736e67;
+  --hover: rgb(70 55 35 / .06);
+  --inset: #f1eee7;
+  --accent: var(--clay-60);
+  --accent-ink: var(--clay-70);
+  --accent-fill: var(--clay-20);
+  --primary: #b4573a;
+  --primary-hover: #9d4a30;
   --primary-text: #fff;
-  --preview-bg: #eae6f5;
-  --preview-outline: #ded7ee;
-  --preview-grid: rgb(99 79 151 / .075);
-  --selection: rgb(102 83 224 / .27);
+  --focus-ring: var(--clay-60);
+  --selection: rgb(192 96 60 / .22);
+  --caret: var(--clay-60);
+  --match-ink: var(--clay-70);
+  --scrollbar-thumb: rgb(70 55 35 / .22);
+  --inner-highlight: inset 0 0 0 0 transparent;
+  --composer-glow: 0 0 0 4px rgb(192 96 60 / .10);
+  /* Barely-there paper fibre on the desk only (never on panels or the PDF). Static tile: no repaint cost. */
+  --desk-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .28 0 0 0 0 .22 0 0 0 0 .14 0 0 0 .09 -.02'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --danger: #b4321f;
+  --danger-ink: #9c2b1b;
+
   --pdf-match: rgb(251 214 77 / .40);
   --pdf-match-active: rgb(250 183 56 / .57);
   --pdf-match-edge: rgb(163 92 13 / .25);
-  --page-shadow: 0 1px 3px #2c272013, 0 8px 25px #2c272010, 0 0 0 1px #30261d11;
-  --float-shadow: 0 14px 36px #30261c1a, 0 2px 5px #30261c0d;
-  --shadow-inset-highlight: inset 0 1px 0 #ffffff24;
-  --shadow-hairline: 0 1px 2px #0000000a;
-  --shadow-knob: 0 1px 2px #0002;
-  --shadow-marker: 0 1px 4px #0003;
-  --shadow-thumb: 0 1px 4px #0002, 0 0 0 1px #0001;
-  --shadow-welcome-card: 0 3px 12px #221b1506;
-  --shadow-primary-button: 0 2px 3px #201d3918;
-  --shadow-reading-page: 0 6px 24px #2c27200f;
-  --peek-ring: 0 0 0 1px #30261d0d;
-  --page-error-ink: #68636c;
-  --thumb-ink: #9c96a6;
-  --danger: #dc2626;
-  --danger-ink: #b91c1c;
-  --scrim-drawer: rgb(20 21 23 / 0.28);
-  --lamp-shade: 24 20 14;
-  --lamp-pane-shade: 24 20 14;
-  --ruler-ink: #7a756c;
-  /* High-contrast reading markers and ribbons per paper appearance (WCAG AA >= 4.3:1 even composited). */
-  --chapter-rule: #7e776c;
-  --page-mark-accent: #4f46e5;
-  --ribbon-fill: #6b3f96;
-  /* Built-in sample cover illustration on the welcome screen. */
-  --sample-page-border: #aaa0c071;
-  --sample-page-shadow: 0 14px 39px #372a5924, 0 3px 7px #382e5c13;
-  --sample-back-bg: #e2d9ef;
-  --sample-back-rule: #aba0c857;
-  --sample-front-bg: #fefcfa;
-  --sample-front-ink: #242139;
-  --sample-masthead: #51458b;
-  --sample-masthead-rule: #b5a8ce9c;
-  --sample-deck: #575266;
-  --sample-figure-bg: #eee8f5;
-  --sample-figure-rule: #af9ac231;
-  --sample-tile-bg: #fcf9ff;
-  --sample-tile-rule: #9580b66c;
-  --sample-tile-border: #9989bb;
-  --sample-line: #bfb7c3;
+
+
+  /* Elevation (§2.4). Level 1 has no shadow, only --line. Light-mode shadows are warm, never neutral black. */
+  --shadow-2: 0 4px 16px rgb(40 30 20 / .08), 0 0 0 1px rgb(70 55 35 / .06);
+  --shadow-3: 0 16px 48px rgb(40 30 20 / .14), 0 0 0 1px rgb(70 55 35 / .06);
+  --float-shadow: var(--shadow-2), var(--inner-highlight);
+  --page-shadow: 0 0 0 1px rgb(60 45 30 / .08), 0 2px 10px rgb(60 45 30 / .06);
+  --shadow-reading-page: 0 4px 18px rgb(60 45 30 / .07);
+  --shadow-primary-button: none;
+  --shadow-inset-highlight: inset 0 1px 0 rgb(255 255 255 / .14);
+  --shadow-hairline: 0 1px 2px rgb(40 30 20 / .04);
+  --shadow-knob: 0 1px 2px rgb(40 30 20 / .18);
+  --shadow-marker: 0 1px 4px rgb(40 30 20 / .2);
+  --shadow-thumb: 0 1px 4px rgb(40 30 20 / .12), 0 0 0 1px rgb(40 30 20 / .06);
+  --scrim-drawer: rgb(31 29 26 / .28);
+  --peek-ring: 0 0 0 1px rgb(70 55 35 / .06);
+
+  --chapter-rule: #7b7368;
+  --page-error-ink: #6b655c;
+  --thumb-ink: #9a9288;
+  --ruler-ink: #7a7368;
+  --lamp-shade: 28 22 14;
+  --lamp-pane-shade: 28 22 14;
+  --page-mark-accent: #a24e2e;
+  --ribbon-fill: #9a3f26;
+
+  /* Welcome sample document thumbnail. */
+  --sample-front-bg: #fffdf9;
+  --sample-line: #cfc8bd;
+  --sample-page-border: rgb(70 55 35 / .16);
+  --sample-page-shadow: 0 2px 8px rgb(40 30 20 / .08);
 }
 
+/* ── 3. Semantic tokens · sepia (eye-care paper, re-tuned to sit with ivory) ────────────────────────────── */
 .app-shell[data-theme="sepia"] {
-  --desk: #eae2d0;
-  --surface: #f4eddd;
-  --toolbar: rgb(247 240 225 / .93);
-  --raised: #faf3e5;
-  --line: #e1d5bb;
-  --strong-line: #d0c1a3;
-  --ink: #32271d;
-  --muted: #685a49;
-  --quiet: #756653;
-  --hover: #ebe1ca;
-  --inset: #eae0cb;
-  --accent: #805a32;
-  --accent-ink: #75512e;
-  --accent-fill: #ede0c4;
-  --primary: #75512e;
-  --primary-hover: #63401e;
-  --primary-text: #fff9ed;
-  --preview-bg: #e8d8bf;
-  --preview-outline: #dac7a8;
-  --preview-grid: rgb(107 73 39 / .085);
-  --selection: rgb(164 119 61 / .32);
-  --page-shadow: 0 1px 3px #432b1719, 0 8px 25px #432b1716, 0 0 0 1px #62462a18;
-  --chapter-rule: #7c6c57;
-  --sample-front-bg: #fff6df;
+  --desk: #ece4d3;
+  --sidebar: #e5dcc8;
+  --surface: #f4eddf;
+  --raised: #faf5ea;
+  --toolbar: rgb(236 228 211 / .94);
+  --line: rgb(90 60 25 / .14);
+  --strong-line: rgb(90 60 25 / .24);
+  --ink: #2f261c;
+  --muted: #5f5242;
+  --quiet: #6e604e;
+  --hover: rgb(90 60 25 / .07);
+  --inset: #e9e0cc;
+  --accent: #a8542f;
+  --accent-ink: #8c4425;
+  --accent-fill: #eedac6;
+  --primary: #96482a;
+  --primary-hover: #823d23;
+  --primary-text: #fffaf0;
+  --focus-ring: #a8542f;
+  --selection: rgb(168 84 47 / .24);
+  --caret: #a8542f;
+  --match-ink: #8c4425;
+  --page-shadow: 0 0 0 1px rgb(90 60 25 / .10), 0 2px 10px rgb(90 60 25 / .08);
+  --chapter-rule: #7a6a55;
+  --sample-front-bg: #fff8e8;
 }
 
+/* ── 4. Semantic tokens · dark (warm charcoal) ──────────────────────────────────────────────────────────── */
 .app-shell[data-theme="dark"] {
   color-scheme: dark;
-  --desk: #141517;
-  --surface: #1d1f23;
-  --toolbar: rgb(29 31 35 / .92);
-  --raised: #23262b;
-  --line: #303237;
-  --strong-line: #41434b;
-  --ink: #f0efed;
-  --muted: #b4b4be;
-  --quiet: #a39faa;
-  --hover: #292b31;
-  --inset: #181a1d;
-  --accent: #a9a3ff;
-  --accent-ink: #c4beff;
-  --accent-fill: #312d49;
-  --primary: #ada6ff;
-  --primary-hover: #c0baff;
-  --primary-text: #211c42;
-  --preview-bg: #25233a;
-  --preview-outline: #39364b;
-  --preview-grid: rgb(171 155 233 / .09);
-  --selection: rgb(156 143 255 / .43);
+  --desk: var(--warm-90);
+  --sidebar: #1a1917;
+  --surface: #262523;
+  --raised: var(--warm-80);
+  --toolbar: rgb(31 30 28 / .94);
+  --line: rgb(255 245 230 / .10);
+  --strong-line: rgb(255 245 230 / .18);
+  --ink: #ece9e2;
+  --muted: #b5b0a7;
+  --quiet: #97928a;
+  --hover: rgb(255 245 230 / .06);
+  --inset: #1b1a18;
+  --accent: var(--clay-50);
+  --accent-ink: var(--clay-40);
+  --accent-fill: var(--clay-90);
+  --primary: var(--clay-50);
+  --primary-hover: #e3906d;
+  --primary-text: var(--warm-90);
+  --focus-ring: var(--clay-50);
+  --selection: rgb(217 128 92 / .34);
+  --caret: var(--clay-50);
+  --match-ink: var(--clay-40);
+  --scrollbar-thumb: rgb(255 245 230 / .18);
+  /* In the dark, raised things catch a faint top light instead of casting shadows you can't see. */
+  --inner-highlight: inset 0 1px 0 rgb(255 245 230 / .05);
+  --composer-glow: 0 0 0 4px rgb(217 128 92 / .14);
+  --desk-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .95 0 0 0 0 .88 0 0 0 .06 -.015'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --danger: #f07a62;
+  --danger-ink: #f6a08c;
   --pdf-match: rgb(245 194 81 / .27);
   --pdf-match-active: rgb(248 194 69 / .44);
   --pdf-match-edge: rgb(253 212 107 / .52);
-  --page-shadow: 0 1px 4px #0006, 0 8px 28px #0006, 0 0 0 1px #ffffff1a;
-  --float-shadow: 0 14px 36px #0005, 0 2px 5px #0005;
-  --chapter-rule: #9497a6;
-  --danger-ink: #fca5a5;
-  --scrim-drawer: rgb(0 0 0 / 0.48);
+  --shadow-2: 0 4px 16px rgb(0 0 0 / .32), 0 0 0 1px rgb(255 245 230 / .06);
+  --shadow-3: 0 16px 48px rgb(0 0 0 / .45), 0 0 0 1px rgb(255 245 230 / .06);
+  --page-shadow: 0 0 0 1px rgb(255 245 230 / .08), 0 2px 14px rgb(0 0 0 / .4);
+  --shadow-inset-highlight: inset 0 1px 0 rgb(255 245 230 / .12);
+  --scrim-drawer: rgb(10 9 8 / .5);
+  --chapter-rule: #9a948a;
+  --ruler-ink: #c9c3b8;
   --lamp-shade: 0 0 0;
   --lamp-pane-shade: 0 0 0;
-  --ruler-ink: #c9c4ba;
-  --sample-front-bg: #dfdae9;
-  --sample-back-bg: #aaa0c4;
+  --sample-front-bg: #e4ded3;
 }
 
-[data-paper="white"] { --page-mark-accent: #4f46e5; --ribbon-fill: #6b3f96; }
-[data-paper="sepia"] { --page-mark-accent: #7b4c24; --ribbon-fill: #8a4424; }
-[data-paper="dim"] { --page-mark-accent: #4338ca; --ribbon-fill: #5b3a8c; }
-[data-paper="night"] { --page-mark-accent: #b4aeff; --ribbon-fill: #b896e8; }
+/* Reading markers and ribbons per paper appearance, clay-tinted. Each stays ≥ 4.3:1 on its paper. */
+[data-paper="white"] { --page-mark-accent: #a24e2e; --ribbon-fill: #9a3f26; }
+[data-paper="sepia"] { --page-mark-accent: #8c4425; --ribbon-fill: #82361f; }
+[data-paper="dim"] { --page-mark-accent: #7c3a21; --ribbon-fill: #74321c; }
+[data-paper="night"] { --page-mark-accent: #e79a7a; --ribbon-fill: #e8a487; }
 [data-paper="night"] { --figure-edge-color: rgb(255 255 255 / .1); }
 [data-paper="night"] { --skeleton-line: rgb(255 255 255 / .06); --skeleton-heading: rgb(255 255 255 / .09); }
+
+/* ── 5. System preferences ──────────────────────────────────────────────────────────────────────────────── */
+/* More contrast: lines and secondary text step up; quiet text becomes muted; no half-pixel hairlines; no grain. */
+@media (prefers-contrast: more) {
+  :root { --hairline: 1px; }
+  .app-shell {
+    --line: rgb(70 55 35 / .30);
+    --strong-line: rgb(70 55 35 / .60);
+    --muted: #45413b;
+    --quiet: #45413b;
+    --desk-grain: none;
+  }
+  .app-shell[data-theme="sepia"] {
+    --line: rgb(90 60 25 / .32);
+    --strong-line: rgb(90 60 25 / .64);
+    --muted: #46392b;
+    --quiet: #46392b;
+  }
+  .app-shell[data-theme="dark"] {
+    --line: rgb(255 245 230 / .28);
+    --strong-line: rgb(255 245 230 / .45);
+    --muted: #d6d1c8;
+    --quiet: #d6d1c8;
+  }
+}
+
+/* Less transparency: frosted bars become solid. */
+@media (prefers-reduced-transparency: reduce) {
+  .app-shell { --toolbar: var(--desk); }
+}
+
+/* Windows high contrast: hand focus and accent to the system palette. */
+@media (forced-colors: active) {
+  .app-shell { --focus-ring: Highlight; --accent: Highlight; --desk-grain: none; }
+}

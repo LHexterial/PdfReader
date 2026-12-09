@@ -8,6 +8,7 @@ import { getDatabase, readerStorage } from '../src/core/storage/db';
 import { createTranslator, resolveLocale } from '../src/i18n';
 import { enMessages } from '../src/i18n/en';
 import { zhCNMessages } from '../src/i18n/zh-CN';
+import { deskHeading, deskHeadingZh, runMenuAction, switchLanguage } from './shellHelpers';
 
 beforeEach(async () => {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query }));
@@ -50,18 +51,17 @@ describe('bilingual i18n catalog & resolution', () => {
 
   it('switches the UI live to Simplified Chinese, updates html lang, and persists to IndexedDB', async () => {
     render(<App />);
-    expect(screen.getByRole('heading', { name: 'Your reading desk.' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: deskHeading })).toBeVisible();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reading theme' }));
-    fireEvent.click(screen.getByRole('button', { name: '中文' }));
+    await switchLanguage('中文');
 
-    expect(screen.getByRole('heading', { name: '你的精读工作台' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: deskHeadingZh })).toBeVisible();
     expect(screen.getAllByRole('button', { name: '打开本地 PDF' }).length).toBeGreaterThanOrEqual(1);
     expect(document.documentElement.lang).toBe('zh-CN');
 
-    fireEvent.click(screen.getByRole('button', { name: '快捷键' }));
+    runMenuAction('快捷键');
     expect(await screen.findByRole('dialog', { name: '键盘快捷键' })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: '关闭快捷键弹窗' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
 
     await waitFor(async () => expect(await readerStorage.readPreferences()).toMatchObject({ locale: 'zh-CN' }));
   });
@@ -72,8 +72,7 @@ describe('bilingual i18n catalog & resolution', () => {
     fireEvent.drop(container.querySelector('.app-shell')!, { dataTransfer: { types: ['Files'], files: [file] } });
     expect(await screen.findByRole('alert')).toHaveTextContent('Choose a PDF file to open it in LexiPDF.');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reading theme' }));
-    fireEvent.click(screen.getByRole('button', { name: '中文' }));
+    await switchLanguage('中文');
     expect(screen.getByRole('alert')).toHaveTextContent('请选择一个 PDF 文件打开');
   });
 
@@ -83,9 +82,9 @@ describe('bilingual i18n catalog & resolution', () => {
     document.head.append(meta);
     try {
       render(<App />);
-      expect(meta.content).toBe('#f4f3ef');
+      expect(meta.content).toBe('#f6f4ee');
       fireEvent.click(screen.getByRole('button', { name: 'Reading theme' }));
-      for (const [theme, color] of [['Sepia', '#eae2d0'], ['Dark', '#141517'], ['Paper', '#f4f3ef']]) {
+      for (const [theme, color] of [['Sepia', '#ece4d3'], ['Dark', '#1f1e1c'], ['Paper', '#f6f4ee']]) {
         fireEvent.click(screen.getByRole('button', { name: theme }));
         expect(meta.content).toBe(color);
       }

@@ -1,11 +1,7 @@
-import { useRef } from 'react';
-import { Keyboard, X } from 'lucide-react';
 import { annotationColorOptions } from '../../core/pdf/annotationStyles';
 import { annotationColorLabel, useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
-import { shortcutsDialogId } from '../../utils/shortcuts';
-import { IconButton, onDialogBackdropClick } from './controls';
-import { useModalDialog } from '../../utils/presence';
+import { platformShortcut } from '../../utils/platformKeys';
 
 const sections: readonly {
   id: 'nav' | 'peek' | 'windows' | 'translate' | 'annot';
@@ -17,6 +13,7 @@ const sections: readonly {
     titleKey: 'shortcuts.sectionNav',
     rows: [
       { labelKey: 'shortcuts.openPdf', keys: ['Ctrl / ⌘', 'O'] },
+      { labelKey: 'shortcuts.commandPalette', keys: ['Ctrl / ⌘', 'K'] },
       { labelKey: 'shortcuts.findDoc', keys: ['Ctrl / ⌘', 'F'] },
       { labelKey: 'shortcuts.previousMatch', keys: ['Shift', 'Enter'] },
       { labelKey: 'shortcuts.focusReaderFromSearch', keys: ['Esc'] },
@@ -83,17 +80,11 @@ const sections: readonly {
   },
 ];
 
-export function ShortcutsModal({ onClose }: { onClose: () => void }) {
+/** The "Shortcuts" pane of the settings dialog. Key caps follow the platform (⌘ / ⌥ on Apple, Ctrl / Alt elsewhere). */
+export function ShortcutsContent() {
   const { locale, t } = useI18n();
-  const dialog = useRef<HTMLDialogElement>(null);
-  useModalDialog(dialog);
-
-  return <dialog ref={dialog} id={shortcutsDialogId} className="password-dialog shortcuts-dialog"
-    aria-labelledby="shortcuts-title" onClick={(event) => onDialogBackdropClick(event, onClose)}
-    onCancel={(event) => { event.preventDefault(); onClose(); }}>
-    <header className="shortcuts-head">
-      <span className="panel-icon" aria-hidden="true"><Keyboard /></span>
-      <IconButton label={t('shortcuts.close')} onClick={onClose} autoFocus><X /></IconButton>
+  return <div className="settings-pane shortcuts-dialog">
+    <header className="settings-pane-head">
       <h2 id="shortcuts-title">{t('shortcuts.title')}</h2>
     </header>
     {sections.map(({ id, titleKey, rows }) => <section className="shortcut-section" key={id}>
@@ -101,8 +92,8 @@ export function ShortcutsModal({ onClose }: { onClose: () => void }) {
       <dl>
         {rows.map(({ labelKey, keys, alternative }) => <div className="shortcut-row" key={labelKey}>
           <dt>{t(labelKey)}</dt>
-          <dd>{keys.map((key) => <kbd key={key}>{key}</kbd>)}
-            {alternative && <><span>{t('shortcuts.or')}</span><kbd>{alternative}</kbd></>}
+          <dd>{keys.map((key) => <kbd key={key}>{platformShortcut(key)}</kbd>)}
+            {alternative && <><span>{t('shortcuts.or')}</span><kbd>{platformShortcut(alternative)}</kbd></>}
           </dd>
         </div>)}
       </dl>
@@ -112,5 +103,5 @@ export function ShortcutsModal({ onClose }: { onClose: () => void }) {
         </li>)}
       </ul>}
     </section>)}
-  </dialog>;
+  </div>;
 }

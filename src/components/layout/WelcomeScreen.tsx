@@ -1,17 +1,37 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
-import { ArrowDownToLine, ArrowRight, BookOpen, Clock3, DatabaseBackup, FileText, FolderOpen, Search, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Check, DatabaseBackup, FolderOpen, Search, X } from 'lucide-react';
 import { MAX_CACHED_PDF_SIZE } from '../../core/storage/db';
-import { SAMPLE_TITLE } from '../../core/pdf/sampleTitle';
+import { isMobileViewport, subscribeRuntimeViewport } from '../../platform/runtime';
 import { translate, useI18n } from '../../i18n';
+import type { MessageKey } from '../../i18n';
 import type { ResolvedLocale } from '../../types';
 import { useReaderStore } from '../../store/useReaderStore';
+import { middleEllipsis } from '../../utils/middleEllipsis';
+import { modifierLabel } from '../../utils/platformKeys';
 import { IconButton } from './controls';
 
-function lastOpenedLabel(lastOpenedAt: number, now: number, locale: ResolvedLocale) {
+/** Hours [from, to) for each greeting (§2.5.1); night wraps past midnight. */
+export function greetingKey(hour: number): MessageKey {
+  if (hour >= 5 && hour < 12) return 'welcome.greeting.morning';
+  if (hour >= 12 && hour < 18) return 'welcome.greeting.afternoon';
+  if (hour >= 18 && hour < 23) return 'welcome.greeting.evening';
+  return 'welcome.greeting.night';
+}
+
+/** Relative under 7 days, absolute after (details §4.6). */
+export function lastOpenedLabel(lastOpenedAt: number, now: number, locale: ResolvedLocale) {
   if (!Number.isFinite(lastOpenedAt)) return;
   const minutes = Math.max(0, Math.floor((now - lastOpenedAt) / 60_000));
   if (minutes < 1) return translate(locale, 'welcome.justNow');
+  if (minutes >= 7 * 1440) {
+    try {
+      return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(lastOpenedAt);
+    } catch {
+      return new Date(lastOpenedAt).toLocaleDateString();
+    }
+  }
   const unit = minutes < 60 ? 'minute' : minutes < 1440 ? 'hour' : 'day';
   const count = Math.floor(minutes / (unit === 'minute' ? 1 : unit === 'hour' ? 60 : 1440));
   try {
@@ -22,6 +42,20 @@ function lastOpenedLabel(lastOpenedAt: number, now: number, locale: ResolvedLoca
   }
 }
 
+/** The welcome entrance plays once per app start (details §4.1), never when coming back from a document. */
+let entrancePlayed = false;
+
+/** Keeps "2 hours ago" still while the reader looks at the list: refresh once a minute, not under the pointer. */
+function useMinuteClock(paused: boolean) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (paused) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, [paused]);
+  return now;
+}
+
 export function WelcomeScreen({ openPicker, openBackup, dragging }: {
   openPicker: () => void; openBackup?: () => void; dragging: boolean;
 }) {
@@ -29,117 +63,126 @@ export function WelcomeScreen({ openPicker, openBackup, dragging }: {
   const { locale, t } = useI18n();
   const [query, setQuery] = useState('');
   const [originalFileId, setOriginalFileId] = useState<string>();
+  const [hovering, setHovering] = useState(false);
+  const [entrance] = useState(() => !entrancePlayed);
+  useEffect(() => { entrancePlayed = true; }, []);
   const recentSearch = useRef<HTMLInputElement>(null);
-  const showSearch = recents.length >= 4;
-  const needle = showSearch ? query.trim().toLowerCase() : '';
+  const needle = query.trim().toLowerCase();
   const matchingRecents = recents.filter(({ name }) => name.toLowerCase().includes(needle));
-  const now = Date.now();
+  const now = useMinuteClock(hovering);
+  const greeting = t(greetingKey(new Date().getHours()));
+  // Phones have no Ctrl + O and too little room for the long hint.
+  const phone = useSyncExternalStore(subscribeRuntimeViewport, isMobileViewport);
   const pickLocalFile = () => {
     setOriginalFileId(undefined);
     openPicker();
   };
+  const open = (meta: (typeof recents)[number]) => {
+    if (meta.size > MAX_CACHED_PDF_SIZE) {
+      // Commit the notice before opening the native picker from this click.
+      flushSync(() => setOriginalFileId(meta.id));
+      openPicker();
+    } else {
+      setOriginalFileId(undefined);
+      void openRecent(meta);
+    }
+  };
+  const stagger = (index: number) => ({ '--enter-index': index } as CSSProperties);
 
   return (
-    <main className="welcome-scroll">
+    <main className="welcome-scroll" data-entrance={entrance || undefined}>
       <div className="welcome-shell">
-        <section className="welcome-hero" aria-labelledby="welcome-title">
-          <div className="welcome-intro">
-            <h1 id="welcome-title">{t('welcome.title')}{locale !== 'zh-CN' && <span>.</span>}</h1>
-            <p>{t('welcome.subtitle')}</p>
-            <div className="welcome-actions">
-              {state.deskOpen && state.activeTabId && <button type="button" className="button secondary" onClick={closeDesk}>
-                <ArrowRight /> {t('welcome.resumeCurrent')}
-              </button>}
-              <button type="button" className="button primary" onClick={pickLocalFile}><FolderOpen /> {t('welcome.openLocal')}</button>
-              <button type="button" className="button secondary" onClick={() => void openSample()}><BookOpen /> {t('welcome.openSample')}</button>
-              {openBackup && <button type="button" className="button secondary" aria-haspopup="dialog" onClick={openBackup}>
-                <DatabaseBackup /> {t('backup.title')}
-              </button>}
-            </div>
-            <button type="button" className="drop-target" data-dragging={dragging} onClick={pickLocalFile}>
-              <span className="drop-symbol"><ArrowDownToLine /></span>
-              <span><strong>{t('welcome.dropTitle')}</strong><small>{t('welcome.dropSubtitle')}</small></span>
-            </button>
-          </div>
-          <SamplePreview open={() => void openSample()} />
-        </section>
+        <h1 className="welcome-greeting" lang={locale} style={stagger(0)}>
+          <span className="welcome-mark" aria-hidden="true" />{greeting}
+        </h1>
 
-        <section className="recents" aria-labelledby="recents-title">
-          <div className="section-heading">
-            <h2 id="recents-title">{t('welcome.recentHeading')}</h2>
-            {recents.length > 0 && <span className="recent-count">
-              {t(recents.length === 1 ? 'welcome.docCountSingle' : 'welcome.docCountPlural', { count: recents.length })}
-            </span>}
-            {showSearch && <div className="search-field recent-search">
-              <Search />
-              <input type="search" ref={recentSearch} aria-label={t('welcome.searchRecents')}
-                placeholder={t('welcome.searchRecents')} value={query} onChange={(event) => setQuery(event.target.value)} />
-              {query && <IconButton label={t('nav.clearSearch')} onClick={() => {
-                setQuery('');
-                recentSearch.current?.focus();
-              }}><X /></IconButton>}
-            </div>}
+        <form role="search" className="welcome-composer" data-dragging={dragging || undefined} style={stagger(1)}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (needle && matchingRecents[0]) open(matchingRecents[0]);
+            else if (!needle) pickLocalFile();
+          }}>
+          <div className="welcome-composer-field">
+            <Search aria-hidden="true" />
+            <input type="search" ref={recentSearch} aria-label={t('welcome.searchRecents')} autoComplete="off"
+              placeholder={dragging ? t('welcome.input.drop') : phone ? t('welcome.searchRecents')
+                : t('welcome.input.placeholder', { shortcut: `${modifierLabel()} + O` })}
+              value={query} onChange={(event) => setQuery(event.target.value)} />
+            {query && <IconButton label={t('nav.clearSearch')} onClick={() => {
+              setQuery('');
+              recentSearch.current?.focus();
+            }}><X /></IconButton>}
           </div>
-          {recents.length === 0 ? <div className="recent-empty">
-            <span className="recent-icon"><Clock3 /></span>
-            <div><h3>{t('welcome.noRecentsTitle')}</h3><p>{t('welcome.noRecentsBody')}</p></div>
-          </div> : matchingRecents.length === 0 ? <p className="recent-empty recent-search-empty" role="status">
+          <div className="welcome-composer-actions">
+            {state.deskOpen && state.activeTabId && <button type="button" className="chip-button accent" onClick={closeDesk}>
+              <ArrowRight /> {t('welcome.resumeCurrent')}
+            </button>}
+            <button type="button" className="chip-button" aria-label={t('welcome.openLocal')} onClick={pickLocalFile}>
+              <FolderOpen /> {t('welcome.openPdf')}
+            </button>
+            <button type="button" className="chip-button" aria-label={t('welcome.openSample')} onClick={() => void openSample()}>
+              <BookOpen /> {t('welcome.sampleChip')}
+            </button>
+            {openBackup && <button type="button" className="chip-button" aria-haspopup="dialog" onClick={openBackup}>
+              <DatabaseBackup /> {t('prefs.category.backup')}
+            </button>}
+            <kbd className="welcome-kbd" aria-hidden="true">{modifierLabel()} K</kbd>
+          </div>
+          {dragging && <div className="welcome-drop" aria-hidden="true">{t('welcome.input.drop')}</div>}
+        </form>
+
+        <section className="recents" aria-labelledby="recents-title" style={stagger(2)}
+          onPointerEnter={() => setHovering(true)} onPointerLeave={() => setHovering(false)}>
+          <div className="section-heading">
+            <h2 id="recents-title">{recents.length ? t('welcome.recentHeading') : t('welcome.startHere')}</h2>
+            {recents.length > 0 && <span className="recent-count">{t('welcome.allRecents', { count: recents.length })}</span>}
+          </div>
+          {recents.length === 0 ? <ul className="recent-list">
+            <li className="recent-row sample-row">
+              <button type="button" className="recent-open" onClick={() => void openSample()}>
+                <span className="recent-thumb" aria-hidden="true"><i /><i /><i /></span>
+                <span className="recent-text">
+                  <strong>{t('welcome.sampleRow')}</strong>
+                  <small>{t('welcome.sampleMeta')}</small>
+                </span>
+                <span className="recent-when"><ArrowRight aria-hidden="true" /></span>
+              </button>
+            </li>
+          </ul> : matchingRecents.length === 0 ? <p className="recent-empty recent-search-empty" role="status">
             {t('welcome.noMatchingRecents')}
-          </p> : <ul className="recent-grid">
-            {matchingRecents.map((meta) => (
-              <li key={meta.id} className="recent-card">
-                <button type="button" className="recent-open" onClick={() => {
-                  if (meta.size > MAX_CACHED_PDF_SIZE) {
-                    // Commit the notice before opening the native picker from this click.
-                    flushSync(() => setOriginalFileId(meta.id));
-                    openPicker();
-                  } else {
-                    setOriginalFileId(undefined);
-                    void openRecent(meta);
-                  }
-                }} aria-label={t('welcome.resumeAria', { name: meta.name, page: meta.lastPage })}>
-                  <span className="recent-icon"><FileText /></span>
+          </p> : <ul className="recent-list">
+            {matchingRecents.map((meta) => {
+              const progress = Math.min(1, Math.max(0, meta.lastPage / Math.max(1, meta.numPages)));
+              const finished = meta.numPages > 0 && meta.lastPage >= meta.numPages;
+              const when = lastOpenedLabel(meta.lastOpenedAt, now, locale);
+              return <li key={meta.id} className="recent-row">
+                <button type="button" className="recent-open" onClick={() => open(meta)}
+                  aria-label={t('welcome.resumeAria', { name: meta.name, page: meta.lastPage })}>
+                  <span className="recent-thumb" aria-hidden="true"><i /><i /><i /></span>
                   <span className="recent-text">
-                    <strong title={meta.name}>{meta.name}</strong>
-                    <small>{[t('welcome.pageOf', { page: meta.lastPage, total: meta.numPages }),
-                      lastOpenedLabel(meta.lastOpenedAt, now, locale)].filter(Boolean).join(' · ')}
+                    <strong title={meta.name}>{middleEllipsis(meta.name, 64)}</strong>
+                    <small>{t('welcome.pageOf', { page: meta.lastPage, total: meta.numPages })}
                       {meta.size > MAX_CACHED_PDF_SIZE && t('welcome.originalRequired')}</small>
                   </span>
+                  {finished
+                    ? <span className="recent-finished"><Check aria-hidden="true" />{t('welcome.finished')}</span>
+                    : <span className="recent-meter" aria-hidden="true"><i style={{ transform: `scaleX(${progress})` }} /></span>}
+                  <span className="recent-when" title={Number.isFinite(meta.lastOpenedAt)
+                    ? new Date(meta.lastOpenedAt).toLocaleString(locale) : undefined}>{when}</span>
                 </button>
-                <IconButton label={t('welcome.removeRecent', { name: meta.name })} onClick={() => removeRecent(meta.id)}><X /></IconButton>
-                <progress className="recent-progress" aria-label={t('welcome.progressAria', { name: meta.name })}
-                  max={1} value={Math.min(1, Math.max(0, meta.lastPage / Math.max(1, meta.numPages)))} />
+                <IconButton className="recent-remove" label={t('welcome.removeRecent', { name: meta.name })}
+                  onClick={() => removeRecent(meta.id)}><X /></IconButton>
+                <progress className="visually-hidden" aria-label={t('welcome.progressAria', { name: meta.name })}
+                  max={1} value={progress} />
                 {originalFileId === meta.id && <p className="recent-notice" role="status">
                   {t('welcome.uncachedNotice', { name: meta.name })}
                 </p>}
-              </li>
-            ))}
+              </li>;
+            })}
           </ul>}
+          <p className="welcome-local">{t('welcome.localOnly')}</p>
         </section>
       </div>
     </main>
-  );
-}
-
-function SamplePreview({ open }: { open: () => void }) {
-  const { t } = useI18n();
-  return (
-    <button type="button" className="sample-preview" onClick={open} aria-label={t('welcome.sampleAria', { title: SAMPLE_TITLE })}>
-      <div className="sample-illustration" aria-hidden="true">
-        <div className="sample-back-page" />
-        <div className="sample-front-page">
-          <div className="mini-masthead">{t('welcome.sampleMasthead')}</div>
-          <div className="mini-title">{t('welcome.sampleTitleFirstLine')}<br />{t('welcome.sampleTitleSecondLine')}</div>
-          <div className="mini-deck">{t('welcome.sampleDeck')}</div>
-          <div className="mini-figure"><i /><i /><i /></div>
-          <div className="mini-chapter">{t('welcome.sampleChapter')}</div>
-          <div className="mini-lines"><i /><i /><i /></div>
-        </div>
-      </div>
-      <div className="sample-caption">
-        <span><strong>{t('welcome.sampleBadge')}</strong><small>{t('welcome.sampleMeta')}</small></span>
-        <span className="sample-arrow"><ArrowRight /></span>
-      </div>
-    </button>
   );
 }

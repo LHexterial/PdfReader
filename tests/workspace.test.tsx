@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
 import { getDatabase, readerStorage } from '../src/core/storage/db';
+import { deskHeading, runMenuAction } from './shellHelpers';
 
 const seen = vi.hoisted(() => ({ destroy: vi.fn(async () => undefined) }));
 
@@ -71,7 +72,7 @@ function jumpFromToolbar(number: string) {
 describe('reader workbench', () => {
   it('loads the sample with its fallback outline, supports jumping, and resumes saved history', async () => {
     render(<App />);
-    expect(screen.getByRole('heading', { name: 'Your reading desk.' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: deskHeading })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Open sample' }));
     await screen.findByRole('main', { name: 'PDF pages' });
     expect(await screen.findByRole('heading', { name: 'Document details' })).toBeVisible();
@@ -79,7 +80,7 @@ describe('reader workbench', () => {
     const page = screen.getByRole('textbox', { name: 'Page number' });
     expect(page).toHaveValue('3');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Close document' }));
+    runMenuAction('Close document');
     const recent = await screen.findByRole('button', { name: /Resume .*page 3/ });
     fireEvent.click(recent);
     await screen.findByRole('main', { name: 'PDF pages' });
@@ -93,7 +94,7 @@ describe('reader workbench', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Open sample' }));
     await screen.findByRole('main', { name: 'PDF pages' });
-    fireEvent.click(screen.getByRole('button', { name: 'Find in document' }));
+    runMenuAction('Find in document');
     const query = screen.getByRole('searchbox');
     fireEvent.change(query, { target: { value: 'SIGNAL' } });
     // Enter during debounce starts extraction immediately.
@@ -182,7 +183,7 @@ describe('reader workbench', () => {
     width = 950;
     render(<App />);
     const reader = await openOutlineDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Find in document' }));
+    runMenuAction('Find in document');
     const query = screen.getByRole('searchbox', { name: 'Search this PDF' });
     fireEvent.change(query, { target: { value: 'page' } });
     fireEvent.submit(query.closest('form')!);

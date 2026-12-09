@@ -1,9 +1,15 @@
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 import type { CSSProperties, DragEvent, FormEvent } from 'react';
 import { ArrowLeft, FileDown, FileText, LoaderCircle, RefreshCw, TriangleAlert, Upload, X } from 'lucide-react';
-import { annotationToolLabels } from './components/annotations/AnnotationTools';
+import { AnnotationPill, annotationToolLabels } from './components/annotations/AnnotationTools';
 import { DocumentTabs } from './components/layout/DocumentTabs';
+import { SettingsHost } from './components/layout/SettingsHost';
+import { ShellCommandsProvider } from './components/layout/shellActions';
+import type { SettingsCategory, ShellCommands } from './components/layout/shellActions';
+import { SidebarRail } from './components/layout/SidebarRail';
 import { SidebarResizeHandle } from './components/layout/SidebarResizeHandle';
+import { WhatsNewCard } from './components/layout/WhatsNewCard';
 import { ToastHost } from './components/layout/ToastHost';
 import { TopBar } from './components/layout/TopBar';
 import { WelcomeScreen } from './components/layout/WelcomeScreen';
@@ -36,12 +42,13 @@ import { ReaderProvider, shallowEqual, useReaderActions, useReaderSelector } fro
 import { TranslationProvider, useTranslationActions, useTranslationState } from './store/useTranslationStore';
 import { VocabProvider, useVocabActions } from './store/useVocabStore';
 import { countLeaves } from './store/windowTree';
-import type { SyncSettings } from './types';
+import type { ReadingTheme, SyncSettings } from './types';
+import { abortActiveViewTransition, runViewTransition } from './utils/motion';
 import { getActiveReader } from './utils/readerDom';
 import { getReaderShortcut } from './utils/shortcuts';
 import { Presence, useModalDialog } from './utils/presence';
 
-const themeColors = { light: '#f4f3ef', sepia: '#eae2d0', dark: '#141517' };
+const themeColors = { light: '#f6f4ee', sepia: '#ece4d3', dark: '#1f1e1c' };
 
 const LeftSidebar = lazy(() => import('./components/layout/LeftSidebar')
   .then(({ LeftSidebar }) => ({ default: LeftSidebar })));
@@ -55,14 +62,7 @@ const FocusSearchBar = lazy(() => import('./components/layout/FocusSearchBar')
   .then(({ FocusSearchBar }) => ({ default: FocusSearchBar })));
 const MobileBottomBar = lazy(() => import('./components/layout/MobileBottomBar')
   .then(({ MobileBottomBar }) => ({ default: MobileBottomBar })));
-const ShortcutsModal = lazy(() => import('./components/layout/ShortcutsModal')
-  .then(({ ShortcutsModal }) => ({ default: ShortcutsModal })));
-const WorkspaceBackupModal = lazy(() => import('./components/layout/WorkspaceBackupModal')
-  .then(({ WorkspaceBackupModal }) => ({ default: WorkspaceBackupModal })));
-const AmbienceSettingsPanel = lazy(() => import('./components/layout/AmbienceSettingsPanel')
-  .then(({ AmbienceSettingsPanel }) => ({ default: AmbienceSettingsPanel })));
-const TranslationSettingsModal = lazy(() => import('./components/translation/TranslationSettingsModal')
-  .then(({ TranslationSettingsModal }) => ({ default: TranslationSettingsModal })));
+const CommandPalette = lazy(() => import('./components/layout/CommandPalette'));
 const SessionEndCard = lazy(() => import('./components/reading/SessionEndCard')
   .then(({ SessionEndCard }) => ({ default: SessionEndCard })));
 const EyeRestCard = lazy(() => import('./components/reading/EyeRestCard')
@@ -189,8 +189,11 @@ function Workspace() {
     onResize={(leftSidebarWidth) => setPreferences({ leftSidebarWidth })} />, [resizable, leftWidth, setPreferences]);
   const rightResizeHandle = useMemo(() => resizable && <SidebarResizeHandle side="right" width={rightWidth}
     onResize={(rightInspectorWidth) => setPreferences({ rightInspectorWidth })} />, [resizable, rightWidth, setPreferences]);
+  // The collapsed sidebar becomes a 52px icon rail on wide screens (§2.5.2).
+  const showRail = readerOpen && !focused && !narrow && !compactTouchUi && !panels.leftSidebarOpen && Boolean(opened);
   const workspaceStyle = {
     ...(resizable && panels.leftSidebarOpen ? { '--left-width': `${leftWidth}px` } : {}),
+    ...(showRail ? { '--left-width': 'var(--rail-width)' } : {}),
     ...(resizable && panels.rightInspectorOpen ? { '--right-width': `${rightWidth}px` } : {}),
   } as CSSProperties;
   const showTabs = tabs.length >= 2 || (tabs.length > 0 && (deskOpen || focused))
@@ -336,8 +339,11 @@ function Workspace() {
   const dragDepth = useRef(0);
   const [dragging, setDragging] = useState(false);
   const [dismissedStorage, setDismissedStorage] = useState(false);
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [backupOpen, setBackupOpen] = useState(false);
+  const [settingsCategory, setSettingsCategory] = useState<SettingsCategory | null>(null);
+  const shortcutsOpen = settingsCategory === 'shortcuts';
+  const setShortcutsOpen = useCallback((open: boolean) => setSettingsCategory(open ? 'shortcuts' : null), []);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const paletteReturnFocus = useRef<HTMLElement | null>(null);
   const [syncCount, setSyncCount] = useState(0);
   const [pwaUpdate, setPwaUpdate] = useState<ServiceWorkerUpdateHandle | null>(null);
   const openPicker = useCallback(() => picker.current?.click(), []);
@@ -365,14 +371,46 @@ function Workspace() {
     setRightTab('translate', true, true);
     if (openedInstance !== undefined) setPanelFocus({ id: 'manual-translation', instance: openedInstance });
   };
-  const openShortcuts = useCallback(() => {
+  const openSettings = useCallback((category: SettingsCategory) => {
     translations.dismissPopover();
-    setShortcutsOpen(true);
+    if (category === 'translation') translations.openSettings();
+    else if (translations.getSnapshot().settingsOpen) translations.closeSettings();
+    setSettingsCategory(category);
   }, [translations]);
-  const openBackup = useCallback(() => {
+  const openShortcuts = useCallback(() => openSettings('shortcuts'), [openSettings]);
+  const openBackup = useCallback(() => openSettings('backup'), [openSettings]);
+  const openCommandPalette = useCallback(() => {
     translations.dismissPopover();
-    setBackupOpen(true);
+    paletteReturnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setPaletteOpen(true);
   }, [translations]);
+  const closeCommandPalette = useCallback((restoreFocus = true) => {
+    setPaletteOpen(false);
+    const target = paletteReturnFocus.current;
+    paletteReturnFocus.current = null;
+    if (restoreFocus && target?.isConnected) requestAnimationFrame(() => {
+      if (!document.querySelector('dialog[open]')) target.focus({ preventScroll: true });
+    });
+  }, []);
+  const setTheme = useCallback((next: ReadingTheme, origin?: HTMLElement | null) => {
+    if (next === preferences.theme) {
+      // Cancel any pending transition to another theme if the reader clicked back to the current theme.
+      abortActiveViewTransition(false);
+      return;
+    }
+    const box = origin?.getBoundingClientRect();
+    const shellNode = shell.current;
+    // One frame without transitions, so hundreds of colors don't animate under the wipe (details §4.5).
+    shellNode?.classList.add('theme-switching');
+    requestAnimationFrame(() => requestAnimationFrame(() => shellNode?.classList.remove('theme-switching')));
+    // The circle grows from the control that was used; flushSync is used only inside a live view transition.
+    runViewTransition((inTransition) => {
+      if (inTransition) flushSync(() => setPreferences({ theme: next }));
+      else setPreferences({ theme: next });
+    }, box && (box.width > 0 || box.height > 0)
+      ? { origin: { x: box.left + box.width / 2, y: box.top + box.height / 2 } }
+      : undefined);
+  }, [preferences.theme, setPreferences]);
   const toggleImmersive = useCallback(() => {
     if (!immersive) setPreferences({ leftSidebarOpen: false, rightInspectorOpen: false });
     setImmersiveChrome(!immersive);
@@ -389,12 +427,13 @@ function Workspace() {
       exitFocusMode();
     } else if (readerOpen) {
       preFocusPanels.current = { leftSidebarOpen, rightInspectorOpen };
+      if (annotationActions.getSnapshot().activeTool !== 'select') annotationActions.setTool('select');
       translations.dismissPopover();
       setImmersiveChrome(false);
       setLampOverride(ambience.focusPreset.lamp && ambience.lamp.mode === 'off' ? lastLampMode() : null);
       setFocusMode(true);
     }
-  }, [focused, exitFocusMode, readerOpen, leftSidebarOpen, rightInspectorOpen, translations, ambience]);
+  }, [focused, exitFocusMode, readerOpen, leftSidebarOpen, rightInspectorOpen, annotationActions, translations, ambience]);
   const toggleLamp = useCallback(() => {
     const current = effectiveLampMode(ambience.lamp.mode);
     const next = current === 'off' ? lastLampMode() : 'off';
@@ -405,11 +444,9 @@ function Workspace() {
   const toggleRuler = useCallback(() => {
     setPreferences({ ambience: { ...ambience, ruler: { ...ambience.ruler, enabled: !ambience.ruler.enabled } } });
   }, [ambience, setPreferences]);
-  const [ambiencePanelOpen, setAmbiencePanelOpen] = useState(false);
-  const openAmbiencePanel = useCallback(() => {
-    translations.dismissPopover();
-    setAmbiencePanelOpen(true);
-  }, [translations]);
+  const shellCommands = useMemo<ShellCommands>(() => ({
+    openPicker, openSearch, openSettings, openCommandPalette, toggleFocusMode, toggleLamp, toggleRuler, setTheme,
+  }), [openPicker, openSearch, openSettings, openCommandPalette, toggleFocusMode, toggleLamp, toggleRuler, setTheme]);
 
   useEffect(() => registerServiceWorker((handle) => setPwaUpdate(handle)), []);
   useEffect(() => {
@@ -466,7 +503,7 @@ function Workspace() {
     readerActions, annotationActions, bookmarkActions, history, translations, vocab, t,
     opened, preferences, tabs, activeTabId, activeWindowId, deskOpen, focused, immersive,
     canUseWindowChord, shortcutsOpen, openPicker, openSearch, openShortcuts, setShortcutsOpen,
-    setImmersiveChrome, setFocusSearch, toggleFocusMode, toggleLamp, toggleRuler, toggleAutoScroll,
+    setImmersiveChrome, setFocusSearch, toggleFocusMode, toggleLamp, toggleRuler, toggleAutoScroll, openCommandPalette,
   });
 
   const isFileDrag = (event: DragEvent) => event.dataTransfer.types.includes('Files');
@@ -481,11 +518,11 @@ function Workspace() {
   }
   const popoverLayout = [
     activeWindowId, openedInstance, effectiveScale, preferences.rotation, preferences.viewMode, preferences.doublePageCover,
-    panels.leftSidebarOpen,
+    panels.leftSidebarOpen, showRail,
     panels.rightInspectorOpen, leftWidth, rightWidth, inspectorOverlay, focused, immersive,
   ].join(':');
 
-  return (
+  return (<ShellCommandsProvider value={shellCommands}>
     <div className="app-shell" ref={shell} style={{ '--lamp-pane-dim': lamp.dim * INACTIVE_PANE_DIM_FACTOR } as CSSProperties} data-theme={preferences.theme} data-tabs={showTabs}
       data-focus-mode={focused || undefined}
       data-lamp={readerOpen && lampMode !== 'off' ? lampMode : undefined}
@@ -519,21 +556,14 @@ function Workspace() {
           void openFiles(files);
         }} />
       <div className="reader-chrome" inert={immersive}>
-        {!focused && <TopBar
-          openPicker={openPicker}
-          openSearch={openSearch}
-          openShortcuts={openShortcuts}
-          openBackup={openBackup}
-          onToggleFocusMode={toggleFocusMode}
-          openAmbienceSettings={openAmbiencePanel}
-          syncing={syncCount > 0}
-        />}
+        {!focused && <TopBar syncing={syncCount > 0} />}
         <DocumentTabs openPicker={openPicker} focusMode={focused} onExitFocusMode={exitFocusMode} />
         {readerOpen && opened && <ChromeProgressBar />}
       </div>
       {hasWorkspace && <div className="workspace" hidden={deskOpen} style={workspaceStyle}
         data-left={!focused && panels.leftSidebarOpen} data-right={!focused && panels.rightInspectorOpen}
-        data-inspector-overlay={inspectorOverlay || undefined}>
+        data-inspector-overlay={inspectorOverlay || undefined} data-rail={showRail || undefined}>
+        {showRail && <SidebarRail openPicker={openPicker} openSearch={openSearch} />}
         {focusSearchOpen && <Suspense fallback={null}>
           <FocusSearchBar onClose={closeFocusSearch} />
           <FocusPanelInput request={focusSearch} />
@@ -555,6 +585,8 @@ function Workspace() {
             && <FocusPanelInput request={panelFocus} onHandled={clearPanelFocus} />}
         </Suspense>}
         <SplitWorkspace immersive={immersive} onImmersiveTap={mobileReader && !focused ? toggleImmersive : undefined} />
+        {readerOpen && opened && !compactTouchUi && <AnnotationPill opened={opened} focused={focused}
+          quiet={focused || lampMode !== 'off' || autoScrollActive} />}
         {opened && !focused && nativeAnnotCount > 0 && !nativeBannerDismissed && (
           <div className="native-import-banner" role="status">
             <FileDown aria-hidden="true" />
@@ -581,6 +613,7 @@ function Workspace() {
         </Suspense>}
       </div>}
       {!readerOpen && <WelcomeScreen openPicker={openPicker} openBackup={openBackup} dragging={dragging} />}
+      {!readerOpen && <WhatsNewCard />}
       {mobileReader && !focused && canGoBack && <button className="mobile-history-back" type="button" onClick={() => goBack()}>
         <ArrowLeft aria-hidden="true" /> {t('topbar.back')}
       </button>}
@@ -607,23 +640,13 @@ function Workspace() {
       <Presence show={Boolean(readerOpen && eyeRest && !endCard)}>{eyeRest && <Suspense fallback={null}>
         <EyeRestCard key={eyeRest.key} />
       </Suspense>}</Presence>
-      <TranslationSettings />
       <LaunchSync readerReady={preferencesReady} runSync={runSync} />
-      <Presence show={backupOpen}><Suspense fallback={null}>
-        <WorkspaceBackupModal
-          onClose={() => setBackupOpen(false)}
-          onRestored={refreshWorkspace}
-          onSync={runSync}
-          syncing={syncCount > 0}
-        />
+      <SettingsHost category={settingsCategory} onCategory={setSettingsCategory}
+        backup={{ onRestored: refreshWorkspace, onSync: runSync, syncing: syncCount > 0 }} />
+      <Presence show={paletteOpen}><Suspense fallback={null}>
+        <CommandPalette onClose={closeCommandPalette} />
       </Suspense></Presence>
-      <Presence show={ambiencePanelOpen}><Suspense fallback={null}>
-        <AmbienceSettingsPanel onClose={() => setAmbiencePanelOpen(false)} />
-      </Suspense></Presence>
-      <Presence show={shortcutsOpen}><Suspense fallback={null}>
-        <ShortcutsModal onClose={() => setShortcutsOpen(false)} />
-      </Suspense></Presence>
-      {dragging && <div className="drop-overlay" aria-hidden="true">
+      {dragging && readerOpen && <div className="drop-overlay" aria-hidden="true">
         <span><Upload /> {t('app.dropToOpen')}</span>
       </div>}
       {(error || (storageStatus && !dismissedStorage)) && <div className="notification" role="alert">
@@ -649,7 +672,7 @@ function Workspace() {
       </div>}
       <ToastHost />
     </div>
-  );
+  </ShellCommandsProvider>);
 }
 
 function LaunchSync({ readerReady, runSync }: {
@@ -670,13 +693,6 @@ function LaunchSync({ readerReady, runSync }: {
     return () => controller.abort();
   }, [readerReady, settingsReady]);
   return null;
-}
-
-function TranslationSettings() {
-  const { settingsOpen, settingsReady } = useTranslationState();
-  return <Presence show={settingsOpen && settingsReady}><Suspense fallback={null}>
-    <TranslationSettingsModal />
-  </Suspense></Presence>;
 }
 
 function PasswordDialog({ name, incorrect, submit, cancel }: {

@@ -8,10 +8,10 @@
   background: var(--raised);
   color: var(--ink);
   border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   box-shadow: var(--float-shadow), var(--peek-ring);
   animation: peek-in var(--dur-2) var(--ease-enter) both;
-  font-size: 13px;
+  font-size: var(--text-md);
 }
 .peek-card[data-placement="above"] { animation-name: peek-in-above; }
 .peek-card[data-narrow] {
@@ -37,10 +37,10 @@
 .peek-pinned .peek-head { cursor: grab; touch-action: none; }
 .peek-pinned .peek-head:active { cursor: grabbing; }
 .peek-title { display: flex; flex: 1; min-width: 0; flex-direction: column; line-height: 1.25; }
-.peek-title strong { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.peek-title strong { font-weight: 560; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .peek-section {
   overflow: hidden;
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   opacity: .68;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -52,11 +52,11 @@
   height: 28px;
   padding: 0 8px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   cursor: pointer;
 }
 .peek-icon { width: 28px; justify-content: center; padding: 0; }
@@ -80,7 +80,7 @@
   margin: 0;
   padding: 5px 12px 6px;
   border-top: 1px solid color-mix(in srgb, currentColor 8%, transparent);
-  font-size: 11px;
+  font-size: var(--text-xs);
   opacity: .6;
 }
 .peek-resize {
@@ -95,10 +95,10 @@
 }
 
 .peek-external { padding: 10px 12px 12px; gap: 4px; }
-.peek-external-head { display: flex; align-items: center; gap: 6px; font-size: 11.5px; opacity: .7; }
+.peek-external-head { display: flex; align-items: center; gap: 6px; font-size: var(--text-xs); opacity: .7; }
 .peek-external-head svg { width: 13px; height: 13px; }
-.peek-host { font-size: 14px; overflow-wrap: anywhere; }
-.peek-url { margin: 0; font-size: 12px; opacity: .72; overflow-wrap: anywhere; }
+.peek-host { font-size: var(--text-md); overflow-wrap: anywhere; }
+.peek-url { margin: 0; font-size: var(--text-sm); opacity: .72; overflow-wrap: anywhere; }
 
 /* Previews follow the reading pane's paper, as the page canvases do. */
 .peek-card[data-paper="sepia"] .peek-canvas { filter: sepia(.32) brightness(.975); }

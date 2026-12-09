@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phase 16 Review Board</title>
+  <link rel="icon" href="../brand/src/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <!-- Same OFL families the app bundles via @fontsource-variable (Newsreader, DM Sans). -->
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,300..700&family=Newsreader:ital,opsz,wght@0,6..72,300..700;1,6..72,300..700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../tokens/tokens.next.css">
+  <link rel="stylesheet" href="board.css">
+  <link rel="stylesheet" href="details.css">
+</head>
+<body>
+  <div class="board-head">
+    <h1>LexiPDF · Phase 16</h1>
+    <span class="sub">设计评审稿 · Design review board (§3) · draft</span>
+    <span class="spacer"></span>
+    <span class="seg" role="group" aria-label="Paper theme">
+      <button data-set="paper" data-val="light">浅色 Light</button>
+      <button data-set="paper" data-val="sepia">护眼纸 Sepia</button>
+    </span>
+    <span class="seg" role="group" aria-label="Language">
+      <button data-set="lang" data-val="zh">中文</button>
+      <button data-set="lang" data-val="en">English</button>
+    </span>
+  </div>
+  <main class="board"></main>
+  <script src="icons.js"></script>
+  <script src="details.js"></script>
+  <script src="board.js"></script>
+</body>
+</html>

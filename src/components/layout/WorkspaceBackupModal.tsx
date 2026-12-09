@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { DatabaseBackup, Download, TriangleAlert, Upload, X } from 'lucide-react';
+import { Download, TriangleAlert, Upload } from 'lucide-react';
 import {
   createWorkspaceBackup, getWorkspaceStats, parseWorkspaceBackup, restoreWorkspaceBackup,
 } from '../../core/storage/backup';
@@ -8,13 +8,12 @@ import { useI18n } from '../../i18n';
 import { useReaderStore } from '../../store/useReaderStore';
 import type { BackupImportMode, SyncResult, SyncSettings, WorkspaceBackupV1 } from '../../types';
 import { shareOrDownloadFile } from '../../utils/download';
-import { IconButton, onDialogBackdropClick } from './controls';
 import { WorkspaceCloudSync } from './WorkspaceCloudSync';
-import { useModalDialog } from '../../utils/presence';
 
 const tabs = ['cloud', 'local'] as const;
 
-export function WorkspaceBackupModal({
+/** The “Backup & sync” pane of the settings dialog. */
+export function WorkspaceBackupContent({
   onClose,
   onRestored,
   onSync,
@@ -27,7 +26,7 @@ export function WorkspaceBackupModal({
 }) {
   const { locale, t } = useI18n();
   const { flushProgress } = useReaderStore();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<typeof tabs[number]>('cloud');
   const [stats, setStats] = useState<WorkspaceStats>();
   const [includeApiKey, setIncludeApiKey] = useState(false);
@@ -38,8 +37,6 @@ export function WorkspaceBackupModal({
   const [importMessage, setImportMessage] = useState('');
   const [importError, setImportError] = useState('');
   const [busy, setBusy] = useState(false);
-
-  useModalDialog(dialog);
 
   useEffect(() => {
     if (tab !== 'local' || syncing) return;
@@ -110,17 +107,9 @@ export function WorkspaceBackupModal({
     : '';
 
   return (
-    <dialog
-      ref={dialog}
-      className="password-dialog translation-settings backup-dialog"
-      aria-labelledby="backup-dialog-title"
-      onClick={(event) => onDialogBackdropClick(event, onClose)}
-      onCancel={(event) => { event.preventDefault(); onClose(); }}
-    >
+    <div className="settings-pane translation-settings backup-dialog" ref={root}>
       <div className="backup-dialog-body">
-        <header className="translation-settings-head">
-          <span className="panel-icon" aria-hidden="true"><DatabaseBackup /></span>
-          <IconButton label={t('backup.close')} onClick={onClose}><X /></IconButton>
+        <header className="settings-pane-head">
           <h2 id="backup-dialog-title">{t('backup.title')}</h2>
         </header>
         <div className="backup-tabs" role="tablist" aria-label={t('sync.tabs')}>
@@ -134,7 +123,7 @@ export function WorkspaceBackupModal({
               const next = event.key === 'Home' ? 'cloud' : event.key === 'End' ? 'local'
                 : value === 'cloud' ? 'local' : 'cloud';
               setTab(next);
-              dialog.current?.querySelector<HTMLButtonElement>(`#backup-tab-${next}`)?.focus();
+              root.current?.querySelector<HTMLButtonElement>(`#backup-tab-${next}`)?.focus();
             }}>
             {t(value === 'cloud' ? 'sync.cloudTab' : 'sync.localTab')}
           </button>)}
@@ -257,6 +246,6 @@ export function WorkspaceBackupModal({
           <button type="button" className="button secondary" onClick={onClose}>{t('app.close')}</button>
         </div>
       </div>
-    </dialog>
+    </div>
   );
 }

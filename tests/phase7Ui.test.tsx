@@ -11,6 +11,7 @@ import { defaultTranslationSettings } from '../src/core/translation/settings';
 import { initialState } from '../src/store/readerState';
 import type { AnnotationRecord } from '../src/types';
 import { sha256 } from '../src/utils/sha256';
+import { switchLanguage } from './shellHelpers';
 
 const pdf = vi.hoisted(() => ({
   visible: vi.fn(), offscreen: vi.fn(), getTextContent: vi.fn(),
@@ -371,7 +372,7 @@ describe('Phase 7 in the reading workspace', () => {
     expect(await translationStorage.readSettings()).toMatchObject({ ai: { streaming: false, visionModel: 'reader-vision' } });
 
     const backup = await createWorkspaceBackup();
-    expect(backup.appVersion).toBe('0.6.0');
+    expect(backup.appVersion).toBe('0.7.0');
     expect(backup.data.translationSettings?.ai).toMatchObject({
       apiKey: '', streaming: false, visionModel: 'reader-vision',
     });
@@ -381,8 +382,7 @@ describe('Phase 7 in the reading workspace', () => {
       ai: { apiKey: 'existing-key', streaming: false, visionModel: 'reader-vision' },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reading theme' }));
-    fireEvent.click(screen.getByRole('button', { name: '中文' }));
+    await switchLanguage('中文');
     expect(screen.getByRole('tab', { name: '查词与追问' })).toBeVisible();
     fireEvent.click(screen.getByRole('tab', { name: '本页双语' }));
     expect(await screen.findByText('2 个段落')).toBeVisible();
@@ -393,7 +393,7 @@ describe('Phase 7 in the reading workspace', () => {
     const chineseSettings = await screen.findByRole('dialog', { name: '翻译设置' });
     expect(within(chineseSettings).getByRole('checkbox', { name: '启用流式输出' })).not.toBeChecked();
     expect(within(chineseSettings).getByLabelText('视觉识别模型（可选）')).toHaveValue('reader-vision');
-    fireEvent.click(within(chineseSettings).getByRole('button', { name: '关闭翻译设置' }));
+    fireEvent.click(within(chineseSettings).getByRole('button', { name: '关闭设置' }));
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(complete('{"summaryZh":"测试译文"}'));
     vi.stubGlobal('fetch', fetcher);
     submit(within(chineseLookup).getByRole('textbox', { name: '查词或翻译' }), 'A Chinese UI lookup.');

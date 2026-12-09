@@ -10,6 +10,7 @@ import { annotationStorage, getDatabase, readerStorage, translationStorage, voca
 import { defaultTranslationSettings } from '../src/core/translation/settings';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
 import { sha256 } from '../src/utils/sha256';
+import { runMenuAction, menuAction } from './shellHelpers';
 
 const loadMath = vi.hoisted(() => vi.fn());
 vi.mock('katex', async (importOriginal) => {
@@ -311,7 +312,7 @@ describe('Phase B reading and study controls', () => {
   it('closes the three native dialogs on backdrop clicks and keeps secret labels and values intact', async () => {
     render(<App />);
     const open = async (button: string, title: string) => {
-      fireEvent.click(screen.getByRole('button', { name: button }));
+      runMenuAction(button);
       const dialog = await screen.findByRole('dialog', { name: title });
       vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(new DOMRect(50, 50, 300, 250));
       fireEvent.click(dialog, { clientX: 100, clientY: 100 });
@@ -364,10 +365,8 @@ describe('Phase B reading and study controls', () => {
     expect(viewer).toHaveAttribute('data-page', '1');
     expect(back).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'View options' }));
-    const menu = within(screen.getByRole('group', { name: 'View options' }));
-    expect(menu.getByRole('button', { name: 'Back' })).toBeDisabled();
-    fireEvent.click(menu.getByRole('button', { name: 'Forward' }));
+    expect(menuAction('Jump back')).toBeDisabled();
+    runMenuAction('Jump forward');
     expect(viewer).toHaveAttribute('data-page', '2');
     expect(screen.getByRole('button', { name: 'Back' })).toBeVisible();
   });

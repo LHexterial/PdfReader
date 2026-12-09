@@ -1,0 +1,8 @@
+<!-- LexiPDF mark on warm charcoal, for dark surfaces. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+<rect width="40" height="40" rx="10" fill="#1f1e1c"/>
+<path d="M9.5 8.75a2.25 2.25 0 0 1 2.25-2.25H24.5l6 6v18.75a2.25 2.25 0 0 1-2.25 2.25h-16.5a2.25 2.25 0 0 1-2.25-2.25Z" fill="#2e2d2a" stroke="#ece9e2" stroke-width="2" stroke-linejoin="round"/>
+<path d="M24.5 6.5v4a2 2 0 0 0 2 2h4" fill="none" stroke="#ece9e2" stroke-width="2" stroke-linejoin="round"/>
+<path d="M14 17h8M14 21.5h8M14 26h5.5" stroke="#97928a" stroke-width="1.75" stroke-linecap="round"/>
+<rect x="25.5" y="16" width="2.5" height="11" rx="1.25" fill="#d9805c"/>
+</svg>

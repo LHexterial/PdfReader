@@ -10,6 +10,7 @@ import { annotationStorage, getDatabase, readerStorage, translationStorage } fro
 import { defaultTranslationSettings } from '../src/core/translation/settings';
 import { DEFAULT_PREFERENCES, initialState, readerReducer } from '../src/store/readerState';
 import { sha256 } from '../src/utils/sha256';
+import { deskHeading } from './shellHelpers';
 
 vi.mock('pdfjs-dist', () => ({
   TextLayer: class {
@@ -163,7 +164,7 @@ describe('Batch 3 reading progress line', () => {
   it('tracks page changes in regular and Focus mode and leaves the reading desk clear', async () => {
     const { container } = render(<App />);
     const progress = () => container.querySelector('.reader-chrome > .chrome-progress');
-    expect(screen.getByRole('heading', { name: 'Your reading desk.' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: deskHeading })).toBeVisible();
     expect(progress()).not.toBeInTheDocument();
 
     const reader = await openPdf();
@@ -183,7 +184,7 @@ describe('Batch 3 reading progress line', () => {
 
     fireEvent.keyDown(reader, { key: 'F', shiftKey: true });
     fireEvent.click(screen.getByRole('button', { name: 'LexiPDF' }));
-    expect(screen.getByRole('heading', { name: 'Your reading desk.' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: deskHeading })).toBeVisible();
     expect(progress()).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'LexiPDF' }));
     expect(progress()?.firstElementChild).toHaveStyle({ transform: 'scaleX(1)' });

@@ -14,6 +14,7 @@ import { DEFAULT_PREFERENCES } from '../src/store/readerState';
 import type { WorkspaceBackupV1 } from '../src/types';
 import { shareOrDownloadFile } from '../src/utils/download';
 import { sha256 } from '../src/utils/sha256';
+import { runMenuAction, switchLanguage } from './shellHelpers';
 
 const renderPdf = vi.hoisted(() => vi.fn(() => ({ promise: Promise.resolve(), cancel: vi.fn() })));
 vi.mock('pdfjs-dist', () => ({
@@ -235,7 +236,7 @@ describe('workspace backup and cloud sync', () => {
     const canvas = viewer.querySelector('canvas');
     expect(canvas).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Backup & sync' }));
+    runMenuAction('Backup & sync');
     const dialog = within(await screen.findByRole('dialog', { name: 'Workspace backup & sync' }));
     const provider = await dialog.findByLabelText('Sync provider');
     expect(provider).toHaveValue('none');
@@ -262,7 +263,7 @@ describe('workspace backup and cloud sync', () => {
     expect(await readerStorage.readPreferences()).toMatchObject({ rotation: 90, scale: 1.8 });
     expect((await readerStorage.getDocument(documentId))?.lastPage).toBe(2);
 
-    fireEvent.click(dialog.getByRole('button', { name: 'Close workspace backup' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Close settings' }));
     expect(container.querySelector('.app-shell')).toHaveAttribute('data-theme', 'sepia');
     expect(viewer.querySelector('canvas')).toBe(canvas);
     expect(viewer.querySelector('.annotation-mark')).toHaveAttribute('data-color', 'mint');
@@ -274,7 +275,7 @@ describe('workspace backup and cloud sync', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'Bookmarks' }));
     expect(await screen.findByRole('button', { name: /Synced bookmark/ })).toBeVisible();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Translation settings' }));
+    runMenuAction('Translation settings');
     const translation = within(await screen.findByRole('dialog', { name: 'Translation settings' }));
     expect(translation.getByLabelText('Target language')).toHaveValue('fr');
     expect((await translationStorage.readSettings())?.ai.apiKey).toBe('local-key');
@@ -291,9 +292,8 @@ describe('workspace backup and cloud sync', () => {
     render(<App />);
     expect(Object.keys(zhCNMessages).sort()).toEqual(Object.keys(enMessages).sort());
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reading theme' }));
-    fireEvent.click(screen.getByRole('button', { name: '中文' }));
-    fireEvent.click(screen.getByRole('button', { name: '备份与云同步' }));
+    await switchLanguage('中文');
+    runMenuAction('备份与云同步');
     const dialog = within(await screen.findByRole('dialog', { name: '工作区备份与云同步' }));
     expect(dialog.getByRole('tab', { name: '云端同步' })).toHaveAttribute('aria-selected', 'true');
     expect(dialog.getByRole('tab', { name: '本地快照' })).toBeVisible();
@@ -325,7 +325,7 @@ describe('workspace backup and cloud sync', () => {
     const { share } = installShare();
     share.mockRejectedValueOnce(new DOMException('Cancelled', 'AbortError'));
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Workspace backup & sync' }));
+    runMenuAction('Backup & sync');
     const dialog = within(await screen.findByRole('dialog', { name: 'Workspace backup & sync' }));
     fireEvent.keyDown(dialog.getByRole('tab', { name: 'Cloud Sync' }), { key: 'ArrowRight' });
     expect(dialog.getByRole('tab', { name: 'Local Backup' })).toHaveAttribute('aria-selected', 'true');
@@ -353,7 +353,8 @@ describe('workspace backup and cloud sync', () => {
     vi.stubGlobal('fetch', fetcher);
     render(<App />);
     expect(await screen.findByRole('button', { name: /Resume Cloud paper.pdf/ })).toBeVisible();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Backup & sync' })).toHaveAttribute('aria-busy', 'false'));
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(document.querySelector('.top-bar')).not.toHaveAttribute('data-syncing'));
     expect(fetcher.mock.calls.map(([, init]) => init.method)).toEqual(['GET', 'PUT']);
     expect(screen.queryByRole('alert')).toBeNull();
   });

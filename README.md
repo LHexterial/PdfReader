@@ -2,14 +2,24 @@
 
 LexiPDF is a browser-based PDF reading desk for close reading and vocabulary study, with full **English and Simplified Chinese (简体中文)** UI support and offline PWA installation. Open a local PDF, drop one onto the desk, or try the built-in four-page sample.
 
+## New in v0.7 — a calmer desk
+
+- **A new look.** Warm ivory paper and a soft charcoal night theme, with one clay accent. Reading text is set in a serif and controls in a sans serif, and every size, corner and shadow comes from one shared scale. Sepia and Dark were retuned to match, and every text and control colour passes WCAG AA contrast in all three themes.
+- **A reading desk.** The desk greets you for the time of day. Type in the centre box to search recent documents or press **Enter** on an empty search to open the file picker. Dragging a PDF highlights the box as the drop target. Recent documents show a preview, progress and last-read time. New readers see the built-in tour, and readers with existing documents see a dismissible update card.
+- **A quieter top bar.** The page pill keeps the page field and bookmark on phones. **Trim margins** and **Bookmark this page** are also available in **⋯** and the command palette. The **⋯** menu provides actions for search, history, view, split windows, reading aids, export and settings.
+- **Command palette.** Press **Ctrl/⌘ + K** from the desk or reader, including while typing, to open a local PDF, jump to a heading or bookmark, reopen a recent document or open settings. The palette matches substrings, word initials and pinyin initials. **ydd** finds 阅读灯 and **lwyd** finds 论文阅读. Recently used actions come first.
+- **One settings window.** Reading theme, ambience, reading aids, paper reading, translation & AI, backup & sync and keyboard shortcuts share one window. At widths up to 760 px it shows one pane at a time. Use **All settings** to return to the category list. Opening Settings from the palette moves focus to **Close settings**.
+- **More room for the page.** A closed navigation sidebar becomes a rail of icons and the inspector floats beside the page. The annotation pill reappears when the pointer nears it or it receives focus, and stays visible while its menus are open. Focus mode keeps Undo, Redo, highlight colours, Inline Gloss and Export available on the pill and disables tools that place area annotations or sticky notes.
+- **New icons and app icon.** The lamp, ruler, inline gloss, auto-scroll, focus, bilingual view, area recognition, fit column and trim margins controls have custom icons. The bookmark, sidebar, theme and auto-scroll play/pause icons change with their state. The app has a new logo and home-screen icons.
+
 ## New in v0.6 — papers, read comfortably
 
-- **An outline for PDFs that don't have one.** When a paper has no bookmarks, LexiPDF reads its headings while you read: numbered sections ("2.1 Data", "IV. EXPERIMENTS", "第三章"), larger or bolder lines with space above them, and common section names such as Abstract or References. Numbered lists, figure captions, running heads and the paper's title are left out. The outline appears in the sidebar marked **Detected sections · may be incomplete**; rename or remove any entry, or hide the detected outline for that document. Chapter cards, chapter progress and the margin map use it too. Turn it off under **More ambience settings… → Reading papers**.
+- **An outline for PDFs that don't have one.** When a paper has no bookmarks, LexiPDF reads its headings while you read: numbered sections ("2.1 Data", "IV. EXPERIMENTS", "第三章"), larger or bolder lines with space above them, and common section names such as Abstract or References. Numbered lists, figure captions, running heads and the paper's title are left out. The outline appears in the sidebar marked **Detected sections · may be incomplete**; rename or remove any entry, or hide the detected outline for that document. Chapter cards, chapter progress and the margin map use it too. Turn it off under **Settings → Papers**.
 - **Clean copy.** Copying text from a PDF gives you text you can paste: line breaks inside paragraphs are joined, words split by the typesetter are rejoined (while "state-of-the-art" keeps its hyphens), paragraphs are separated by a blank line, Chinese and Japanese lines are joined without spaces, display equations keep their lines, and page numbers and running heads disappear when a selection crosses pages. The selection menu can still **Copy original text**.
 - **Copy as quote.** The selection menu copies the passage with its source: `"…" (Author, 2024, p. xii)` in plain text, or a Markdown block quote with author, title and page. The page is the one printed in the PDF where it has page labels. Exported Markdown notes use the same clean text.
 - **Night paper that keeps photos in colour.** With **Night invert** paper, photos keep their colours (a little darker, to sit on the dark page) while text and line drawings are inverted as before. Choose **Keep photos**, **Photos & charts**, or **Invert all** under **Reading theme → Figure colors**.
 - **Column view for two-column papers.** Double-tap a column on a phone, or press **Shift + W** (or **Zoom → Fit column**) on a computer, to zoom to that column. **Space**, **Page Down** and the tap zones then step down the column, across to the next one, and on to the next page. Double-tap or press **Shift + W** again to go back. Pages with a different layout end column view.
-- **Trim margins.** **Zoom → Trim margins** makes fit width and fit page fit the text block instead of the whole sheet, so typical papers read about a fifth larger.
+- **Trim margins.** Choose **Trim margins** in **⋯** or the desktop zoom menu to fit the text block in fit width and fit page modes.
 - **Calmer, more consistent motion.** Popovers, cards, dialogs and toasts now fade out as smoothly as they appear, pages show faint text lines until they are drawn, copy buttons confirm with a check mark, and every animation shares one set of timings. **Reduced motion** still turns all of it off.
 
 ## New in v0.5 — immersive reading
@@ -17,8 +27,8 @@ LexiPDF is a browser-based PDF reading desk for close reading and vocabulary stu
 - **Pick up exactly where you left off.** LexiPDF remembers the position within the page, not just the page number. When you reopen a PDF, it scrolls back to that line and briefly marks it. The position syncs with your reading progress.
 - **Know where you are in a chapter.** If a PDF has an outline, a small card shows the chapter name when you scroll into a new chapter. The progress bar shows the current chapter and chapter boundaries. After a few pages, hover over the bar to see how much of the chapter is left at your usual reading pace. Your reading pace stays on this device.
 - **Small touches.** Bookmarked pages show a ribbon on the page corner. New highlights and underlines are drawn in like ink. Saved words fly into the vocabulary notebook. Changing the reading theme spreads out from the Reading theme button.
-- **Reading ambience settings.** Open **Reading theme → Reading ambience** to set motion (System, Reduced, or Full), turn the small touches on or off, keep the screen on while reading, and set chapter progress and chapter cards (Off, Chapters, or With sections). The screen-on lock is released after 10 minutes without scrolling, tapping, or typing.
-- **Focus and atmosphere.** Choose **Reading theme → More ambience settings…** for optional reading aids. All of them are off by default.
+- **Reading ambience settings.** Open **Settings → General** to set motion (System, Reduced, or Full), turn the small touches on or off, keep the screen on while reading, and set chapter progress and chapter cards (Off, Chapters, or With sections). The screen-on lock is released after 10 minutes without scrolling, tapping, or typing.
+- **Focus and atmosphere.** Choose **Settings → Reading** and **Settings → Ambience** for optional reading aids. All of them are off by default.
   - **Reading lamp** (**L**): softly dims everything except the paragraph you are reading. It can follow the reading line or the mouse pointer. In two-column papers it lights one column at a time. On scanned pages without text it lights a band around the reading line. With split windows, only the active window is lit and the others are dimmed.
   - **Reading ruler** (**Shift + L**): a translucent band one to three lines tall that keeps your place in dense text. With a mouse it follows the pointer. On touch screens it stays in place and you drag its handle to move it.
   - **Evening warmth**: the page colour warms gradually in the evening and returns to normal in the morning. You set the hours; your location is never used. It only tints the reading area, not exports or thumbnails.
@@ -29,8 +39,8 @@ LexiPDF is a browser-based PDF reading desk for close reading and vocabulary stu
 - **Previews without links.** In papers that don't link their own references, hovering over "Figure 3", "Table 2", "图 4", "Eq. (5)" or a citation such as "[12]" previews the caption or reference entry. LexiPDF only indexes the document the first time you hover over a page, and skips any label it can't match to a single target.
 - **Jumps you can follow.** Jumps of more than a couple of pages ease out and back in instead of cutting abruptly. A dot on the right edge shows where you came from and where you landed. The spot you left keeps a small **↩ Back** marker for two minutes. **Alt + ←** returns to the exact line, not just the page.
 - **Margin map.** A thin strip on the right edge of the reading pane marks chapters, highlights in their colours, bookmarks and search matches across the whole document, along with the part you are looking at now. Click a mark to go there. On touch screens it only appears while you scroll.
-- Turn these off under **More ambience settings… → Links and navigation**.
-- **Reading rhythm.** Set a daily goal in minutes or pages under **More ambience settings… → Reading rhythm**. A thin ring around the page number fills as you read and glows once when you reach the goal. There are no streaks and nothing to lose. LexiPDF only counts time while you are actually reading: scrolling, tapping or typing in the last 90 seconds.
+- Turn these off under **Settings → Reading → Links and navigation**.
+- **Reading rhythm.** Set a daily goal in minutes or pages under **Settings → Ambience → Reading rhythm**. A thin ring around the page number fills as you read and glows once when you reach the goal. There are no streaks and nothing to lose. LexiPDF only counts time while you are actually reading: scrolling, tapping or typing in the last 90 seconds.
   - **Session summary.** When you finish a session of five minutes or more (close the PDF, return to the desk, or step away for 15 minutes), a small card shows how long you read, how many pages and words you covered, and the first passage you highlighted. Tap a word to open it in the vocabulary notebook, or **Save as image** to share a 1080 × 1350 card.
   - **Eye rest (20-20-20).** Optional, off by default. After 20, 30 or 45 minutes of continuous reading, the reading area dims slightly and a quiet card asks you to look at something 20 feet away for 20 seconds. Any key or tap dismisses it.
 - **Touch and feel** (phones and tablets).
@@ -127,8 +137,9 @@ The **Local Backup** tab continues to export and restore `.lexipdf.json` snapsho
 
 ## Keyboard shortcuts
 
-Press **?** or use the keyboard button in the top bar for the full reference:
+Press **?** or choose **Keyboard shortcuts** from the **⋯** menu for the full reference:
 
+- **Ctrl/⌘ + K**: Command palette: every action, the outline, bookmarks, recent documents and settings
 - **Ctrl/⌘ + O**: Open a local PDF
 - **Ctrl/⌘ + F**: Search in document
 - **[** / **]**: Previous / next page

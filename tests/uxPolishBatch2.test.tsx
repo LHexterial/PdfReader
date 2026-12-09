@@ -517,7 +517,8 @@ describe('Batch 2 reading desk', () => {
     expect(screen.getAllByRole('progressbar')).toHaveLength(4);
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove Delta.pdf from recent reading' }));
-    expect(screen.queryByRole('searchbox', { name: 'Search recent documents' })).not.toBeInTheDocument();
+    // Phase 16: the composer always offers the search field, whatever the number of recents.
+    expect(screen.getByRole('searchbox', { name: 'Search recent documents' })).toBeVisible();
     expect(screen.getAllByRole('progressbar')).toHaveLength(3);
   });
 
@@ -533,13 +534,17 @@ describe('Batch 2 reading desk', () => {
     const progress = await screen.findByRole<HTMLProgressElement>('progressbar', { name: 'Reading progress for Now.pdf' });
     expect(progress.value).toBe(0.25);
     expect(progress.max).toBe(1);
-    expect(within(progress.closest('li')!).getByText('Page 3 of 12 · Just now')).toBeVisible();
+    const row = (name: string) => within(screen.getByRole('progressbar', { name: 'Reading progress for ' + name }).closest('li')!);
+    // Phase 16: the page stays under the name and the time has its own column.
+    expect(row('Now.pdf').getByText('Page 3 of 12')).toBeVisible();
+    expect(row('Now.pdf').getByText('Just now')).toBeVisible();
     expect(screen.getByRole<HTMLProgressElement>('progressbar', { name: 'Reading progress for Minutes.pdf' }).value).toBe(0);
     expect(screen.getByRole<HTMLProgressElement>('progressbar', { name: 'Reading progress for Hours.pdf' }).value).toBe(1);
     const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto', style: 'short' });
-    expect(screen.getByText('Page -1 of 12 · ' + relative.format(-5, 'minute'))).toBeVisible();
-    expect(screen.getByText('Page 48 of 12 · ' + relative.format(-2, 'hour'))).toBeVisible();
-    expect(screen.getByText('Page 3 of 12 · ' + relative.format(-3, 'day'))).toBeVisible();
+    expect(row('Minutes.pdf').getByText(relative.format(-5, 'minute'))).toBeVisible();
+    expect(row('Hours.pdf').getByText('Page 48 of 12')).toBeVisible();
+    expect(row('Hours.pdf').getByText(relative.format(-2, 'hour'))).toBeVisible();
+    expect(row('Days.pdf').getByText(relative.format(-3, 'day'))).toBeVisible();
   });
 
   it('falls back to localized relative time when Intl.RelativeTimeFormat is unavailable', async () => {
@@ -547,7 +552,8 @@ describe('Batch 2 reading desk', () => {
     await seedRecents([{ lastOpenedAt: Date.now() - 122_000 }]);
     vi.spyOn(Intl, 'RelativeTimeFormat').mockImplementation(() => { throw new TypeError('Unavailable'); });
     render(<ReaderProvider><WelcomeScreen openPicker={vi.fn()} dragging={false} /></ReaderProvider>);
-    expect(await screen.findByText('第 3 / 12 页 · 2 分钟前')).toBeVisible();
+    expect(await screen.findByText('第 3 / 12 页')).toBeVisible();
+    expect(screen.getByText('2 分钟前')).toBeVisible();
   });
 
   it('commits the notice before opening the picker for an uncached large PDF', async () => {

@@ -47,13 +47,14 @@ interface ReaderShortcutOptions {
   toggleLamp: () => void;
   toggleRuler: () => void;
   toggleAutoScroll: () => void;
+  openCommandPalette: () => void;
 }
 
 export function useReaderShortcuts({
   readerActions, annotationActions, bookmarkActions, history, translations, vocab, t,
   opened, preferences, tabs, activeTabId, activeWindowId, deskOpen, focused, immersive,
   canUseWindowChord, shortcutsOpen, openPicker, openSearch, openShortcuts, setShortcutsOpen,
-  setImmersiveChrome, setFocusSearch, toggleFocusMode, toggleLamp, toggleRuler, toggleAutoScroll,
+  setImmersiveChrome, setFocusSearch, toggleFocusMode, toggleLamp, toggleRuler, toggleAutoScroll, openCommandPalette,
 }: ReaderShortcutOptions) {
   const {
     splitWindow, focusWindowDirection, cycleWindow, closeWindow, onlyWindow, equalizeSplits,
@@ -116,6 +117,11 @@ export function useReaderShortcuts({
     if (command === 'open') {
       event.preventDefault();
       openPicker();
+      return;
+    }
+    if (command === 'command-palette') {
+      event.preventDefault();
+      openCommandPalette();
       return;
     }
     if (command === 'switch-tab' || command === 'prev-tab' || command === 'next-tab') {

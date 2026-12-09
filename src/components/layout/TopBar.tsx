@@ -1,326 +1,167 @@
-import { memo, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { flushSync } from 'react-dom';
-import {
-  ArrowLeft, ArrowRight, Bookmark, BookImage, BookOpen, BookOpenText, Check, ChevronDown, ChevronLeft, ChevronRight, DatabaseBackup, Ellipsis,
-  Columns2, File, FolderOpen, Keyboard, Maximize2, Minus, Moon, MoveHorizontal, PanelLeft, PanelRight, Plus,
-  ChevronsDown, Crop, RotateCw, Rows2, Scan, Search, Settings2, SlidersHorizontal, Square, Sun, UnfoldHorizontal, X,
-} from 'lucide-react';
+import { memo, useId, useState, useSyncExternalStore } from 'react';
+import { Check, ChevronLeft, ChevronRight, Ellipsis, Minus, MoveHorizontal, Plus, Scan, Square } from 'lucide-react';
+import { FitColumn, TrimMargins } from '../icons';
 import {
   clampScale, clampZoomStepPercent, MAX_SCALE, MAX_ZOOM_STEP_PERCENT, MIN_SCALE, MIN_ZOOM_STEP_PERCENT,
-  normalizeRotation, stepScale, ZOOM_STEP_PRESETS,
+  stepScale, ZOOM_STEP_PRESETS,
 } from '../../core/pdf/zoom';
 import { useI18n } from '../../i18n';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
 import { useBookmarkActions } from '../../store/useBookmarkStore';
 import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
-import { useTranslationActions } from '../../store/useTranslationStore';
-import { countLeaves, MAX_WINDOWS } from '../../store/windowTree';
-import { resolveAmbience } from '../../store/readerState';
-import type { AmbiencePreferences, DarkPaperMode, KeepFigureColors, MotionPreference, ReadingTheme, Rotation, UiLocaleSetting } from '../../types';
-import { abortActiveViewTransition, runViewTransition } from '../../utils/motion';
+import type { DarkPaperMode, KeepFigureColors } from '../../types';
 import { resolveDarkPaperMode } from '../../utils/darkPaperMode';
-import { observeHorizontalScroll } from '../../utils/horizontalScroll';
+import { middleEllipsis } from '../../utils/middleEllipsis';
+import { platformShortcut } from '../../utils/platformKeys';
 import { IconButton, Popover } from './controls';
 import { AnnotationTools } from '../annotations/AnnotationTools';
 import { getLiveZoomScale, subscribeLiveZoom } from '../viewer/scrollActivity';
-import { toggleAutoScroll, useAutoScrollActive } from '../viewer/autoScrollState';
 import { requestFitColumn } from '../viewer/columnView';
 import { GoalRing } from '../reading/GoalRing';
+import { BookmarkMorph, SidebarToggleMorph, ThemeMorph } from '../icons/morph';
+import { themeOptions, useShellActions, useShellCommands } from './shellActions';
+import type { ShellAction, ShellActionGroup } from './shellActions';
 
 const menuZoomPresets = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4] as const;
-const splitActions = [
-  { direction: 'vertical', label: 'windows.splitVertical', hint: 'Alt+W V', Icon: Columns2 },
-  { direction: 'horizontal', label: 'windows.splitHorizontal', hint: 'Alt+W S', Icon: Rows2 },
-] as const;
-
-const themes = [
-  { id: 'light', key: 'topbar.themeLight', Icon: Sun },
-  { id: 'sepia', key: 'topbar.themeSepia', Icon: BookOpen },
-  { id: 'dark', key: 'topbar.themeDark', Icon: Moon },
-] as const;
-
 const darkPaperModes = ['invert', 'dim', 'white'] as const satisfies readonly DarkPaperMode[];
 const figureColorModes = ['off', 'images', 'images-and-charts'] as const satisfies readonly KeepFigureColors[];
-
-const localeOptions: readonly { id: UiLocaleSetting; key: 'topbar.langAuto' | 'topbar.langZh' | 'topbar.langEn' }[] = [
-  { id: 'auto', key: 'topbar.langAuto' },
-  { id: 'zh-CN', key: 'topbar.langZh' },
-  { id: 'en', key: 'topbar.langEn' },
-];
-
-const motionOptions = [
-  { id: 'system', key: 'ambience.motionSystem' },
-  { id: 'reduced', key: 'ambience.motionReduced' },
-  { id: 'full', key: 'ambience.motionFull' },
-] as const satisfies readonly { id: MotionPreference; key: string }[];
-const chapterCardOptions = [
-  { id: 0, key: 'ambience.chapterOff' },
-  { id: 1, key: 'ambience.chapterTop' },
-  { id: 2, key: 'ambience.chapterNested' },
-] as const satisfies readonly { id: AmbiencePreferences['chapterCardDepth']; key: string }[];
-const ambienceToggles = [
-  { id: 'delights', key: 'ambience.delights' },
-  { id: 'keepAwake', key: 'ambience.keepAwake' },
-  { id: 'sectionProgress', key: 'ambience.sectionProgress' },
-] as const satisfies readonly { id: keyof AmbiencePreferences; key: string }[];
-
-function AmbienceSettings({ ambience, onChange, onMore }: {
-  ambience: AmbiencePreferences;
-  onChange: (patch: Partial<AmbiencePreferences>) => void;
-  onMore?: () => void;
-}) {
-  const { t } = useI18n();
-  return <div className="ambience-setting">
-    <div className="popover-heading">{t('ambience.heading')}</div>
-    <div className="ambience-row">
-      <span id="ambience-motion-label">{t('ambience.motion')}</span>
-      <div className="locale-segments" role="group" aria-labelledby="ambience-motion-label">
-        {motionOptions.map(({ id, key }) => <button key={id} type="button" aria-pressed={ambience.motion === id}
-          onClick={() => onChange({ motion: id })}>{t(key)}</button>)}
-      </div>
-    </div>
-    {ambienceToggles.map(({ id, key }) => <button key={id} type="button" className="ambience-toggle"
-      aria-pressed={ambience[id]} onClick={() => onChange({ [id]: !ambience[id] })}>
-      <span className="ambience-switch" aria-hidden="true" />{t(key)}
-    </button>)}
-    <div className="ambience-row" data-disabled={!ambience.delights || undefined}>
-      <span id="ambience-chapter-label">{t('ambience.chapterCards')}</span>
-      <div className="locale-segments" role="group" aria-labelledby="ambience-chapter-label">
-        {chapterCardOptions.map(({ id, key }) => <button key={id} type="button" disabled={!ambience.delights}
-          aria-pressed={ambience.chapterCardDepth === id} onClick={() => onChange({ chapterCardDepth: id })}>{t(key)}</button>)}
-      </div>
-    </div>
-    {onMore && <button type="button" className="ambience-more" aria-haspopup="dialog" onClick={onMore}>
-      <SlidersHorizontal aria-hidden="true" />{t('ambience.more')}
-    </button>}
-  </div>;
-}
+/** Groups shown in the "⋯" menu, in order; theme lives in its own popover. */
+const menuGroups: readonly ShellActionGroup[] = ['file', 'history', 'view', 'reading', 'windows', 'annotations', 'app'];
 
 export function BrandMark() {
-  return <span className="brand-mark" aria-hidden="true"><BookOpen /></span>;
+  return <span className="brand-mark" aria-hidden="true">
+    <svg viewBox="0 0 40 40" fill="none">
+      <path d="M9.5 8.75a2.25 2.25 0 0 1 2.25-2.25H24.5l6 6v18.75a2.25 2.25 0 0 1-2.25 2.25h-16.5a2.25 2.25 0 0 1-2.25-2.25Z"
+        stroke="currentColor" strokeWidth="2.4" strokeLinejoin="round" />
+      <path d="M24.5 6.5v4a2 2 0 0 0 2 2h4" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" />
+      <path d="M14 17h8M14 21.5h8M14 26h5.5" stroke="currentColor" strokeOpacity=".5" strokeWidth="2" strokeLinecap="round" />
+      <rect className="brand-mark-clay" x="25.5" y="16" width="2.5" height="11" rx="1.25" />
+    </svg>
+  </span>;
 }
 
-export const TopBar = memo(function TopBar({
-  openPicker, openSearch, openShortcuts, openBackup, onToggleFocusMode, openAmbienceSettings, syncing,
-}: {
-  openPicker: () => void; openSearch: () => void; openShortcuts: () => void; openBackup: () => void;
-  onToggleFocusMode: () => void; openAmbienceSettings?: () => void; syncing?: boolean;
-}) {
-  const {
-    setPreferences, goBack, goForward, closeDocument, openDesk, closeDesk, setLeftTab, splitWindow,
-  } = useReaderActions();
-  const {
-    opened, deskOpen, showDocumentChip, splitDisabled, canGoBack, canGoForward, searchOpen,
-    leftSidebarOpen, rightInspectorOpen, theme, fitMode, viewMode, rotation, darkPaperMode, coverPage, storedAmbience,
-    keepFigureColors,
-  } = useReaderSelector(({ state, canGoBack, canGoForward }) => {
-    const { opened, deskOpen, preferences } = state;
-    const { leftSidebarOpen, rightInspectorOpen, theme, fitMode, viewMode, rotation } = preferences;
-    return {
-      opened, deskOpen, showDocumentChip: state.tabs.length < 2, canGoBack, canGoForward,
-      splitDisabled: countLeaves(state.windowTree) >= MAX_WINDOWS,
-      searchOpen: leftSidebarOpen && state.leftTab === 'search',
-      leftSidebarOpen, rightInspectorOpen, theme, fitMode, viewMode, rotation,
-      darkPaperMode: resolveDarkPaperMode(preferences), coverPage: Boolean(preferences.doublePageCover),
-      storedAmbience: preferences.ambience, keepFigureColors: preferences.keepFigureColors ?? 'images',
-    };
-  }, shallowEqual);
-  const ambience = useMemo(() => resolveAmbience({ ambience: storedAmbience }), [storedAmbience]);
-  const autoScrollActive = useAutoScrollActive();
-  const { localeSetting, setLocale, t } = useI18n();
-  const translations = useTranslationActions();
+/** One row of the "⋯" menu or a palette result: icon, label, platform-true shortcut, and why it is disabled. */
+export function ActionRow({ action, hint }: { action: ShellAction; hint?: string }) {
+  const { Icon } = action;
+  return <>
+    <Icon aria-hidden="true" />
+    <span className="action-label">{action.label}{hint && <small className="action-hint">{hint}</small>}</span>
+    {action.shortcut && <kbd className="action-kbd">{platformShortcut(action.shortcut)}</kbd>}
+  </>;
+}
+
+function MoreMenu() {
+  const { t } = useI18n();
+  const actions = useShellActions();
+  const reader = useReaderSelector(({ state }) => Boolean(state.opened && !state.deskOpen));
+  const visible = actions.filter(({ group, needsDocument }) => menuGroups.includes(group) && (reader || !needsDocument));
+  return <Popover className="more-menu" label={t('topbar.more')} trigger={<Ellipsis />}>
+    {(dismiss) => menuGroups.map((group) => {
+      const items = visible.filter((action) => action.group === group);
+      return items.length > 0 && <div className="menu-group" role="group" key={group}>
+        {items.map((action) => <button key={action.id} type="button" disabled={action.disabled} aria-label={action.label}
+          aria-pressed={action.pressed} aria-keyshortcuts={action.keys} aria-haspopup={action.dialog ? 'dialog' : undefined}
+          onClick={(event) => {
+            const origin = event.currentTarget;
+            dismiss();
+            action.run(origin);
+          }}><ActionRow action={action} /></button>)}
+      </div>;
+    })}
+  </Popover>;
+}
+
+function ThemeMenu() {
+  const { t } = useI18n();
+  const commands = useShellCommands();
+  const { setPreferences } = useReaderActions();
+  const { theme, darkPaperMode, keepFigureColors } = useReaderSelector(({ state }) => ({
+    theme: state.preferences.theme, darkPaperMode: resolveDarkPaperMode(state.preferences),
+    keepFigureColors: state.preferences.keepFigureColors ?? 'images',
+  }), shallowEqual);
+  return <Popover label={t('topbar.readingTheme')} className="theme-menu" trigger={<ThemeMorph theme={theme} />}>
+    {(dismiss, getTrigger) => <>
+      <div className="popover-heading">{t('topbar.readingTheme')}</div>
+      <div className="theme-options">
+        {themeOptions.map(({ id, key }) => <button key={id} type="button" aria-pressed={theme === id}
+          onClick={(event) => commands?.setTheme(id, getTrigger() ?? event.currentTarget)}>
+          <span className={`theme-swatch ${id}`} aria-hidden="true" />{t(key)}
+          {theme === id && <Check className="theme-check" />}
+        </button>)}
+      </div>
+      {theme === 'dark' && <div className="paper-setting">
+        <div className="popover-heading">{t('topbar.paperAppearance')}</div>
+        <div className="paper-segments" role="group" aria-label={t('topbar.paperAppearance')}>
+          {darkPaperModes.map((id) => <button key={id} type="button" aria-pressed={darkPaperMode === id}
+            onClick={() => setPreferences({ darkPaperMode: id })}>{t(`topbar.darkPaper.${id}`)}</button>)}
+        </div>
+        {darkPaperMode === 'invert' && <>
+          <div className="popover-heading" id="figure-colors-label">{t('topbar.figureColors')}</div>
+          <div className="paper-segments" role="group" aria-labelledby="figure-colors-label">
+            {figureColorModes.map((id) => <button key={id} type="button" aria-pressed={keepFigureColors === id}
+              onClick={() => setPreferences({ keepFigureColors: id })}>{t(`topbar.figureColors.${id}`)}</button>)}
+          </div>
+        </>}
+      </div>}
+      <div className="menu-group">
+        <button type="button" className="ambience-more" aria-haspopup="dialog" onClick={() => {
+          dismiss();
+          commands?.openSettings('general');
+        }}>{t('ambience.more')}</button>
+      </div>
+    </>}
+  </Popover>;
+}
+
+export const TopBar = memo(function TopBar({ syncing }: { syncing?: boolean }) {
+  const { setPreferences, openDesk, closeDesk } = useReaderActions();
+  const { opened, deskOpen, leftSidebarOpen, rightInspectorOpen } = useReaderSelector(({ state }) => ({
+    opened: state.opened, deskOpen: state.deskOpen,
+    leftSidebarOpen: state.preferences.leftSidebarOpen, rightInspectorOpen: state.preferences.rightInspectorOpen,
+  }), shallowEqual);
+  const { t } = useI18n();
   const { compactTouchUi } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
   const reader = deskOpen ? null : opened;
-  const readerOpen = Boolean(reader);
-  const toolbar = useRef<HTMLElement>(null);
-  const toolbarScroll = useRef<HTMLDivElement>(null);
-  const activeTheme = themes.find(({ id }) => id === theme) ?? themes[0];
-  const ThemeIcon = activeTheme.Icon;
-  const toggleSpread = () => setPreferences({ viewMode: viewMode === 'single' ? 'double' : 'single' });
-  const toggleCover = () => setPreferences({ doublePageCover: !coverPage });
-  const turn = () => setPreferences({ rotation: normalizeRotation(rotation + 90) as Rotation });
-  const setTheme = (next: ReadingTheme, origin?: HTMLElement | null) => {
-    if (next === theme) {
-      // Cancel any pending transition to another theme if the reader clicked back to the current theme.
-      abortActiveViewTransition(false);
-      return;
-    }
-    const box = origin?.getBoundingClientRect();
-    // The circle grows from the reading theme button; flushSync is used only inside a live view transition.
-    runViewTransition((inTransition) => {
-      if (inTransition) flushSync(() => setPreferences({ theme: next }));
-      else setPreferences({ theme: next });
-    }, box && (box.width > 0 || box.height > 0)
-      ? { origin: { x: box.left + box.width / 2, y: box.top + box.height / 2 } }
-      : undefined);
-  };
-  const setAmbience = (patch: Partial<AmbiencePreferences>) => setPreferences({ ambience: { ...ambience, ...patch } });
-
-  useLayoutEffect(() => {
-    const track = toolbarScroll.current;
-    const header = toolbar.current;
-    if (track && header) return observeHorizontalScroll(track, header);
-  }, [readerOpen]);
 
   return (
-    <header className="top-bar" ref={toolbar}>
-      {reader && <div className="top-bar-pin-left mobile-reader-redundant">
-        <IconButton label={leftSidebarOpen ? t('topbar.hideNav') : t('topbar.showNav')}
-          shortcutHint="Ctrl / ⌘ + \" aria-keyshortcuts="Control+\ Meta+\"
+    <header className="top-bar" data-syncing={syncing || undefined}>
+      <div className="top-bar-start">
+        {reader && <IconButton className="mobile-reader-redundant sidebar-toggle"
+          label={leftSidebarOpen ? t('topbar.hideNav') : t('topbar.showNav')}
+          shortcutHint={platformShortcut('Ctrl / ⌘ + \\')} aria-keyshortcuts="Control+\ Meta+\"
           aria-controls="navigation-sidebar" aria-expanded={leftSidebarOpen}
-          onClick={() => setPreferences({ leftSidebarOpen: !leftSidebarOpen })}><PanelLeft /></IconButton>
-      </div>}
-      <div className="top-bar-scroll-wrap">
-        <div className="top-bar-scroll" ref={toolbarScroll}>
-          <div className="toolbar-left">
-            {opened || deskOpen
-              ? <button className="wordmark" type="button" aria-label={t('app.name')} aria-pressed={deskOpen}
-                  title={t(deskOpen ? 'welcome.resumeCurrent' : 'topbar.backToDesk')} onClick={deskOpen ? closeDesk : openDesk}>
-                  <BrandMark /><span>{t('app.name')}</span>
-                </button>
-              : <div className="wordmark"><BrandMark /><span>{t('app.name')}</span></div>}
-            {reader && showDocumentChip && <>
-              <span className="toolbar-divider document-divider" />
-              <span className="document-chip" title={reader.docMeta.name}>
-                <File /><span>{reader.docMeta.name}</span>
-                <IconButton label={t('topbar.closeDoc')} className="close-document" onClick={closeDocument}><X /></IconButton>
-              </span>
-            </>}
-            <IconButton label={t('topbar.openLocal')} shortcutHint="Ctrl / ⌘ + O" onClick={openPicker}><FolderOpen /></IconButton>
-          </div>
-
-          {reader && <div className="toolbar-center" role="group" aria-label={t('topbar.pageZoomGroup')}>
-            <div className="history-controls">
-              <IconButton label={t('topbar.historyBack')} disabled={!canGoBack} onClick={() => goBack()}><ArrowLeft /></IconButton>
-              <IconButton label={t('topbar.historyForward')} disabled={!canGoForward} onClick={() => goForward()}><ArrowRight /></IconButton>
-            </div>
-            <TopBarPageNav documentId={reader.docMeta.id} count={reader.docMeta.numPages} />
-            <span className="toolbar-divider" />
-            <ZoomControls />
-            <div className="wide-view-controls">
-              <IconButton label={t('topbar.fitWidth')} shortcutHint="W" aria-pressed={fitMode === 'fit-width'} onClick={() => setPreferences({ fitMode: 'fit-width' })}>
-                <MoveHorizontal />
-              </IconButton>
-              <IconButton label={t('topbar.fitPage')} shortcutHint="F" aria-pressed={fitMode === 'fit-page'} onClick={() => setPreferences({ fitMode: 'fit-page' })}>
-                <Scan />
-              </IconButton>
-              <span className="toolbar-divider" />
-              <IconButton label={t('topbar.twoPage')} aria-pressed={viewMode === 'double'} onClick={toggleSpread}><BookOpenText /></IconButton>
-              {viewMode === 'double' && <IconButton label={t('topbar.separateCover')} aria-pressed={coverPage}
-                onClick={toggleCover}><BookImage /></IconButton>}
-              <IconButton label={t('topbar.rotateCw')} shortcutHint="R" aria-keyshortcuts="R" onClick={turn}><RotateCw /></IconButton>
-              {!compactTouchUi && splitActions.map(({ direction, label, hint, Icon }) =>
-                <IconButton key={direction} label={t(label)} shortcutHint={hint} disabled={splitDisabled}
-                  onClick={() => splitWindow(direction)}><Icon /></IconButton>)}
-            </div>
-            <Popover className="compact-view-controls" label={t('topbar.viewOptions')} trigger={<Ellipsis />}>
-              {(dismiss) => <>
-                <button type="button" disabled={!canGoBack} onClick={() => { goBack(); dismiss(); }}>
-                  <ArrowLeft /> {t('topbar.back')}
-                </button>
-                <button type="button" disabled={!canGoForward} onClick={() => { goForward(); dismiss(); }}>
-                  <ArrowRight /> {t('topbar.forward')}
-                </button>
-                <button type="button" aria-pressed={fitMode === 'fit-width'} onClick={() => {
-                  setPreferences({ fitMode: 'fit-width' }); dismiss();
-                }}><MoveHorizontal /> {t('topbar.fitWidth')}</button>
-                <button type="button" aria-pressed={fitMode === 'fit-page'} onClick={() => {
-                  setPreferences({ fitMode: 'fit-page' }); dismiss();
-                }}><Scan /> {t('topbar.fitPage')}</button>
-                <button type="button" onClick={() => {
-                  dismiss(); requestFitColumn();
-                }}><UnfoldHorizontal /> {t('topbar.fitColumn')}</button>
-                <button type="button" aria-pressed={viewMode === 'double'} onClick={() => {
-                  toggleSpread(); dismiss();
-                }}><BookOpenText /> {t('topbar.twoPage')}</button>
-                {viewMode === 'double' && <button type="button" aria-pressed={coverPage} onClick={() => {
-                  toggleCover(); dismiss();
-                }}><BookImage /> {t('topbar.separateCover')}</button>}
-                <button type="button" aria-keyshortcuts="R" title={`${t('topbar.rotateCw')} (R)`}
-                  onClick={() => { turn(); dismiss(); }}><RotateCw /> {t('topbar.rotateCw')}</button>
-                <button type="button" aria-pressed={autoScrollActive} aria-keyshortcuts="Shift+A"
-                  title={`${t('autoScroll.label')} (Shift + A)`}
-                  onClick={() => { toggleAutoScroll(); dismiss(); }}><ChevronsDown /> {t('autoScroll.label')}</button>
-                {!compactTouchUi && splitActions.map(({ direction, label, hint, Icon }) =>
-                  <button key={direction} type="button" title={`${t(label)} (${hint})`} disabled={splitDisabled}
-                    onClick={() => { splitWindow(direction); dismiss(); }}><Icon /> {t(label)}</button>)}
-                <button type="button" onClick={() => { closeDocument(); dismiss(); }}>
-                  <X /> {t('topbar.closeDoc')}
-                </button>
-              </>}
-            </Popover>
-          </div>}
-
-          <div className="toolbar-right">
-            {reader && <AnnotationTools opened={reader} />}
-            <IconButton label={t('topbar.translationSettings')} onClick={translations.openSettings}><Settings2 /></IconButton>
-            <IconButton label={t('topbar.backupRestore')} aria-haspopup="dialog" aria-busy={syncing} onClick={openBackup}>
-              <DatabaseBackup className={syncing ? 'sync-active' : undefined} />
-            </IconButton>
-            {reader && <IconButton label={t('topbar.findInDoc')} shortcutHint="Ctrl / ⌘ + F" aria-pressed={searchOpen}
-              onClick={searchOpen ? () => setLeftTab('outline') : openSearch}><Search /></IconButton>}
-            <Popover label={t('topbar.readingTheme')} trigger={<><ThemeIcon /><span className="theme-label">{t(activeTheme.key)}</span>
-              <ChevronDown className="theme-chevron" /></>}>
-              {(dismiss, getTrigger) => <>
-                <div className="popover-heading">{t('topbar.readingTheme')}</div>
-                {themes.map(({ id, key }) => (
-                  <button key={id} type="button" aria-pressed={theme === id}
-                    onClick={(event) => setTheme(id, getTrigger() ?? event.currentTarget)}>
-                    <span className={`theme-swatch ${id}`} aria-hidden="true" />{t(key)}
-                    {theme === id && <Check className="theme-check" />}
-                  </button>
-                ))}
-                {theme === 'dark' && <div className="paper-setting">
-                  <div className="popover-heading">{t('topbar.paperAppearance')}</div>
-                  <div className="paper-segments" role="group" aria-label={t('topbar.paperAppearance')}>
-                    {darkPaperModes.map((id) => (
-                      <button key={id} type="button" aria-pressed={darkPaperMode === id}
-                        onClick={() => setPreferences({ darkPaperMode: id })}>
-                        {t(`topbar.darkPaper.${id}`)}
-                      </button>
-                    ))}
-                  </div>
-                  {darkPaperMode === 'invert' && <>
-                    <div className="popover-heading" id="figure-colors-label">{t('topbar.figureColors')}</div>
-                    <div className="paper-segments" role="group" aria-labelledby="figure-colors-label">
-                      {figureColorModes.map((id) => (
-                        <button key={id} type="button" aria-pressed={keepFigureColors === id}
-                          onClick={() => setPreferences({ keepFigureColors: id })}>
-                          {t(`topbar.figureColors.${id}`)}
-                        </button>
-                      ))}
-                    </div>
-                  </>}
-                </div>}
-                <AmbienceSettings ambience={ambience} onChange={setAmbience} onMore={openAmbienceSettings && (() => {
-                  dismiss();
-                  openAmbienceSettings();
-                })} />
-                <div className="locale-setting">
-                  <div className="popover-heading">{t('topbar.interfaceLanguage')}</div>
-                  <div className="locale-segments" role="group" aria-label={t('topbar.interfaceLanguage')}>
-                    {localeOptions.map(({ id, key }) => (
-                      <button key={id} type="button" aria-pressed={localeSetting === id} onClick={() => setLocale(id)}>
-                        {t(key)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </>}
-            </Popover>
-            <IconButton className="touch-only-hide" label={t('topbar.shortcuts')} shortcutHint="?" aria-haspopup="dialog" aria-keyshortcuts="?"
-              onClick={openShortcuts}><Keyboard /></IconButton>
-            {reader && <IconButton label={t('topbar.focusMode')} shortcutHint="Shift+F" aria-keyshortcuts="Shift+F"
-              onClick={onToggleFocusMode}><Maximize2 /></IconButton>}
-          </div>
-        </div>
+          onClick={() => setPreferences({ leftSidebarOpen: !leftSidebarOpen })}><SidebarToggleMorph open={leftSidebarOpen} /></IconButton>}
+        {opened || deskOpen
+          ? <button className="wordmark" type="button" aria-label={t('app.name')} aria-pressed={deskOpen}
+              title={t(deskOpen ? 'welcome.resumeCurrent' : 'topbar.backToDesk')} onClick={deskOpen ? closeDesk : openDesk}>
+              <BrandMark />{!reader && <span>{t('app.name')}</span>}
+            </button>
+          : <div className="wordmark"><BrandMark /><span>{t('app.name')}</span></div>}
+        {reader && <h1 className="document-title" title={reader.docMeta.name} aria-label={reader.docMeta.name}>
+          <span>{middleEllipsis(reader.docMeta.name, 72)}</span>
+        </h1>}
       </div>
-      {reader && <div className="top-bar-pin-right mobile-reader-redundant">
-        <IconButton label={rightInspectorOpen ? t('topbar.hideInspector') : t('topbar.showInspector')}
-          shortcutHint="Ctrl / ⌘ + Shift + \" aria-keyshortcuts="Control+Shift+\ Meta+Shift+\"
-          aria-controls="reader-inspector" aria-expanded={rightInspectorOpen}
-          onClick={() => setPreferences({ rightInspectorOpen: !rightInspectorOpen })}><PanelRight /></IconButton>
+
+      {reader && <div className="top-bar-center">
+        <div className="page-pill" role="group" aria-label={t('topbar.pageZoomGroup')}>
+          <TopBarPageNav documentId={reader.docMeta.id} count={reader.docMeta.numPages} />
+          <span className="pill-divider" aria-hidden="true" />
+          <ZoomControls />
+        </div>
       </div>}
+
+      <div className="top-bar-end">
+        {reader && compactTouchUi && <AnnotationTools opened={reader} />}
+        <ThemeMenu />
+        {reader && <IconButton className="mobile-reader-redundant"
+          label={rightInspectorOpen ? t('topbar.hideInspector') : t('topbar.showInspector')}
+          shortcutHint={platformShortcut('Ctrl / ⌘ + Shift + \\')} aria-keyshortcuts="Control+Shift+\ Meta+Shift+\"
+          aria-controls="reader-inspector" aria-expanded={rightInspectorOpen}
+          onClick={() => setPreferences({ rightInspectorOpen: !rightInspectorOpen })}>
+          <SidebarToggleMorph open={rightInspectorOpen} side="right" />
+        </IconButton>}
+        <MoreMenu />
+      </div>
     </header>
   );
 });
@@ -339,10 +180,10 @@ const TopBarPageNav = memo(function TopBarPageNav({ documentId, count }: { docum
     <span className="goal-ring-host"><PageNumber current={currentPage} count={count} go={goToPage} /><GoalRing /></span>
     <IconButton label={t('topbar.nextPage')} shortcutHint="]" className="page-arrow" disabled={currentPage >= count}
       onClick={() => goToPage(currentPage + 1, undefined, undefined, true)}><ChevronRight /></IconButton>
-    <IconButton label={t(pageBookmarked ? 'topbar.removeBookmark' : 'topbar.bookmarkPage')}
+    <IconButton label={t(pageBookmarked ? 'topbar.removeBookmark' : 'topbar.bookmarkPage')} className="page-bookmark"
       shortcutHint="B" aria-pressed={pageBookmarked}
       onClick={() => void bookmarkActions.togglePage(documentId, currentPage, t('bookmarks.defaultTitle', { page: currentPage }))}>
-      <Bookmark fill={pageBookmarked ? 'currentColor' : 'none'} />
+      <BookmarkMorph on={pageBookmarked} />
     </IconButton>
   </div>;
 });
@@ -358,9 +199,9 @@ const ZoomControls = memo(function ZoomControls() {
     setPreferences({ fitMode: 'manual', scale: stepScale(effectiveScale, direction, preferences.zoomStepPercent) });
   };
   return <div className="zoom-controls">
-    <IconButton label={t('topbar.zoomOut')} shortcutHint="−" disabled={atMinimum} onClick={() => zoom(-1)}><Minus /></IconButton>
+    <IconButton label={t('topbar.zoomOut')} shortcutHint="−" className="zoom-step" disabled={atMinimum} onClick={() => zoom(-1)}><Minus /></IconButton>
     <ZoomMenu />
-    <IconButton label={t('topbar.zoomIn')} shortcutHint="+" disabled={atMaximum} onClick={() => zoom(1)}><Plus /></IconButton>
+    <IconButton label={t('topbar.zoomIn')} shortcutHint="+" className="zoom-step" disabled={atMaximum} onClick={() => zoom(1)}><Plus /></IconButton>
   </div>;
 });
 
@@ -415,11 +256,11 @@ const ZoomMenu = memo(function ZoomMenu() {
           }}><Scan /> {t('topbar.fitPage')} <kbd aria-hidden="true">F</kbd></button>
           <button type="button" aria-keyshortcuts="Shift+W" onClick={() => {
             dismiss(); requestFitColumn();
-          }}><UnfoldHorizontal /> {t('topbar.fitColumn')} <kbd aria-hidden="true">⇧ W</kbd></button>
+          }}><FitColumn /> {t('topbar.fitColumn')} <kbd aria-hidden="true">{platformShortcut('Shift + W')}</kbd></button>
           <button type="button" aria-pressed={trimMargins} title={t('topbar.trimMarginsHint')}
-            onClick={() => setPreferences({ trimMargins: !trimMargins })}><Crop /> {t('topbar.trimMargins')}</button>
+            onClick={() => setPreferences({ trimMargins: !trimMargins })}><TrimMargins /> {t('topbar.trimMargins')}</button>
           <button type="button" aria-pressed={actualSize} aria-keyshortcuts="Control+0 Meta+0 0" onClick={() => setScale(1)}>
-            <Square /> {t('topbar.actualSize')} <kbd aria-hidden="true">Ctrl / ⌘ 0</kbd>
+            <Square /> {t('topbar.actualSize')} <kbd aria-hidden="true">{platformShortcut('Ctrl / ⌘ 0')}</kbd>
           </button>
         </div>
         <div className="zoom-presets" role="group" aria-label={t('topbar.zoomPresets')}>

@@ -1,0 +1,198 @@
+import { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
+import type { ComponentType, ReactNode } from 'react';
+import {
+  ArrowLeft, ArrowRight, Bookmark, BookImage, BookOpenText, Columns2, DatabaseBackup, Download, FolderOpen, House, Keyboard, Languages,
+  Moon, MoveHorizontal, PanelLeft, PanelRight, RotateCw, Rows2, Scan, Search, Settings, Sun, BookOpen, Command, X,
+} from 'lucide-react';
+import { useI18n } from '../../i18n';
+import type { MessageKey } from '../../i18n';
+import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
+import { effectiveLampMode, useAmbienceRuntime } from '../../store/ambienceRuntime';
+import { resolveAmbience } from '../../store/readerState';
+import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
+import { useBookmarkActions, useBookmarkStore } from '../../store/useBookmarkStore';
+import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
+import { useTranslationActions } from '../../store/useTranslationStore';
+import { useVocabActions, useVocabStore } from '../../store/useVocabStore';
+import { countLeaves, MAX_WINDOWS } from '../../store/windowTree';
+import type { ReadingTheme, Rotation } from '../../types';
+import { normalizeRotation } from '../../core/pdf/zoom';
+import { toggleAutoScroll, useAutoScrollActive } from '../viewer/autoScrollState';
+import { requestFitColumn } from '../viewer/columnView';
+import { AutoScroll, FitColumn, FocusMode, InlineGloss, ReadingLamp, ReadingRuler, TrimMargins } from '../icons';
+
+export type SettingsCategory = 'general' | 'reading' | 'ambience' | 'papers' | 'translation' | 'backup' | 'shortcuts';
+export const settingsCategories = [
+  'general', 'reading', 'ambience', 'papers', 'translation', 'backup', 'shortcuts',
+] as const satisfies readonly SettingsCategory[];
+
+/** App-level commands the shell can't reach through a store. Provided once by the workspace. */
+export interface ShellCommands {
+  openPicker: () => void;
+  openSearch: () => void;
+  openSettings: (category: SettingsCategory) => void;
+  openCommandPalette: () => void;
+  toggleFocusMode: () => void;
+  toggleLamp: () => void;
+  toggleRuler: () => void;
+  setTheme: (theme: ReadingTheme, origin?: HTMLElement | null) => void;
+}
+
+const ShellCommandsContext = createContext<ShellCommands | null>(null);
+export function ShellCommandsProvider({ value, children }: { value: ShellCommands; children: ReactNode }) {
+  return <ShellCommandsContext.Provider value={value}>{children}</ShellCommandsContext.Provider>;
+}
+export function useShellCommands() {
+  return useContext(ShellCommandsContext);
+}
+
+export type ShellActionGroup = 'file' | 'history' | 'view' | 'reading' | 'windows' | 'annotations' | 'app' | 'theme';
+
+export interface ShellAction {
+  id: string;
+  group: ShellActionGroup;
+  label: string;
+  Icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' }>;
+  /** Display form, platform-neutral ("Ctrl / ⌘ + O"); rendered with platformShortcut(). */
+  shortcut?: string;
+  keys?: string;
+  pressed?: boolean;
+  /** Needs an open document; stays listed but explains why it is disabled (details §3.6). */
+  needsDocument?: boolean;
+  disabled?: boolean;
+  /** Opens a dialog. */
+  dialog?: boolean;
+  run: (origin?: HTMLElement | null) => void;
+}
+
+const themeOptions = [
+  { id: 'light', key: 'topbar.themeLight', Icon: Sun },
+  { id: 'sepia', key: 'topbar.themeSepia', Icon: BookOpen },
+  { id: 'dark', key: 'topbar.themeDark', Icon: Moon },
+] as const satisfies readonly { id: ReadingTheme; key: MessageKey; Icon: unknown }[];
+export { themeOptions };
+
+/** Every action the old top bar offered, plus the app-level ones; shared by the "⋯" menu and the command palette. */
+export function useShellActions(): ShellAction[] {
+  const { t } = useI18n();
+  const commands = useShellCommands();
+  const reader = useReaderActions();
+  const translations = useTranslationActions();
+  const bookmarks = useBookmarkActions();
+  const { bookmarks: documentBookmarks } = useBookmarkStore();
+  const annotations = useAnnotationActions();
+  const { ready: annotationsReady, exporting } = useAnnotationStore();
+  const vocab = useVocabActions();
+  const { showInlineGloss } = useVocabStore();
+  const autoScrollActive = useAutoScrollActive();
+  const runtime = useAmbienceRuntime();
+  const { compactTouchUi } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
+  const state = useReaderSelector(({ state, canGoBack, canGoForward }) => {
+    const { preferences, opened, deskOpen } = state;
+    const ambience = resolveAmbience(preferences);
+    return {
+      opened: deskOpen ? null : opened, hasDocument: Boolean(opened), deskOpen, canGoBack, canGoForward,
+      fitMode: preferences.fitMode, viewMode: preferences.viewMode, coverPage: Boolean(preferences.doublePageCover),
+      rotation: preferences.rotation, theme: preferences.theme, trimMargins: Boolean(preferences.trimMargins),
+      pageBookmarked: !deskOpen && documentBookmarks.some(({ pageNumber }) => pageNumber === state.currentPage),
+      leftSidebarOpen: preferences.leftSidebarOpen, rightInspectorOpen: preferences.rightInspectorOpen,
+      lampMode: ambience.lamp.mode, ruler: ambience.ruler.enabled,
+      splitDisabled: countLeaves(state.windowTree) >= MAX_WINDOWS,
+    };
+  }, shallowEqual);
+  const lampOn = effectiveLampMode(state.lampMode, runtime) !== 'off';
+
+  return useMemo(() => {
+    const { opened } = state;
+    const docOnly = !opened;
+    const list: ShellAction[] = [];
+    const add = (action: ShellAction) => list.push(action);
+    const settings = (category: Parameters<ShellCommands['openSettings']>[0]) => () => commands?.openSettings(category);
+
+    add({ id: 'open', group: 'file', label: t('topbar.openLocal'), Icon: FolderOpen, shortcut: 'Ctrl / ⌘ + O',
+      keys: 'Control+O Meta+O', run: () => commands?.openPicker() });
+    add({ id: 'find', group: 'file', label: t('topbar.findInDoc'), Icon: Search, shortcut: 'Ctrl / ⌘ + F',
+      keys: 'Control+F Meta+F', needsDocument: true, disabled: docOnly, run: () => commands?.openSearch() });
+    add({ id: 'palette', group: 'file', label: t('topbar.commandPalette'), Icon: Command, shortcut: 'Ctrl / ⌘ + K',
+      keys: 'Control+K Meta+K', dialog: true, run: () => commands?.openCommandPalette() });
+
+    add({ id: 'history-back', group: 'history', label: t('topbar.historyBack'), Icon: ArrowLeft, shortcut: 'Alt + ←',
+      needsDocument: true, disabled: docOnly || !state.canGoBack, run: () => reader.goBack() });
+    add({ id: 'history-forward', group: 'history', label: t('topbar.historyForward'), Icon: ArrowRight, shortcut: 'Alt + →',
+      needsDocument: true, disabled: docOnly || !state.canGoForward, run: () => reader.goForward() });
+
+    add({ id: 'sidebar', group: 'view', label: t(state.leftSidebarOpen ? 'topbar.hideNav' : 'topbar.showNav'), Icon: PanelLeft,
+      shortcut: 'Ctrl / ⌘ + \\', needsDocument: true, disabled: docOnly, pressed: state.leftSidebarOpen,
+      run: () => reader.setPreferences({ leftSidebarOpen: !state.leftSidebarOpen }) });
+    add({ id: 'inspector', group: 'view', label: t(state.rightInspectorOpen ? 'topbar.hideInspector' : 'topbar.showInspector'),
+      Icon: PanelRight, shortcut: 'Ctrl / ⌘ + Shift + \\', needsDocument: true, disabled: docOnly, pressed: state.rightInspectorOpen,
+      run: () => reader.setPreferences({ rightInspectorOpen: !state.rightInspectorOpen }) });
+    add({ id: 'fit-width', group: 'view', label: t('topbar.fitWidth'), Icon: MoveHorizontal, shortcut: 'W', keys: 'W',
+      needsDocument: true, disabled: docOnly, pressed: state.fitMode === 'fit-width',
+      run: () => reader.setPreferences({ fitMode: 'fit-width' }) });
+    add({ id: 'fit-page', group: 'view', label: t('topbar.fitPage'), Icon: Scan, shortcut: 'F', keys: 'F',
+      needsDocument: true, disabled: docOnly, pressed: state.fitMode === 'fit-page',
+      run: () => reader.setPreferences({ fitMode: 'fit-page' }) });
+    add({ id: 'fit-column', group: 'view', label: t('topbar.fitColumn'), Icon: FitColumn, shortcut: 'Shift + W', keys: 'Shift+W',
+      needsDocument: true, disabled: docOnly, run: () => requestFitColumn() });
+    add({ id: 'trim-margins', group: 'view', label: t('topbar.trimMargins'), Icon: TrimMargins,
+      needsDocument: true, disabled: docOnly, pressed: state.trimMargins,
+      run: () => reader.setPreferences({ trimMargins: !state.trimMargins }) });
+    add({ id: 'two-page', group: 'view', label: t('topbar.twoPage'), Icon: BookOpenText, needsDocument: true, disabled: docOnly,
+      pressed: state.viewMode === 'double',
+      run: () => reader.setPreferences({ viewMode: state.viewMode === 'single' ? 'double' : 'single' }) });
+    if (state.viewMode === 'double') add({ id: 'cover', group: 'view', label: t('topbar.separateCover'), Icon: BookImage,
+      needsDocument: true, disabled: docOnly, pressed: state.coverPage,
+      run: () => reader.setPreferences({ doublePageCover: !state.coverPage }) });
+    add({ id: 'rotate', group: 'view', label: t('topbar.rotateCw'), Icon: RotateCw, shortcut: 'R', keys: 'R',
+      needsDocument: true, disabled: docOnly,
+      run: () => reader.setPreferences({ rotation: normalizeRotation(state.rotation + 90) as Rotation }) });
+
+    add({ id: 'lamp', group: 'reading', label: t('cmd.readingLamp'), Icon: ReadingLamp, shortcut: 'L', keys: 'L',
+      needsDocument: true, disabled: docOnly, pressed: lampOn, run: () => commands?.toggleLamp() });
+    add({ id: 'ruler', group: 'reading', label: t('cmd.readingRuler'), Icon: ReadingRuler, shortcut: 'Shift + L', keys: 'Shift+L',
+      needsDocument: true, disabled: docOnly, pressed: state.ruler, run: () => commands?.toggleRuler() });
+    add({ id: 'auto-scroll', group: 'reading', label: t('autoScroll.label'), Icon: AutoScroll, shortcut: 'Shift + A',
+      keys: 'Shift+A', needsDocument: true, disabled: docOnly, pressed: autoScrollActive, run: () => toggleAutoScroll() });
+    add({ id: 'gloss', group: 'reading', label: t('annot.inlineGloss'), Icon: InlineGloss, shortcut: 'G', keys: 'G',
+      pressed: showInlineGloss, run: () => vocab.setInlineGloss(!showInlineGloss) });
+    add({ id: 'focus', group: 'reading', label: t('topbar.focusMode'), Icon: FocusMode, shortcut: 'Shift + F', keys: 'Shift+F',
+      needsDocument: true, disabled: docOnly, run: () => commands?.toggleFocusMode() });
+    add({ id: 'bookmark', group: 'reading', label: t(state.pageBookmarked ? 'topbar.removeBookmark' : 'topbar.bookmarkPage'),
+      Icon: Bookmark, shortcut: 'B', keys: 'B', needsDocument: true, disabled: docOnly, pressed: state.pageBookmarked,
+      run: () => {
+        const { opened, deskOpen, currentPage } = reader.getReaderState();
+        if (opened && !deskOpen) {
+          void bookmarks.togglePage(opened.docMeta.id, currentPage, t('bookmarks.defaultTitle', { page: currentPage }));
+        }
+      } });
+
+    if (!compactTouchUi) {
+      add({ id: 'split-vertical', group: 'windows', label: t('windows.splitVertical'), Icon: Columns2, shortcut: 'Alt + W  V',
+        needsDocument: true, disabled: docOnly || state.splitDisabled, run: () => reader.splitWindow('vertical') });
+      add({ id: 'split-horizontal', group: 'windows', label: t('windows.splitHorizontal'), Icon: Rows2, shortcut: 'Alt + W  S',
+        needsDocument: true, disabled: docOnly || state.splitDisabled, run: () => reader.splitWindow('horizontal') });
+    }
+
+    add({ id: 'export', group: 'annotations', label: t('annot.exportPdf'), Icon: Download, needsDocument: true,
+      disabled: docOnly || !annotationsReady || exporting, run: () => { if (opened) void annotations.exportPdf(opened); } });
+
+    add({ id: 'settings', group: 'app', label: t('topbar.settings'), Icon: Settings, dialog: true, run: settings('general') });
+    add({ id: 'translation-settings', group: 'app', label: t('topbar.translationSettings'), Icon: Languages, dialog: true,
+      run: () => translations.openSettings() });
+    add({ id: 'backup', group: 'app', label: t('topbar.backupRestore'), Icon: DatabaseBackup, dialog: true, run: settings('backup') });
+    add({ id: 'shortcuts', group: 'app', label: t('topbar.shortcuts'), Icon: Keyboard, shortcut: '?', keys: '?', dialog: true,
+      run: settings('shortcuts') });
+    if (state.hasDocument) add({ id: 'desk', group: 'app', label: t('tabs.home'), Icon: House, pressed: state.deskOpen,
+      run: () => (state.deskOpen ? reader.closeDesk() : reader.openDesk()) });
+    add({ id: 'close', group: 'app', label: t('topbar.closeDoc'), Icon: X, needsDocument: true, disabled: docOnly,
+      run: () => reader.closeDocument() });
+
+    for (const { id, key, Icon } of themeOptions) {
+      add({ id: `theme-${id}`, group: 'theme', label: t('cmd.theme', { theme: t(key) }), Icon, pressed: state.theme === id,
+        run: (origin) => commands?.setTheme(id, origin) });
+    }
+    return list;
+  }, [t, commands, reader, translations, annotations, annotationsReady, exporting, vocab, showInlineGloss, autoScrollActive,
+    compactTouchUi, state, lampOn, bookmarks]);
+}

@@ -10,7 +10,7 @@ type Command = 'open' | 'search' | 'previous' | 'next' | 'zoom-in' | 'zoom-out'
   | 'prev-tab' | 'next-tab' | 'window-prefix' | 'split-vertical' | 'split-horizontal'
   | 'window-left' | 'window-down' | 'window-up' | 'window-right' | 'window-next' | 'window-prev'
   | 'window-close' | 'window-only' | 'window-equalize' | 'toggle-lamp' | 'toggle-ruler'
-  | 'toggle-auto-scroll' | 'auto-scroll-space' | 'fit-column';
+  | 'toggle-auto-scroll' | 'auto-scroll-space' | 'fit-column' | 'command-palette';
 
 export type ReaderShortcut =
   | { command: Command }
@@ -43,6 +43,9 @@ export function getReaderShortcut(event: KeyboardEvent, windowPrefix = false): R
   const key = event.key === '/' && event.shiftKey ? '?' : event.key.toLowerCase();
   const modifier = event.ctrlKey || event.metaKey;
   const search = modifier && key === 'f' && !event.altKey && !event.shiftKey && !event.repeat;
+  // Ctrl / ⌘ + K opens the command palette from anywhere, text fields included (Phase 16 §2.8).
+  const palette = modifier && key === 'k' && !event.altKey && !event.shiftKey && !event.repeat;
+  if (palette && !dialog) return { command: 'command-palette' };
   if (isEditable(target) || isEditable(document.activeElement)) {
     const editor = target instanceof Element ? target : document.activeElement;
     const annotationUndo = editor?.matches('.annotation-popover textarea') && modifier && (key === 'z' || key === 'y');

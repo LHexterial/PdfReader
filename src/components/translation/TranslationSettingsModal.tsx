@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { Languages, X } from 'lucide-react';
 import { isAiConfigured, testAiConnection } from '../../core/translation/aiProvider';
 import { providerPresets, targetLanguages } from '../../core/translation/settings';
 import { formatLocalizedMessage, useI18n } from '../../i18n';
@@ -7,16 +6,20 @@ import type { LocalizedMessage } from '../../i18n';
 import { messageFromError } from '../../i18n/message';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
 import type { AiProviderConfig } from '../../types';
-import { IconButton, onDialogBackdropClick, SecretInput } from '../layout/controls';
-import { useModalDialog, usePresenceClosing } from '../../utils/presence';
+import { SecretInput } from '../layout/controls';
 
-export function TranslationSettingsModal() {
-  const { settingsOpen, settingsReady } = useTranslationState();
-  const closing = usePresenceClosing();
-  return (settingsOpen || closing) && settingsReady ? <SettingsDialog /> : null;
+/** The "Translation & AI" pane of the settings dialog. Saving or cancelling closes the dialog. */
+export function TranslationSettingsContent({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
+  const { settingsReady } = useTranslationState();
+  return settingsReady ? <TranslationSettingsForm onClose={onClose} />
+    : <section className="settings-pane" aria-busy="true">
+      <h2 id="translation-settings-title">{t('settings.title')}</h2>
+      <p role="status">{t('settings.loading')}</p>
+    </section>;
 }
 
-function SettingsDialog() {
+function TranslationSettingsForm({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();
   const store = useTranslationActions();
   const { customCount, settings } = useTranslationState();
@@ -26,10 +29,8 @@ function SettingsDialog() {
   const [busy, setBusy] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
   const [dictionaryMessage, setDictionaryMessage] = useState('');
-  const dialog = useRef<HTMLDialogElement>(null);
   const connectionRequest = useRef<AbortController | null>(null);
 
-  useModalDialog(dialog);
   useEffect(() => () => connectionRequest.current?.abort(), []);
 
   function editAi(patch: Partial<AiProviderConfig>) {
@@ -68,9 +69,7 @@ function SettingsDialog() {
     }
   }
 
-  return <dialog className="password-dialog translation-settings" ref={dialog} aria-labelledby="translation-settings-title"
-    onClick={(event) => onDialogBackdropClick(event, store.closeSettings)}
-    onCancel={(event) => { event.preventDefault(); store.closeSettings(); }}>
+  return <div className="settings-pane translation-settings">
     <form onSubmit={async (event) => {
       event.preventDefault();
       if (draft.ai.enabled && !isAiConfigured(draft.ai)) {
@@ -81,16 +80,14 @@ function SettingsDialog() {
       setSaveMessage('');
       try {
         await store.saveSettings(draft);
-        store.closeSettings();
+        onClose();
       } catch {
         setSaveMessage(t('settings.storageSaveError'));
       } finally {
         setBusy(false);
       }
     }}>
-      <header className="translation-settings-head">
-        <span className="panel-icon" aria-hidden="true"><Languages /></span>
-        <IconButton label={t('settings.close')} onClick={store.closeSettings}><X /></IconButton>
+      <header className="settings-pane-head">
         <h2 id="translation-settings-title">{t('settings.title')}</h2>
       </header>
       <section className="translation-setting-section">
@@ -171,9 +168,9 @@ function SettingsDialog() {
       </section>
       {saveMessage && <p role="alert">{saveMessage}</p>}
       <div className="dialog-actions">
-        <button type="button" className="button secondary" onClick={store.closeSettings}>{t('app.cancel')}</button>
+        <button type="button" className="button secondary" onClick={onClose}>{t('app.cancel')}</button>
         <button type="submit" className="button primary" disabled={busy}>{t('settings.save')}</button>
       </div>
     </form>
-  </dialog>;
+  </div>;
 }

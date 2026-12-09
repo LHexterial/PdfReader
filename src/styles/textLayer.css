@@ -55,7 +55,7 @@
 .textLayer .pdf-match {
   color: transparent;
   background: var(--pdf-match);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
 }
 
 .textLayer .pdf-match.active {

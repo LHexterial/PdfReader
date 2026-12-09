@@ -17,6 +17,7 @@ import { getDatabase, readerStorage } from '../src/core/storage/db';
 import { rememberLampMode, resetAmbienceRuntimeForTests } from '../src/store/ambienceRuntime';
 import { DEFAULT_AMBIENCE, DEFAULT_PREFERENCES } from '../src/store/readerState';
 import type { ResolvedAmbience } from '../src/types';
+import { openSettings, runMenuAction } from './shellHelpers';
 
 type RenderCall = Parameters<PDFPageProxy['render']>[0];
 const pageRender = vi.hoisted(() => vi.fn((_params?: RenderCall) => ({ promise: Promise.resolve(), cancel() {} })));
@@ -462,7 +463,7 @@ describe('reading lamp', () => {
     const shell = document.querySelector<HTMLElement>('.app-shell')!;
     expect(shell.style.getPropertyValue('--lamp-pane-dim')).toBe(String(0.6 * INACTIVE_PANE_DIM_FACTOR));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Split vertically' }));
+    runMenuAction('Split vertically');
     await waitFor(() => expect(document.querySelectorAll('.reader-scroll')).toHaveLength(2));
     await waitFor(() => expect(document.querySelectorAll('.reading-lamp')).toHaveLength(1), { timeout: 2000 });
     const panes = Array.from(document.querySelectorAll<HTMLElement>('.reader-scroll'));
@@ -526,17 +527,21 @@ describe('reading ruler and atmosphere settings', () => {
     await waitFor(() => expect(lamp()).toBeInTheDocument(), { timeout: 2000 });
     expect(ruler()).toHaveAttribute('data-with-lamp');
 
-    // The panel opens lazily from the reading theme menu.
-    fireEvent.click(screen.getByRole('button', { name: 'Reading theme' }));
-    fireEvent.click(screen.getByRole('button', { name: 'More ambience settings…' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Reading ambience' });
+    // Lamp and ruler settings live in Settings › Reading, which loads lazily.
+    await openSettings();
+    fireEvent.click(screen.getByRole('tab', { name: 'Reading' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Reading' });
     const lines = within(dialog).getByRole('group', { name: 'Lines' });
     fireEvent.click(within(lines).getByRole('button', { name: '3' }));
     await waitFor(() => expect(ruler()?.style.height).toBe('42px'));
     fireEvent.click(within(within(dialog).getByRole('group', { name: 'Tint' })).getByRole('button', { name: 'Amber' }));
     await waitFor(() => expect(ruler()).toHaveAttribute('data-tint', 'amber'));
 
-    // Warmth and paper texture are CSS-only switches on the shell.
+    fireEvent.click(within(within(dialog).getByRole('group', { name: 'Reading lamp' })).getByRole('button', { name: 'Follow pointer' }));
+
+    // Warmth and paper texture are CSS-only switches on the shell, set from Settings › Ambience.
+    fireEvent.click(screen.getByRole('tab', { name: 'Ambience' }));
+    await within(dialog).findByRole('group', { name: 'Evening warmth' });
     const shell = document.querySelector<HTMLElement>('.app-shell')!;
     fireEvent.click(within(within(dialog).getByRole('group', { name: 'Evening warmth' })).getByRole('button', { name: 'Always' }));
     await waitFor(() => expect(shell).toHaveAttribute('data-warmth'));
@@ -545,7 +550,6 @@ describe('reading ruler and atmosphere settings', () => {
     await waitFor(() => expect(shell).toHaveAttribute('data-paper-texture'));
     expect(activeReader().querySelector('[data-reading-page]')).toHaveAttribute('data-page-number', '1');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Fade glosses as you learn words' }));
-    fireEvent.click(within(within(dialog).getByRole('group', { name: 'Reading lamp' })).getByRole('button', { name: 'Follow pointer' }));
 
     await waitFor(async () => expect((await readerStorage.readPreferences())?.ambience).toMatchObject({
       lamp: { mode: 'follow-pointer', dim: 0.45 },
@@ -557,8 +561,8 @@ describe('reading ruler and atmosphere settings', () => {
     await wait(450);
     expect(pageDraws()).toHaveLength(drawn);
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Close reading ambience settings' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Reading ambience' })).toBeNull());
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close settings' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });
 

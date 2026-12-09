@@ -11,6 +11,7 @@ import { enMessages } from '../src/i18n/en';
 import { zhCNMessages } from '../src/i18n/zh-CN';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
 import { sha256 } from '../src/utils/sha256';
+import { menuAction, runMenuAction, switchLanguage } from './shellHelpers';
 
 const pdf = vi.hoisted(() => ({ load: vi.fn(), draw: vi.fn(), destroy: vi.fn() }));
 vi.mock('pdfjs-dist', () => ({
@@ -237,7 +238,7 @@ describe('Phase 9 mobile reading workspace', () => {
     fireEvent.click(within(bar).getByRole('button', { name: 'Notes' }));
     const inspector = await screen.findByRole('complementary', { name: 'Reader inspector' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Enter focus mode' }));
+    runMenuAction('Enter focus mode');
     expect(shell).toHaveAttribute('data-focus-mode', 'true');
     expect(bar).not.toBeInTheDocument();
     expect(inspector).not.toBeVisible();
@@ -350,8 +351,7 @@ describe('Phase 9 mobile reading workspace', () => {
     const { reader, page, canvas } = await openReader();
     const bar = await screen.findByRole('navigation', { name: enMessages['mobile.navigation'] });
     expect(reader).toHaveAttribute('aria-description', enMessages['mobile.readerGestures']);
-    fireEvent.click(screen.getByRole('button', { name: 'Reading theme' }));
-    fireEvent.click(screen.getByRole('button', { name: '中文' }));
+    await switchLanguage('中文');
     expect(reader).toHaveAccessibleName(zhCNMessages['viewer.pages']);
     expect(reader).toHaveAttribute('aria-description', zhCNMessages['mobile.readerGestures']);
     expect(bar).toHaveAccessibleName(zhCNMessages['mobile.navigation']);
@@ -508,26 +508,14 @@ describe('Phase 9 mobile reading workspace', () => {
     await translationStorage.writeSettings({ ...defaultTranslationSettings, enableOnlineFallback: false });
 
     const { page, shell } = await openReader();
-    fireEvent.click(screen.getByRole('button', { name: 'View options' }));
-    const viewMenu = shell.querySelector<HTMLElement>('.compact-view-controls-panel')!;
-    expect(within(viewMenu).getByRole('button', { name: 'Fit width' })).toHaveAttribute('aria-pressed', 'true');
-    expect(within(viewMenu).getByRole('button', { name: 'Close document' })).toBeVisible();
+    expect(menuAction('Fit width')).toHaveAttribute('aria-pressed', 'true');
+    expect(menuAction('Close document')).toBeVisible();
     fireEvent.keyDown(document, { key: 'Escape' });
 
     expect(screen.getByRole('navigation', { name: 'Mobile reading controls' })).toBeVisible();
     const header = shell.querySelector<HTMLElement>('.top-bar')!;
-    const track = header.querySelector<HTMLElement>('.top-bar-scroll-wrap > .top-bar-scroll')!;
     expect(header.querySelector('.top-bar-scroll-btn')).toBeNull();
-    expect(header.querySelector('.top-bar-pin-left')).toHaveClass('mobile-reader-redundant');
-    expect(header.querySelector('.top-bar-pin-right')).toHaveClass('mobile-reader-redundant');
-    expect(track.querySelector('.mobile-reader-redundant')).toBeNull();
-    Object.defineProperty(track, 'scrollWidth', { value: 680 });
-    expect(fireEvent.wheel(header, { deltaY: 64 })).toBe(false);
-    expect(track.scrollLeft).toBe(64);
-    track.scrollLeft = track.scrollWidth - track.clientWidth;
-    fireEvent.scroll(track);
-    expect(track).toHaveAttribute('data-overflow-left', 'true');
-    expect(track).toHaveAttribute('data-overflow-right', 'false');
+    expect(header.querySelector('.sidebar-toggle')).toHaveClass('mobile-reader-redundant');
 
     fireEvent.click(screen.getByRole('button', { name: 'Annotation tools' }));
     const toolMenu = shell.querySelector<HTMLElement>('.compact-annotation-tools-panel')!;
@@ -547,8 +535,7 @@ describe('Phase 9 mobile reading workspace', () => {
     fireEvent.pointerUp(placement, { pointerId: 1, button: 0, clientX: 140, clientY: 180 });
     fireEvent.pointerUp(placement, { pointerId: 2, button: 0, clientX: 220, clientY: 200 });
 
-    fireEvent.click(screen.getByRole('button', { name: 'View options' }));
-    fireEvent.click(within(shell.querySelector<HTMLElement>('.compact-view-controls-panel')!).getByRole('button', { name: 'Close document' }));
+    runMenuAction('Close document');
     expect(screen.queryByRole('main', { name: 'PDF pages' })).toBeNull();
   });
 });

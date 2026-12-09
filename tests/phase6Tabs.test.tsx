@@ -10,6 +10,7 @@ import { getDatabase, readerStorage } from '../src/core/storage/db';
 import { initialState, readerReducer } from '../src/store/readerState';
 import type { OpenDocument } from '../src/store/readerState';
 import { useReaderStore } from '../src/store/useReaderStore';
+import { deskHeading, menuAction, queryMenuAction, runMenuAction } from './shellHelpers';
 
 vi.mock('../src/core/pdf/loadPdf', () => ({
   loadPdf: () => ({
@@ -169,11 +170,11 @@ describe('Desk and focus reading', () => {
 
     const wordmark = screen.getByRole('button', { name: 'LexiPDF' });
     fireEvent.click(wordmark);
-    expect(screen.getByRole('heading', { name: 'Your reading desk.' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: deskHeading })).toBeVisible();
     expect(reader).not.toBeVisible();
     expect(screen.queryByRole('textbox', { name: 'Page number' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Find in document' })).not.toBeInTheDocument();
-    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Open local PDF' })).toBeVisible();
+    expect(screen.getAllByRole('button', { name: 'Open local PDF' })[0]).toBeVisible();
     const bufferBar = screen.getByRole('navigation', { name: 'Open documents' });
     expect(within(bufferBar).getByRole('tab', { name: 'Alpha.pdf' })).toHaveAttribute('aria-selected', 'false');
     expect(within(bufferBar).getByRole('button', { name: 'Reading desk' })).toHaveAttribute('aria-pressed', 'true');
@@ -184,7 +185,7 @@ describe('Desk and focus reading', () => {
     expect(screen.getByRole('main', { name: 'PDF pages' })).toBe(reader);
     expect(screen.getByRole('textbox', { name: 'Page number' })).toHaveValue('4');
     expect(screen.getByRole('button', { name: 'Zoom menu' })).toHaveTextContent('102%');
-    expect(screen.getByRole('button', { name: 'Enter focus mode' })).toBeVisible();
+    expect(queryMenuAction('Enter focus mode')).not.toBeNull();
 
     await openPdf('Beta.pdf', [2]);
     const home = screen.getByRole('button', { name: 'Reading desk' });
@@ -199,7 +200,7 @@ describe('Desk and focus reading', () => {
     fireEvent.click(home);
     fireEvent.click(screen.getByRole('tab', { name: 'Alpha.pdf' }));
     expect(screen.getByRole('textbox', { name: 'Page number' })).toHaveValue('4');
-    expect(screen.getByRole('button', { name: 'Jump back' })).toBeEnabled();
+    expect(queryMenuAction('Jump back')).toBeEnabled();
   });
 
   it('keeps the buffer bar in focus mode and restores the prior panels without persisting focus layout', async () => {
@@ -225,8 +226,8 @@ describe('Desk and focus reading', () => {
       expect(screen.queryByRole('complementary', { name: 'Reader inspector' })).not.toBeInTheDocument();
     };
 
-    const enter = screen.getByRole('button', { name: 'Enter focus mode' });
-    expect(enter).toHaveAttribute('title', 'Enter focus mode (Shift+F)');
+    const enter = menuAction('Enter focus mode');
+    expect(enter).toHaveAttribute('aria-keyshortcuts', 'Shift+F');
     fireEvent.click(enter);
     assertFocus();
     expect(screen.getByRole('tab', { name: 'Alpha.pdf', selected: true })).toBeVisible();
@@ -254,7 +255,7 @@ describe('Desk and focus reading', () => {
     assertFocus();
     fireEvent.click(screen.getByRole('button', { name: 'Close Alpha.pdf' }));
     expect(shell).not.toHaveAttribute('data-focus-mode');
-    expect(screen.getByRole('heading', { name: 'Your reading desk.' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: deskHeading })).toBeVisible();
   });
 
   it('applies zoom presets, custom percentages and fit shortcuts', async () => {
@@ -291,11 +292,11 @@ describe('Desk and focus reading', () => {
     expect(zoom).toHaveTextContent('100%');
 
     fireEvent.click(openMenu().getByRole('button', { name: 'Fit width' }));
-    expect(screen.getByRole('button', { name: 'Fit width' })).toHaveAttribute('aria-pressed', 'true');
+    expect(menuAction('Fit width')).toHaveAttribute('aria-pressed', 'true');
     fireEvent.keyDown(document, { key: 'f' });
-    expect(screen.getByRole('button', { name: 'Fit page' })).toHaveAttribute('aria-pressed', 'true');
+    expect(menuAction('Fit page')).toHaveAttribute('aria-pressed', 'true');
     fireEvent.keyDown(document, { key: 'w' });
-    expect(screen.getByRole('button', { name: 'Fit width' })).toHaveAttribute('aria-pressed', 'true');
+    expect(menuAction('Fit width')).toHaveAttribute('aria-pressed', 'true');
   });
 });
 
@@ -336,7 +337,7 @@ describe('Phase 6 UI: smart document tabs, bookmarks shortcut, and history navig
     expect([page.selectionStart, page.selectionEnd]).toEqual([0, 1]);
     page.blur();
 
-    expect(screen.getByRole('button', { name: 'Hide navigation' })).toHaveAttribute('title', 'Hide navigation (Ctrl / ⌘ + \\)');
+    expect(screen.getByRole('button', { name: 'Hide navigation' })).toHaveAttribute('title', 'Hide navigation (Ctrl + \\)');
     fireEvent.keyDown(document, { key: '\\', metaKey: true });
     expect(screen.queryByRole('complementary', { name: 'Document navigation' })).not.toBeInTheDocument();
     fireEvent.keyDown(document, { key: '\\', ctrlKey: true });
@@ -348,7 +349,7 @@ describe('Phase 6 UI: smart document tabs, bookmarks shortcut, and history navig
     fireEvent.keyDown(document, { key: 'F', shiftKey: true });
     expect(screen.getByRole('complementary', { name: 'Document navigation' })).toBeVisible();
 
-    expect(screen.getByRole('button', { name: 'Rotate clockwise' })).toHaveAttribute('title', 'Rotate clockwise (R)');
+    expect(queryMenuAction('Rotate clockwise')).toHaveAttribute('aria-keyshortcuts', 'R');
     fireEvent.keyDown(document, { key: 'w' });
     fireEvent.keyDown(document, { key: 'r' });
     expect(reader()).toHaveAttribute('data-rotation', '90');
@@ -362,10 +363,10 @@ describe('Phase 6 UI: smart document tabs, bookmarks shortcut, and history navig
     const write = vi.spyOn(readerStorage, 'writePreferences');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Alpha.pdf' }));
-    expect(screen.getByRole('button', { name: 'Fit width' })).toHaveAttribute('aria-pressed', 'true');
+    expect(queryMenuAction('Fit width')).toHaveAttribute('aria-pressed', 'true');
     expect(reader()).toHaveAttribute('data-rotation', '90');
     fireEvent.click(screen.getByRole('tab', { name: 'Beta.pdf' }));
-    expect(screen.getByRole('button', { name: 'Fit page' })).toHaveAttribute('aria-pressed', 'true');
+    expect(queryMenuAction('Fit page')).toHaveAttribute('aria-pressed', 'true');
     expect(reader()).toHaveAttribute('data-rotation', '0');
     expect(await readerStorage.readPreferences()).toMatchObject(savedView);
     expect(write).not.toHaveBeenCalled();
@@ -375,18 +376,13 @@ describe('Phase 6 UI: smart document tabs, bookmarks shortcut, and history navig
     render(<App />);
     await openPdf('Alpha.pdf', [1]);
     const label = 'Cover page in two-page view';
-    expect(screen.queryByRole('button', { name: label })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Two-page view' }));
-    const cover = screen.getByRole('button', { name: label });
-    expect(cover).toHaveAttribute('aria-pressed', 'false');
-    fireEvent.click(cover);
-    expect(cover).toHaveAttribute('aria-pressed', 'true');
-
-    fireEvent.click(screen.getByRole('button', { name: 'View options' }));
-    const menu = within(screen.getByRole('group', { name: 'View options' }));
-    expect(menu.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(menu.getByRole('button', { name: label }));
-    expect(cover).toHaveAttribute('aria-pressed', 'false');
+    expect(queryMenuAction(label)).toBeNull();
+    runMenuAction('Two-page view');
+    expect(menuAction(label)).toHaveAttribute('aria-pressed', 'false');
+    runMenuAction(label);
+    expect(menuAction(label)).toHaveAttribute('aria-pressed', 'true');
+    runMenuAction(label);
+    expect(menuAction(label)).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('hides tab bar for 1 document, shows it for 2+ documents, supports Alt+1/2, B bookmark, and Alt+ArrowLeft', async () => {

@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BookType, Download, Highlighter, LoaderCircle, MousePointer2, Redo2, ScanText, SquareDashed, StickyNote, Undo2 } from 'lucide-react';
+import { Download, Highlighter, LoaderCircle, MousePointer2, Redo2, SquareDashed, StickyNote, Undo2 } from 'lucide-react';
 import { annotationColorOptions } from '../../core/pdf/annotationStyles';
 import { annotationColorLabel, formatLocalizedMessage, useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
@@ -9,16 +9,18 @@ import { useHistoryStore, useOptionalHistoryActions } from '../../store/useHisto
 import { useVocabActions, useVocabStore } from '../../store/useVocabStore';
 import type { OpenDocument } from '../../store/readerState';
 import type { AnnotationTool } from '../../types';
+import { platformShortcut } from '../../utils/platformKeys';
+import { InlineGloss, RegionRecognize } from '../icons';
 import { IconButton, Popover } from '../layout/controls';
 import { ColorDot } from './ColorDot';
 
 export const annotationToolLabels = {
   select: 'annot.toolSelect', area: 'annot.toolArea', 'area-ai': 'phase7.areaTool', note: 'annot.toolNote',
 } satisfies Record<AnnotationTool, MessageKey>;
-const tools = { area: SquareDashed, 'area-ai': ScanText, note: StickyNote };
+const tools = { area: SquareDashed, 'area-ai': RegionRecognize, note: StickyNote };
 const toolIds = Object.keys(tools) as (keyof typeof tools)[];
 
-export function AnnotationTools({ opened }: { opened: OpenDocument }) {
+export function AnnotationTools({ opened, focused = false }: { opened: OpenDocument; focused?: boolean }) {
   const { locale, t } = useI18n();
   const { activeTool, activeColor, ready, exporting, exportFeedback, error } = useAnnotationStore();
   const annotations = useAnnotationActions();
@@ -38,9 +40,9 @@ export function AnnotationTools({ opened }: { opened: OpenDocument }) {
     : error && formatLocalizedMessage(t, error);
   const historyButtons = [
     { direction: 'undo', Icon: Undo2, disabled: !canUndo || busy, action: undoLabel,
-      label: t('history.undo'), titleKey: 'history.undoTitle', hint: 'Ctrl / ⌘ Z', keys: 'Control+Z Meta+Z' },
+      label: t('history.undo'), titleKey: 'history.undoTitle', hint: platformShortcut('Ctrl / ⌘ + Z'), keys: 'Control+Z Meta+Z' },
     { direction: 'redo', Icon: Redo2, disabled: !canRedo || busy, action: redoLabel,
-      label: t('history.redo'), titleKey: 'history.redoTitle', hint: 'Ctrl / ⌘ Shift Z', keys: 'Control+Shift+Z Meta+Shift+Z Control+Y' },
+      label: t('history.redo'), titleKey: 'history.redoTitle', hint: platformShortcut('Ctrl / ⌘ + Shift + Z'), keys: 'Control+Shift+Z Meta+Shift+Z Control+Y' },
   ] as const;
   const historyTitle = ({ action, label, titleKey, hint }: typeof historyButtons[number]) =>
     `${action ? t(titleKey, { action: t(action.key, action.params) }) : label} (${hint})`;
@@ -69,7 +71,7 @@ export function AnnotationTools({ opened }: { opened: OpenDocument }) {
     <div className="wide-annotation-tools">
       {toolIds.map((id) => {
         const Icon = tools[id];
-        return <IconButton key={id} label={t(annotationToolLabels[id])} disabled={!ready}
+        return <IconButton key={id} label={t(annotationToolLabels[id])} disabled={!ready || focused}
           aria-pressed={activeTool === id} onClick={() => annotations.setTool(id)}
           onDoubleClick={() => lockTool(id)}><Icon /></IconButton>;
       })}
@@ -77,18 +79,17 @@ export function AnnotationTools({ opened }: { opened: OpenDocument }) {
         {(dismiss) => <div className="toolbar-colors">{colors(dismiss)}</div>}
       </Popover>
       <span className="toolbar-divider" aria-hidden="true" />
-      <IconButton label={t('annot.inlineGloss')} aria-pressed={showInlineGloss} onClick={toggleGloss}><BookType /></IconButton>
+      <IconButton label={t('annot.inlineGloss')} aria-pressed={showInlineGloss} onClick={toggleGloss}><InlineGloss /></IconButton>
       <IconButton label={t('annot.exportPdf')} disabled={!ready || exporting} onClick={exportPdf}>
         <ExportIcon className={exporting ? 'spinner' : undefined} />
       </IconButton>
-      <span className="toolbar-divider" aria-hidden="true" />
     </div>
     <Popover label={t('annot.toolsGroup')} className="compact-annotation-tools"
       trigger={<Highlighter data-active={activeTool !== 'select' || showInlineGloss} />}>
       {(dismiss) => <>
         {toolIds.map((id) => {
           const Icon = tools[id];
-          return <button type="button" key={id} disabled={!ready} aria-pressed={activeTool === id}
+          return <button type="button" key={id} disabled={!ready || focused} aria-pressed={activeTool === id}
             onClick={() => {
               annotations.setTool(id);
               dismiss();
@@ -98,7 +99,7 @@ export function AnnotationTools({ opened }: { opened: OpenDocument }) {
         })}
         <div className="toolbar-colors" role="group" aria-label={colorLabel}>{colors()}</div>
         <button type="button" aria-pressed={showInlineGloss} onClick={() => { toggleGloss(); dismiss(); }}>
-          <BookType /> {t('annot.inlineGloss')}
+          <InlineGloss /> {t('annot.inlineGloss')}
         </button>
         <button type="button" disabled={!ready || exporting} onClick={() => { exportPdf(); dismiss(); }}>
           <ExportIcon /> {t('annot.exportPdf')}
@@ -106,5 +107,40 @@ export function AnnotationTools({ opened }: { opened: OpenDocument }) {
       </>}
     </Popover>
     {status && statusHost && createPortal(<div className="annotation-export-status" role="status" key={status}>{status}</div>, statusHost)}
+  </div>;
+}
+
+/** How close (px) to the bottom of the reading area the pointer must come to bring a faded pill back. */
+const PILL_REVEAL_DISTANCE = 96;
+
+/**
+ * The floating annotation pill (Phase 16 §2.5.2), centred at the bottom of the reading area. It fades out while the
+ * reading lamp, focus mode or auto-scroll is on, and comes back when the pointer nears the bottom or a key moves focus in.
+ */
+export function AnnotationPill({ opened, quiet, focused }: { opened: OpenDocument; quiet: boolean; focused: boolean }) {
+  const root = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    setNear(false);
+    if (!quiet) return;
+    let frame = 0;
+    let y = 0;
+    const onMove = (event: PointerEvent) => {
+      y = event.clientY;
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const host = root.current?.parentElement?.getBoundingClientRect();
+        setNear(Boolean(host && y <= host.bottom && y > host.bottom - PILL_REVEAL_DISTANCE));
+      });
+    };
+    window.addEventListener('pointermove', onMove, { passive: true });
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      cancelAnimationFrame(frame);
+    };
+  }, [quiet]);
+  return <div className="annotation-pill" ref={root} data-quiet={(quiet && !near) || undefined}>
+    <AnnotationTools opened={opened} focused={focused} />
   </div>;
 }

@@ -146,27 +146,28 @@ it('flips a tall panel above its trigger and caps its height within the visual v
   expect(panel).toHaveStyle({ left: '18px' });
 });
 
-it('keeps one pair of direct toolbar history buttons while the compact annotation menu is open', async () => {
+it('keeps one pair of history buttons in the annotation pill while the compact annotation menu is open', async () => {
   const container = await renderReader();
-  const track = container.querySelector<HTMLDivElement>('.top-bar-scroll')!;
-  const history = track.querySelector('.toolbar-history-actions')!;
+  const pill = container.querySelector<HTMLDivElement>('.annotation-pill')!;
+  const history = pill.querySelector('.toolbar-history-actions')!;
   const undo = screen.getByRole('button', { name: 'Undo' });
   const redo = screen.getByRole('button', { name: 'Redo' });
   expect(history).toContainElement(undo);
   expect(history).toContainElement(redo);
-  expect(track.querySelector('.wide-annotation-tools')).not.toContainElement(undo);
+  expect(pill.querySelector('.wide-annotation-tools')).not.toContainElement(undo);
+  expect(container.querySelector('.top-bar')).not.toContainElement(undo);
 
   const trigger = screen.getByRole('button', { name: 'Annotation tools' });
   fireEvent.click(trigger);
   const panel = container.querySelector<HTMLDivElement>('.compact-annotation-tools-panel')!;
   const note = within(panel).getByRole('button', { name: 'Place sticky note' });
   await waitFor(() => expect(note).toBeEnabled());
-  expect(track).not.toContainElement(panel);
+  expect(pill).not.toContainElement(panel);
   expect(screen.getByRole('button', { name: 'Undo' })).toBe(undo);
   expect(screen.getByRole('button', { name: 'Redo' })).toBe(redo);
   fireEvent.click(note);
   expect(panel).not.toBeInTheDocument();
-  expect(within(track).getByRole('button', { name: 'Select text' })).toHaveAttribute('aria-pressed', 'false');
+  expect(within(pill).getByRole('button', { name: 'Select text' })).toHaveAttribute('aria-pressed', 'false');
 });
 
 it('bounds the toolbar, workspace, and document tabs to the app grid', () => {
@@ -181,27 +182,23 @@ it('bounds the toolbar, workspace, and document tabs to the app grid', () => {
     expect(rule(css, selector)).toMatch(/^\s*width: 100%;$/m);
     expect(rule(css, selector)).toMatch(/^\s*min-width: 0;$/m);
   }
-  const scrollWrap = rule(appCss, '.top-bar-scroll-wrap');
-  expect(scrollWrap).toContain('flex: 1 1 0%;');
-  expect(scrollWrap).toContain('min-width: 0;');
-  expect(scrollWrap).toContain('overflow: hidden;');
+  // Phase 16: a three-column grid whose side columns shrink, so nothing in the top bar scrolls sideways.
+  expect(rule(appCss, '.top-bar')).toContain('grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);');
+  expect(appCss).not.toContain('.top-bar-scroll');
 });
 
-it('pins both sidebar toggles outside the track and accepts wheel input across the narrow toolbar', async () => {
+it('pins the sidebar toggles to the ends of the narrow top bar and leaves plain wheel input alone', async () => {
   vi.stubGlobal('innerWidth', 390);
   const container = await renderReader();
   const header = container.querySelector<HTMLElement>('.top-bar')!;
-  const [leftPin, wrap, rightPin] = Array.from(header.children);
-  expect(leftPin).toHaveClass('top-bar-pin-left');
-  expect(wrap).toHaveClass('top-bar-scroll-wrap');
-  expect(rightPin).toHaveClass('top-bar-pin-right');
-  const track = wrap.querySelector<HTMLElement>('.top-bar-scroll')!;
+  const start = header.querySelector<HTMLElement>('.top-bar-start')!;
+  const end = header.querySelector<HTMLElement>('.top-bar-end')!;
+  expect(header.firstElementChild).toBe(start);
+  expect(header.lastElementChild).toBe(end);
   const leftToggle = within(header).getByRole('button', { name: 'Show navigation' });
   const rightToggle = within(header).getByRole('button', { name: 'Show inspector' });
-  expect(Array.from(leftPin.children)).toEqual([leftToggle]);
-  expect(Array.from(rightPin.children)).toEqual([rightToggle]);
-  expect(track).not.toContainElement(leftToggle);
-  expect(track).not.toContainElement(rightToggle);
+  expect(start).toContainElement(leftToggle);
+  expect(end).toContainElement(rightToggle);
   expect(header.querySelector('.top-bar-scroll-btn')).toBeNull();
 
   fireEvent.click(leftToggle);
@@ -212,76 +209,6 @@ it('pins both sidebar toggles outside the track and accepts wheel input across t
   expect(rightToggle).toHaveAccessibleName('Hide inspector');
   fireEvent.click(rightToggle);
   expect(rightToggle).toHaveAccessibleName('Show inspector');
-
-  Object.defineProperties(track, {
-    clientWidth: { value: 300 },
-    scrollWidth: { value: 800 },
-  });
-  expect(fireEvent.wheel(rightToggle, { deltaY: 2, deltaMode: 1 })).toBe(false);
-  expect(track.scrollLeft).toBe(56);
-  expect(fireEvent.wheel(header, { deltaY: 1, deltaMode: 2 })).toBe(false);
-  expect(track.scrollLeft).toBe(296);
-  expect(fireEvent.wheel(leftToggle, { deltaY: -16 })).toBe(false);
-  expect(track.scrollLeft).toBe(280);
-  expect(fireEvent.wheel(rightToggle, { deltaX: 1, deltaY: 300 })).toBe(false);
-  expect(track.scrollLeft).toBe(500);
-  expect(track).toHaveAttribute('data-overflow-left', 'true');
-  expect(track).toHaveAttribute('data-overflow-right', 'false');
-  expect(fireEvent.wheel(leftToggle, { deltaY: -600 })).toBe(false);
-  expect(track.scrollLeft).toBe(0);
-  expect(track).toHaveAttribute('data-overflow-left', 'false');
-  expect(track).toHaveAttribute('data-overflow-right', 'true');
-});
-
-it('updates edge fades as toolbar contents and dimensions change while preserving native wheel input', async () => {
-  const observers: Array<{ notify: () => void; observe: ReturnType<typeof vi.fn> }> = [];
-  vi.stubGlobal('ResizeObserver', class {
-    observe = vi.fn();
-    disconnect = vi.fn();
-    constructor(notify: () => void) { observers.push({ notify, observe: this.observe }); }
-  });
-  const { container } = render(<App />);
-  const header = container.querySelector<HTMLElement>('.top-bar')!;
-  const track = container.querySelector<HTMLDivElement>('.top-bar-scroll')!;
-  let clientWidth = 320;
-  let scrollWidth = 500;
-  Object.defineProperties(track, {
-    clientWidth: { get: () => clientWidth },
-    scrollWidth: { get: () => scrollWidth },
-  });
-  const observer = observers.find(({ observe }) => observe.mock.calls.some(([element]) => element === track))!;
-  expect(observer.observe).toHaveBeenCalledWith(header);
-  for (const child of track.children) expect(observer.observe).toHaveBeenCalledWith(child);
-  observer.notify();
-  expect(track).toHaveAttribute('data-overflow-left', 'false');
-  expect(track).toHaveAttribute('data-overflow-right', 'true');
-
-  expect(fireEvent.wheel(track, { deltaY: 55 })).toBe(false);
-  expect(track.scrollLeft).toBe(55);
-  expect(track).toHaveAttribute('data-overflow-left', 'true');
-  expect(track).toHaveAttribute('data-overflow-right', 'true');
-  expect(fireEvent.wheel(header, { deltaY: 80, ctrlKey: true })).toBe(true);
-  expect(fireEvent.wheel(header, { deltaX: 80, deltaY: 30 })).toBe(true);
-  expect(fireEvent.wheel(header, { deltaX: 55, deltaY: 55 })).toBe(true);
-  expect(track.scrollLeft).toBe(55);
-
-  track.scrollLeft = 180;
-  fireEvent.scroll(track);
-  expect(track).toHaveAttribute('data-overflow-right', 'false');
-
-  clientWidth = 500;
-  scrollWidth = 500.5;
-  track.scrollLeft = 0;
-  fireEvent(window, new Event('resize'));
-  expect(track).toHaveAttribute('data-overflow-left', 'false');
-  expect(track).toHaveAttribute('data-overflow-right', 'false');
   expect(fireEvent.wheel(header, { deltaY: 55 })).toBe(true);
-  expect(track.scrollLeft).toBe(0);
-
-  const newGroup = document.createElement('div');
-  scrollWidth = 640;
-  await act(async () => { track.appendChild(newGroup); });
-  expect(observer.observe).toHaveBeenCalledWith(newGroup);
-  expect(track).toHaveAttribute('data-overflow-right', 'true');
-  await act(async () => { newGroup.remove(); });
+  expect(fireEvent.wheel(header, { deltaY: 80, ctrlKey: true })).toBe(false);
 });

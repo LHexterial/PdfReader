@@ -26,6 +26,7 @@ import {
   clearPendingVocabBump, consumePendingVocabBump, flyToVocab, hasPendingVocabBump, resetVocabFlyStateForTests,
 } from '../src/utils/flyTo';
 import { setMotionPreference } from '../src/utils/motion';
+import { openSettings, runMenuAction } from './shellHelpers';
 
 const pageRender = vi.hoisted(() => vi.fn(() => ({ promise: Promise.resolve(), cancel() {} })));
 const mockOutline = vi.hoisted(() => ({ current: null as null | Array<{ title: string; dest: number[]; items: [] }> }));
@@ -664,8 +665,9 @@ describe('reading desk integration', () => {
       expect(document.documentElement.style.getPropertyValue('--vt-x')).toBe('460px');
       expect(pageRender).toHaveBeenCalledTimes(drawn);
 
-      // Toggling all ambience settings also causes zero canvas redraws.
-      fireEvent.click(screen.getByRole('button', { name: 'With sections' }));
+      // Toggling all ambience settings (now in Settings › General) also causes zero canvas redraws.
+      await openSettings();
+      fireEvent.click(await screen.findByRole('button', { name: 'With sections' }));
       fireEvent.click(screen.getByRole('button', { name: 'Chapter progress and time left' }));
       fireEvent.click(screen.getByRole('button', { name: 'Reduced' }));
       expect(document.documentElement.dataset.motion).toBe('reduced');
@@ -700,7 +702,7 @@ describe('reading desk integration', () => {
     }, { timeout: 2000 });
 
     // Split vertically: pane 2 starts on page 3, then scrolls to page 1 mid-page.
-    fireEvent.click(screen.getByRole('button', { name: 'Split vertically' }));
+    runMenuAction('Split vertically');
     await waitFor(() => expect(document.querySelectorAll('.reader-scroll')).toHaveLength(2));
     const panes = Array.from(document.querySelectorAll<HTMLElement>('.reader-scroll'));
     const pane2 = panes.find((el) => el.dataset.activeWindow === 'true')!;
@@ -725,7 +727,7 @@ describe('reading desk integration', () => {
 
     // Scrolling DOM directly from page 3 to page 1 and immediately closing before rAF still saves [1, page 1] atomically.
     paneA.scrollTop = 300;
-    fireEvent.click(screen.getAllByRole('button', { name: 'Close document' })[0]);
+    runMenuAction('Close document');
     await waitFor(async () => {
       const [saved] = await readerStorage.listDocuments();
       expect(saved.lastPage).toBe(1);
@@ -758,7 +760,7 @@ describe('reading desk integration', () => {
     fireEvent.change(input, { target: { value: '4' } });
     fireEvent.submit(input.closest('form')!);
     expect(scrollCalls.at(-1)?.behavior).toBe('instant');
-    fireEvent.click(screen.getByRole('button', { name: 'Close document' }));
+    runMenuAction('Close document');
     await waitFor(async () => {
       const saved = (await readerStorage.listDocuments()).find((d) => d.name === 'JumpInstant.pdf');
       expect(saved?.lastPage).toBe(4);
@@ -784,7 +786,7 @@ describe('reading desk integration', () => {
     fireEvent.submit(smoothInput.closest('form')!);
     expect(scrollCalls.at(-1)?.behavior).toBe('smooth');
     expect(activeReader().scrollTop).toBe(0);
-    fireEvent.click(screen.getByRole('button', { name: 'Close document' }));
+    runMenuAction('Close document');
     await waitFor(async () => {
       const saved = (await readerStorage.listDocuments()).find((d) => d.name === 'JumpSmooth.pdf');
       expect(saved?.lastPage).toBe(4);
@@ -801,7 +803,7 @@ describe('reading desk integration', () => {
     await waitFor(() => expect(screen.getByLabelText('Page number')).toHaveValue('4'));
     fireEvent.wheel(reader, { deltaY: -120, ctrlKey: true, clientX: 250, clientY: 250 });
     const zoomedScrollTop = reader.scrollTop;
-    fireEvent.click(screen.getByRole('button', { name: 'Close document' }));
+    runMenuAction('Close document');
     await waitFor(async () => {
       const saved = (await readerStorage.listDocuments()).find((d) => d.name === 'LiveZoom.pdf');
       expect(saved?.scale).toBeGreaterThan(1);
@@ -818,14 +820,14 @@ describe('reading desk integration', () => {
     const matchMark = document.createElement('mark');
     matchMark.className = 'pdf-match active';
     page4Slot.append(matchMark);
-    fireEvent.click(screen.getByRole('button', { name: 'Find in document' }));
+    runMenuAction('Find in document');
     const searchInput = await screen.findByRole('searchbox');
     fireEvent.change(searchInput, { target: { value: 'quantum' } });
     const matchButton = await screen.findByRole('button', { name: /quantum/i });
     scrollCalls.length = 0;
     fireEvent.click(matchButton);
     expect(scrollCalls.at(-1)?.behavior).toBe('smooth');
-    fireEvent.click(screen.getByRole('button', { name: 'Close document' }));
+    runMenuAction('Close document');
     await waitFor(async () => {
       const saved = (await readerStorage.listDocuments()).find((d) => d.name === 'SearchJump.pdf');
       expect(saved?.lastPage).toBe(4);
@@ -842,9 +844,12 @@ describe('reading desk integration', () => {
       }),
     });
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // Settings opens first: the mocked transition's promises would otherwise settle while it loads.
+    await openSettings();
+    const reduced = await screen.findByRole('button', { name: 'Reduced' });
     fireEvent.click(screen.getByRole('button', { name: 'Reading theme' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Sepia' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Reduced' }));
+    fireEvent.click(within(document.querySelector<HTMLElement>('.theme-menu-panel')!).getByRole('button', { name: 'Sepia' }));
+    fireEvent.click(reduced);
     await waitFor(() => expect(document.querySelector('.app-shell')).toHaveAttribute('data-theme', 'sepia'));
     delayedThemeCb?.();
     expect(document.querySelector('.app-shell')).toHaveAttribute('data-theme', 'sepia');

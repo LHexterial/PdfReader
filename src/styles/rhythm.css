@@ -58,11 +58,11 @@
   align-items: center;
   gap: 8px;
   padding: 10px 16px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   color: var(--hud-ink);
   background: var(--hud-bg);
-  font-size: 15px;
-  font-weight: 650;
+  font-size: var(--text-lg);
+  font-weight: 560;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
   opacity: 0;

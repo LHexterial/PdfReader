@@ -1,0 +1,8 @@
+<!-- LexiPDF favicon: simplified mark for 16–32px browser tabs. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+<rect x=".5" y=".5" width="39" height="39" rx="10" fill="#f6f4ee" stroke="#463723" stroke-opacity=".18"/>
+<path d="M9.5 8.75a2.25 2.25 0 0 1 2.25-2.25H24.5l6 6v18.75a2.25 2.25 0 0 1-2.25 2.25h-16.5a2.25 2.25 0 0 1-2.25-2.25Z" fill="#fffdf9" stroke="#2a2723" stroke-width="2.75" stroke-linejoin="round"/>
+<path d="M24.5 6.5v4a2 2 0 0 0 2 2h4" fill="none" stroke="#2a2723" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M14 18h7.5M14 24h5" stroke="#6f695f" stroke-width="2.5" stroke-linecap="round"/>
+<rect x="25" y="16" width="3.25" height="11" rx="1.6" fill="#c0603c"/>
+</svg>

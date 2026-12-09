@@ -11,6 +11,7 @@ import type { OpenDocument } from '../src/store/readerState';
 import { ReaderProvider, useReaderStore } from '../src/store/useReaderStore';
 import { sha256 } from '../src/utils/sha256';
 import { getReaderShortcut } from '../src/utils/shortcuts';
+import { deskHeading, runMenuAction } from './shellHelpers';
 
 const { loadPdf } = vi.hoisted(() => ({
   loadPdf: vi.fn((_bytes: Uint8Array) => ({
@@ -129,7 +130,7 @@ describe('Batch 1 reader navigation', () => {
     expect(document.title).toBe('LexiPDF');
     fireEvent.click(screen.getByRole('button', { name: 'Resume current document' }));
     expect(document.title).toBe('Alpha.pdf — LexiPDF');
-    fireEvent.click(screen.getByRole('button', { name: 'Close document' }));
+    runMenuAction('Close document');
     expect(document.title).toBe('LexiPDF');
     await openPdf('Beta.pdf', 2);
     app.unmount();
@@ -160,24 +161,25 @@ describe('Batch 1 reader navigation', () => {
     await openPdf('Alpha.pdf', 1);
     const inspector = () => within(screen.getByRole('banner')).getByRole('button', { name: /inspector/i });
     expect(inspector()).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+\\ Meta+Shift+\\');
-    expect(inspector().title).toContain('Ctrl / ⌘ + Shift + \\');
+    expect(inspector().title).toContain('Ctrl + Shift + \\');
     fireEvent.keyDown(document, { key: '|', ctrlKey: true, shiftKey: true });
     expect(inspector()).toHaveAttribute('aria-expanded', 'false');
     fireEvent.keyDown(document, { key: 'Unidentified', code: 'Backslash', metaKey: true, shiftKey: true });
     expect(inspector()).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.click(screen.getByRole('button', { name: 'Enter focus mode' }));
+    runMenuAction('Enter focus mode');
     fireEvent.keyDown(document, { key: '|', ctrlKey: true, shiftKey: true });
     expect(app.container.querySelector('.app-shell')).toHaveAttribute('data-focus-mode', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Exit focus mode' }));
     expect(inspector()).toHaveAttribute('aria-expanded', 'true');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }));
-    const dialog = within(await screen.findByRole('dialog'));
+    runMenuAction('Keyboard shortcuts');
+    // The dialog's name comes from the lazily loaded pane's heading, so this waits for the pane too.
+    const dialog = within(await screen.findByRole('dialog', { name: 'Keyboard shortcuts' }));
     const keysFor = (label: string) => Array.from(dialog.getByText(label).parentElement!.querySelectorAll('kbd'),
       (node) => node.textContent);
-    expect(keysFor('Toggle right inspector')).toEqual(['Ctrl / ⌘', 'Shift', '\\']);
+    expect(keysFor('Toggle right inspector')).toEqual(['Ctrl', 'Shift', '\\']);
     expect(keysFor('Previous / next document tab')).toEqual(['Alt', '[ / ]']);
-    fireEvent.click(dialog.getByRole('button', { name: 'Close keyboard shortcuts' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Close settings' }));
 
     await openPdf('Beta.pdf', 2);
     await openPdf('Gamma.pdf', 3);
@@ -186,26 +188,22 @@ describe('Batch 1 reader navigation', () => {
     selected('Alpha.pdf');
     fireEvent.keyDown(document, { key: '[', altKey: true });
     selected('Gamma.pdf');
-    fireEvent.click(screen.getByRole('button', { name: 'Reading desk' }));
-    expect(screen.getByRole('heading', { name: 'Your reading desk.' })).toBeVisible();
+    runMenuAction('Reading desk');
+    expect(screen.getByRole('heading', { name: deskHeading })).toBeVisible();
     fireEvent.keyDown(document, { key: '“', code: 'BracketLeft', altKey: true });
     selected('Beta.pdf');
     expect(document.title).toBe('Beta.pdf — LexiPDF');
   });
 
-  it('keeps desktop history controls visible through the half-screen breakpoint and preserves toolbar sizing', () => {
+  it('keeps the Phase 16 quiet top bar at 52px with its three-column grid and a floating mobile bar', () => {
     const appCss = readFileSync('src/styles/app.css', 'utf8');
     const annotationCss = readFileSync('src/styles/annotations.css', 'utf8');
-    const halfScreen = appCss.split('@media (max-width: 859px)')[1].split('@media')[0];
-    const mobile = appCss.split('@media (max-width: 760px)')[1].split('@media')[0];
-    expect(halfScreen).not.toContain('.history-controls');
-    expect(mobile).toMatch(/\.history-controls\s*\{\s*display:\s*none/);
     expect(appCss).toContain('--top-bar-height: 52px');
-    expect(appCss).toMatch(/\.top-bar \.icon-button\s*\{[^}]*width: 36px;[^}]*height: 36px;/);
-    expect(appCss).toMatch(/\.top-bar \.icon-button svg\s*\{\s*width: 19px;\s*height: 19px;/);
-    for (const [css, selector] of [[appCss, '.top-bar'], [annotationCss, '.mobile-bottom-bar']]) {
-      expect(css.split(selector + ' {')[1].split('}')[0]).toContain('backdrop-filter: blur(16px) saturate(135%);');
-    }
+    expect(appCss.split('.top-bar {')[1].split('}')[0]).toContain('grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr)');
+    expect(appCss).toMatch(/\.top-bar \.icon-button\s*\{\s*width: 32px;\s*height: 32px;/);
+    const bar = annotationCss.split('.mobile-bottom-bar {')[1].split('}')[0];
+    expect(bar).toContain('border-radius: var(--radius-full)');
+    expect(bar).toContain('backdrop-filter: blur(16px) saturate(135%);');
   });
 
   it('translates vertical wheel motion, tracks both edges, and scrolls shortcut-selected tabs into view', async () => {
@@ -255,7 +253,7 @@ describe('Batch 1 reader navigation', () => {
       expect(scrollIntoView.mock.contexts.at(-1)).toBe(screen.getByRole('tab', { name }).closest('.document-tab'));
     }
     scrollIntoView.mockClear();
-    fireEvent.click(screen.getByRole('button', { name: 'Reading desk' }));
+    runMenuAction('Reading desk');
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
 });
@@ -325,7 +323,7 @@ describe('Batch 1 tab session', () => {
     render(<App />);
     await screen.findByRole('tab', { name: 'Beta.pdf' });
     expect(screen.getAllByRole('tab', { selected: false }).map((tab) => tab.textContent)).toEqual(['Beta.pdf', 'Alpha.pdf']);
-    expect(screen.getByRole('heading', { name: 'Your reading desk.' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: deskHeading })).toBeVisible();
     expect(document.title).toBe('LexiPDF');
     expect(loadPdf).not.toHaveBeenCalled();
     expect(savedSession()).toEqual({ documentIds: [beta, alpha], activeDocumentId: beta, deskOpen: true });
@@ -339,7 +337,7 @@ describe('Batch 1 tab session', () => {
     localStorage.setItem(sessionKey, JSON.stringify({ documentIds: ['missing'], activeDocumentId: 'missing', deskOpen: false }));
     render(<App />);
     await waitFor(() => expect(localStorage.getItem(sessionKey)).toBeNull());
-    expect(screen.getByRole('heading', { name: 'Your reading desk.' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: deskHeading })).toBeVisible();
     expect(screen.queryByRole('tablist', { name: 'Open documents' })).not.toBeInTheDocument();
     expect(loadPdf).not.toHaveBeenCalled();
   });
@@ -434,7 +432,7 @@ describe('Batch 1 search workflow', () => {
   it('searches in Focus mode, refocuses on re-trigger, and closes from Escape or its close button', async () => {
     const app = render(<App />);
     await openPdf('Alpha.pdf', 1);
-    fireEvent.click(screen.getByRole('button', { name: 'Enter focus mode' }));
+    runMenuAction('Enter focus mode');
     const staysFocused = () => expect(app.container.querySelector('.app-shell')).toHaveAttribute('data-focus-mode', 'true');
     selectPdfText('signal');
     fireEvent.keyDown(document, { key: 'f', ctrlKey: true });
@@ -491,7 +489,7 @@ describe('Batch 1 search workflow', () => {
     render(<App />);
     await openPdf('Alpha.pdf', 1);
     await openPdf('Beta.pdf', 2);
-    fireEvent.click(screen.getByRole('button', { name: 'Enter focus mode' }));
+    runMenuAction('Enter focus mode');
     const openSearch = () => fireEvent.keyDown(document, { key: 'f', ctrlKey: true });
     const searchBar = () => screen.queryByRole('search', { name: 'Find in document' });
     openSearch();
@@ -506,11 +504,11 @@ describe('Batch 1 search workflow', () => {
     expect(searchBar()).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Exit focus mode' }));
     expect(searchBar()).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Enter focus mode' }));
+    runMenuAction('Enter focus mode');
     expect(searchBar()).not.toBeInTheDocument();
     openSearch();
     fireEvent.click(screen.getByRole('button', { name: 'Close Beta.pdf' }));
     expect(searchBar()).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Your reading desk.' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: deskHeading })).toBeVisible();
   });
 });

@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
 import { getReaderShortcut } from '../src/utils/shortcuts';
+import { menuAction } from './shellHelpers';
 
 function key(key: string, modifiers: KeyboardEventInit = {}, target: EventTarget = document, windowPrefix = false) {
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers });
@@ -212,7 +213,7 @@ describe('Alt+W window chords', () => {
 describe('Keyboard shortcuts dialog', () => {
   it('opens from the top bar, lists the shortcuts and colors, and closes via button, question mark, or native cancel', async () => {
     render(<App />);
-    const trigger = screen.getByRole('button', { name: 'Keyboard shortcuts' });
+    const trigger = menuAction('Keyboard shortcuts');
     expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
     fireEvent.click(trigger);
     const findModal = () => screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
@@ -224,27 +225,27 @@ describe('Keyboard shortcuts dialog', () => {
     expect(Array.from(modal.querySelectorAll('kbd'), (node) => node.textContent)).toContain('?');
     const keysFor = (label: string) => Array.from(dialog.getByText(label).parentElement!.querySelectorAll('kbd'),
       (node) => node.textContent);
-    expect(keysFor('Zoom in / out')).toEqual(['Ctrl / ⌘', '+ / −', '+ / −']);
-    expect(keysFor('Reset zoom to 100%')).toEqual(['Ctrl / ⌘', '0', '0']);
+    expect(keysFor('Zoom in / out')).toEqual(['Ctrl', '+ / −', '+ / −']);
+    expect(keysFor('Reset zoom to 100%')).toEqual(['Ctrl', '0', '0']);
     expect(keysFor('Fit width')).toEqual(['W']);
     expect(keysFor('Fit page')).toEqual(['F']);
     expect(keysFor('Rotate clockwise')).toEqual(['R']);
-    expect(keysFor('Focus the page number input')).toEqual(['Ctrl / ⌘', 'G']);
-    expect(keysFor('Toggle left navigation')).toEqual(['Ctrl / ⌘', '\\']);
+    expect(keysFor('Focus the page number input')).toEqual(['Ctrl', 'G']);
+    expect(keysFor('Toggle left navigation')).toEqual(['Ctrl', '\\']);
     expect(keysFor('Previous match from the search box')).toEqual(['Shift', 'Enter']);
     expect(keysFor('Return focus to the PDF from search')).toEqual(['Esc']);
     expect(keysFor('Toggle focus reading mode')).toEqual(['Shift', 'F']);
     expect(keysFor('Toggle auto-scroll')).toEqual(['Shift', 'A']);
     expect(keysFor('Pause or resume auto-scroll')).toHaveLength(1);
-    expect(keysFor('Undo')).toEqual(['Ctrl / ⌘', 'Z']);
-    expect(keysFor('Redo')).toEqual(['Ctrl / ⌘', 'Shift', 'Z']);
+    expect(keysFor('Undo')).toEqual(['Ctrl', 'Z']);
+    expect(keysFor('Redo')).toEqual(['Ctrl', 'Shift', 'Z']);
     expect(dialog.getByRole('list', { name: 'Highlight colors by key' })).toHaveTextContent(/1 Amber.*5 Violet/);
-    fireEvent.click(dialog.getByRole('button', { name: 'Close keyboard shortcuts' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Close settings' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: '?', shiftKey: true });
     dialog = within(await findModal());
-    fireEvent.keyDown(dialog.getByRole('button', { name: 'Close keyboard shortcuts' }), { key: '?' });
+    fireEvent.keyDown(dialog.getByRole('button', { name: 'Close settings' }), { key: '?' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: '/', shiftKey: true });

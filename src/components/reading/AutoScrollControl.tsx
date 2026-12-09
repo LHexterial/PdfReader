@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { Pause, Play, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import { PlayPauseMorph } from '../icons/morph';
 import { useI18n } from '../../i18n';
 import {
   AUTO_SCROLL_SPEED, setAutoScrollSpeed, stopAutoScroll, toggleAutoScrollPlaying, useAutoScrollState,
@@ -64,7 +65,7 @@ export function AutoScrollControl({ scale, activeWindowId }: { scale: number; ac
       <button type="button" className="auto-scroll-play" aria-keyshortcuts="Space"
         aria-label={t(playing ? 'autoScroll.pause' : 'autoScroll.play')} title={t(playing ? 'autoScroll.pause' : 'autoScroll.play')}
         onClick={() => toggleAutoScrollPlaying()}>
-        {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+        <PlayPauseMorph playing={playing} />
       </button>
       <label className="auto-scroll-speed">
         <span className="visually-hidden">{t('autoScroll.speed')}</span>
@@ -81,7 +82,7 @@ export function AutoScrollControl({ scale, activeWindowId }: { scale: number; ac
         if (!playing) toggleAutoScrollPlaying();
         wake();
       }}>
-      {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+      <PlayPauseMorph playing={playing} />
     </button>}
   </div>;
 }
