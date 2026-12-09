@@ -27,7 +27,7 @@ export const joinedPrefixOrSuffixWords: ReadonlySet<string> = new Set([
 export function keepsLineEndHyphen(left: string, right: string) {
   const first = left.toLowerCase();
   const second = right.toLowerCase();
-  return hyphenatedCompounds.has(first + '-' + second) || (
+  return (/^\p{Lu}+$/u.test(left) && /^\p{Lu}+$/u.test(right)) || hyphenatedCompounds.has(first + '-' + second) || (
     (compoundPrefixes.has(first) || compoundSuffixes.has(second)) && !joinedPrefixOrSuffixWords.has(first + second)
   );
 }

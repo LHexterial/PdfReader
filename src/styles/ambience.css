@@ -1,7 +1,8 @@
 /* ── Phase 11 · reading ambience ───────────────────────────────────────── */
 
 /* The reader's own "reduced" choice matches the system setting handled above. */
-html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-motion="reduced"] *::after {
+html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-motion="reduced"] *::after,
+html[data-motion="reduced"] *::backdrop {
   animation: none !important;
   transition: none !important;
 }

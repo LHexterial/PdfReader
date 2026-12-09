@@ -1,4 +1,4 @@
-import type { PdfDocumentMeta, WorkspaceBackupV1 } from '../../types';
+import type { InferredOutline, PdfDocumentMeta, WorkspaceBackupV1 } from '../../types';
 import { mergeTombstones } from './tombstones';
 
 export { TOMBSTONE_TTL_MS } from './tombstones';
@@ -42,13 +42,59 @@ function mergeRecords<T extends { updatedAt: number }>(
   });
 }
 
-function mergeDocument(a: PdfDocumentMeta, b: PdfDocumentMeta): PdfDocumentMeta {
-  const { importedPdfAnnotIds: aIds, pdfAnnotationsSuppressed: aSuppressed, ...aProgress } = a;
-  const { importedPdfAnnotIds: bIds, pdfAnnotationsSuppressed: bSuppressed, ...bProgress } = b;
-  const winner = newer(aProgress, bProgress, a.lastOpenedAt, b.lastOpenedAt);
-  const importedIds = [...new Set([...(aIds ?? []), ...(bIds ?? [])])].sort();
+/** Once an edit has its own timestamp, reopening either document does not change its priority. */
+function mergeOutlineEdit<T>(a: T | undefined, b: T | undefined, at: number | undefined, bt: number | undefined,
+  savedA: number, savedB: number): [T | undefined, number | undefined] {
+  if (a === undefined) return [b, bt];
+  if (b === undefined) return [a, at];
+  if (at === undefined && bt === undefined) return [newer(a, b, savedA, savedB), undefined];
+  return [newer(a, b, at ?? -1, bt ?? -1), Math.max(at ?? -1, bt ?? -1)];
+}
+
+export function mergeInferredOutlines(
+  a: InferredOutline | undefined, b: InferredOutline | undefined, aTime: number, bTime: number,
+): InferredOutline | undefined {
+  if (!a || !b) return a ?? b;
+  const winner = newer({ algorithm: a.algorithm, items: a.items }, { algorithm: b.algorithm, items: b.items },
+    a.algorithm, b.algorithm);
+  const aNames = a.edits?.renamed ?? {};
+  const bNames = b.edits?.renamed ?? {};
+  const ownTime = (times: Record<string, number> | undefined, id: string) =>
+    times && Object.hasOwn(times, id) ? times[id] : undefined;
+  const renameEntries: [string, string][] = [];
+  const renameTimes: [string, number][] = [];
+  for (const id of [...new Set([...Object.keys(aNames), ...Object.keys(bNames)])].sort()) {
+    const [title, at] = mergeOutlineEdit(
+      Object.hasOwn(aNames, id) ? aNames[id] : undefined, Object.hasOwn(bNames, id) ? bNames[id] : undefined,
+      ownTime(a.edits?.renamedAt, id), ownTime(b.edits?.renamedAt, id), aTime, bTime,
+    );
+    if (title !== undefined) renameEntries.push([id, title]);
+    if (at !== undefined) renameTimes.push([id, at]);
+  }
+  const removed = [...new Set([...(a.edits?.removed ?? []), ...(b.edits?.removed ?? [])])].sort();
+  const [hidden, hiddenAt] = mergeOutlineEdit(a.hidden, b.hidden, a.hiddenAt, b.hiddenAt, aTime, bTime);
   return {
     ...winner,
+    ...(a.edits || b.edits ? {
+      edits: {
+        renamed: Object.fromEntries(renameEntries), removed,
+        ...(renameTimes.length ? { renamedAt: Object.fromEntries(renameTimes) } : {}),
+      },
+    } : {}),
+    ...(hidden !== undefined ? { hidden } : {}),
+    ...(hiddenAt !== undefined ? { hiddenAt } : {}),
+  };
+}
+
+function mergeDocument(a: PdfDocumentMeta, b: PdfDocumentMeta): PdfDocumentMeta {
+  const { importedPdfAnnotIds: aIds, pdfAnnotationsSuppressed: aSuppressed, inferredOutline: aOutline, ...aProgress } = a;
+  const { importedPdfAnnotIds: bIds, pdfAnnotationsSuppressed: bSuppressed, inferredOutline: bOutline, ...bProgress } = b;
+  const winner = newer(aProgress, bProgress, a.lastOpenedAt, b.lastOpenedAt);
+  const importedIds = [...new Set([...(aIds ?? []), ...(bIds ?? [])])].sort();
+  const inferredOutline = mergeInferredOutlines(aOutline, bOutline, a.lastOpenedAt, b.lastOpenedAt);
+  return {
+    ...winner,
+    ...(inferredOutline ? { inferredOutline } : {}),
     ...(aIds || bIds ? { importedPdfAnnotIds: importedIds } : {}),
     ...(aSuppressed !== undefined || bSuppressed !== undefined
       ? { pdfAnnotationsSuppressed: Boolean(aSuppressed || bSuppressed) } : {}),

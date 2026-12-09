@@ -124,8 +124,8 @@ export function schedulePeekClose(delayMs = PEEK_CLOSE_DELAY_MS) {
 }
 
 export function closePeek(id?: string) {
-  cancelClose();
   if (!state.hover || (id && state.hover.id !== id)) return;
+  cancelClose();
   set({ ...state, hover: null });
 }
 

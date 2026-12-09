@@ -46,7 +46,7 @@ interface GestureOptions {
   fitMode: FitMode;
   onZoom: (zoom: GestureZoom, from: Point, to: Point) => void;
   /** Phase 15: handles a double tap first (column view); returns false to fall back to the usual zoom. */
-  onDoubleTap?: (where: Point) => boolean;
+  onDoubleTap?: (where: Point, fallback: () => void, isLatest: () => boolean) => boolean;
   onImmersiveTap?: () => void;
   /** Called for a single tap in the left (`prev`) or right (`next`) tap zone. Omitted when tap zones are off. */
   onZoneTap?: (side: TapZoneSide) => void;
@@ -77,10 +77,13 @@ export function useTouchGestures({
   const readScale = useEffectEvent(() => scale);
   const tapAllowed = useEffectEvent(() => canTap());
   const zoom = useEffectEvent(onZoom);
-  const doubleTap = useEffectEvent((where: Point) => {
-    if (onDoubleTap?.(where)) return;
+  const fallbackZoom = useEffectEvent((where: Point) => {
     onZoom(fitMode === 'manual' ? { fitMode: 'fit-width' }
       : { fitMode: 'manual', scale: clampScale(scale * 1.65) }, where, where);
+  });
+  const doubleTap = useEffectEvent((where: Point, isLatest: () => boolean) => {
+    const fallback = () => { if (isLatest() && tapAllowed()) fallbackZoom(where); };
+    if (!onDoubleTap?.(where, fallback, isLatest)) fallback();
   });
   // Priority: links and annotations never start a tap; a live selection blocks it (the tap only clears it); then
   // the edge zones; then the centre toggles the immersive chrome.
@@ -107,6 +110,7 @@ export function useTouchGestures({
       firstId: number; secondId: number; scale: number; distance: number; origin: Point; center: Point; nextScale: number;
     } | undefined;
     let multitouch = false;
+    let gesture = 0;
 
     function cancelTap() {
       clearTimeout(timer);
@@ -123,6 +127,7 @@ export function useTouchGestures({
     }
 
     function start(event: TouchEvent) {
+      gesture++;
       const target = event.target;
       if (event.touches.length >= 2) {
         cancelTap();
@@ -188,7 +193,8 @@ export function useTouchGestures({
       if (distance(where, initial.where) >= TAP_DISTANCE) return;
       if (lastTap && event.timeStamp - lastTap.time < TAP_INTERVAL && distance(lastTap.where, where) < TAP_DISTANCE) {
         cancelTap();
-        doubleTap(where);
+        const latest = gesture;
+        doubleTap(where, () => latest === gesture);
         return;
       }
       clearTimeout(timer);
@@ -200,6 +206,7 @@ export function useTouchGestures({
     }
 
     function cancel() {
+      gesture++;
       pinch = undefined;
       multitouch = false;
       clearPreview();

@@ -15,7 +15,7 @@ import { getActiveReader } from '../../utils/readerDom';
 import { useSheetDragDismiss } from '../../utils/useSheetDragDismiss';
 import { useTransientState } from '../../utils/useTransientState';
 import { CopyStateIcon, IconButton, useCopyConfirmation } from '../layout/controls';
-import { Presence } from '../../utils/presence';
+import { Presence, usePresenceClosing } from '../../utils/presence';
 import { ColorDot } from './ColorDot';
 import { NoteCommentField } from './NoteCommentField';
 
@@ -46,6 +46,7 @@ function AnnotationCard({ note, popover, focusMode }: {
   focusMode: boolean;
 }) {
   const { locale, t } = useI18n();
+  const closing = usePresenceClosing();
   const actions = useAnnotationActions();
   const openEditor = useAnnotationEditor();
   const recognizeArea = useAreaRecognition();
@@ -58,11 +59,15 @@ function AnnotationCard({ note, popover, focusMode }: {
   const labels = { kind: locale === 'en' ? kind.toLowerCase() : kind };
   const hasQuote = Boolean(note.quote.trim());
 
-  useSheetDragDismiss(root, compactTouchUi, actions.closePopover);
+  useSheetDragDismiss(root, compactTouchUi && !closing, actions.closePopover);
 
   useLayoutEffect(() => {
     const card = root.current!;
-    if (compactTouchUi) return;
+    if (compactTouchUi) {
+      for (const property of ['left', 'top', 'max-width', 'max-height']) card.style.removeProperty(property);
+      delete card.dataset.placement;
+    }
+    if (compactTouchUi || closing) return;
     const viewport = window.visualViewport;
     const position = () => {
       const view = {
@@ -85,17 +90,16 @@ function AnnotationCard({ note, popover, focusMode }: {
       observer?.disconnect();
       viewport?.removeEventListener('resize', position);
       viewport?.removeEventListener('scroll', position);
-      for (const property of ['left', 'top', 'max-width', 'max-height']) card.style.removeProperty(property);
-      delete card.dataset.placement;
     };
-  }, [popover, compactTouchUi]);
+  }, [popover, compactTouchUi, closing]);
 
   useLayoutEffect(() => {
-    if (popover.focusComment) comment.current?.focus({ preventScroll: true });
-  }, [popover]);
+    if (!closing && popover.focusComment) comment.current?.focus({ preventScroll: true });
+  }, [popover, closing]);
 
   useLayoutEffect(() => {
     const card = root.current!;
+    if (closing) return;
     const reader = getActiveReader();
     const scrollLeft = reader?.scrollLeft ?? 0;
     const scrollTop = reader?.scrollTop ?? 0;
@@ -121,7 +125,7 @@ function AnnotationCard({ note, popover, focusMode }: {
       reader?.removeEventListener('scroll', scroll);
       window.removeEventListener('resize', actions.closePopover);
     };
-  }, [actions, popover, compactTouchUi]);
+  }, [actions, popover, compactTouchUi, closing]);
 
   return <section className="annotation-popover" ref={root} aria-label={t('annot.popoverAria')}
     data-sheet={compactTouchUi || undefined} data-color={note.color}>

@@ -52,16 +52,21 @@ export function pageColumns(layout: PageTextLayout | undefined): PageColumn[] | 
   if (right <= left) return;
   const top = Math.min(...gutters.map((gutter) => gutter.top));
   const bottom = Math.max(...gutters.map((gutter) => gutter.bottom));
-  const lines = (layout?.visualLines ?? []).filter(({ noise, rect }) => !noise
-    && rect.y + rect.height > top - 0.01 && rect.y < bottom + 0.01);
+  const lines = (layout?.visualLines ?? []).filter(({ rect }) => rect.y + rect.height > 0.06 && rect.y < 0.94);
+  const crosses = ({ rect }: typeof lines[number]) => rect.x < left && rect.x + rect.width > right;
+  const above = Math.max(0.06, ...lines.filter((line) => crosses(line) && line.rect.y < top)
+    .map(({ rect }) => rect.y + rect.height));
+  const below = Math.min(0.94, ...lines.filter((line) => crosses(line) && line.rect.y >= bottom)
+    .map(({ rect }) => rect.y));
+  const body = lines.filter(({ noise, rect }) => !noise && rect.y + rect.height > above && rect.y < below);
   const box = (side: typeof lines): PageColumn | undefined => side.length ? {
     left: Math.min(...side.map(({ rect }) => rect.x)),
     right: Math.max(...side.map(({ rect }) => rect.x + rect.width)),
     top: Math.min(...side.map(({ rect }) => rect.y)),
     bottom: Math.max(...side.map(({ rect }) => rect.y + rect.height)),
   } : undefined;
-  const first = box(lines.filter(({ rect }) => rect.x + rect.width <= left + 0.005));
-  const second = box(lines.filter(({ rect }) => rect.x >= right - 0.005));
+  const first = box(body.filter(({ rect }) => rect.x + rect.width <= left + 0.005));
+  const second = box(body.filter(({ rect }) => rect.x >= right - 0.005));
   return first && second ? [first, second] : undefined;
 }
 
@@ -94,7 +99,7 @@ export function columnScrollTarget(column: PageColumn, page: Box, viewHeight: nu
   const left = page.left + columnStart(column) * page.width;
   const top = edge === 'top'
     ? page.top + column.top * page.height - COLUMN_PADDING
-    : page.top + column.bottom * page.height - viewHeight + COLUMN_PADDING;
+    : page.top + Math.max(column.top * page.height - COLUMN_PADDING, column.bottom * page.height - viewHeight + COLUMN_PADDING);
   return { left: Math.max(0, left), top: Math.max(0, top) };
 }
 

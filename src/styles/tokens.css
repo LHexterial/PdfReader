@@ -30,6 +30,8 @@
   --skeleton-heading: rgb(0 0 0 / .075);
 }
 
+:root, ::backdrop { --scrim-dialog: #13122165; }
+
 .app-shell {
   --desk: #f4f3ef;
   --surface: #fafaf8;

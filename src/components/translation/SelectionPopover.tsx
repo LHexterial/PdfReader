@@ -1,5 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { useI18n } from '../../i18n';
+import { peekPageLayout } from '../../core/pdf/paragraphCache';
+import { useOptionalReaderActions } from '../../store/useReaderStore';
 import { Presence } from '../../utils/presence';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
@@ -22,6 +24,7 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
 }) {
   const { t } = useI18n();
   const store = useTranslationActions();
+  const readerActions = useOptionalReaderActions();
   const annotations = useAnnotationActions();
   const { activeTool, activePopover } = useAnnotationStore();
   const { compactTouchUi } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
@@ -51,6 +54,12 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
   useLayoutEffect(() => {
     if (activeTool !== 'select' || activePopover) closeSelection.current();
   }, [activeTool, activePopover, store]);
+
+  const readSelection = useEffectEvent(() => {
+    const opened = readerActions?.getOpenedDocument();
+    return readPdfSelection(window.getSelection(), (page) =>
+      opened && opened.instance === documentId ? peekPageLayout(opened.pdfDoc, opened.instance, page) : undefined);
+  });
 
   useEffect(() => {
     if (!enabled) return;
@@ -84,7 +93,7 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
         if (annotations.getSnapshot().activeTool !== 'select') return;
         const owner = getSelectionReader();
         if (owner?.dataset.windowId && owner.dataset.activeWindow !== 'true') return;
-        const selection = (!reader || owner === reader) ? readPdfSelection() : undefined;
+        const selection = (!reader || owner === reader) ? readSelection() : undefined;
         if (!selection) {
           if (!compactTouchUi) {
             store.dismissPopover();

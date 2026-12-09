@@ -361,7 +361,10 @@ export async function extractPageDrawings(page: PDFPageProxy): Promise<PageFigur
 }
 
 export function isCaptionParagraph(text: string): boolean {
-  return /^\s*(?:(?:fig(?:ure)?|table|tbl|chart|diagram|scheme|algorithm)\.?\s*\d+[a-z]?\b|[图圖表]\s*(?:[\d０-９]+|[〇零一二三四五六七八九十百千两]+))/i.test(text);
+  if (/^\s*(?:[图圖表]|算法)\s*(?:[\d０-９]+|[〇零一二三四五六七八九十百千两]+)/u.test(text)) return true;
+  const prefix = /^\s*(?:fig(?:ure)?|table|tab|tbl|chart|diagram|scheme|algorithm|listing)(?:\.\s*|\s+)/i.exec(text);
+  if (!prefix) return false;
+  return /^(?:\d+[a-zA-Z]?|[IVXLCDM]+|[A-Z]\.?\d+)(?=$|[\s.:;)–—-])/u.test(text.slice(prefix[0].length));
 }
 
 function near(a: NormalizedRect, b: NormalizedRect, gap: number) {
@@ -449,6 +452,8 @@ export function figureColorRegions(
 ): NormalizedRect[] {
   const images = mergeRects(drawings.images.filter((rect) => area(rect) < BACKGROUND_AREA
     && rect.width >= 0.04 && rect.height >= 0.03 && !edgeBand(rect, 0.06)));
-  if (!includeCharts) return images;
-  return mergeRects([...images, ...detectPageFigures(drawings, paragraphs)]).filter((rect) => area(rect) < BACKGROUND_AREA);
+  if (!includeCharts) return images.filter((rect) => area(rect) < BACKGROUND_AREA);
+  const charts = detectPageFigures({ ...drawings, images: [] }, paragraphs);
+  return mergeRects([...images, ...charts])
+    .filter((rect) => area(rect) < BACKGROUND_AREA && !edgeBand(rect, 0.06) && !thin(rect));
 }

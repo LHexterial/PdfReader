@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
 import { loadPageDrawings, loadPageLayout } from '../../core/pdf/paragraphCache';
@@ -73,27 +73,39 @@ export const FigureColorLayer = memo(function FigureColorLayer({ doc, docInstanc
   source: () => HTMLCanvasElement | undefined;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [regions, setRegions] = useState<NormalizedRect[]>([]);
+  const [loaded, setLoaded] = useState<{
+    doc: PDFDocumentProxy; docInstance: number; number: number; mode: KeepFigureColors; regions: NormalizedRect[];
+  }>();
+  const regions = loaded?.doc === doc && loaded.docInstance === docInstance && loaded.number === number && loaded.mode === mode
+    ? loaded.regions : undefined;
 
   useEffect(() => {
     let live = true;
     const charts = mode === 'images-and-charts';
     void Promise.all([
       loadPageDrawings(doc, docInstance, number, { idle: true }),
-      charts ? loadPageLayout(doc, docInstance, number, { idle: true }) : undefined,
+      charts ? loadPageLayout(doc, docInstance, number, { idle: true }).catch(() => undefined) : undefined,
     ]).then(([drawings, layout]) => {
-      if (live) setRegions(figureColorRegions(drawings, layout?.paragraphs, charts));
+      if (live) setLoaded({ doc, docInstance, number, mode, regions: figureColorRegions(drawings, layout?.paragraphs, charts) });
     }, () => undefined);
     return () => {
       live = false;
     };
   }, [doc, docInstance, number, mode]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const target = canvas.current!;
+    return () => {
+      target.width = 0;
+      target.height = 0;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
     const target = canvas.current!;
     const draw = () => {
       const from = source();
-      if (!from || !regions.length) {
+      if (!from || !regions?.length) {
         target.width = 0;
         target.height = 0;
         return;
@@ -106,5 +118,5 @@ export const FigureColorLayer = memo(function FigureColorLayer({ doc, docInstanc
     return () => signal.removeEventListener(PAINT_EVENT, draw);
   }, [regions, rotation, signal, source]);
 
-  return <canvas ref={canvas} className="pdf-figure-colors" aria-hidden="true" hidden={!regions.length} />;
+  return <canvas ref={canvas} className="pdf-figure-colors" aria-hidden="true" hidden={!regions?.length} />;
 });

@@ -82,3 +82,21 @@ describe('Phase 15 column view', () => {
     expect(getReaderShortcut(new KeyboardEvent('keydown', { key: 'W', shiftKey: true }), true)).toEqual({ command: 'window-prev' });
   });
 });
+
+it('extends unequal columns outside the shared gutter band, bounded by full-width lines', () => {
+  const layout = twoColumns();
+  layout.columnGutters = [{ left: 0.47, right: 0.53, top: 0.3, bottom: 0.59 }];
+  layout.visualLines = [
+    line(0.1, 0.07, 0.36), line(0.1, 0.12, 0.8),
+    line(0.1, 0.19, 0.37), line(0.1, 0.35, 0.37), line(0.1, 0.51, 0.37),
+    line(0.54, 0.31, 0.36), line(0.54, 0.58, 0.36), line(0.54, 0.74, 0.36),
+    line(0.1, 0.78, 0.8), line(0.54, 0.85, 0.36), line(0.54, 0.96, 0.36),
+  ];
+  const [left, right] = pageColumns(layout)!;
+  expect(left.top).toBeCloseTo(0.19);
+  expect(left.bottom).toBeCloseTo(0.52);
+  expect(right.top).toBeCloseTo(0.31);
+  expect(right.bottom).toBeCloseTo(0.75);
+  const page = { left: 0, top: 100, height: 300, width: 400 };
+  expect(columnScrollTarget(right, page, 1000, 'bottom')).toEqual(columnScrollTarget(right, page, 1000, 'top'));
+});

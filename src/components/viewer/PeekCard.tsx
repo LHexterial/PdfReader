@@ -15,7 +15,7 @@ import {
 } from '../../store/usePeekStore';
 import type { HoverPeek, PeekSubject, PinnedPeek } from '../../store/usePeekStore';
 import type { AnchorRect } from '../../types';
-import { PresenceList } from '../../utils/presence';
+import { usePresenceClosing, PresenceList } from '../../utils/presence';
 import './peek.css';
 
 const HEADER_HEIGHT = 40;
@@ -136,13 +136,15 @@ function HoverCard({ hover, opened, windowId, paper, compact, onJump }: {
   compact: boolean;
   onJump: (target: DestinationTarget) => void;
 }) {
+  const closing = usePresenceClosing();
   const card = useRef<HTMLDivElement>(null);
   const viewport = viewportSize();
   const narrow = compact || viewport.width < NARROW_VIEWPORT;
   const width = narrow ? Math.round(viewport.width * 0.92) : PEEK_CARD_SIZE.width;
   const close = () => closePeek(hover.id);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (closing) return;
     const dismissOutside = (event: Event) => {
       if (card.current?.contains(event.target as Node)) return;
       closePeek(hover.id);
@@ -155,7 +157,7 @@ function HoverCard({ hover, opened, windowId, paper, compact, onJump }: {
       if (!card.current?.contains(event.target as Node)) closePeek(hover.id);
     };
     const escape = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || getPeekState().hover?.id !== hover.id) return;
       event.stopPropagation();
       closePeek(hover.id);
     };
@@ -169,9 +171,9 @@ function HoverCard({ hover, opened, windowId, paper, compact, onJump }: {
       document.removeEventListener('scroll', dismissOnScroll, true);
       window.removeEventListener('keydown', escape, true);
     };
-  }, [hover.id, hover.trigger]);
+  }, [closing, hover.id, hover.trigger]);
 
-  const pointerHandlers = {
+  const pointerHandlers = closing ? {} : {
     onPointerEnter: () => keepPeek(),
     onPointerLeave: (event: ReactPointerEvent) => {
       if (event.pointerType !== 'touch' && hover.trigger === 'pointer') schedulePeekClose();
@@ -189,8 +191,9 @@ function HoverCard({ hover, opened, windowId, paper, compact, onJump }: {
 function ExternalCard({ url, anchor, narrow, width, windowId, cardRef, onPointerEnter, onPointerLeave }: {
   url: string; anchor: AnchorRect; narrow: boolean; width: number; windowId: string;
   cardRef: RefObject<HTMLDivElement | null>;
-  onPointerEnter: () => void; onPointerLeave: (event: ReactPointerEvent) => void;
+  onPointerEnter?: () => void; onPointerLeave?: (event: ReactPointerEvent) => void;
 }) {
+  const closing = usePresenceClosing();
   const { t } = useI18n();
   let host = url;
   try {
@@ -203,7 +206,7 @@ function ExternalCard({ url, anchor, narrow, width, windowId, cardRef, onPointer
     const actual = cardRef.current?.offsetHeight;
     if (actual && Math.abs(actual - (measured ?? 0)) > 1) setMeasured(actual);
   });
-  return <div ref={cardRef} id={peekCardDomId(windowId)} className="peek-card peek-external" role="tooltip"
+  return <div ref={cardRef} id={closing ? undefined : peekCardDomId(windowId)} className="peek-card peek-external" role="tooltip"
     data-narrow={narrow || undefined}
     style={narrow ? { width } : { left: place.left, top: place.top, width: place.width }}
     onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
@@ -217,8 +220,9 @@ function InternalHoverCard({ hover, subject, opened, windowId, paper, narrow, wi
   hover: HoverPeek; subject: InternalSubject; opened: OpenDocument; windowId: string; paper: string;
   narrow: boolean; width: number; cardRef: RefObject<HTMLDivElement | null>;
   onJump: (target: DestinationTarget) => void;
-  onPointerEnter: () => void; onPointerLeave: (event: ReactPointerEvent) => void;
+  onPointerEnter?: () => void; onPointerLeave?: (event: ReactPointerEvent) => void;
 }) {
+  const closing = usePresenceClosing();
   const { t } = useI18n();
   const titleId = useId();
   const page = subject.target.pageNumber;
@@ -237,7 +241,8 @@ function InternalHoverCard({ hover, subject, opened, windowId, paper, narrow, wi
     const box = cardRef.current?.getBoundingClientRect();
     pinPeek({ x: box?.left ?? place.left, y: box?.top ?? place.top, width });
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (closing) return;
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || getPeekState().hover?.id !== hover.id) return;
       const target = event.target instanceof Element ? event.target : null;
@@ -256,7 +261,7 @@ function InternalHoverCard({ hover, subject, opened, windowId, paper, narrow, wi
     return () => window.removeEventListener('keydown', onKeyDown, true);
   });
   const label = subject.label ? `${subject.label} · ${t('peek.page', { page })}` : t('peek.page', { page });
-  return <div ref={cardRef} id={peekCardDomId(windowId)} className="peek-card" role="dialog" aria-labelledby={titleId}
+  return <div ref={cardRef} id={closing ? undefined : peekCardDomId(windowId)} className="peek-card" role="dialog" aria-labelledby={titleId}
     data-paper={paper} data-narrow={narrow || undefined} data-placement={place.placement} tabIndex={-1}
     style={narrow ? { width } : { left: place.left, top: place.top, width }}
     onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>

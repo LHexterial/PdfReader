@@ -1,7 +1,12 @@
+// @vitest-environment jsdom
+
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { DURATION, EASING, EXIT_FACTOR, STAGGER_MS, exitDuration } from '../src/utils/motionTokens';
+import { describe, expect, it, vi } from 'vitest';
+import { setMotionPreference } from '../src/utils/motion';
+import { enMessages as en } from '../src/i18n/en';
+import { zhCNMessages as zhCN } from '../src/i18n/zh-CN';
+import { DURATION, EASING, EXIT_FACTOR, STAGGER_MS, exitDuration, motionDuration } from '../src/utils/motionTokens';
 
 const SRC = resolve(__dirname, '../src');
 const TOKEN_FILES = new Set(['styles/motion.css', 'styles/tokens.css']);
@@ -70,8 +75,6 @@ describe('Phase 15 motion tokens', () => {
     const allowed = [
       // An alpha mask: only the opacity of these colors is used.
       /mask-image|^\s*#000 calc\(100% - 14px\)/,
-      // ::backdrop does not inherit custom properties in every supported browser.
-      /^\.password-dialog::backdrop /,
     ];
     const offenders = cssFiles.filter(({ name }) => !TOKEN_FILES.has(name)).flatMap(declarations)
       .filter(({ text }) => /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab)\(\s*[\d.]/i.test(text))
@@ -83,9 +86,39 @@ describe('Phase 15 motion tokens', () => {
   it('defines every theme color once per theme in tokens.css', () => {
     const tokens = readFileSync(join(SRC, 'styles/tokens.css'), 'utf8');
     for (const name of ['--desk', '--surface', '--ink', '--accent', '--primary', '--selection', '--page-shadow']) {
-      expect(tokens.match(new RegExp(`^\\s*${name}:`, 'gm'))?.length, name).toBeGreaterThanOrEqual(2);
+      expect(tokens.match(new RegExp(`^\\s*${name}:`, 'gm'))?.length, name).toBe(3);
     }
     const app = readFileSync(join(SRC, 'styles/app.css'), 'utf8');
     expect(app).not.toMatch(/^\s*--(desk|surface|ink|accent):/m);
   });
+});
+
+it('returns token durations for full motion and zero for reduced motion, including the system setting', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  try {
+    setMotionPreference('system');
+    expect(motionDuration(3)).toBe(0);
+    setMotionPreference('full');
+    expect(motionDuration(3)).toBe(240);
+    setMotionPreference('reduced');
+    expect(motionDuration(3)).toBe(0);
+  } finally {
+    setMotionPreference('system');
+    vi.unstubAllGlobals();
+  }
+});
+
+it('disables dialog backdrop transitions under system and explicit reduced motion', () => {
+  const app = readFileSync(join(SRC, 'styles/app.css'), 'utf8');
+  const ambience = readFileSync(join(SRC, 'styles/ambience.css'), 'utf8');
+  expect(app).toMatch(/@media \(prefers-reduced-motion: reduce\)[^{]*\{[^}]*html:not\(\[data-motion="full"\]\) \*::backdrop\s*\{[^}]*transition: none !important/);
+  expect(ambience).toMatch(/html\[data-motion="reduced"\] \*::backdrop\s*\{[^}]*transition: none !important/);
+  expect(app).toContain('background: var(--scrim-dialog)');
+});
+
+it('keeps English and Chinese keys aligned and uses the existing Chinese fit labels', () => {
+  expect(Object.keys(zhCN).sort()).toEqual(Object.keys(en).sort());
+  expect(Object.values(zhCN).some((value) => value.includes('。'))).toBe(false);
+  expect(zhCN['topbar.trimMarginsHint']).toContain(zhCN['topbar.fitWidth']);
+  expect(zhCN['topbar.trimMarginsHint']).toContain(zhCN['topbar.fitPage']);
 });

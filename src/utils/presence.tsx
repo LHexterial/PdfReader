@@ -123,15 +123,16 @@ export function PresenceList<T>({ items, getKey, children }: {
 export function useModalDialog(dialog: RefObject<HTMLDialogElement | null>) {
   const closing = usePresenceClosing();
   useLayoutEffect(() => {
-    const node = dialog.current!;
-    node.showModal();
+    const node = dialog.current;
     return () => {
-      if (node.open) node.close();
+      if (node?.open) node.close();
     };
   }, [dialog]);
   useLayoutEffect(() => {
     const node = dialog.current;
-    if (closing && node?.open) node.close();
+    if (!node) return;
+    if (closing && node.open) node.close();
+    else if (!closing && !node.open) node.showModal();
   }, [closing, dialog]);
 }
 

@@ -3,6 +3,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
 import { peekPageLayout } from '../../core/pdf/paragraphCache';
 import type { NormalizedRect } from '../../types';
+import { pageColumns } from './columnView';
 import { rectStyle } from './overlayPosition';
 
 /**
@@ -62,7 +63,7 @@ export const PageSkeleton = memo(function PageSkeleton({ doc, docInstance, numbe
     const layout = peekPageLayout(doc, docInstance, number);
     if (layout?.visualLines?.length) return layoutSkeleton(layout.visualLines);
     const neighbour = peekPageLayout(doc, docInstance, number - 1) ?? peekPageLayout(doc, docInstance, number + 1);
-    return genericSkeleton(neighbour?.columnGutters?.length === 1 ? 2 : 1);
+    return genericSkeleton(pageColumns(neighbour) ? 2 : 1);
   }, [doc, docInstance, number]);
   return <div className="page-skeleton" aria-hidden="true">
     {lines.map((line, index) => <i key={index} data-heading={line.heading || undefined}

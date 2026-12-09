@@ -3,6 +3,8 @@ import type { CopyLine } from '../src/core/text/cleanCopy';
 import { cleanCopiedText, linesFromText, looksLikeMath } from '../src/core/text/cleanCopy';
 import { formatQuote, pdfDateYear, shortAuthor } from '../src/core/text/quote';
 import { exportAnnotationsMarkdown } from '../src/core/storage/exporters';
+import { annotateCopyLines } from '../src/utils/copyLines';
+import type { PageTextLayout } from '../src/core/pdf/paragraphCache';
 import type { AnnotationRecord } from '../src/types';
 
 const PITCH = 0.016;
@@ -132,6 +134,11 @@ describe('Phase 15 copy as quote', () => {
     expect(formatQuote('One.', { title: 'Notes', page: '4' }, 'markdown', 'en')).toBe('> One.\n>\n> — *Notes*, p. 4');
   });
 
+  it('formats Markdown blockquotes with mixed line endings', () => {
+    expect(formatQuote('One.\r\n\r\nTwo.\rThree.\nFour.', { page: '7' }, 'markdown', 'en'))
+      .toBe('> One.\n>\n> Two.\n> Three.\n> Four.\n>\n> — p. 7');
+  });
+
   it('exports note excerpts as clean copy pastes them', () => {
     const note = {
       id: 'n', documentId: 'd', pageNumber: 2, kind: 'highlight', color: 'amber', rects: [], comment: '',
@@ -139,4 +146,74 @@ describe('Phase 15 copy as quote', () => {
     } as unknown as AnnotationRecord;
     expect(exportAnnotationsMarkdown('Doc', [note])).toContain('> an algorithm fits');
   });
+});
+
+it.each([
+  ['algo‐', 'rithm', 'algorithm'], ['2020‑', '2024', '2020-2024'], ['COVID-', '19', 'COVID-19'],
+  ['3-', 'dimensional', '3-dimensional'], ['Self-', 'Attention', 'Self-Attention'],
+  ['state-of-the-', 'Art', 'state-of-the-Art'], ['non-', 'Euclidean', 'non-Euclidean'],
+  ['k-', 'means', 'k-means'], ['n-', 'gram', 'n-gram'], ['F-', 'measure', 'F-measure'],
+  ['TRANS-', 'FORMERS', 'TRANS-FORMERS'], ['他说“', 'Attention”', '他说“Attention”'],
+  ['中文', '”—实验', '中文”—实验'], ['“𠀀', '𠀁”', '“𠀀𠀁”'],
+  ['算法（', 'Transformer', '算法（Transformer'], ['Transformer', '），见下文', 'Transformer），见下文'],
+])('joins "%s" to "%s" as "%s"', (first, second, expected) => {
+  expect(text(column([first, second]))).toBe(expected);
+});
+
+it('drops a running header repeated on adjacent cached pages and keeps mid-page numeric content', () => {
+  const first = column(['See equation', '(1)', '42', 'x'], { top: 0.81 });
+  const second = [
+    ...column(['Preprint · 2'], { page: 2, top: 0.03 }),
+    ...column(['below.'], { page: 2, top: 0.1 }),
+  ];
+  const layouts = new Map<number, PageTextLayout>([
+    [1, { paragraphs: [], visualLines: [...column(['Preprint · 1'], { top: 0.03 }), ...first].map(visual) }],
+    [2, { paragraphs: [], visualLines: second.map(visual) }],
+  ]);
+  function visual(line: CopyLine) {
+    return {
+      text: line.text, rect: { x: line.left, y: line.top, width: 0.4, height: line.height },
+      noise: /^(?:\(1\)|42|x)$/.test(line.text), mathLike: false, baseline: line.top + line.height, fontHeight: line.height,
+    };
+  }
+  const annotated = annotateCopyLines([...first, ...second], (page) => layouts.get(page));
+  expect(annotated.find(({ page, top }) => page === 2 && top === 0.03)?.noise).toBe(true);
+  expect(text(annotated)).toBe('See equation (1) 42 x below.');
+  first[1].noise = first[2].noise = first[3].noise = true;
+  expect(text([...first, ...second])).toContain('(1) 42 x');
+});
+
+it('resets indentation after following text into the right column and separates a centered title', () => {
+  const lines = [
+    ...column(['The claim is'], { top: 0.85 }),
+    ...column(['proved below.', 'Here the proof continues.', 'And ends.'], { top: 0.1, left: 0.54, paragraphs: [0, 0, 0] }),
+    ...column(['An indented paragraph'], { top: 0.1 + 3 * PITCH, left: 0.57 }),
+  ];
+  expect(text(lines)).toBe('The claim is proved below. Here the proof continues. And ends.\n\nAn indented paragraph');
+  expect(text([
+    ...column(['Centered Title'], { top: 0.2, left: 0.4, height: 0.019, paragraphs: [0] }),
+    ...column(['The body starts here.', 'Continuing on the next line.'], { top: 0.25, paragraphs: [1, 1] }),
+  ])).toBe('Centered Title\n\nThe body starts here. Continuing on the next line.');
+  expect(text([...column(['Unplaced'], { height: 0 }), ...column(['text'])])).toBe('Unplaced text');
+});
+
+it.each([
+  ['Smith, John A.', 'en', 'Smith, John A.'],
+  ['Smith, John and Doe, Jane', 'en', 'Smith, John and Doe, Jane'],
+  ['Smith, John, and Doe, Jane', 'en', 'Smith, John and Doe, Jane'],
+  ['张三, 李四, 王五', 'zh-CN', '张三 等'],
+  ['Vaswani, Shazeer, Parmar', 'en', 'Vaswani et al.'],
+  ['Vaswani, Shazeer & Parmar', 'en', 'Vaswani et al.'],
+  ['JOHN SMITH AND JANE DOE', 'en', 'JOHN SMITH and JANE DOE'],
+  ['John Smith, Jane Doe', 'en', 'John Smith and Jane Doe'],
+  ['John Smith, Jane Doe, and Bob Lee', 'en', 'John Smith et al.'],
+  ['John Smith, Jane Doe & Bob Lee', 'en', 'John Smith et al.'],
+])('formats the author credit for %s', (author, locale, expected) => {
+  expect(shortAuthor(author, locale)).toBe(expected);
+});
+
+it('escapes Markdown title markup and collapses line breaks in titles and export labels', () => {
+  expect(formatQuote('Text.', { title: '  A_*\n\n Study  ', page: '2' }, 'markdown', 'en'))
+    .toBe('> Text.\n>\n> — *A\\_\\* Study*, p. 2');
+  expect(exportAnnotationsMarkdown('One\n\nTwo', [])).toContain('# Notes for One Two');
 });

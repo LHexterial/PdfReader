@@ -3,6 +3,7 @@ import type { LocalizedMessage } from '../i18n';
 import type { IndexedMatch } from '../core/pdf/search';
 import type { PageGeometry } from '../core/pdf/document';
 import { clampZoomStepPercent, DEFAULT_ZOOM_STEP_PERCENT } from '../core/pdf/zoom';
+import { storedInferredOutline } from '../core/pdf/inferOutline';
 import { isReadingAnchor } from '../core/reading/anchor';
 import type {
   FitMode, NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences, ResolvedAmbience, Rotation, ViewMode,
@@ -494,6 +495,12 @@ function updateSearch(state: ReaderState, patch: Partial<SearchState>): ReaderSt
   return { ...updated, tabs };
 }
 
+function refreshInferredOutline(runtime: OpenDocument, enabled: boolean): OpenDocument {
+  if (runtime.outline.some(({ source }) => source !== 'inferred')) return runtime;
+  const outline = enabled ? storedInferredOutline(runtime.docMeta.inferredOutline) ?? [] : [];
+  return !outline.length && !runtime.outline.length ? runtime : { ...runtime, outline };
+}
+
 export function readerReducer(state: ReaderState, action: Action & { snapshots?: ViewportSnapshot[] }): ReaderState {
   const beforeSnapshots = state;
   for (const { windowId, tabId, viewport } of action.snapshots ?? []) {
@@ -518,15 +525,23 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
       preferences.leftSidebarWidth = clampSidebarWidth('left', preferences.leftSidebarWidth);
       preferences.rightInspectorWidth = clampSidebarWidth('right', preferences.rightInspectorWidth);
       preferences.zoomStepPercent = clampZoomStepPercent(preferences.zoomStepPercent);
+      const infer = resolveAmbience(preferences).paper.inferOutline;
+      const outlinePreferenceChanged = infer !== resolveAmbience(state.preferences).paper.inferOutline;
+      const tabs = outlinePreferenceChanged ? state.tabs.map((tab) => {
+        if (!tab.runtime) return tab;
+        const runtime = refreshInferredOutline(tab.runtime, infer);
+        return runtime === tab.runtime ? tab : { ...tab, runtime };
+      }) : state.tabs;
       const nextState = {
         ...state,
-        preferences,
+        preferences, tabs,
         viewDefaults: windowPreferences({ ...state.preferences, ...state.viewDefaults, ...patch }),
         preferencesReady: action.type === 'hydrate' || state.preferencesReady,
         ...(action.type === 'preferences' && patch.rightInspectorOpen === false ? { inspectorOverlay: false } : {}),
       };
       if (action.type === 'hydrate' && action.preserveTabView) return mirrorActiveWindow(nextState);
-      return updateWindow(nextState, state.activeWindowId, (leaf) => applyWindowPreferences(leaf, windowPreferences(preferences)));
+      return updateWindow(outlinePreferenceChanged ? mirrorActiveWindow(nextState) : nextState,
+        state.activeWindowId, (leaf) => applyWindowPreferences(leaf, windowPreferences(preferences)));
     }
     case 'opening':
       return { ...state, loading: action.name, error: null };
@@ -657,7 +672,8 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
       };
     }
     case 'outline': {
-      const tabs = state.tabs.map((tab) => tab.runtime?.instance === action.instance
+      if (action.outline.length && !resolveAmbience(state.preferences).paper.inferOutline) return state;
+      const tabs = state.tabs.map((tab) => tab.runtime?.instance === action.instance && (!action.outline.length || !tab.runtime.docMeta.inferredOutline?.hidden)
         ? { ...tab, runtime: { ...tab.runtime, outline: action.outline } } : tab);
       return mirrorActiveWindow({ ...state, tabs });
     }
@@ -666,7 +682,12 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
         if (tab.documentId !== action.id) return tab;
         const docMeta = { ...tab.docMeta, ...action.patch };
         // Patch the displayed copy rather than replacing it: it may hold back synced fields while the page is shown.
-        return { ...tab, docMeta, runtime: tab.runtime ? { ...tab.runtime, docMeta: { ...tab.runtime.docMeta, ...action.patch } } : null };
+        const runtime = tab.runtime && { ...tab.runtime, docMeta: { ...tab.runtime.docMeta, ...action.patch } };
+        return {
+          ...tab, docMeta,
+          runtime: runtime && Object.hasOwn(action.patch, 'inferredOutline')
+            ? refreshInferredOutline(runtime, resolveAmbience(state.preferences).paper.inferOutline) : runtime,
+        };
       });
       return mirrorActiveWindow({ ...state, tabs });
     }
@@ -682,10 +703,10 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
           ...tab,
           docMeta,
           currentPage: displayed || tab.viewport ? tab.currentPage : docMeta.lastPage,
-          runtime: runtime ? {
+          runtime: runtime ? refreshInferredOutline({
             ...runtime,
             docMeta: displayed ? { ...docMeta, pdfAnnotationsSuppressed: runtime.docMeta.pdfAnnotationsSuppressed } : docMeta,
-          } : null,
+          }, resolveAmbience(state.preferences).paper.inferOutline) : null,
         };
       });
       return mirrorActiveWindow({ ...state, tabs });

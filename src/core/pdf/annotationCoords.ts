@@ -1,22 +1,11 @@
 import type { NormalizedRect } from '../../types';
-import { normalizeRotation } from './zoom';
+export { denormalizeRect } from './zoom';
 
 export interface PdfBox {
   x: number;
   y: number;
   width: number;
   height: number;
-}
-
-/** Map canonical, top-left page coordinates to fractions of the displayed page. */
-export function denormalizeRect(rect: NormalizedRect, rotation: number): NormalizedRect {
-  const { x, y, width, height } = rect;
-  switch (normalizeRotation(rotation)) {
-    case 90: return { x: 1 - (y + height), y: x, width: height, height: width };
-    case 180: return { x: 1 - (x + width), y: 1 - (y + height), width, height };
-    case 270: return { x: y, y: 1 - (x + width), width: height, height: width };
-    default: return { ...rect };
-  }
 }
 
 /**

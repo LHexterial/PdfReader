@@ -5,7 +5,7 @@ import { cleanCopiedText, linesFromText } from '../text/cleanCopy';
 export type MarkdownExportPreset = 'standard' | 'obsidian' | 'outline';
 
 const lines = (text: string) => text.split(/\r\n?|\n/);
-const inline = (text: string) => lines(text).join(' ').replace(/[\\`*_{}\[\]<>#!|~]/g, '\\$&');
+const inline = (text: string) => lines(text).filter(Boolean).join(' ').replace(/[\\`*_{}\[\]<>#!|~]/g, '\\$&');
 const quote = (text: string) => lines(text).map((line) => line ? `> ${inline(line)}` : '>').join('\n');
 const finish = (sections: string[]) => sections.join('\n\n') + '\n';
 /** The excerpt as clean copy would paste it, so exported notes and copied text read the same. */

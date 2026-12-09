@@ -4,9 +4,10 @@ import { annotationColorOptions } from '../../core/pdf/annotationStyles';
 import { wordQuery } from '../../core/text/cleanPdfText';
 import { cleanCopiedText, linesFromText } from '../../core/text/cleanCopy';
 import { formatQuote, loadQuoteSource } from '../../core/text/quote';
+import { useTransientState } from '../../utils/useTransientState';
 import { copyToClipboard } from '../../utils/clipboard';
 import { annotationColorLabel, formatLocalizedMessage, useI18n } from '../../i18n';
-import type { LocalizedMessage } from '../../i18n';
+import type { MessageKey } from '../../i18n';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
 import { useAnnotationEditor } from '../../store/useAnnotationEditor';
 import { useTranslationActions } from '../../store/useTranslationStore';
@@ -61,7 +62,7 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
   const [busy, setBusy] = useState(false);
   const [wordBusy, setWordBusy] = useState(false);
   const saving = useRef(false);
-  const [feedback, setFeedback] = useState<LocalizedMessage>();
+  const [feedback, setFeedback] = useTransientState<MessageKey>();
   const word = wordQuery(selection.cleanedText);
   const saved = selection.isSingleWord && vocab.isSaved(word);
   const canAnnotate = ready && selection.normalizedRects.length > 0 && !busy;
@@ -79,7 +80,7 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
     saving.current = false;
     setBusy(false);
     if (!note) {
-      setFeedback({ key: 'annot.createError' });
+      setFeedback('annot.createError');
       return;
     }
     if (annotations.getSnapshot().documentId !== documentMeta.id) return;
@@ -112,8 +113,11 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
   async function copy(text: string, confirm: () => void) {
     setFeedback(undefined);
     if (await copyToClipboard(text)) {
-      if (mounted.current) confirm();
-    } else if (mounted.current) setFeedback({ key: 'app.clipboardUnavailable' });
+      if (mounted.current) {
+        confirm();
+        setFeedback('app.copied', true);
+      }
+    } else if (mounted.current) setFeedback('app.clipboardUnavailable');
   }
 
   async function copyQuote() {
@@ -125,7 +129,7 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
     await copy(formatQuote(text, source, quoteFormat, locale), confirmQuote);
   }
 
-  const status = feedback ?? vocabError;
+  const status = feedback ? t(feedback) : vocabError && formatLocalizedMessage(t, vocabError);
   return <div className="selection-note-tools" role="group" aria-label={t('annot.selectionGroup')}>
     <div className="selection-colors">
       {annotationColorOptions.map((color) => <ColorDot key={color} color={color}
@@ -150,8 +154,9 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
     <IconButton label={t('annot.copyOriginal')} onClick={() => void copy(selection.text, confirmOriginal)}>
       <CopyStateIcon copied={originalCopied} icon={<ClipboardType />} />
     </IconButton>
-    {status && <span className="selection-note-feedback translation-feedback" role="status">
-      {formatLocalizedMessage(t, status)}
-    </span>}
+    <span className={status && feedback !== 'app.copied'
+      ? 'selection-note-feedback translation-feedback' : 'visually-hidden'} role="status">
+      {status}
+    </span>
   </div>;
 }

@@ -856,7 +856,7 @@ button.wordmark:is(:hover, [aria-pressed="true"]) { background: var(--hover); }
 }
 .outline-hint .text-button { flex-shrink: 0; font-size: 12px; }
 .outline-scan { color: var(--muted); font-size: 12px; }
-.outline-row[data-editable] .icon-button:not([aria-expanded]) { opacity: 0; transition: opacity var(--dur-2) var(--ease-standard); }
+.outline-row[data-editable] .icon-button:not([aria-expanded]) { opacity: 0; transition: opacity var(--dur-2) var(--ease-standard), scale var(--dur-1) var(--ease-spring); }
 .outline-row[data-editable]:hover .icon-button, .outline-row[data-editable]:focus-within .icon-button { opacity: 1; }
 @media (hover: none) { .outline-row[data-editable] .icon-button:not([aria-expanded]) { opacity: .72; } }
 .outline-no-matches.panel-copy { padding: 12px; }
@@ -1269,7 +1269,7 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
   background: var(--raised);
   box-shadow: var(--float-shadow);
 }
-.password-dialog::backdrop { background: #13122165; backdrop-filter: blur(3px); }
+.password-dialog::backdrop { background: var(--scrim-dialog); backdrop-filter: blur(3px); }
 .password-dialog h2 { margin-top: 8px; font-family: var(--serif); font-weight: 570; font-size: 27px; line-height: 1.2; }
 .password-dialog p { margin: 3px 0 12px; color: var(--muted); overflow-wrap: anywhere; }
 .password-dialog label { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 650; }
@@ -1393,7 +1393,8 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
 
 @media (prefers-reduced-motion: reduce) {
   /* The reader can opt back into motion from the ambience menu ("Full"). */
-  html:not([data-motion="full"]) *, html:not([data-motion="full"]) *::before, html:not([data-motion="full"]) *::after {
+  html:not([data-motion="full"]) *, html:not([data-motion="full"]) *::before, html:not([data-motion="full"]) *::after,
+  html:not([data-motion="full"]) *::backdrop {
     animation: none !important;
     transition: none !important;
   }
@@ -1668,16 +1669,18 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
 /* Phase 15 · exit animations. src/utils/presence.tsx keeps a closing overlay mounted and inert until these end. */
 .presence { display: contents; }
 .presence[data-presence="closing"] > :not(dialog),
-.history-toast-host[data-presence="closing"] {
+.history-toast-host[data-visible="true"][data-presence="closing"] {
   animation: presence-exit calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) both;
   pointer-events: none;
 }
 /* Bottom sheets slide back down, and the larger reading cards take a little longer. */
 .presence[data-presence="closing"] > :is(.selection-popover, .annotation-popover)[data-sheet="true"] {
+  transition: none;
   animation-name: presence-exit-down;
   animation-duration: calc(var(--dur-3) * var(--exit-factor));
 }
 .presence[data-presence="closing"] > :is(.session-end-card, .eye-rest-card) {
+  animation-name: presence-fade;
   animation-duration: calc(var(--dur-3) * var(--exit-factor));
 }
 @keyframes presence-exit { to { opacity: 0; scale: .98; } }
@@ -1707,5 +1710,5 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
 .page-skeleton i[data-heading] { background: var(--skeleton-heading); }
 .presence[data-presence="closing"] > .page-skeleton { animation: presence-fade var(--dur-2) var(--ease-standard) both; }
 @keyframes presence-fade { to { opacity: 0; } }
-.pdf-canvas-stage > .pdf-canvas { transition: opacity var(--dur-2) var(--ease-standard); }
-.pdf-canvas-stage:not([data-painted]) > .pdf-canvas { opacity: 0; }
+.pdf-canvas-stage > :is(.pdf-canvas, .pdf-figure-colors) { transition: opacity var(--dur-2) var(--ease-standard); }
+.pdf-canvas-stage:not([data-painted]) > :is(.pdf-canvas, .pdf-figure-colors) { opacity: 0; }

@@ -15,6 +15,7 @@ export const STAGE_INSET_COMPACT = 8;
 export interface Dimensions {
   width: number;
   height: number;
+  rotation?: number;
 }
 
 export function clampScale(scale: number): number {
@@ -36,6 +37,17 @@ export function normalizeRotation(rotation: number): number {
   return ((rotation % 360) + 360) % 360;
 }
 
+/** Map canonical, top-left page coordinates to fractions of the displayed page. */
+export function denormalizeRect(rect: NormalizedRect, rotation: number): NormalizedRect {
+  const { x, y, width, height } = rect;
+  switch (normalizeRotation(rotation)) {
+    case 90: return { x: 1 - (y + height), y: x, width: height, height: width };
+    case 180: return { x: 1 - (x + width), y: 1 - (y + height), width, height };
+    case 270: return { x: y, y: 1 - (x + width), width: height, height: width };
+    default: return { ...rect };
+  }
+}
+
 export function rotateDimensions(size: Dimensions, rotation: number): Dimensions {
   return normalizeRotation(rotation) % 180 === 90
     ? { width: size.height, height: size.width }
@@ -46,9 +58,13 @@ export function pageRowLength(start: number, pageCount: number, viewMode: ViewMo
   return viewMode === 'double' && start + 1 < pageCount && !(coverPage && start === 0) ? 2 : 1;
 }
 
-/** A page's size reduced to its content box, when there is one. */
-function trimmed(page: Dimensions, box?: NormalizedRect): Dimensions {
-  return box ? { width: page.width * box.width, height: page.height * box.height } : page;
+/** Page dimensions already incorporate its inherent rotation. The box is in canonical coordinates. */
+function trimmed(page: Dimensions, rotation: number, box: NormalizedRect | undefined, outer?: 'left' | 'right'): Dimensions {
+  const size = rotateDimensions(page, rotation);
+  if (!box) return size;
+  const { x, width, height } = denormalizeRect(box, (page.rotation ?? 0) + rotation);
+  const widthFraction = outer === 'left' ? 1 - x : outer === 'right' ? x + width : width;
+  return { width: size.width * widthFraction, height: size.height * height };
 }
 
 export function fitScale(
@@ -66,9 +82,9 @@ export function fitScale(
   let scale = MAX_SCALE;
   for (let i = 0; i < pages.length;) {
     const rowLength = pageRowLength(i, pages.length, viewMode, coverPage);
-    const first = rotateDimensions(trimmed(pages[i], contentBox), rotation);
+    const first = trimmed(pages[i], rotation, contentBox, rowLength === 2 ? 'left' : undefined);
     const second = rowLength === 2
-      ? rotateDimensions(trimmed(pages[i + 1], contentBox), rotation)
+      ? trimmed(pages[i + 1], rotation, contentBox, 'right')
       : null;
     const width = first.width + (second?.width ?? 0);
     scale = Math.min(scale, (available.width - (second ? gap : 0)) / width);

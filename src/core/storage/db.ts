@@ -8,6 +8,7 @@ import type {
 import type { StorageAdapter } from '../../platform/storage';
 import { annotationColors, annotationLabels } from '../pdf/annotationStyles';
 import { normalizeVocabWord } from '../text/normalizeVocabWord';
+import { mergeInferredOutlines } from './syncMerge';
 import { pruneTombstones } from './tombstones';
 import { anchorsClose, isReadingAnchor } from '../reading/anchor';
 import { isReadingPace } from '../reading/pace';
@@ -254,39 +255,56 @@ export function sanitizeDocumentMeta(meta: PdfDocumentMeta): PdfDocumentMeta {
     const { lastAnchor: _invalid, ...rest } = clean;
     clean = rest;
   }
-  if (clean.inferredOutline !== undefined && !isInferredOutline(clean.inferredOutline)) {
+  if (clean.inferredOutline !== undefined && !isInferredOutline(clean.inferredOutline, clean.numPages)) {
     const { inferredOutline: _invalid, ...rest } = clean;
     clean = rest;
   }
   return clean;
 }
 
-function isOutlineItems(value: unknown, depth = 0): value is OutlineItem[] {
-  return Array.isArray(value) && depth < 8 && value.every((item: Partial<OutlineItem>) => Boolean(item)
-    && typeof item.id === 'string' && typeof item.title === 'string'
-    && (item.pageNumber === null || Number.isInteger(item.pageNumber))
-    && (item.top === undefined || Number.isFinite(item.top)) && isOutlineItems(item.items, depth + 1));
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+function isOutlineItems(value: unknown, numPages: number, depth = 0): value is OutlineItem[] {
+  return Array.isArray(value) && depth < 8 && value.every((item: unknown) => isRecord(item)
+    && typeof item.id === 'string' && typeof item.title === 'string' && item.source === 'inferred'
+    && typeof item.pageNumber === 'number' && Number.isInteger(item.pageNumber) && item.pageNumber >= 1 && item.pageNumber <= numPages
+    && (item.top === undefined || (typeof item.top === 'number' && item.top >= 0 && item.top <= 1))
+    && isOutlineItems(item.items, numPages, depth + 1));
+}
+
+const isEditTime = (time: unknown) => typeof time === 'number' && Number.isFinite(time) && time >= 0;
+
+function isOutlineEdits(value: unknown) {
+  if (!isRecord(value)) return false;
+  const { removed, renamed, renamedAt } = value;
+  return (removed === undefined || (Array.isArray(removed) && removed.every((id) => typeof id === 'string')))
+    && (renamed === undefined || (isRecord(renamed) && Object.values(renamed).every((title) => typeof title === 'string')))
+    && (renamedAt === undefined || (isRecord(renamedAt) && isRecord(renamed)
+      && Object.entries(renamedAt).every(([id, time]) => Object.hasOwn(renamed, id) && isEditTime(time))));
 }
 
 /** Phase 15 · an inferred outline as stored with a document; anything else is dropped. */
-export function isInferredOutline(value: unknown): value is InferredOutline {
-  if (!value || typeof value !== 'object') return false;
-  const record = value as Partial<InferredOutline>;
-  const edits = record.edits;
-  return Number.isInteger(record.algorithm) && isOutlineItems(record.items)
-    && (record.hidden === undefined || typeof record.hidden === 'boolean')
-    && (edits === undefined || (typeof edits === 'object' && edits !== null
-      && (edits.removed === undefined || (Array.isArray(edits.removed) && edits.removed.every((id) => typeof id === 'string')))
-      && (edits.renamed === undefined || (typeof edits.renamed === 'object' && edits.renamed !== null
-        && Object.values(edits.renamed).every((title) => typeof title === 'string')))));
+export function isInferredOutline(value: unknown, numPages = Infinity): value is InferredOutline {
+  if (!isRecord(value)) return false;
+  const { algorithm, items, hidden, hiddenAt, edits } = value;
+  return typeof algorithm === 'number' && Number.isInteger(algorithm) && algorithm >= 0 && isOutlineItems(items, numPages)
+    && (hidden === undefined || typeof hidden === 'boolean')
+    && (hiddenAt === undefined || (typeof hidden === 'boolean' && isEditTime(hiddenAt)))
+    && (edits === undefined || isOutlineEdits(edits));
 }
 
 function sanitizeStoredPreferences(raw: ReaderPreferences | undefined): ReaderPreferences | undefined {
-  if (!raw || raw.ambience === undefined) return raw;
-  const ambience = sanitizeAmbience(raw.ambience);
-  if (ambience) return { ...raw, ambience };
-  const { ambience: _invalid, ...rest } = raw;
-  return rest;
+  if (!raw) return;
+  const { ambience, keepFigureColors, trimMargins, ...rest } = raw;
+  const cleanAmbience = sanitizeAmbience(ambience);
+  return {
+    ...rest,
+    ...(cleanAmbience ? { ambience: cleanAmbience } : {}),
+    ...(keepFigureColors === 'off' || keepFigureColors === 'images' || keepFigureColors === 'images-and-charts' ? { keepFigureColors } : {}),
+    ...(typeof trimMargins === 'boolean' ? { trimMargins } : {}),
+  };
 }
 
 async function enforceBlobBudget(
@@ -360,14 +378,17 @@ export const readerStorage: StorageAdapter = {
         } else if (writeBlob) {
           await blobs.delete(clean.id);
         }
-        const existing = options?.preserveNativeAnnotationMetadata ? await documents.get(clean.id) : undefined;
-        await documents.put(existing ? {
+        const stored = await documents.get(clean.id);
+        const existing = stored && sanitizeDocumentMeta(stored);
+        const inferredOutline = existing?.inferredOutline ?? clean.inferredOutline;
+        await documents.put({
           ...clean,
-          importedPdfAnnotIds: existing.importedPdfAnnotIds,
-          pdfAnnotationsSuppressed: existing.pdfAnnotationsSuppressed,
-          ...(clean.inferredOutline ?? existing.inferredOutline
-            ? { inferredOutline: clean.inferredOutline ?? existing.inferredOutline } : {}),
-        } : clean);
+          ...(existing && options?.preserveNativeAnnotationMetadata ? {
+            importedPdfAnnotIds: existing.importedPdfAnnotIds,
+            pdfAnnotationsSuppressed: existing.pdfAnnotationsSuppressed,
+          } : {}),
+          ...(inferredOutline ? { inferredOutline } : {}),
+        });
       };
       const [operation, completion] = await Promise.allSettled([write().catch((error: unknown) => {
         try { tx.abort(); } catch { /* A failed request may have already aborted the transaction. */ }
@@ -417,18 +438,21 @@ export const readerStorage: StorageAdapter = {
   async updateDocumentMeta(id, patch) {
     const db = await getDatabase();
     const tx = db.transaction('documents', 'readwrite');
-    const existing = await tx.store.get(id);
-    if (!existing) {
+    const stored = await tx.store.get(id);
+    if (!stored) {
       await tx.done;
       return undefined;
     }
-    const updated: PdfDocumentMeta = {
+    const existing = sanitizeDocumentMeta(stored);
+    const { inferredOutline, ...fields } = patch;
+    const updated = sanitizeDocumentMeta({
       ...existing,
-      ...patch,
+      ...fields,
+      ...(isInferredOutline(inferredOutline, existing.numPages) ? { inferredOutline } : {}),
       importedPdfAnnotIds: patch.importedPdfAnnotIds !== undefined
         ? mergeImportedIds(existing.importedPdfAnnotIds, patch.importedPdfAnnotIds)
         : existing.importedPdfAnnotIds,
-    };
+    });
     await Promise.all([tx.store.put(updated), tx.done]);
     return updated;
   },
@@ -454,7 +478,8 @@ export const readerStorage: StorageAdapter = {
         pdfAnnotationsSuppressed: Boolean(existing.pdfAnnotationsSuppressed || incoming.pdfAnnotationsSuppressed) || undefined,
       };
       // A device that has not detected the outline yet keeps the other one's result and edits.
-      const inferredOutline = newer.inferredOutline ?? (newer === incoming ? existing : incoming).inferredOutline;
+      const inferredOutline = mergeInferredOutlines(existing.inferredOutline, incoming.inferredOutline,
+        existing.lastOpenedAt, incoming.lastOpenedAt);
       if (inferredOutline) merged.inferredOutline = inferredOutline;
       await tx.store.put(merged);
       count++;

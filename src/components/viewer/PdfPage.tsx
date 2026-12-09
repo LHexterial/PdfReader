@@ -185,8 +185,16 @@ const RenderedPage = memo(function RenderedPage({
   }), [docInstance, number, scaleKey, rotation, dpr, suppressMarkupAnnotations]);
   const [failed, setFailed] = useState(false);
   // Phase 15: false until the first pixels of this page reach a canvas (a render, a cached or a fallback bitmap).
-  const [painted, setPainted] = useState(false);
-  const paintedRef = useRef(false);
+  const hasCachedPaint = () => pageRenderCache.hasBitmap(key)
+    || (supportsBitmapCache() && pageRenderCache.hasFallbackBitmap(key));
+  const identity = `${docInstance}:${number}:${rotation}`;
+  const [paint, setPaint] = useState(() => ({ identity, painted: hasCachedPaint() }));
+  let painted = paint.painted;
+  if (paint.identity !== identity) {
+    painted = hasCachedPaint();
+    setPaint({ identity, painted });
+  }
+  const paintedRef = useRef(painted);
   // Phase 15: tells the figure color layer that the page canvas has new pixels, without rendering this component.
   const paintSignal = useMemo(() => new EventTarget(), []);
   const currentCanvas = useCallback(() => canvases.current?.front, []);
@@ -194,7 +202,7 @@ const RenderedPage = memo(function RenderedPage({
     paintSignal.dispatchEvent(new Event(PAINT_EVENT));
     if (paintedRef.current) return;
     paintedRef.current = true;
-    setPainted(true);
+    setPaint({ identity, painted: true });
   };
   useLayoutEffect(() => {
     const stage = stageRef.current!;
@@ -336,6 +344,10 @@ const RenderedPage = memo(function RenderedPage({
       }
     }
     prepareRender();
+    if (!previous.drawnKey) {
+      paintedRef.current = false;
+      if (painted) setPaint({ identity, painted: false });
+    }
 
     return () => {
       live = false;
@@ -362,7 +374,6 @@ const RenderedPage = memo(function RenderedPage({
     clearCanvas(previous.front);
     clearCanvas(previous.back);
     paintedRef.current = false;
-    setPainted(false);
   }, [doc, docInstance, number, rotation]);
 
   return (
@@ -371,7 +382,7 @@ const RenderedPage = memo(function RenderedPage({
         {figureColors !== 'off' && <FigureColorLayer doc={doc} docInstance={docInstance} number={number}
           rotation={pageRotation} mode={figureColors} signal={paintSignal} source={currentCanvas} />}
       </div>
-      <Presence show={!painted && !failed}>
+      <Presence key={identity} show={!painted && !failed}>
         <PageSkeleton doc={doc} docInstance={docInstance} number={number} rotation={pageRotation} />
       </Presence>
       {failed && <div className="page-error" role="status">{t('error.pageRenderFailed', { page: number })}</div>}

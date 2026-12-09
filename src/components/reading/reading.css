@@ -132,7 +132,7 @@
 .auto-scroll-speed output { min-width: 7.5em; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .auto-scroll-control:not([data-expanded]) { padding: 3px; opacity: .78; }
 .auto-scroll-control:not([data-expanded]):hover { opacity: 1; }
-.app-shell:is([data-eye-rest], :has(.session-end-card)) .auto-scroll-control {
+.app-shell:is([data-eye-rest], :has(.presence:not([data-presence="closing"]) > .session-end-card)) .auto-scroll-control {
   opacity: 0;
   pointer-events: none;
 }

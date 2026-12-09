@@ -120,6 +120,8 @@ export interface OutlineItem {
 /** The reader's changes to an inferred outline, kept across re-detection. */
 export interface OutlineEdits {
   renamed?: Record<string, string>;
+  /** Per-heading edit times, independent of reading progress. */
+  renamedAt?: Record<string, number>;
   removed?: string[];
 }
 
@@ -131,6 +133,8 @@ export interface InferredOutline {
   edits?: OutlineEdits;
   /** The reader turned the inferred outline off for this document. */
   hidden?: boolean;
+  /** When the reader last changed visibility. Missing on legacy records. */
+  hiddenAt?: number;
 }
 
 export interface BookmarkRecord {

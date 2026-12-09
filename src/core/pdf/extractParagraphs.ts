@@ -218,17 +218,29 @@ function splitRow(row: Row, gutters: readonly Bounds[]): Line[] {
   let mathLike = looksMathLike(runs[0], 0);
   // Characters per font in the segment; the line takes the font that sets most of it.
   let fonts = new Map<string, number>();
+  let segmentStart = 0;
   const countFont = (run: TextRun) => {
     if (run.fontName) fonts.set(run.fontName, (fonts.get(run.fontName) ?? 0) + run.characters);
   };
   countFont(runs[0]);
-  const finish = () => {
+  const finish = (end: number) => {
     const { left, right, top, bottom } = box;
+    const segment = runs.slice(segmentStart, end);
+    const core = segment.filter((run) => !row.scripts.has(run));
+    let characters = 0;
+    let height = 0;
+    let baseline = 0;
+    for (const run of core.length ? core : segment) {
+      characters += run.characters;
+      height += run.height * run.characters;
+      baseline += run.baseline * run.characters;
+    }
     let fontName: string | undefined;
     for (const [name, count] of fonts) if (!fontName || count > fonts.get(fontName)!) fontName = name;
     lines.push({
       left, right, top, bottom, text: text.trim(), proseText: text.slice(0, tagOffset).trim(),
-      baseline: row.coreBaseline, height: row.coreHeight, noise: isNoise(text), mathLike, fontName,
+      baseline: characters ? baseline / characters : row.coreBaseline,
+      height: characters ? height / characters : row.coreHeight, noise: isNoise(text), mathLike, fontName,
     });
   };
   for (let index = 1; index < runs.length; index++) {
@@ -239,7 +251,8 @@ function splitRow(row: Row, gutters: readonly Bounds[]): Line[] {
     const crossesGutter = gutter && box.right <= gutter.left && next.left >= gutter.right;
     if (crossesGutter || gap > Math.max(previous.height, next.height, row.coreHeight)
       * (looksMathLike(previous, index - 1) || nextMath ? 5 : 3.5)) {
-      finish();
+      finish(index);
+      segmentStart = index;
       box = next;
       text = next.text;
       tagOffset = undefined;
@@ -258,7 +271,7 @@ function splitRow(row: Row, gutters: readonly Bounds[]): Line[] {
       countFont(next);
     }
   }
-  finish();
+  finish(runs.length);
   return lines;
 }
 

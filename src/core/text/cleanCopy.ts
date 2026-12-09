@@ -32,7 +32,12 @@ export interface CleanCopy {
 const LIGATURES: Record<string, string> = {
   '\ufb00': 'ff', '\ufb01': 'fi', '\ufb02': 'fl', '\ufb03': 'ffi', '\ufb04': 'ffl', '\ufb05': 'st', '\ufb06': 'st',
 };
-const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff00-\uffef]/u;
+const CJK = '[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}\u3000-\u303f\uff00-\uffef]';
+const CJK_END = new RegExp(CJK + '$', 'u');
+const CJK_START = new RegExp('^' + CJK, 'u');
+const CJK_PUNCTUATION = '[（）［］｛｝〈〉《》「」『』【】〔〕〖〗〘〙〚〛。，、；：？！％“”‘’—…]';
+const CJK_PUNCTUATION_END = new RegExp(CJK_PUNCTUATION + '$', 'u');
+const CJK_PUNCTUATION_START = new RegExp('^' + CJK_PUNCTUATION, 'u');
 const SENTENCE_END = /[.!?:;。！？：；]["'”’)\]]*$/;
 const MATH_SYMBOLS = /[=<>≤≥≈≠±×÷+−∗·∑∏∫∂∇√∞∈∉⊂⊆∪∩∀∃→←↔⇒⇔^_|]/gu;
 /** Lines this close to the page top or bottom are candidates for running heads and footers. */
@@ -40,7 +45,7 @@ const BAND = 0.08;
 
 function tidyLine(text: string) {
   return text.replace(/[\ufb00-\ufb06]/g, (ligature) => LIGATURES[ligature])
-    .replace(/[^\S\n]+/g, ' ').trim();
+    .replace(/[‐‑]/g, '-').replace(/[^\S\n]+/g, ' ').trim();
 }
 
 /** Display math without layout help: short, symbol-dense and with few running words. */
@@ -57,25 +62,31 @@ function isPageNumber(text: string) {
     || /^(?:page|p\.)\s*\d{1,4}(?:\s*(?:of|\/)\s*\d{1,4})?$/i.test(text);
 }
 
-function bandKey(text: string) {
+export function bandKey(text: string) {
   return text.toLowerCase().replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
+}
+
+/** Identifies the page band that can contain running furniture. */
+export function copyLineBand(top: number, height: number) {
+  return top < BAND ? 'top' : top + height > 1 - BAND ? 'bottom' : undefined;
 }
 
 /** Drops running heads, footers and page numbers, but only from a selection that crosses pages. */
 function dropPageFurniture(lines: CopyLine[]) {
   const pages = new Set(lines.map(({ page }) => page));
   if (pages.size < 2) return lines;
-  const inBand = (line: CopyLine) => line.top < BAND || line.top + line.height > 1 - BAND;
   const keyPages = new Map<string, Set<number>>();
   for (const line of lines) {
-    if (!inBand(line)) continue;
-    const key = bandKey(line.text);
+    const band = copyLineBand(line.top, line.height);
+    if (!band) continue;
+    const key = band + bandKey(line.text);
     if (!keyPages.has(key)) keyPages.set(key, new Set());
     keyPages.get(key)!.add(line.page);
   }
-  return lines.filter((line) => !line.noise && !(inBand(line) && (
-    isPageNumber(line.text) || (keyPages.get(bandKey(line.text))?.size ?? 0) > 1
-  )));
+  return lines.filter((line) => {
+    const band = copyLineBand(line.top, line.height);
+    return !band || !(line.noise || isPageNumber(line.text) || (keyPages.get(band + bandKey(line.text))?.size ?? 0) > 1);
+  });
 }
 
 function median(values: number[]) {
@@ -96,33 +107,41 @@ function linePitch(lines: CopyLine[]) {
   return median(gaps);
 }
 
-function startsParagraph(previous: CopyLine, line: CopyLine, blockLeft: number, pitch: number) {
+function crossesColumnOrPage(previous: CopyLine, line: CopyLine, blockLeft: number) {
+  const height = Math.max(line.height, previous.height);
+  return line.page !== previous.page || (line.left - blockLeft > 0.2 && line.top <= previous.top + height * 0.5)
+    || (Math.abs(line.left - blockLeft) > 0.2 && line.top < previous.top - height * 0.5);
+}
+
+function startsParagraph(previous: CopyLine, line: CopyLine, blockLeft: number, pitch: number, across: boolean) {
   if (line.breakBefore) return true;
   const ended = SENTENCE_END.test(previous.text);
-  const height = Math.max(line.height, previous.height);
-  const nextColumnOrPage = line.page !== previous.page || line.top < previous.top - height * 0.5
-    || Math.abs(line.left - blockLeft) > 0.2;
   // Text flowing into the next column or page usually carries on mid-sentence.
-  if (nextColumnOrPage) return ended;
+  if (across) return ended;
   if (line.paragraph !== undefined && previous.paragraph !== undefined) return line.paragraph !== previous.paragraph;
   const gap = line.top - previous.top;
   if (pitch > 0 && gap > pitch * 1.6) return true;
-  if (Math.abs(line.height - previous.height) > Math.min(line.height, previous.height) * 0.35) return true;
-  return ended && line.left - blockLeft > height * 0.8;
+  const smaller = Math.min(line.height, previous.height);
+  if (smaller > 0 && Math.abs(line.height - previous.height) > smaller * 0.35) return true;
+  return ended && line.left - blockLeft > Math.max(line.height, previous.height) * 0.8;
 }
 
 /** Joins the next line of a paragraph onto the text so far. */
 function joinLine(text: string, next: string) {
   if (!text) return next;
   if (text.endsWith('\u00ad')) return text.slice(0, -1) + next;
+  if (/\p{N}-$/u.test(text) && /^[\p{L}\p{N}]/u.test(next)
+    || /[\p{L}\p{N}]-$/u.test(text) && /^\p{N}/u.test(next)) return text + next;
   const hyphen = /(-?)(\p{L}+)-$/u.exec(text);
   const following = /^\p{L}+/u.exec(next);
-  if (hyphen && following && /\p{Ll}/u.test(following[0][0])) {
-    // A break inside a chain that already has hyphens ("state-of-the-" / "art") keeps its hyphen.
-    const keep = hyphen[1] === '-' || keepsLineEndHyphen(hyphen[2], following[0]);
+  if (hyphen && following) {
+    const [, chain, prefix] = hyphen;
+    const suffix = following[0];
+    const keep = chain || /^\p{L}$/u.test(prefix) || /^\p{Lu}\p{Ll}/u.test(suffix) || keepsLineEndHyphen(prefix, suffix);
     return text.slice(0, -1) + (keep ? '-' : '') + next;
   }
-  if (CJK.test(text.at(-1)!) && CJK.test(next[0])) return text + next;
+  if (CJK_PUNCTUATION_END.test(text) || CJK_PUNCTUATION_START.test(next)
+    || (CJK_END.test(text) && CJK_START.test(next))) return text + next;
   return text + ' ' + next;
 }
 
@@ -146,14 +165,15 @@ export function cleanCopiedText(input: readonly CopyLine[]): CleanCopy {
   for (const line of lines) {
     const math = line.math ?? looksLikeMath(line.text);
     const current = blocks.at(-1);
+    const across = Boolean(previous && crossesColumnOrPage(previous, line, blockLeft));
     if (current && previous && math && current.math && !line.breakBefore && line.page === previous.page) {
       current.text += '\n' + line.text;
-    } else if (!current || !previous || math || current.math || startsParagraph(previous, line, blockLeft, pitch)) {
+    } else if (!current || !previous || math || current.math || startsParagraph(previous, line, blockLeft, pitch, across)) {
       blocks.push({ text: line.text, math });
       blockLeft = line.left;
     } else {
       current.text = joinLine(current.text, line.text);
-      blockLeft = Math.min(blockLeft, line.left);
+      blockLeft = across ? line.left : Math.min(blockLeft, line.left);
     }
     previous = line;
   }

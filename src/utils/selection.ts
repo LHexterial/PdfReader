@@ -1,7 +1,8 @@
 import type { AnchorRect, NormalizedRect, SelectionPayload } from '../types';
 import { cleanPdfText, extractContextSentence, isSingleWord, wordQuery } from '../core/text/cleanPdfText';
 import { cleanCopiedText } from '../core/text/cleanCopy';
-import { collectCopyLines, textLayerPageHeight } from './copyLines';
+import type { PageTextLayout } from '../core/pdf/paragraphCache';
+import { annotateCopyLines, collectCopyLines, textLayerPageHeight } from './copyLines';
 
 const clamp = (value: number) => Math.max(0, Math.min(value, 1));
 
@@ -80,7 +81,7 @@ function anchorBounds(rects: DOMRect[]): AnchorRect {
   return { left, right, top, bottom, width: right - left, height: bottom - top };
 }
 
-export function readPdfSelection(selection = window.getSelection()): SelectionPayload | undefined {
+export function readPdfSelection(selection = window.getSelection(), layoutOf?: (page: number) => PageTextLayout | undefined): SelectionPayload | undefined {
   if (!selection?.rangeCount || selection.isCollapsed) return;
   const range = selection.getRangeAt(0);
   const layer = layerOf(range.startContainer);
@@ -112,7 +113,8 @@ export function readPdfSelection(selection = window.getSelection()): SelectionPa
   const viewport = layer.closest('.reader-scroll')?.getBoundingClientRect();
   const visible = viewport ? rects.filter((rect) => rect.right > viewport.left && rect.left < viewport.right
     && rect.bottom > viewport.top && rect.top < viewport.bottom) : rects;
-  const copyText = cleanCopiedText(collectCopyLines(range) ?? []).text;
+  const lines = collectCopyLines(range) ?? [];
+  const copyText = cleanCopiedText(layoutOf ? annotateCopyLines(lines, layoutOf) : lines).text;
   return {
     text, cleanedText, copyText: copyText || undefined,
     isSingleWord: isSingleWord(wordQuery(cleanedText)),

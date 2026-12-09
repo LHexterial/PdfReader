@@ -4,6 +4,8 @@ import {
   Bookmark, BookmarkPlus, Check, ChevronDown, ChevronRight, ChevronUp, ChevronsDownUp, ChevronsUpDown, FileText,
   Grid2X2, ListTree, Pencil, Search, Trash2, X,
 } from 'lucide-react';
+import { INFER_OUTLINE_ALGORITHM } from '../../core/pdf/inferOutline';
+import { resolveAmbience } from '../../store/readerState';
 import { groupMatches } from '../../core/pdf/search';
 import type { IndexedMatch } from '../../core/pdf/search';
 import { formatLocalizedMessage, useI18n } from '../../i18n';
@@ -21,9 +23,10 @@ export const LeftSidebar = memo(function LeftSidebar({ opened, hidden, resizeHan
   opened: OpenDocument; hidden?: boolean; resizeHandle?: ReactNode;
 }) {
   const { setLeftTab, goToPage, setPreferences, editInferredOutline } = useReaderActions();
-  const scan = useOutlineScanProgress();
-  const scanning = scan?.documentId === opened.docMeta.id ? scan : null;
-  const inferredHidden = Boolean(opened.docMeta.inferredOutline?.hidden);
+  const inferOutline = useReaderSelector(({ state }) => resolveAmbience(state.preferences).paper.inferOutline);
+  const inferredHidden = inferOutline && Boolean(opened.docMeta.inferredOutline?.hidden);
+  const inferred = opened.outline.some(({ source }) => source === 'inferred');
+  const detected = opened.docMeta.inferredOutline?.algorithm === INFER_OUTLINE_ALGORITHM && !inferredHidden;
   const leftTab = useReaderSelector(({ state }) => state.leftTab);
   const { t } = useI18n();
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
@@ -36,7 +39,7 @@ export const LeftSidebar = memo(function LeftSidebar({ opened, hidden, resizeHan
 
   function jumpToPage(page: number, top?: number) {
     // An inferred heading knows its line: land on it rather than at the top of the page.
-    goToPage(page, top === undefined ? undefined : { x: 0.08, y: top, width: 0.84, height: 0.02 });
+    goToPage(page, top === undefined ? undefined : { x: 0.08, y: top, width: 0.84, height: 0.02 }, top !== undefined);
     if (isNarrowReaderViewport()) setPreferences({ leftSidebarOpen: false });
   }
 
@@ -51,15 +54,15 @@ export const LeftSidebar = memo(function LeftSidebar({ opened, hidden, resizeHan
       </div>
       <div className="sidebar-content" role="tabpanel" id="navigation-panel"
         aria-labelledby={`navigation-tab-${leftTab}`} key={leftTab}>
+        {leftTab === 'outline' && !hidden && inferOutline && <OutlineScanStatus key={opened.docMeta.id}
+          documentId={opened.docMeta.id} inferred={inferred} detected={detected} />}
         {leftTab === 'outline' && (opened.outline.length > 0
           ? <OutlinePanel items={opened.outline} hidden={hidden} goToPage={jumpToPage}
-              collapsed={collapsed} setCollapsed={setCollapsed} scanning={scanning}
-              inferred={opened.outline.some(({ source }) => source === 'inferred')} />
+              collapsed={collapsed} setCollapsed={setCollapsed} editable={inferred && detected} />
           : <div className="panel-empty">
               <span className="panel-icon"><Bookmark /></span>
               <h3>{t('nav.noOutlineTitle')}</h3>
               <p>{t('nav.noOutlineBody')}</p>
-              {scanning && <p className="outline-scan" role="status">{t('nav.inferredScanning', { done: scanning.done, total: scanning.total })}</p>}
               {inferredHidden && <button type="button" className="text-button"
                 onClick={() => editInferredOutline({ hidden: false })}>{t('nav.inferredShow')}</button>}
               <button type="button" className="text-button" onClick={() => setLeftTab('thumbnails')}>{t('nav.browsePages')} <ChevronRight /></button>
@@ -72,6 +75,27 @@ export const LeftSidebar = memo(function LeftSidebar({ opened, hidden, resizeHan
     </aside>
   );
 });
+
+function OutlineScanStatus({ documentId, inferred, detected }: { documentId: string; inferred: boolean; detected: boolean }) {
+  const { t } = useI18n();
+  const { editInferredOutline } = useReaderActions();
+  const scan = useOutlineScanProgress();
+  const current = scan?.documentId === documentId ? scan : null;
+  const wasScanning = useRef(false);
+  useEffect(() => {
+    if (current) wasScanning.current = true;
+  }, [current]);
+  return <>
+    <span className="visually-hidden" role="status">
+      {current ? t('nav.inferredScanStarted') : detected && wasScanning.current ? t('nav.inferredScanComplete') : ''}
+    </span>
+    {(current || inferred) && <div className="outline-hint">
+      <span>{current ? t('nav.inferredScanning', { done: current.done, total: current.total }) : t('nav.inferredHint')}</span>
+      <button type="button" className="text-button" aria-label={t('nav.inferredHideAria')}
+        onClick={() => editInferredOutline({ hidden: true })}>{t('nav.inferredHide')}</button>
+    </div>}
+  </>;
+}
 
 function ThumbnailsPanel({ opened, goToPage }: { opened: OpenDocument; goToPage: (page: number) => void }) {
   const { currentPage, rotation } = useReaderSelector(({ state }) => ({
@@ -190,13 +214,12 @@ function filterOutline(items: OutlineItem[], query: string): OutlineItem[] {
   });
 }
 
-function OutlinePanel({ items, hidden: sidebarHidden, goToPage, collapsed, setCollapsed, inferred, scanning }: {
+function OutlinePanel({ items, hidden: sidebarHidden, goToPage, collapsed, setCollapsed, editable }: {
   items: OutlineItem[]; hidden?: boolean; goToPage: (page: number, top?: number) => void;
   collapsed: Set<string>; setCollapsed: Dispatch<SetStateAction<Set<string>>>;
-  inferred: boolean; scanning: { done: number; total: number } | null;
+  editable: boolean;
 }) {
   const { t } = useI18n();
-  const { editInferredOutline } = useReaderActions();
   const { currentPage, navigationSequence, hidden } = useReaderSelector(({ state }) => ({
     currentPage: state.currentPage, navigationSequence: state.navigation.sequence, hidden: sidebarHidden || state.deskOpen,
   }), shallowEqual);
@@ -264,15 +287,10 @@ function OutlinePanel({ items, hidden: sidebarHidden, goToPage, collapsed, setCo
         {allExpanded ? <ChevronsDownUp /> : <ChevronsUpDown />}
       </IconButton>}
     </div>
-    {inferred && <div className="outline-hint">
-      <span role="status">{scanning ? t('nav.inferredScanning', { done: scanning.done, total: scanning.total }) : t('nav.inferredHint')}</span>
-      <button type="button" className="text-button" aria-label={t('nav.inferredHideAria')}
-        onClick={() => editInferredOutline({ hidden: true })}>{t('nav.inferredHide')}</button>
-    </div>}
     <div ref={tree} className="outline-panel">
       {visibleItems.length > 0 ? <OutlineTree items={visibleItems} currentId={active?.item.id}
         ancestors={active?.ancestors} goToPage={goToPage} collapsed={collapsed} toggle={toggle} filtering={Boolean(query)}
-        editable={inferred && !scanning} />
+        editable={editable} />
         : <p className="panel-copy outline-no-matches" role="status">{t('nav.noOutlineMatches')}</p>}
     </div>
   </>;
@@ -308,9 +326,13 @@ function OutlineTree({ items, currentId, ancestors, goToPage, collapsed, toggle,
             : <FileText className="outline-leaf" aria-hidden="true" />}
           {editingId === item.id
             ? <form className="bookmark-edit-form" onSubmit={(event) => { event.preventDefault(); commit(item); }}>
-                <input type="text" value={draft} aria-label={t('nav.inferredRename')} autoFocus
+                <input type="text" value={draft} aria-label={t('nav.inferredRename', { title: item.title })} autoFocus
                   onChange={(event) => setDraft(event.target.value)} onBlur={() => commit(item)}
-                  onKeyDown={(event) => { if (event.key === 'Escape') setEditingId(null); }} />
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+                    event.preventDefault();
+                    setEditingId(null);
+                  }} />
                 <IconButton label={t('app.save')} type="submit"><Check /></IconButton>
               </form>
             : item.pageNumber === null
@@ -320,11 +342,11 @@ function OutlineTree({ items, currentId, ancestors, goToPage, collapsed, toggle,
                 <span className="outline-label">{item.title}</span><span className="outline-page">{item.pageNumber}</span>
               </button>}
           {editable && editingId !== item.id && <>
-            <IconButton label={t('nav.inferredRename')} onClick={() => {
+            <IconButton label={t('nav.inferredRename', { title: item.title })} onClick={() => {
               setEditingId(item.id);
               setDraft(item.title);
             }}><Pencil /></IconButton>
-            <IconButton label={t('nav.inferredRemove')} onClick={() => editInferredOutline({ remove: item.id })}><Trash2 /></IconButton>
+            <IconButton label={t('nav.inferredRemove', { title: item.title })} onClick={() => editInferredOutline({ remove: item.id })}><Trash2 /></IconButton>
           </>}
         </div>
         {hasChildren && expanded && <OutlineTree items={item.items} currentId={currentId} ancestors={ancestors}

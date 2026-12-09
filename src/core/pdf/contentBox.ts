@@ -31,11 +31,11 @@ interface Edges {
 export function pageContentEdges({ layout, drawings }: ContentSample): Edges | undefined {
   const rects: NormalizedRect[] = [];
   for (const line of layout?.visualLines ?? []) {
-    if (line.noise || line.rect.y < BAND || line.rect.y + line.rect.height > 1 - BAND) continue;
+    if (line.noise || line.rect.y + line.rect.height <= BAND || line.rect.y >= 1 - BAND) continue;
     rects.push(line.rect);
   }
   for (const rect of [...(drawings?.images ?? []), ...(drawings?.shapes ?? []).map(({ rect }) => rect)]) {
-    if (rect.width * rect.height >= 0.8 || rect.y < BAND || rect.y + rect.height > 1 - BAND) continue;
+    if (rect.width * rect.height >= 0.8 || rect.y + rect.height <= BAND || rect.y >= 1 - BAND) continue;
     rects.push(rect);
   }
   if (!rects.length) return;

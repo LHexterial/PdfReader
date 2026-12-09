@@ -29,6 +29,7 @@ export function EyeRestCard() {
     return () => window.removeEventListener('keydown', onEscape, true);
   }, [closing]);
   useEffect(() => {
+    if (closing) return;
     const started = Date.now();
     const timer = window.setInterval(() => {
       const remaining = Math.max(0, EYE_REST_SECONDS - Math.floor((Date.now() - started) / 1000));
@@ -52,7 +53,7 @@ export function EyeRestCard() {
       for (const type of events) window.removeEventListener(type, onInput, true);
       window.removeEventListener('scroll', onInput, true);
     };
-  }, []);
+  }, [closing]);
   const progress = left / EYE_REST_SECONDS;
   return <section ref={card} className="eye-rest-card" role="status" aria-labelledby="eye-rest-title">
     <header>

@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import {
-  INFER_OUTLINE_ALGORITHM, INFER_OUTLINE_PAGE_LIMIT, applyOutlineEdits, inferOutline, storedInferredOutline,
+  applyOutlineEdits, INFER_OUTLINE_ALGORITHM, INFER_OUTLINE_PAGE_LIMIT, inferOutline, storedInferredOutline,
 } from '../core/pdf/inferOutline';
 import type { InferPage } from '../core/pdf/inferOutline';
 import { readerIdle, scanPageLayout } from '../core/pdf/paragraphCache';
@@ -58,7 +58,7 @@ export async function scanOutline(doc: PDFDocumentProxy, docInstance: number, { 
       // A page that cannot be read (damaged, or the document closed) is left out.
     }
     if (signal.aborted) return;
-    onProgress?.(pageNumber, total);
+    if (pageNumber % PARTIAL_EVERY === 0 || pageNumber === total) onProgress?.(pageNumber, total);
     if (pageNumber % PARTIAL_EVERY === 0 && pageNumber < total) {
       const partial = inferOutline(pages);
       if (partial.length && partial.length !== shown) {
@@ -78,7 +78,7 @@ export function useInferredOutline({ opened, enabled, showOutline, saveRecord }:
   opened: OpenDocument | null;
   enabled: boolean;
   showOutline: (instance: number, outline: OutlineItem[]) => void;
-  saveRecord: (documentId: string, record: InferredOutline) => void;
+  saveRecord: (documentId: string, record: InferredOutline, initial: InferredOutline | undefined) => void;
 }) {
   const instance = opened?.instance;
   const record = opened?.docMeta.inferredOutline;
@@ -97,21 +97,20 @@ export function useInferredOutline({ opened, enabled, showOutline, saveRecord }:
     if (instance === undefined || !doc || !documentId || hasBookmarks || !enabled || record?.hidden) return;
     const stored = storedInferredOutline(record);
     if (stored) {
-      if (stored.length && !showing) showOutline(instance, stored);
+      showOutline(instance, stored);
       return;
     }
     const controller = new AbortController();
     setProgress({ documentId, done: 0, total: Math.min(doc.numPages, INFER_OUTLINE_PAGE_LIMIT) });
     void scanOutline(doc, instance, {
       signal: controller.signal,
-      onPartial: (items) => showOutline(instance, items),
+      onPartial: (items) => showOutline(instance, applyOutlineEdits(items, record?.edits)),
       onProgress: (done, total) => setProgress({ documentId, done, total }),
     }).then((items) => {
-      if (!items) return;
-      setProgress(null);
+      if (controller.signal.aborted || !items) return;
+      if (progress?.documentId === documentId) setProgress(null);
       // Edits made to an older result stay attached to the headings that still exist.
-      showOutline(instance, applyOutlineEdits(items, record?.edits));
-      saveRecord(documentId, { algorithm: INFER_OUTLINE_ALGORITHM, items, ...(record?.edits ? { edits: record.edits } : {}) });
+      saveRecord(documentId, { ...record, algorithm: INFER_OUTLINE_ALGORITHM, items }, record);
     });
     return () => {
       controller.abort();

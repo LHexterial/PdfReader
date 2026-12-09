@@ -1,5 +1,6 @@
 import { useEffectEvent, useLayoutEffect } from 'react';
 import type { RefObject } from 'react';
+import { prefersReducedMotion } from './motion';
 
 export function useSheetDragDismiss(
   ref: RefObject<HTMLElement | null>, enabled: boolean, onDismiss: () => void,
@@ -10,6 +11,8 @@ export function useSheetDragDismiss(
     const sheet = ref.current;
     if (!enabled || !sheet) return;
 
+    let dismissed = false;
+    sheet.style.removeProperty('transform');
     let drag: { x: number; y: number; startTime: number; distance: number } | undefined;
     const reset = () => {
       drag = undefined;
@@ -17,6 +20,7 @@ export function useSheetDragDismiss(
       sheet.style.removeProperty('transform');
     };
     const start = (event: TouchEvent) => {
+      if (dismissed) return;
       if (drag) reset();
       if (event.touches.length !== 1
         || (event.target instanceof Element && event.target.closest('textarea, input, select'))) return;
@@ -47,8 +51,14 @@ export function useSheetDragDismiss(
       if (!drag) return;
       const { distance, startTime } = drag;
       const velocity = distance / Math.max(1, event.timeStamp - startTime);
-      reset();
-      if (event.touches.length === 0 && (distance >= 72 || (distance >= 36 && velocity >= 0.45))) dismiss();
+      if (event.touches.length === 0 && (distance >= 72 || (distance >= 36 && velocity >= 0.45))) {
+        dismissed = typeof sheet.getAnimations === 'function' && !prefersReducedMotion();
+        if (dismissed) {
+          drag = undefined;
+          delete sheet.dataset.dragging;
+        } else reset();
+        dismiss();
+      } else reset();
     };
 
     sheet.addEventListener('touchstart', start, { passive: true });
@@ -60,7 +70,7 @@ export function useSheetDragDismiss(
       sheet.removeEventListener('touchmove', move);
       sheet.removeEventListener('touchend', end);
       sheet.removeEventListener('touchcancel', reset);
-      reset();
+      if (!dismissed) reset();
     };
   }, [ref, enabled]);
 }

@@ -8,6 +8,7 @@ import { anchorsClose, isReadingAnchor } from '../core/reading/anchor';
 import { isPdfFile, readPageGeometry } from '../core/pdf/document';
 import type { loadPdf } from '../core/pdf/loadPdf';
 import { readOutline } from '../core/pdf/outline';
+import { clearDocumentParagraphCache } from '../core/pdf/paragraphCache';
 import pageRenderCache from '../core/pdf/pageRenderCache';
 import { SAMPLE_TITLE } from '../core/pdf/sampleTitle';
 import { nextMatchIndex, searchDocument } from '../core/pdf/search';
@@ -92,6 +93,7 @@ function viewportKey(windowId: string, tabId: string) {
 
 function destroyRuntime(runtime?: ActiveRuntime) {
   if (!runtime) return;
+  clearDocumentParagraphCache(runtime.instance);
   pageRenderCache.clearDocument(runtime.instance);
   destroyTask(runtime.task);
 }
@@ -585,7 +587,7 @@ function useReaderController() {
         readOutline(pdfDoc).catch(() => []),
         writes.current.then(() => readerStorage.getDocument(id)).catch(() => undefined),
       ]);
-      const outline = embedded.length ? embedded : ((await readFallback?.()) ?? []);
+      const bookmarks = embedded.length ? embedded : ((await readFallback?.()) ?? []);
       signal.throwIfAborted();
       if (sourceFile && bytes.byteLength > MAX_CACHED_PDF_SIZE) largeFiles.current.set(id, sourceFile);
       const docMeta: PdfDocumentMeta = {
@@ -619,6 +621,8 @@ function useReaderController() {
       });
       setRecents((entries) => [docMeta, ...entries.filter((entry) => entry.id !== id)]);
       const previousRuntime = activeRuntimes.current.get(id);
+      const infer = resolveAmbience(stateRef.current.preferences).paper.inferOutline;
+      const outline = bookmarks.length || !infer ? bookmarks : storedInferredOutline(docMeta.inferredOutline) ?? [];
       const runtime = {
         instance: ++nextDocumentInstance, pdfDoc, docMeta, rawBytes: bytes, pages, outline,
       };
@@ -738,13 +742,16 @@ function useReaderController() {
         request.task = task;
         const pdfDoc = await task.promise;
         signal.throwIfAborted();
-        const [pages, outline] = await Promise.all([readPageGeometry(pdfDoc, signal), readOutline(pdfDoc).catch(() => [])]);
+        const [pages, bookmarks] = await Promise.all([readPageGeometry(pdfDoc, signal), readOutline(pdfDoc).catch(() => [])]);
         signal.throwIfAborted();
         if (activeRuntimes.current.has(tab.documentId)) {
           destroyTask(task);
           return true;
         }
-        const runtime = { instance: ++nextDocumentInstance, pdfDoc, docMeta: tab.docMeta, rawBytes: bytes, pages, outline };
+        const latest = stateRef.current.tabs.find((item) => item.tabId === tabId) ?? tab;
+        const infer = resolveAmbience(stateRef.current.preferences).paper.inferOutline;
+        const outline = bookmarks.length || !infer ? bookmarks : storedInferredOutline(latest.docMeta.inferredOutline) ?? [];
+        const runtime = { instance: ++nextDocumentInstance, pdfDoc, docMeta: latest.docMeta, rawBytes: bytes, pages, outline };
         activeRuntimes.current.set(tab.documentId, { task, instance: runtime.instance });
         dispatch({ type: 'hydrate-tab', tabId, runtime });
         return true;
@@ -952,31 +959,52 @@ function useReaderController() {
   const showOutline = useCallback((instance: number, outline: OutlineItem[]) => {
     dispatch({ type: 'outline', instance, outline });
   }, []);
-  const saveInferredOutline = useCallback((id: string, record: InferredOutline) => {
-    void queueWrite(async () => {
-      const saved = await readerStorage.updateDocumentMeta(id, { inferredOutline: record });
-      const inferredOutline = saved?.inferredOutline ?? record;
-      dispatch({ type: 'doc-meta', id, patch: { inferredOutline } });
-      setRecents((entries) => entries.map((entry) => entry.id === id ? { ...entry, inferredOutline } : entry));
-    });
+  const pendingOutlineEdits = useRef(new Map<string, InferredOutline>());
+  useLayoutEffect(() => {
+    for (const [id, record] of pendingOutlineEdits.current) {
+      const tab = state.tabs.find((item) => item.documentId === id);
+      if (!tab || tab.docMeta.inferredOutline === record) pendingOutlineEdits.current.delete(id);
+    }
+  }, [state.tabs]);
+  const saveInferredOutline = useCallback((id: string, inferredOutline: InferredOutline) => {
+    pendingOutlineEdits.current.set(id, inferredOutline);
+    dispatch({ type: 'doc-meta', id, patch: { inferredOutline } });
+    setRecents((entries) => entries.map((entry) => entry.id === id ? { ...entry, inferredOutline } : entry));
+    void queueWrite(() => readerStorage.updateDocumentMeta(id, { inferredOutline }));
   }, [queueWrite]);
+  const finishOutlineScan = useCallback((id: string, record: InferredOutline, initial: InferredOutline | undefined) => {
+    const opened = stateRef.current.opened;
+    if (opened?.docMeta.id !== id || !resolveAmbience(stateRef.current.preferences).paper.inferOutline
+      || (pendingOutlineEdits.current.get(id) ?? opened.docMeta.inferredOutline) !== initial) return;
+    saveInferredOutline(id, record);
+  }, [saveInferredOutline]);
   useInferredOutline({
     opened: state.opened, enabled: resolveAmbience(state.preferences).paper.inferOutline,
-    showOutline, saveRecord: saveInferredOutline,
+    showOutline, saveRecord: finishOutlineScan,
   });
   /** Phase 15 · rename or remove an inferred heading, or turn the inferred outline off or on for this document. */
   const editInferredOutline = useCallback((edit: { rename: { id: string; title: string } } | { remove: string } | { hidden: boolean }) => {
     const opened = stateRef.current.opened;
-    const record = opened?.docMeta.inferredOutline;
-    if (!opened || !record) return;
+    if (!opened) return;
+    const id = opened.docMeta.id;
+    const record = pendingOutlineEdits.current.get(id) ?? opened.docMeta.inferredOutline;
+    if ('hidden' in edit) {
+      if (record || edit.hidden) saveInferredOutline(id, {
+        ...(record ?? { algorithm: 0, items: [] }), hidden: edit.hidden, hiddenAt: Date.now(),
+      });
+      return;
+    }
+    if (!record) return;
     const edits = { ...record.edits };
-    if ('rename' in edit) edits.renamed = { ...edits.renamed, [edit.rename.id]: edit.rename.title.trim() };
-    if ('remove' in edit) edits.removed = [...new Set([...(edits.removed ?? []), edit.remove])];
-    const next: InferredOutline = { ...record, edits, ...('hidden' in edit ? { hidden: edit.hidden || undefined } : {}) };
-    if (!next.hidden) delete next.hidden;
-    showOutline(opened.instance, storedInferredOutline(next) ?? []);
-    saveInferredOutline(opened.docMeta.id, next);
-  }, [showOutline, saveInferredOutline]);
+    if ('rename' in edit) {
+      const { id: headingId, title } = edit.rename;
+      const clean = title.trim();
+      if (!clean) return;
+      edits.renamed = { ...edits.renamed, [headingId]: clean };
+      edits.renamedAt = { ...edits.renamedAt, [headingId]: Date.now() };
+    } else edits.removed = [...new Set([...(edits.removed ?? []), edit.remove])];
+    saveInferredOutline(id, { ...record, edits });
+  }, [saveInferredOutline]);
 
   const reloadFromStorage = useCallback(async (source: 'backup' | 'sync' = 'backup') => {
     await flushProgress();
@@ -1011,7 +1039,7 @@ function useReaderController() {
       preferenceBaseline.current = preferences;
       dispatch({ type: 'hydrate', preferences, preserveTabView: source === 'sync' });
     }
-    if (source === 'sync') dispatch({ type: 'sync-documents', documents: entries });
+    dispatch({ type: 'sync-documents', documents: entries });
     setRecents(entries);
     setCachedRecentIds(new Set(ids));
   }, [flushProgress]);

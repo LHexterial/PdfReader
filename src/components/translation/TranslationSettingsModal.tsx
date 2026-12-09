@@ -8,11 +8,12 @@ import { messageFromError } from '../../i18n/message';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
 import type { AiProviderConfig } from '../../types';
 import { IconButton, onDialogBackdropClick, SecretInput } from '../layout/controls';
-import { useModalDialog } from '../../utils/presence';
+import { useModalDialog, usePresenceClosing } from '../../utils/presence';
 
 export function TranslationSettingsModal() {
   const { settingsOpen, settingsReady } = useTranslationState();
-  return settingsOpen && settingsReady ? <SettingsDialog /> : null;
+  const closing = usePresenceClosing();
+  return (settingsOpen || closing) && settingsReady ? <SettingsDialog /> : null;
 }
 
 function SettingsDialog() {

@@ -16,6 +16,11 @@ export function cleanSelectionCopy(selection: Selection | null, root: Element, d
   return cleaned.text ? cleaned : undefined;
 }
 
+function isEditor(target: EventTarget | null) {
+  const element = target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
+  return Boolean(element?.closest('input, textarea, select') || (element instanceof HTMLElement && element.isContentEditable));
+}
+
 /**
  * Phase 15 · while enabled, a copy whose selection starts and ends in this reader's PDF text layers puts clean text
  * on the clipboard: joined lines, rejoined words, paragraphs, no page furniture. Every other copy is untouched.
@@ -34,7 +39,11 @@ export function useCleanCopy({ root, doc, docInstance, enabled }: {
     // selection whose focus ended outside the reader.
     const onCopy = (event: ClipboardEvent) => {
       const node = root.current;
-      if (event.defaultPrevented || !node || !event.clipboardData) return;
+      if (event.defaultPrevented || !node || !event.clipboardData || node.closest('[hidden]')) return;
+      const target = event.target;
+      if (isEditor(target) || isEditor(document.activeElement)) return;
+      if (target instanceof Node && !node.contains(target)
+        && target !== document && target !== document.body && target !== document.documentElement) return;
       const cleaned = cleanSelectionCopy(window.getSelection(), node, source.current.doc, source.current.docInstance);
       if (!cleaned) return;
       event.clipboardData.setData('text/plain', cleaned.text);

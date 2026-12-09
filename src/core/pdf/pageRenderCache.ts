@@ -83,14 +83,24 @@ export class PageRenderCache {
   }
 
   findFallbackBitmap(docInstance: number, pageNumber: number, rotation: number, suppressMarkupAnnotations: boolean) {
+    const match = this.fallbackEntry(docInstance, pageNumber, rotation, suppressMarkupAnnotations);
+    if (match) this.touchBitmap(...match);
+    return match?.[1];
+  }
+
+  /** Checks a first-paint placeholder without reordering the render cache. */
+  hasFallbackBitmap({ docInstance, pageNumber, rotation, suppressMarkupAnnotations }: PageRenderKey) {
+    return this.fallbackEntry(docInstance, pageNumber, rotation, suppressMarkupAnnotations) !== undefined;
+  }
+
+  private fallbackEntry(docInstance: number, pageNumber: number, rotation: number, suppressMarkupAnnotations: boolean) {
     let match: [string, CachedBitmap] | undefined;
     for (const pair of this.bitmaps) {
       const [, entry] = pair;
       if (entry.docInstance === docInstance && entry.pageNumber === pageNumber && entry.rotation === rotation
         && entry.suppressMarkupAnnotations === suppressMarkupAnnotations) match = pair;
     }
-    if (match) this.touchBitmap(...match);
-    return match?.[1];
+    return match;
   }
 
   /**

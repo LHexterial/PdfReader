@@ -14,6 +14,7 @@ interface Entry<T> {
   value?: T;
   /** Starts a deferred extraction immediately; a no-op once it has started. */
   start: () => void;
+  cancel?: () => void;
 }
 
 const documentIds = new WeakMap<PDFDocumentProxy, number>();
@@ -87,8 +88,9 @@ function createPageCache<T>(extract: (doc: PDFDocumentProxy, pageNumber: number,
       return existing.promise;
     }
     let begin!: () => void;
+    let abort!: (error: unknown) => void;
     let cancelWait: (() => void) | undefined;
-    const ready = new Promise<void>((resolve) => { begin = resolve; });
+    const ready = new Promise<void>((resolve, reject) => { begin = resolve; abort = reject; });
     let started = false;
     const entry: Entry<T> = {
       start() {
@@ -96,6 +98,12 @@ function createPageCache<T>(extract: (doc: PDFDocumentProxy, pageNumber: number,
         started = true;
         cancelWait?.();
         begin();
+      },
+      cancel() {
+        if (started) return;
+        started = true;
+        cancelWait?.();
+        abort(new DOMException('Page layout was cleared', 'AbortError'));
       },
       promise: ready.then(() => extract(doc, pageNumber, key)).then((value) => {
         entry.value = value;
@@ -123,7 +131,15 @@ function createPageCache<T>(extract: (doc: PDFDocumentProxy, pageNumber: number,
     entries.set(key, { promise: Promise.resolve(value), value, start: () => undefined });
   }
 
-  return { peek, load, pending, offer, clear: () => entries.clear() };
+  function clear(prefix = '') {
+    for (const [key, entry] of entries) {
+      if (!key.startsWith(prefix)) continue;
+      entries.delete(key);
+      entry.cancel?.();
+    }
+  }
+
+  return { peek, load, pending, offer, clear };
 }
 
 /** Layouts a whole-document scan is extracting beside the cache; a reader asking for one meanwhile shares it. */
@@ -174,14 +190,31 @@ export const loadPageDrawings = drawings.load;
 export function clearParagraphCache() {
   layouts.clear();
   drawings.clear();
+  scanning.clear();
 }
 
-/** Resolves once no pane is scrolling or zooming and the browser is idle; never resolves after `signal` aborts. */
+export function clearDocumentParagraphCache(docInstance: number) {
+  const prefix = `${docInstance}:`;
+  layouts.clear(prefix);
+  drawings.clear(prefix);
+  for (const key of scanning.keys()) if (key.startsWith(prefix)) scanning.delete(key);
+}
+
+/** Resolves when the reader is idle or the caller aborts. Check the signal before continuing. */
 export function readerIdle(signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
   return new Promise((resolve) => {
-    if (signal.aborted) return;
-    const cancel = whenIdle(resolve);
-    signal.addEventListener('abort', cancel, { once: true });
+    const finish = () => {
+      signal.removeEventListener('abort', abort);
+      resolve();
+    };
+    let cancel: (() => void) | undefined;
+    const abort = () => {
+      cancel?.();
+      finish();
+    };
+    signal.addEventListener('abort', abort, { once: true });
+    cancel = whenIdle(finish);
   });
 }
 
@@ -193,13 +226,15 @@ export async function scanPageLayout(doc: PDFDocumentProxy, docInstance: number,
   const cached = layouts.pending(doc, docInstance, pageNumber);
   if (cached) return cached;
   const key = keyOf(doc, docInstance, pageNumber);
+  const inflight = scanning.get(key);
+  if (inflight) return inflight;
   const extraction = extractLayout(doc, pageNumber);
   scanning.set(key, extraction);
   try {
     const layout = await extraction;
-    layouts.offer(doc, docInstance, pageNumber, layout);
+    if (scanning.get(key) === extraction) layouts.offer(doc, docInstance, pageNumber, layout);
     return layout;
   } finally {
-    scanning.delete(key);
+    if (scanning.get(key) === extraction) scanning.delete(key);
   }
 }

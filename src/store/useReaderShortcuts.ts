@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { peekPageLayout } from '../core/pdf/paragraphCache';
 import { normalizeRotation, stepScale } from '../core/pdf/zoom';
 import type { useI18n } from '../i18n';
 import type { ReaderPreferences, Rotation } from '../types';
@@ -143,7 +144,8 @@ export function useReaderShortcuts({
       if (!ready || activeTool !== 'select' || quickHighlightPending.current) return;
       const selectionReader = getSelectionReader();
       if (selectionReader?.dataset.windowId && selectionReader.dataset.windowId !== activeWindowId) return;
-      const selection = readPdfSelection();
+      const selection = readPdfSelection(window.getSelection(), (page) =>
+        peekPageLayout(opened.pdfDoc, opened.instance, page));
       if (!selection?.normalizedRects.length) return;
       const signature = pdfSelectionSignature(selection);
       const { popoverOpen, activeSelection, settings } = translations.getSnapshot();
@@ -154,7 +156,7 @@ export function useReaderShortcuts({
       quickHighlightPending.current = true;
       void annotationActions.create({
         documentId: opened.docMeta.id, pageNumber: selection.pageNumber, kind: 'highlight', color: shortcut.color,
-        rects: selection.normalizedRects, quote: selection.cleanedText, comment: '',
+        rects: selection.normalizedRects, quote: selection.copyText ?? selection.cleanedText, comment: '',
       }).then((note) => {
         if (!note || getOpenedDocument()?.instance !== opened.instance) return;
         annotationActions.setColor(shortcut.color);

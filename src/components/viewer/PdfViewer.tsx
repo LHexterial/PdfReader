@@ -280,10 +280,13 @@ export const PdfViewer = memo(function PdfViewer({
   const lastNavigation = useRef<{ sequence: number; windowId?: string; tabId?: string; instance: number }>(undefined);
   const layout = useRef('');
   const programmaticScroll = useRef<ScrollBehavior | undefined>(undefined);
+  const columnScrollPage = useRef<number | undefined>(undefined);
   const guardTimer = useRef<number | undefined>(undefined);
   const pendingMatch = useRef<{ id: string; behavior: ScrollBehavior } | null>(null);
   const anchor = useRef({ page: currentPage, y: 0, x: 0.5 });
-  const zoomAnchor = useRef<{ element: HTMLElement; x: number; y: number; clientX: number; clientY: number } | null>(null);
+  const zoomAnchor = useRef<{
+    element: HTMLElement; x: number; y: number; clientX: number; clientY: number; columnPage?: number;
+  } | null>(null);
   const liveZoom = useRef<{
     baseScale: number;
     targetScale: number;
@@ -335,8 +338,9 @@ export const PdfViewer = memo(function PdfViewer({
     return () => {
       live = false;
     };
-  }, [trimMargins, opened]);
+  }, [trimMargins, opened.pdfDoc, opened.instance]);
   const fitBox = trimMargins && fitMode !== 'manual' && contentBox?.doc === opened.pdfDoc ? contentBox.boxes?.all : undefined;
+  const previousFitBox = useRef(fitBox);
   const scale = useMemo(() => fitMode === 'manual'
     ? preferredScale
     : fitScale(opened.pages, {
@@ -466,6 +470,7 @@ export const PdfViewer = memo(function PdfViewer({
   useEffect(() => cancelFlight, [cancelFlight]);
 
   const clearProgrammaticTracking = useCallback(() => {
+    columnScrollPage.current = undefined;
     programmaticScroll.current = undefined;
     pendingJumpAnchor.current = undefined;
     pendingMatch.current = null;
@@ -492,18 +497,36 @@ export const PdfViewer = memo(function PdfViewer({
     const point = getZoomAnchor(x, y);
     return point && { ...point, clientX: x, clientY: y };
   };
+  const scrollColumn = (left: number, top: number, behavior: ScrollBehavior, page: number) => {
+    beginProgrammaticScroll(behavior, page);
+    const node = root.current;
+    const slot = slots.current[page - 1];
+    if (behavior === 'smooth' && node && slot) {
+      const { height, top: screenTop } = slot.getBoundingClientRect();
+      const pageTop = node.scrollTop + screenTop - viewportBounds(node).top;
+      const maxTop = Math.max(0, node.scrollHeight - node.clientHeight);
+      const targetTop = Math.min(Math.max(0, top), maxTop);
+      if (height > 0) pendingJumpAnchor.current = {
+        page, y: Math.round(Math.max(0, Math.min(1, (targetTop + node.clientHeight * READING_LINE_RATIO - pageTop) / height)) * 10_000) / 10_000,
+      };
+    }
+    if (reportedPage.current !== page) {
+      reportedPage.current = page;
+      visiblePageChanged(page);
+    }
+    root.current?.scrollTo({ left, top, behavior });
+    if (behavior === 'instant') track('scroll');
+  };
   const columnView = useColumnView({
     root, slots, doc: opened.pdfDoc, docInstance: opened.instance, pages: opened.pages, rotation, scale, fitMode,
-    paging: columnPaging,
-    readingPage: () => reportedPage.current,
+    paging: columnPaging && !deskOpen, deskOpen, activeWindow,
+    columnScrollBehavior: () => columnScrollPage.current === undefined ? undefined : programmaticScroll.current,
+    readingPage: () => readViewportSnapshot('scroll')?.viewport.page ?? reportedPage.current,
     applyZoom: (patch, point) => {
       zoomAnchor.current = point;
       preferencesChanged(patch);
     },
-    scrollTo: (left, top, behavior) => {
-      beginProgrammaticScroll(behavior);
-      root.current?.scrollTo({ left, top, behavior });
-    },
+    scrollTo: scrollColumn,
     bounce: (forward) => bounceAtBoundary(forward),
     onStructureChange: (page) => {
       history?.showToast({ key: 'columnView.ended' });
@@ -516,7 +539,7 @@ export const PdfViewer = memo(function PdfViewer({
     const toggle = () => columnView.toggle(anchorAt);
     node.addEventListener(FIT_COLUMN_EVENT, toggle);
     return () => node.removeEventListener(FIT_COLUMN_EVENT, toggle);
-  });
+  }, []);
   const turnByZone = useEffectEvent((side: TapZoneSide) => {
     const node = root.current;
     if (!node) return;
@@ -539,9 +562,9 @@ export const PdfViewer = memo(function PdfViewer({
   });
   useTouchGestures({
     root, stack, enabled: compactTouchUi, scale, fitMode, onZoom: gestureZoom, onImmersiveTap,
-    onDoubleTap: (where) => {
+    onDoubleTap: (where, fallback, gestureIsCurrent) => {
       const hit = document.elementFromPoint?.(where.x, where.y)?.closest('.pdf-page');
-      return columnView.doubleTap(hit ? anchorAt(where.x, where.y) : null);
+      return columnView.doubleTap(hit ? anchorAt(where.x, where.y) : null, fallback, gestureIsCurrent);
     },
     onZoneTap: tapZones !== 'off' ? turnByZone : undefined,
     canTap: () => {
@@ -614,12 +637,22 @@ export const PdfViewer = memo(function PdfViewer({
     if (!deskOpen && view.width && view.height) effectiveScaleChanged(scale);
   }, [deskOpen, scale, view.width, view.height, effectiveScaleChanged]);
 
-  const beginProgrammaticScroll = useCallback((behavior: ScrollBehavior) => {
+  const finishColumnScroll = useEffectEvent(() => {
+    if (columnScrollPage.current === undefined) return false;
+    programmaticScroll.current = 'instant';
+    track('scroll');
+    columnScrollPage.current = undefined;
+    return true;
+  });
+  const beginProgrammaticScroll = useCallback((behavior: ScrollBehavior, columnPage?: number) => {
+    columnScrollPage.current = columnPage;
+    pendingJumpAnchor.current = undefined;
     smoothWheel.current?.cancel();
     programmaticScroll.current = behavior;
     if (behavior === 'smooth') markScrollActivity.current?.();
     window.clearTimeout(guardTimer.current);
     guardTimer.current = window.setTimeout(() => {
+      finishColumnScroll();
       programmaticScroll.current = undefined;
       pendingJumpAnchor.current = undefined;
     }, behavior === 'instant' ? 120 : 850);
@@ -715,28 +748,50 @@ export const PdfViewer = memo(function PdfViewer({
       );
       layout.current = signature;
       pendingMatch.current = null;
-      beginProgrammaticScroll('instant');
-      node.scrollTo({ left: node.scrollWidth > node.clientWidth ? offset.x : 0, top: offset.y, behavior: 'instant' });
+      const left = node.scrollWidth > node.clientWidth ? offset.x : 0;
+      if (zoom.columnPage !== undefined) scrollColumn(left, offset.y, 'instant', zoom.columnPage);
+      else {
+        beginProgrammaticScroll('instant');
+        node.scrollTo({ left, top: offset.y, behavior: 'instant' });
+      }
       if (finishedLiveZoom) clearPaneZooming(paneScrollKey);
       return;
     }
     if (finishedLiveZoom) clearPaneZooming(paneScrollKey);
-    if (!jumped && signature === layout.current) return;
+    if (!jumped && signature === layout.current && previousFitBox.current === fitBox) return;
+    previousFitBox.current = fitBox;
     const initial = !layout.current;
     // Restructuring the split tree can remount a viewer with a more recent live position.
     const liveViewport = initial ? getWindowViewport?.(id, tabId) : undefined;
     const restoredViewport = liveViewport
       ?? (jumped && navigation.restoreViewport && !navigation.rect && !navigation.matchId ? savedViewport : undefined);
     const matchId = activeWindow && !restoredViewport ? navigation.matchId : null;
+    const trimmedHorizontalOffset = (pageNumber: number, stage: Bounds) => {
+      if (!fitBox || columnView.view) return undefined;
+      const row = metrics.byPage[pageNumber - 1]?.row;
+      if (!row?.pages.length) return undefined;
+      const first = row.pages[0].number;
+      const last = row.pages.at(-1)!.number;
+      const leftPage = slots.current[first - 1]?.getBoundingClientRect();
+      const rightPage = first === last ? leftPage : slots.current[last - 1]?.getBoundingClientRect();
+      if (!leftPage || !rightPage) return undefined;
+      const leftBox = denormalizeRect(fitBox, opened.pages[first - 1].rotation + rotation);
+      const rightBox = first === last ? leftBox : denormalizeRect(fitBox, opened.pages[last - 1].rotation + rotation);
+      const left = leftPage.left + leftPage.width * leftBox.x;
+      const right = rightPage.left + rightPage.width * (rightBox.x + rightBox.width);
+      return (left + right - stage.left - stage.right) / 2;
+    };
     if (restoredViewport?.layoutSignature === signature && typeof restoredViewport.scrollTop === 'number') {
       const { page, y, x, scrollTop, scrollLeft = 0 } = restoredViewport;
+      const trimmedOffset = trimmedHorizontalOffset(page, viewportBounds(node));
+      const left = trimmedOffset === undefined ? scrollLeft : node.scrollLeft + trimmedOffset;
       lastNavigation.current = { sequence: navigation.sequence, windowId: id, tabId, instance: opened.instance };
       layout.current = signature;
       pendingMatch.current = null;
       anchor.current = { page, y, x };
       reportedPage.current = page;
       beginProgrammaticScroll('instant');
-      node.scrollTo({ top: scrollTop, left: scrollLeft, behavior: 'instant' });
+      node.scrollTo({ top: scrollTop, left, behavior: 'instant' });
       if (canReportViewport) reportCurrentViewport();
       return;
     }
@@ -791,9 +846,10 @@ export const PdfViewer = memo(function PdfViewer({
       : pageDocTop - stageInset + (rect && page.height > node.clientHeight - 2 * stageInset
         ? Math.max(0, (rect.y + rect.height / 2) * page.height - node.clientHeight * .35)
         : page.height * point.y);
-    const horizontal = restoredViewport || page.left < stage.left || page.right > stage.right
-      ? page.left + page.width * x - (stage.left + stage.right) / 2
-      : 0;
+    const horizontal = trimmedHorizontalOffset(point.page, stage)
+      ?? (restoredViewport || page.left < stage.left || page.right > stage.right
+        ? page.left + page.width * x - (stage.left + stage.right) / 2
+        : 0);
 
     const commit = () => {
       beginProgrammaticScroll(scrollMode);
@@ -883,9 +939,9 @@ export const PdfViewer = memo(function PdfViewer({
       if (pending && mark) onMatchReady(pending.id, mark);
     }, FLY_OUT_MS);
     flight.current = current;
-  }, [deskOpen, activeWindow, navigation, currentPage, savedViewport, getWindowViewport, scale, rotation, viewMode, coverPage, view, opened.pages,
+  }, [deskOpen, activeWindow, navigation, currentPage, savedViewport, getWindowViewport, scale, fitMode, fitBox, rotation, viewMode, coverPage, view, opened.pages,
     opened.instance, id, tabId, beginProgrammaticScroll, onMatchReady, stageInset, pageGap, canReportViewport, publishViewport,
-    cancelFlight, offsets, paneScrollKey]);
+    cancelFlight, metrics, offsets, paneScrollKey]);
 
   const dpr = Math.min(view.dpr, maxDpr);
   const hasViewport = view.width > 0 && view.height > 0;
@@ -1073,7 +1129,7 @@ export const PdfViewer = memo(function PdfViewer({
     const entry = byPage[page - 1];
     if (!entry?.page.height || !entry.page.width) return;
     const box = pageBounds(entry.row, entry.page, width, view.topInset);
-    const readingCandidates = candidates.length ? candidates : [[page, box] as const];
+    const readingCandidates = candidates.length && columnScrollPage.current === undefined ? candidates : [[page, box] as const];
     const readingAnchor = programmaticScroll.current === 'smooth'
       ? undefined
       : sampleReadingLineAnchor(readingCandidates, { scrollTop, scrollLeft, clientWidth, clientHeight }, READING_LINE_RATIO, page);
@@ -1226,7 +1282,7 @@ export const PdfViewer = memo(function PdfViewer({
         cancelAnimationFrame(frame);
         frame = undefined;
       }
-      track('scroll', true);
+      if (!finishColumnScroll()) track('scroll', true);
       programmaticScroll.current = undefined;
       pendingJumpAnchor.current = undefined;
       window.clearTimeout(guardTimer.current);
@@ -1239,14 +1295,15 @@ export const PdfViewer = memo(function PdfViewer({
     node.addEventListener('scroll', onScroll, { passive: true });
     node.addEventListener('scrollend', onScrollEnd);
     node.addEventListener('pointerdown', releaseTracking, true);
-    node.addEventListener('keydown', releaseTracking);
+    const onKeyDown = (event: KeyboardEvent) => { if (!event.defaultPrevented) releaseTracking(); };
+    node.addEventListener('keydown', onKeyDown);
     return () => {
       scheduleTracking.current = undefined;
       markScrollActivity.current = undefined;
       node.removeEventListener('scroll', onScroll);
       node.removeEventListener('scrollend', onScrollEnd);
       node.removeEventListener('pointerdown', releaseTracking, true);
-      node.removeEventListener('keydown', releaseTracking);
+      node.removeEventListener('keydown', onKeyDown);
       unsubscribe();
       smoothWheel.current?.cancel();
       if (liveZoom.current) {
@@ -1360,20 +1417,6 @@ export const PdfViewer = memo(function PdfViewer({
 
   // Lamp and ruler belong to the active window only; inactive panes are shaded by CSS instead.
   const focusLayers = activeWindow && hasViewport && !pending && !blocking && !deskOpen;
-
-  // Trimmed fits are wider than the screen: centre the text block, not the sheet. Single-page rows only.
-  useLayoutEffect(() => {
-    const node = root.current;
-    const pageNumber = reportedPage.current;
-    const element = slots.current[pageNumber - 1];
-    const geometry = opened.pages[pageNumber - 1];
-    if (!node || !fitBox || !element || !geometry || viewMode === 'double' || columnView.view) return;
-    const box = denormalizeRect(fitBox, geometry.rotation + rotation);
-    const frame = node.getBoundingClientRect();
-    const page = element.getBoundingClientRect();
-    const left = page.left - frame.left + node.scrollLeft + (box.x + box.width / 2) * page.width - node.clientWidth / 2;
-    if (Math.abs(node.scrollLeft - left) > 1) node.scrollLeft = Math.max(0, left);
-  }, [fitBox, scale, rotation, view.width, viewMode, opened.pages, columnView.view]);
 
   return (
     <main

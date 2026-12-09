@@ -18,12 +18,17 @@ export function pdfDateYear(date: unknown) {
   return year && Number(year) >= 1900 && Number(year) <= 2200 ? year : undefined;
 }
 
-/** "A; B; C" or "A, B and C" to "A et al."; one or two authors stay as written. */
+/** Shortens lists of three or more authors while preserving surname-first credits. */
 export function shortAuthor(author: unknown, locale: string) {
   if (typeof author !== 'string') return;
   const trimmed = author.replace(/\s+/g, ' ').trim();
   if (!trimmed) return;
-  const names = trimmed.split(/\s*(?:;|；|，|、|\band\b|&|,(?=\s*\S+\s+\S+))\s*/).filter(Boolean);
+  const groups = trimmed.split(/\s*(?:;|；|，|、|\band\b|&)\s*/i)
+    .map((part) => part.replace(/(?:,\s*)+$/, '').trimEnd()).filter(Boolean);
+  const commaParts = groups.map((part) => part.split(/\s*,\s*/).filter(Boolean));
+  const surnameFirst = commaParts.every((parts) => parts.length === 2 && /^[\p{L}'’.-]+$/u.test(parts[0])
+    && !/\p{Script=Han}/u.test(parts[0]));
+  const names = surnameFirst ? groups : commaParts.flat();
   if (names.length <= 2) return names.join(locale === 'zh-CN' ? '、' : ' and ');
   return locale === 'zh-CN' ? `${names[0]} 等` : `${names[0]} et al.`;
 }
@@ -32,8 +37,9 @@ export function formatQuote(text: string, source: QuoteSource, format: QuoteForm
   const zh = locale === 'zh-CN';
   const page = `p. ${source.page}`;
   if (format === 'markdown') {
-    const body = text.split('\n').map((line) => line ? `> ${line}` : '>').join('\n');
-    const credit = [source.author, source.title && `*${source.title}*`, page].filter(Boolean).join(', ');
+    const body = text.split(/\r\n?|\n/).map((line) => line ? `> ${line}` : '>').join('\n');
+    const title = source.title?.replace(/\s+/g, ' ').trim().replace(/[\\*_]/g, '\\$&');
+    const credit = [source.author, title && `*${title}*`, page].filter(Boolean).join(', ');
     return `${body}\n>\n> — ${credit}`;
   }
   const credit = [source.author ?? source.title, source.year, page].filter(Boolean).join(', ');

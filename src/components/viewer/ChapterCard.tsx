@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { flattenSections, sectionAt } from '../../core/pdf/outlineSections';
+import { DURATION } from '../../utils/motionTokens';
 import { useI18n } from '../../i18n';
 import type { OutlineItem } from '../../types';
 
@@ -7,7 +8,6 @@ import type { OutlineItem } from '../../types';
 export const CHAPTER_CARD_SETTLE_MS = 400;
 /** How long a card stays fully visible before fading out. */
 export const CHAPTER_CARD_VISIBLE_MS = 1600;
-const CHAPTER_CARD_FADE_MS = 240;
 
 interface ChapterCardProps {
   outline: readonly OutlineItem[];
@@ -29,33 +29,51 @@ export const ChapterCard = memo(function ChapterCard({
     [outline, numPages, depth]);
   const section = sectionAt(sections, currentPage);
   const sectionId = section?.id;
-  const seen = useRef<{ instance: number; sequence: number; announcedId?: string } | null>(null);
+  const seen = useRef<{ instance: number; sequence: number; page: number; outline: readonly OutlineItem[]; pendingId?: string; announcedId?: string } | null>(null);
   const [card, setCard] = useState<{ id: string; title: string; key: number; leaving: boolean } | null>(null);
   const showTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
-    window.clearTimeout(showTimer.current);
     const previous = seen.current;
     // Opening a document, switching documents and deliberate jumps record the section silently and dismiss any stale card.
     if (!previous || previous.instance !== instance || previous.sequence !== navigationSequence) {
-      seen.current = { instance, sequence: navigationSequence, announcedId: sectionId };
+      window.clearTimeout(showTimer.current);
+      showTimer.current = undefined;
+      seen.current = { instance, sequence: navigationSequence, page: currentPage, outline, announcedId: sectionId };
       setCard(null);
       return;
     }
+    const outlineChanged = previous.outline !== outline;
+    previous.outline = outline;
+    if (previous.page === currentPage) {
+      window.clearTimeout(showTimer.current);
+      showTimer.current = undefined;
+      previous.pendingId = undefined;
+      previous.announcedId = sectionId;
+      setCard(null);
+      return;
+    }
+    previous.page = currentPage;
+    if (!outlineChanged && showTimer.current !== undefined && previous.pendingId === sectionId) return;
+    window.clearTimeout(showTimer.current);
+    showTimer.current = undefined;
+    previous.pendingId = sectionId;
     if (previous.announcedId === sectionId) return;
     if (!section) {
       // Settling in front matter / unindexed pages clears announcedId so re-entering a chapter announces again.
       showTimer.current = window.setTimeout(() => {
+        showTimer.current = undefined;
         previous.announcedId = undefined;
       }, CHAPTER_CARD_SETTLE_MS);
       return;
     }
     const { id, title } = section;
     showTimer.current = window.setTimeout(() => {
+      showTimer.current = undefined;
       previous.announcedId = id;
       setCard((current) => ({ id, title, key: (current?.key ?? 0) + 1, leaving: false }));
     }, CHAPTER_CARD_SETTLE_MS);
-  }, [instance, navigationSequence, sectionId, section]);
+  }, [instance, navigationSequence, currentPage, outline, sectionId, section]);
 
   useEffect(() => () => window.clearTimeout(showTimer.current), []);
 
@@ -64,7 +82,7 @@ export const ChapterCard = memo(function ChapterCard({
     const timer = window.setTimeout(() => {
       if (card.leaving) setCard((current) => current?.key === card.key ? null : current);
       else setCard((current) => current?.key === card.key ? { ...current, leaving: true } : current);
-    }, card.leaving ? CHAPTER_CARD_FADE_MS : CHAPTER_CARD_VISIBLE_MS);
+    }, card.leaving ? DURATION[3] : CHAPTER_CARD_VISIBLE_MS);
     return () => window.clearTimeout(timer);
   }, [card]);
 

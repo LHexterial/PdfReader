@@ -1,5 +1,5 @@
 import type { CopyLine } from '../core/text/cleanCopy';
-import { looksLikeMath } from '../core/text/cleanCopy';
+import { bandKey, copyLineBand, looksLikeMath } from '../core/text/cleanCopy';
 import type { PageTextLayout } from '../core/pdf/paragraphCache';
 import type { NormalizedRect } from '../types';
 
@@ -60,7 +60,9 @@ export function collectCopyLines(range: Range): CopyLine[] | undefined {
   let page = 0;
   let pageHeight = 0;
   const flush = () => {
-    if (line?.text.trim()) lines.push(line);
+    if (line?.text.trim()) lines.push({
+      ...line, left: Number.isFinite(line.left) ? line.left : 0, top: Number.isFinite(line.top) ? line.top : 0.5,
+    });
     line = undefined;
   };
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -94,10 +96,14 @@ export function collectCopyLines(range: Range): CopyLine[] | undefined {
     if (lineEnded) flush();
     lineEnded = false;
     if (!line) {
-      line = { text, page, top: placed ? top : 0, left: placed ? left : 0, height };
+      if (!text.trim()) continue;
+      line = { text, page, top: placed ? top : NaN, left: placed ? left : NaN, height };
     } else {
       line.text += text;
-      if (placed) line.left = Math.min(line.left, left);
+      if (placed) {
+        if (!Number.isFinite(line.top)) line.top = top;
+        line.left = Number.isFinite(line.left) ? Math.min(line.left, left) : left;
+      }
       line.height = Math.max(line.height, height);
     }
   }
@@ -121,10 +127,15 @@ export function annotateCopyLines(lines: readonly CopyLine[],
     // Text layer and layout share the unrotated page's coordinates, so page rotation does not matter here.
     const paragraph = layout?.paragraphs.find(({ rect }) => contains(rect, x, y, 0.004))?.index;
     const visual = layout?.visualLines?.find(({ rect }) => contains(rect, x, y, 0.002));
+    const band = copyLineBand(line.top, line.height);
+    const key = band && bandKey(visual?.text ?? line.text);
+    const repeats = key && [-2, -1, 1, 2].some((offset) =>
+      layoutOf(line.page + offset)?.visualLines?.some(({ text, rect }) =>
+        copyLineBand(rect.y, rect.height) === band && Math.abs(rect.y - line.top) <= 0.025 && bandKey(text) === key));
     return {
       ...line,
       paragraph,
-      noise: visual?.noise || undefined,
+      noise: repeats || undefined,
       math: (visual ? visual.mathLike : true) && looksLikeMath(line.text),
     };
   });

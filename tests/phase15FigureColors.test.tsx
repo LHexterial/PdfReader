@@ -12,6 +12,7 @@ vi.mock('../src/core/pdf/paragraphCache', () => ({
   loadPageLayout: vi.fn(async () => ({ paragraphs: [] })),
 }));
 
+const { loadPageLayout } = await import('../src/core/pdf/paragraphCache');
 const { FigureColorLayer, PAINT_EVENT, copyFigureRegions, regionPixels } = await import('../src/components/viewer/FigureColorLayer');
 
 const rect = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
@@ -104,4 +105,34 @@ describe('Phase 15 figure colors on night paper', () => {
     expect(view.container.querySelector('canvas')).toHaveAttribute('hidden');
     expect(draws).toHaveLength(0);
   });
+});
+
+it.each([false, true])('leaves merged raster scan strips and edge-band decorations inverted (charts %s)', (charts) => {
+  const strips = figures({
+    images: Array.from({ length: 5 }, (_, index) => rect(0, index / 5, 1, 0.2)),
+  });
+  expect(figureColorRegions(strips, [], charts)).toEqual([]);
+  const logos = figures({ images: [rect(0.1, 0.01, 0.2, 0.03), rect(0.1, 0.3, 0.1, 0.004)] });
+  expect(figureColorRegions(logos, [], charts)).toEqual([]);
+});
+
+it('draws photos even if reading caption layout fails, drops stale regions and frees the canvas', async () => {
+  vi.mocked(loadPageLayout).mockRejectedValueOnce(new Error('Text unavailable'));
+  drawings.value = figures({ images: [rect(0.2, 0.3, 0.4, 0.3)] });
+  const doc = {} as PDFDocumentProxy;
+  const source = fakeCanvas(600, 800);
+  const props = { doc, docInstance: 1, rotation: 0, mode: 'images-and-charts' as const, signal: new EventTarget(), source: () => source };
+  const view = render(<FigureColorLayer {...props} number={1} />);
+  const canvas = view.container.querySelector('canvas')!;
+  await waitFor(() => expect(draws).toHaveLength(1));
+  drawings.value = figures({});
+  view.rerender(<FigureColorLayer {...props} number={2} />);
+  expect(canvas).toHaveAttribute('hidden');
+  act(() => { props.signal.dispatchEvent(new Event(PAINT_EVENT)); });
+  expect(draws).toHaveLength(1);
+  drawings.value = figures({ images: [rect(0.2, 0.3, 0.4, 0.3)] });
+  view.rerender(<FigureColorLayer {...props} number={3} />);
+  await waitFor(() => expect(canvas.width).toBe(600));
+  view.unmount();
+  expect([canvas.width, canvas.height]).toEqual([0, 0]);
 });
