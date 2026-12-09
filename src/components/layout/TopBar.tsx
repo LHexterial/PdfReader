@@ -47,6 +47,7 @@ export function ActionRow({ action, hint }: { action: ShellAction; hint?: string
     <Icon aria-hidden="true" />
     <span className="action-label">{action.label}{hint && <small className="action-hint">{hint}</small>}</span>
     {action.shortcut && <kbd className="action-kbd">{platformShortcut(action.shortcut)}</kbd>}
+    {Boolean(action.badge) && <span className="menu-badge" aria-hidden="true">{action.badge}</span>}
   </>;
 }
 
@@ -56,13 +57,13 @@ function MoreMenu() {
   const reader = useReaderSelector(({ state }) => Boolean(state.opened && !state.deskOpen));
   const visible = actions.filter(({ group, needsDocument }) => menuGroups.includes(group) && (reader || !needsDocument));
   return <Popover className="more-menu" label={t('topbar.more')} trigger={<Ellipsis />}>
-    {(dismiss) => menuGroups.map((group) => {
+    {(dismiss, getTrigger) => menuGroups.map((group) => {
       const items = visible.filter((action) => action.group === group);
       return items.length > 0 && <div className="menu-group" role="group" key={group}>
         {items.map((action) => <button key={action.id} type="button" disabled={action.disabled} aria-label={action.label}
           aria-pressed={action.pressed} aria-keyshortcuts={action.keys} aria-haspopup={action.dialog ? 'dialog' : undefined}
           onClick={(event) => {
-            const origin = event.currentTarget;
+            const origin = action.id === 'buffers' ? getTrigger() : event.currentTarget;
             dismiss();
             action.run(origin);
           }}><ActionRow action={action} /></button>)}

@@ -385,14 +385,13 @@ describe('Phase 6 UI: smart document tabs, bookmarks shortcut, and history navig
     expect(menuAction(label)).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('hides tab bar for 1 document, shows it for 2+ documents, supports Alt+1/2, B bookmark, and Alt+ArrowLeft', async () => {
+  it('shows the tab bar for 1 or more documents and supports Alt+1/2, B bookmark, and Alt+ArrowLeft', async () => {
     render(<App />);
     const input = document.querySelector<HTMLInputElement>('input[type="file"][accept*=".pdf"]')!;
 
     fireEvent.change(input, { target: { files: [makePdfFile('Alpha.pdf', [1, 2, 3])] } });
     await waitFor(() => expect(screen.getByRole('main', { name: 'PDF pages' })).toHaveAttribute('data-doc', 'Alpha.pdf'));
-    // Single document: tab bar hidden.
-    expect(screen.queryByRole('navigation', { name: 'Open documents' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Alpha.pdf' })).toBeVisible();
 
     // Jump to page 4 via page input, then bookmark with 'b' shortcut.
     const pageInput = screen.getByRole('textbox', { name: 'Page number' });
@@ -411,7 +410,7 @@ describe('Phase 6 UI: smart document tabs, bookmarks shortcut, and history navig
     fireEvent.keyDown(document, { key: 'ArrowLeft', altKey: true });
     expect(screen.getByRole('textbox', { name: 'Page number' })).toHaveValue('1');
 
-    // Open a 2nd PDF -> tab bar appears with both tabs.
+    // Open a 2nd PDF and keep both tabs visible.
     fireEvent.change(input, { target: { files: [makePdfFile('Beta.pdf', [4, 5, 6])] } });
     await waitFor(() => expect(screen.getByRole('main', { name: 'PDF pages' })).toHaveAttribute('data-doc', 'Beta.pdf'));
     expect(screen.getByRole('navigation', { name: 'Open documents' })).toBeVisible();
@@ -422,8 +421,8 @@ describe('Phase 6 UI: smart document tabs, bookmarks shortcut, and history navig
     fireEvent.keyDown(document, { key: '1', altKey: true });
     await waitFor(() => expect(screen.getByRole('main', { name: 'PDF pages' })).toHaveAttribute('data-doc', 'Alpha.pdf'));
 
-    // Close Beta tab -> back to single document, tab bar hides again.
+    // Closing Beta leaves the single-document bar visible.
     fireEvent.click(screen.getByRole('button', { name: 'Close Beta.pdf' }));
-    expect(screen.queryByRole('navigation', { name: 'Open documents' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Alpha.pdf' })).toBeVisible();
   });
 });

@@ -175,6 +175,7 @@ export interface PdfDocumentMeta {
 
 /** Phase 15 · which figures keep their colors on night paper. */
 export type KeepFigureColors = 'off' | 'images' | 'images-and-charts';
+export type BufferBarMode = 'always' | 'auto' | 'never';
 
 export interface ReaderPreferences {
   theme: ReadingTheme;
@@ -194,6 +195,7 @@ export interface ReaderPreferences {
   rightInspectorOpen: boolean;
   leftSidebarWidth?: number;
   rightInspectorWidth?: number;
+  bufferBar?: BufferBarMode;
   locale?: UiLocaleSetting;
   ambience?: AmbiencePreferences;
 }

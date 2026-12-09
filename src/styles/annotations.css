@@ -533,57 +533,59 @@ button.vocab-source { color: var(--accent-ink); }
 }
 
 .document-tabs {
+  position: relative;
   z-index: 3;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: flex-end;
   gap: 6px;
   width: 100%;
   min-width: 0;
-  height: 32px;
+  height: var(--tab-bar-height);
   padding: 0 calc(10px + var(--safe-right)) 0 calc(10px + var(--safe-left));
   background: transparent;
 }
 .document-tabs-list {
+  --tab-overflow-mask: linear-gradient(to right, var(--tab-fade-left, currentColor), currentColor 14px,
+    currentColor calc(100% - 14px), var(--tab-fade-right, currentColor));
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 4px;
   min-width: 0;
+  height: 100%;
   flex: 1;
   overflow-x: auto;
   scrollbar-width: none;
 }
 .document-tabs-list::-webkit-scrollbar { display: none; }
 .document-tabs-list:is([data-overflow-left="true"], [data-overflow-right="true"]) {
-  mask-image: linear-gradient(to right, var(--tab-fade-left, #000), #000 14px,
-    #000 calc(100% - 14px), var(--tab-fade-right, #000));
+  mask-image: var(--tab-overflow-mask);
 }
 .document-tabs-list[data-overflow-left="true"] { --tab-fade-left: transparent; }
 .document-tabs-list[data-overflow-right="true"] { --tab-fade-right: transparent; }
 .document-tab {
-  display: inline-flex;
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
   align-items: center;
   max-width: 210px;
   min-width: 96px;
   scroll-margin-inline: 14px;
-  height: 24px;
+  height: 26px;
+  margin-bottom: 5px;
   padding: 0 3px 0 10px;
   gap: 4px;
-  border: var(--hairline) solid transparent;
-  border-radius: var(--radius-full);
-  background: transparent;
+  border-radius: var(--radius-sm);
+  background: var(--well);
+  box-shadow: var(--well-shadow);
   color: var(--frame-ink-soft);
   font-size: var(--text-xs);
-  transition: background-color var(--dur-2) var(--ease-standard), color var(--dur-2) var(--ease-standard), border-color var(--dur-2) var(--ease-standard);
 }
-.document-tab:hover { background: var(--hover); color: var(--ink); }
-.document-tab[data-active="true"] {
+.document-tab:is(:hover, [data-active="true"]) {
   background: var(--sheet);
-  border-color: var(--line);
   color: var(--ink);
-  font-weight: 560;
   box-shadow: var(--elev-2), var(--edge-light);
 }
+.document-tab[data-active="true"] { font-weight: 560; }
 .document-tab-trigger {
   display: flex;
   align-items: center;
@@ -593,9 +595,8 @@ button.vocab-source { color: var(--accent-ink); }
   height: 100%;
   text-align: left;
 }
-.document-tab-trigger svg { width: 12px; height: 12px; color: var(--quiet); }
-.document-tab[data-active="true"] .document-tab-trigger svg { color: var(--accent); }
-.document-tab[data-in-window="true"] .document-tab-trigger::after {
+.document-tab-trigger svg { width: var(--icon-xs); height: var(--icon-xs); }
+.document-tab[data-in-window] .document-tab-trigger::after {
   content: "";
   flex: 0 0 5px;
   height: 5px;
@@ -604,21 +605,89 @@ button.vocab-source { color: var(--accent-ink); }
   opacity: .65;
 }
 .document-tab-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.document-tab-cap { display: none; }
+.document-tab-progress {
+  position: absolute;
+  inset: auto var(--space-2) 2px;
+  height: 2px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--engrave-dark);
+  pointer-events: none;
+}
+.document-tab-progress i {
+  display: block;
+  height: 100%;
+  background: var(--muted);
+  opacity: .55;
+  transform-origin: left;
+}
 .document-tab-close { width: 18px; height: 18px; border-radius: var(--radius-full); }
 .document-tab-close svg { width: 11px; height: 11px; }
-.document-tabs-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+@media (hover: hover) {
+  .document-tab[data-active="false"]:not(:hover, :focus-within) .document-tab-close { opacity: 0; }
+}
+.document-tabs-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; margin-bottom: var(--space-1); }
 .document-tabs-actions .icon-button { width: 24px; height: 24px; }
 .document-tabs-actions .icon-button svg { width: 14px; height: 14px; }
-.document-tabs-actions .focus-restore-btn {
+.document-tabs-actions :is(.document-tabs-overflow, .focus-restore-btn) {
   display: inline-flex;
-  gap: 5px;
   width: auto;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.document-tabs-overflow { gap: var(--space-1); padding-inline: var(--space-1); }
+.document-tabs-actions .focus-restore-btn {
+  gap: 5px;
   padding-inline: 7px;
   color: var(--accent-ink);
   background: var(--accent-fill);
-  font-size: var(--text-xs);
   font-weight: 560;
-  white-space: nowrap;
+}
+@media (width > 950px) {
+  .document-tabs[data-connected] {
+    padding-inline-start: calc(var(--tabs-desk-offset, 0px) + var(--space-4));
+  }
+  .document-tabs[data-connected] .document-tabs-list {
+    height: calc(100% + 1px);
+    margin-bottom: -1px;
+    margin-inline-start: calc(-1 * var(--tab-foot-size));
+    padding: 0 var(--tab-foot-size) 1px;
+  }
+  .document-tab[data-connected] {
+    z-index: 1;
+    height: 32px;
+    margin-bottom: -1px;
+    padding-bottom: 1px;
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+    background: var(--desk-top);
+    box-shadow: var(--tab-active-shadow);
+  }
+  .document-tab[data-connected]::before, .document-tab[data-connected]::after {
+    content: "";
+    display: var(--tab-foot-display, block);
+    position: absolute;
+    bottom: 0;
+    width: var(--tab-foot-size);
+    height: var(--tab-foot-size);
+    pointer-events: none;
+  }
+  .document-tab[data-connected]::before { right: 100%; background: var(--tab-foot-left); }
+  .document-tab[data-connected]::after { left: 100%; background: var(--tab-foot-right); }
+  [data-connected] > .document-tab-cap {
+    display: block;
+    position: absolute;
+    inset: 0 auto auto 50%;
+    width: 28px;
+    height: 2.5px;
+    translate: -50% 0;
+    border-radius: 0 0 var(--radius-xs) var(--radius-xs);
+    background: var(--accent-material);
+    pointer-events: none;
+  }
+}
+@media (forced-colors: active) {
+  .document-tab[data-active="true"] { outline: var(--hairline) solid var(--focus-ring); outline-offset: -1px; }
 }
 .app-shell[data-focus-mode="true"] .annotation-placement { display: none; }
 

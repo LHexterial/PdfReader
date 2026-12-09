@@ -1,6 +1,6 @@
 import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Bookmark, FileText, ListTree, Search, Settings } from 'lucide-react';
+import { Bookmark, ListTree, Search, Settings } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { useBookmarkStore } from '../../store/useBookmarkStore';
 import { useReaderStore } from '../../store/useReaderStore';
@@ -8,17 +8,19 @@ import type { OutlineItem } from '../../types';
 import { fuzzyMatch } from '../../utils/fuzzyMatch';
 import { platformShortcut } from '../../utils/platformKeys';
 import { useModalDialog } from '../../utils/presence';
+import { MiniPage, MiniPageActive } from '../icons/phase17';
 import { onDialogBackdropClick } from './controls';
 import { settingsCategories, useShellActions, useShellCommands } from './shellActions';
 
 const RECENT_KEY = 'lexipdf-palette-recent';
 const MAX_RECENT = 5;
 /** Without a query each group shows only its first few items; typing searches everything. */
-const IDLE_LIMIT = { actions: 8, outline: 0, bookmarks: 0, recents: 3, settings: 0 } as const;
+const IDLE_LIMIT = { buffers: 5, actions: 8, outline: 0, bookmarks: 0, recents: 3, settings: 0 } as const;
 const QUERY_LIMIT = 8;
 
 type Group = keyof typeof IDLE_LIMIT;
 const groupKeys = {
+  buffers: 'palette.groupBuffers',
   actions: 'palette.groupActions', outline: 'palette.groupOutline', bookmarks: 'palette.groupBookmarks',
   recents: 'palette.groupRecents', settings: 'palette.groupSettings',
 } as const;
@@ -33,6 +35,7 @@ interface Item {
   disabled?: boolean;
   hint?: string;
   recent?: boolean;
+  current?: boolean;
   dialog?: boolean;
   indices?: number[];
   score?: number;
@@ -92,7 +95,7 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
   const [active, setActive] = useState(0);
   const actions = useShellActions();
   const commands = useShellCommands();
-  const { state, recents, openRecent, goToPage } = useReaderStore();
+  const { state, recents, openRecent, goToPage, switchTab } = useReaderStore();
   const { bookmarks } = useBookmarkStore();
   const [recentIds] = useState(readRecentCommands);
   useModalDialog(dialog);
@@ -101,8 +104,20 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
   useLayoutEffect(() => input.current?.focus(), []);
 
   const reader = state.opened && !state.deskOpen ? state.opened : null;
+  const { tabs, activeTabId, deskOpen } = state;
   const items = useMemo(() => {
     const all: Item[] = [];
+    const openDocumentIds = new Set<string>();
+    for (const tab of tabs) {
+      openDocumentIds.add(tab.documentId);
+      const current = tab.tabId === activeTabId && !deskOpen;
+      const PageIcon = current ? MiniPageActive : MiniPage;
+      all.push({
+        id: `buffer:${tab.tabId}`, group: 'buffers', label: tab.docMeta.name, current, icon: <PageIcon aria-hidden="true" />,
+        detail: t('welcome.pageOf', { page: tab.currentPage, total: tab.docMeta.numPages }),
+        run: () => void switchTab(tab.tabId),
+      });
+    }
     for (const action of actions) {
       if (action.id === 'palette') continue;
       const disabled = action.disabled || (action.needsDocument && !reader);
@@ -131,9 +146,9 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
       }
     }
     for (const meta of recents) {
-      if (reader && meta.id === reader.docMeta.id) continue;
+      if (openDocumentIds.has(meta.id)) continue;
       all.push({
-        id: `recent:${meta.id}`, group: 'recents', label: meta.name, icon: <FileText aria-hidden="true" />,
+        id: `recent:${meta.id}`, group: 'recents', label: meta.name, icon: <MiniPage aria-hidden="true" />,
         detail: t('welcome.pageOf', { page: meta.lastPage, total: meta.numPages }), run: () => void openRecent(meta),
       });
     }
@@ -144,7 +159,7 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
       });
     }
     return all;
-  }, [actions, reader, bookmarks, recents, recentIds, commands, goToPage, openRecent, t]);
+  }, [tabs, activeTabId, deskOpen, switchTab, actions, reader, bookmarks, recents, recentIds, commands, goToPage, openRecent, t]);
 
   const groups = useMemo(() => {
     const searching = query.trim().length > 0;
@@ -231,6 +246,7 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
               {item.hint && <small className="action-hint">{item.hint}</small>}</span>
             {item.recent && item.group === 'actions' && <span className="palette-tag">{t('palette.recentTag')}</span>}
             {item.detail && <span className="palette-detail">{item.detail}</span>}
+            {item.current && <span className="palette-tag">{t('buffers.current')}</span>}
             {item.shortcut && <kbd>{platformShortcut(item.shortcut)}</kbd>}
           </div>;
         })}

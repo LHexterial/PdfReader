@@ -201,6 +201,10 @@
   --edge-line: 0 0 0 var(--hairline) rgb(70 55 35 / .10);
   --engrave-dark: rgb(70 55 35 / .12);
   --engrave-light: rgb(255 255 255 / .7);
+  --tab-active-shadow: inset 0 1px 0 var(--engrave-light), 0 -1px 0 var(--line), -1px 0 0 var(--line), 1px 0 0 var(--line);
+  --tab-foot-size: 10px;
+  --tab-foot-left: radial-gradient(circle at 0 0, transparent 9.25px, var(--desk-top) 10px);
+  --tab-foot-right: radial-gradient(circle at 100% 0, transparent 9.25px, var(--desk-top) 10px);
 
   /* Elevation: contact + key + ambient, warm-tinted, negative spread keeps them tight to the object. */
   --elev-1: 0 0 0 var(--hairline) rgb(70 55 35 / .10), 0 1px 2px rgb(60 42 20 / .05), 0 6px 16px -6px rgb(60 42 20 / .10);
@@ -438,6 +442,8 @@
     --elev-4: var(--edge-line);
     --elev-page: var(--edge-line);
     --well-shadow: inset 0 0 0 1px var(--strong-line);
+    --tab-active-shadow: var(--edge-line);
+    --tab-foot-display: none;
     --pressed-shadow: var(--well-shadow);
   }
 }
@@ -469,6 +475,7 @@
   .app-shell, .app-shell[data-theme] {
     --frame-grain: none;
     --desk-top: var(--desk);
+    --tab-foot-display: none;
     --desk-light: none;
     --desk-vignette: none;
     --glass-filter: none;

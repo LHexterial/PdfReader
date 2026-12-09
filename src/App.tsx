@@ -21,7 +21,7 @@ import { formatLocalizedMessage, useI18n } from './i18n';
 import { consumeLaunchQueue, registerServiceWorker } from './platform/pwa';
 import type { ServiceWorkerUpdateHandle } from './platform/pwa';
 import { getRenderBudget, isMobileViewport, isNarrowReaderViewport, subscribeRuntimeViewport } from './platform/runtime';
-import { clampSidebarWidth, resolveAmbience } from './store/readerState';
+import { clampSidebarWidth, resolveAmbience, resolveBufferBarMode, shouldShowBufferBar } from './store/readerState';
 import { useReadingPace } from './store/readingPace';
 import {
   closeEyeRest, dismissSessionEndCard, reloadReadingRhythm, useReadingEndCard, useReadingEyeRest, useReadingSessionTracker,
@@ -63,6 +63,7 @@ const FocusSearchBar = lazy(() => import('./components/layout/FocusSearchBar')
 const MobileBottomBar = lazy(() => import('./components/layout/MobileBottomBar')
   .then(({ MobileBottomBar }) => ({ default: MobileBottomBar })));
 const CommandPalette = lazy(() => import('./components/layout/CommandPalette'));
+const BufferListPopover = lazy(() => import('./components/layout/BufferListPopover'));
 const SessionEndCard = lazy(() => import('./components/reading/SessionEndCard')
   .then(({ SessionEndCard }) => ({ default: SessionEndCard })));
 const EyeRestCard = lazy(() => import('./components/reading/EyeRestCard')
@@ -197,8 +198,12 @@ function Workspace() {
     ...(showRail ? { '--left-width': 'var(--rail-width)' } : {}),
     ...(resizable && panels.rightInspectorOpen ? { '--right-width': `${rightWidth}px` } : {}),
   } as CSSProperties;
-  const showTabs = tabs.length >= 2 || (tabs.length > 0 && (deskOpen || focused))
-    || (readerOpen && !compactTouchUi && windowCount > 1);
+  const showTabs = shouldShowBufferBar({
+    tabCount: tabs.length, deskOpen, focusMode: focused, otherWindowCount: Math.max(0, windowCount - 1),
+    compactTouchUi, mode: resolveBufferBarMode(preferences),
+  });
+  const tabsJoinDesk = !focused && !narrow && !deskOpen && !compactTouchUi;
+  const tabsDeskOffset = tabsJoinDesk && panels.leftSidebarOpen ? `${leftWidth}px` : showRail ? 'var(--rail-width)' : '0px';
   const appName = t('app.name');
   const browserTitle = readerOpen && opened ? t('app.documentTitle', { name: opened.docMeta.name }) : appName;
   useLayoutEffect(() => {
@@ -345,6 +350,7 @@ function Workspace() {
   const setShortcutsOpen = useCallback((open: boolean) => setSettingsCategory(open ? 'shortcuts' : null), []);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const paletteReturnFocus = useRef<HTMLElement | null>(null);
+  const [bufferList, setBufferList] = useState<{ anchor: HTMLElement | null } | null>(null);
   const [syncCount, setSyncCount] = useState(0);
   const [pwaUpdate, setPwaUpdate] = useState<ServiceWorkerUpdateHandle | null>(null);
   const openPicker = useCallback(() => picker.current?.click(), []);
@@ -373,6 +379,7 @@ function Workspace() {
     if (openedInstance !== undefined) setPanelFocus({ id: 'manual-translation', instance: openedInstance });
   };
   const openSettings = useCallback((category: SettingsCategory) => {
+    setBufferList(null);
     translations.dismissPopover();
     if (category === 'translation') translations.openSettings();
     else if (translations.getSnapshot().settingsOpen) translations.closeSettings();
@@ -383,6 +390,7 @@ function Workspace() {
   const openCommandPalette = useCallback(() => {
     translations.dismissPopover();
     paletteReturnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setBufferList(null);
     setPaletteOpen(true);
   }, [translations]);
   const closeCommandPalette = useCallback((restoreFocus = true) => {
@@ -393,6 +401,11 @@ function Workspace() {
       if (!document.querySelector('dialog[open]')) target.focus({ preventScroll: true });
     });
   }, []);
+  const openBufferList = useCallback((anchor: HTMLElement | null = null) => {
+    translations.dismissPopover();
+    setBufferList({ anchor });
+  }, [translations]);
+  const closeBufferList = useCallback(() => setBufferList(null), []);
   const setTheme = useCallback((next: ReadingTheme, origin?: HTMLElement | null) => {
     if (next === preferences.theme) {
       // Cancel any pending transition to another theme if the reader clicked back to the current theme.
@@ -446,8 +459,8 @@ function Workspace() {
     setPreferences({ ambience: { ...ambience, ruler: { ...ambience.ruler, enabled: !ambience.ruler.enabled } } });
   }, [ambience, setPreferences]);
   const shellCommands = useMemo<ShellCommands>(() => ({
-    openPicker, openSearch, openSettings, openCommandPalette, toggleFocusMode, toggleLamp, toggleRuler, setTheme,
-  }), [openPicker, openSearch, openSettings, openCommandPalette, toggleFocusMode, toggleLamp, toggleRuler, setTheme]);
+    openPicker, openSearch, openSettings, openCommandPalette, openBufferList, toggleFocusMode, toggleLamp, toggleRuler, setTheme,
+  }), [openPicker, openSearch, openSettings, openCommandPalette, openBufferList, toggleFocusMode, toggleLamp, toggleRuler, setTheme]);
 
   useEffect(() => registerServiceWorker((handle) => setPwaUpdate(handle)), []);
   useEffect(() => {
@@ -524,8 +537,12 @@ function Workspace() {
   ].join(':');
 
   return (<ShellCommandsProvider value={shellCommands}>
-    <div className="app-shell" ref={shell} style={{ '--lamp-pane-dim': lamp.dim * INACTIVE_PANE_DIM_FACTOR } as CSSProperties} data-theme={preferences.theme} data-tabs={showTabs}
+    <div className="app-shell" ref={shell} style={{
+      '--lamp-pane-dim': lamp.dim * INACTIVE_PANE_DIM_FACTOR, '--tabs-desk-offset': tabsDeskOffset,
+      '--chrome-progress-offset': tabsJoinDesk && showTabs ? 'var(--tab-bar-height)' : undefined,
+    } as CSSProperties} data-theme={preferences.theme} data-tabs={showTabs}
       data-focus-mode={focused || undefined}
+      data-compact-touch-ui={compactTouchUi || undefined}
       data-reduced-glass={renderBudget.maxActivePdfRuntimes <= 1 || undefined}
       data-lamp={readerOpen && lampMode !== 'off' ? lampMode : undefined}
       data-warmth={warmthSchedule !== 'off' || undefined}
@@ -559,13 +576,14 @@ function Workspace() {
         }} />
       <div className="reader-chrome" inert={immersive}>
         {!focused && <TopBar syncing={syncCount > 0} />}
-        <DocumentTabs openPicker={openPicker} focusMode={focused} onExitFocusMode={exitFocusMode} />
+        <DocumentTabs openPicker={openPicker} focusMode={focused} onExitFocusMode={exitFocusMode} onOpenBuffers={openBufferList} />
         {readerOpen && opened && <ChromeProgressBar />}
       </div>
       {hasWorkspace && <div className="workspace" hidden={deskOpen} style={workspaceStyle}
         data-left={!focused && panels.leftSidebarOpen} data-right={!focused && panels.rightInspectorOpen}
         data-inspector-overlay={inspectorOverlay || undefined} data-rail={showRail || undefined}>
-        {showRail && <SidebarRail openPicker={openPicker} openSearch={openSearch} />}
+        {showRail && <SidebarRail openPicker={openPicker} openSearch={openSearch}
+          tabCount={tabs.length} onOpenBuffers={openBufferList} />}
         {focusSearchOpen && <Suspense fallback={null}>
           <FocusSearchBar onClose={closeFocusSearch} />
           <FocusPanelInput request={focusSearch} />
@@ -648,6 +666,9 @@ function Workspace() {
       <Presence show={paletteOpen}><Suspense fallback={null}>
         <CommandPalette onClose={closeCommandPalette} />
       </Suspense></Presence>
+      {bufferList && <Suspense fallback={null}>
+        <BufferListPopover anchor={bufferList.anchor} onClose={closeBufferList} />
+      </Suspense>}
       {dragging && readerOpen && <div className="drop-overlay" aria-hidden="true">
         <span><Upload /> {t('app.dropToOpen')}</span>
       </div>}

@@ -16,7 +16,7 @@ import { mergeSessions, sanitizeGoal, sanitizeSessions } from '../reading/sessio
 import type { ReadingPace } from '../reading/pace';
 import { sanitizeExposureMap } from '../vocab/glossExposure';
 import type { GlossExposureMap } from '../vocab/glossExposure';
-import { sanitizeAmbience } from '../../store/readerState';
+import { isBufferBarMode, sanitizeAmbience } from '../../store/readerState';
 
 export interface LocalSyncSettings extends SyncSettings {
   workspaceSettingsUpdatedAt?: number;
@@ -297,11 +297,12 @@ export function isInferredOutline(value: unknown, numPages = Infinity): value is
 
 function sanitizeStoredPreferences(raw: ReaderPreferences | undefined): ReaderPreferences | undefined {
   if (!raw) return;
-  const { ambience, keepFigureColors, trimMargins, ...rest } = raw;
+  const { ambience, bufferBar, keepFigureColors, trimMargins, ...rest } = raw;
   const cleanAmbience = sanitizeAmbience(ambience);
   return {
     ...rest,
     ...(cleanAmbience ? { ambience: cleanAmbience } : {}),
+    ...(isBufferBarMode(bufferBar) ? { bufferBar } : {}),
     ...(keepFigureColors === 'off' || keepFigureColors === 'images' || keepFigureColors === 'images-and-charts' ? { keepFigureColors } : {}),
     ...(typeof trimMargins === 'boolean' ? { trimMargins } : {}),
   };

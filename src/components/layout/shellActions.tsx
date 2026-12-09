@@ -20,6 +20,7 @@ import { normalizeRotation } from '../../core/pdf/zoom';
 import { toggleAutoScroll, useAutoScrollActive } from '../viewer/autoScrollState';
 import { requestFitColumn } from '../viewer/columnView';
 import { AutoScroll, FitColumn, FocusMode, InlineGloss, ReadingLamp, ReadingRuler, TrimMargins } from '../icons';
+import { Buffers } from '../icons/phase17';
 
 export type SettingsCategory = 'general' | 'reading' | 'ambience' | 'papers' | 'translation' | 'backup' | 'shortcuts';
 export const settingsCategories = [
@@ -32,6 +33,7 @@ export interface ShellCommands {
   openSearch: () => void;
   openSettings: (category: SettingsCategory) => void;
   openCommandPalette: () => void;
+  openBufferList: (anchor?: HTMLElement | null) => void;
   toggleFocusMode: () => void;
   toggleLamp: () => void;
   toggleRuler: () => void;
@@ -60,6 +62,7 @@ export interface ShellAction {
   /** Needs an open document; stays listed but explains why it is disabled (details §3.6). */
   needsDocument?: boolean;
   disabled?: boolean;
+  badge?: number;
   /** Opens a dialog. */
   dialog?: boolean;
   run: (origin?: HTMLElement | null) => void;
@@ -98,6 +101,7 @@ export function useShellActions(): ShellAction[] {
       leftSidebarOpen: preferences.leftSidebarOpen, rightInspectorOpen: preferences.rightInspectorOpen,
       lampMode: ambience.lamp.mode, ruler: ambience.ruler.enabled,
       splitDisabled: countLeaves(state.windowTree) >= MAX_WINDOWS,
+      tabCount: state.tabs.length,
     };
   }, shallowEqual);
   const lampOn = effectiveLampMode(state.lampMode, runtime) !== 'off';
@@ -115,6 +119,8 @@ export function useShellActions(): ShellAction[] {
       keys: 'Control+F Meta+F', needsDocument: true, disabled: docOnly, run: () => commands?.openSearch() });
     add({ id: 'palette', group: 'file', label: t('topbar.commandPalette'), Icon: Command, shortcut: 'Ctrl / ⌘ + K',
       keys: 'Control+K Meta+K', dialog: true, run: () => commands?.openCommandPalette() });
+    add({ id: 'buffers', group: 'file', label: t('buffers.switchAction'), Icon: Buffers, dialog: true,
+      disabled: state.tabCount === 0, badge: state.tabCount, run: (anchor) => commands?.openBufferList(anchor) });
 
     add({ id: 'history-back', group: 'history', label: t('topbar.historyBack'), Icon: ArrowLeft, shortcut: 'Alt + ←',
       needsDocument: true, disabled: docOnly || !state.canGoBack, run: () => reader.goBack() });

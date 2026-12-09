@@ -6,7 +6,7 @@ import { clampZoomStepPercent, DEFAULT_ZOOM_STEP_PERCENT } from '../core/pdf/zoo
 import { storedInferredOutline } from '../core/pdf/inferOutline';
 import { isReadingAnchor } from '../core/reading/anchor';
 import type {
-  FitMode, NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences, ResolvedAmbience, Rotation, ViewMode,
+  BufferBarMode, FitMode, NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences, ResolvedAmbience, Rotation, ViewMode,
 } from '../types';
 import { synchronizeDarkPaperPreferences } from '../utils/darkPaperMode';
 import { createHistory, pushHistory, stepHistory } from './navigationHistory';
@@ -58,8 +58,33 @@ export const DEFAULT_PREFERENCES: ReaderPreferences = {
   rightInspectorOpen: true,
   leftSidebarWidth: SIDEBAR_WIDTHS.left.defaultWidth,
   rightInspectorWidth: SIDEBAR_WIDTHS.right.defaultWidth,
+  bufferBar: 'always',
   locale: 'auto',
 };
+
+export function isBufferBarMode(value: unknown): value is BufferBarMode {
+  return value === 'always' || value === 'auto' || value === 'never';
+}
+
+export function resolveBufferBarMode(preferences: Pick<ReaderPreferences, 'bufferBar'>): BufferBarMode {
+  return preferences.bufferBar ?? 'always';
+}
+
+export function shouldShowBufferBar({ tabCount, deskOpen, focusMode, otherWindowCount, compactTouchUi, mode }: {
+  tabCount: number;
+  deskOpen: boolean;
+  focusMode: boolean;
+  otherWindowCount: number;
+  compactTouchUi: boolean;
+  mode: BufferBarMode;
+}): boolean {
+  if (tabCount === 0) return false;
+  if (focusMode || deskOpen) return true;
+  if (compactTouchUi) return tabCount >= 2;
+  if (mode === 'never') return false;
+  if (mode === 'auto') return tabCount >= 2 || otherWindowCount > 0;
+  return true;
+}
 
 export const LAMP_DIM_RANGE = { min: 0.25, max: 0.7 } as const;
 

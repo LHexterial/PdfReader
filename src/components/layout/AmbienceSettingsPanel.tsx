@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
-import { LAMP_DIM_RANGE, resolveAmbience } from '../../store/readerState';
+import { LAMP_DIM_RANGE, resolveAmbience, resolveBufferBarMode } from '../../store/readerState';
 import { rememberLampMode } from '../../store/ambienceRuntime';
 import { useReaderActions, useReaderSelector } from '../../store/useReaderStore';
 import type {
@@ -61,6 +61,7 @@ const localeOptions = [
 ] as const satisfies readonly { id: UiLocaleSetting; key: MessageKey }[];
 const darkPaperModes = ['invert', 'dim', 'white'] as const satisfies readonly DarkPaperMode[];
 const figureColorModes = ['off', 'images', 'images-and-charts'] as const satisfies readonly KeepFigureColors[];
+const bufferBarModes = ['always', 'auto', 'never'] as const;
 const eyeRestIntervals = [0, 20, 30, 45] as const satisfies readonly EyeRestInterval[];
 const tapZoneModes = [
   { id: 'off', key: 'touch.tapZonesOff' },
@@ -147,9 +148,10 @@ export function PreferencesContent({ category }: { category: Extract<SettingsCat
   const { t, localeSetting, setLocale } = useI18n();
   const commands = useShellCommands();
   const { setPreferences } = useReaderActions();
-  const { stored, theme, darkPaperMode, keepFigureColors } = useReaderSelector(({ state }) => ({
+  const { stored, theme, darkPaperMode, keepFigureColors, bufferBar } = useReaderSelector(({ state }) => ({
     stored: state.preferences.ambience, theme: state.preferences.theme,
     darkPaperMode: resolveDarkPaperMode(state.preferences), keepFigureColors: state.preferences.keepFigureColors ?? 'images',
+    bufferBar: resolveBufferBarMode(state.preferences),
   }), shallowEqual);
   const ambience = resolveAmbience({ ambience: stored });
   const { lamp, ruler, warmth, focusPreset, peek, rhythm, paper } = ambience;
@@ -196,6 +198,11 @@ export function PreferencesContent({ category }: { category: Extract<SettingsCat
     </>}
 
     {category === 'reading' && <>
+      <section className="ambience-group">
+        <Segments label={t('buffers.bar')} value={bufferBar}
+          options={bufferBarModes.map((id) => ({ id, text: t(`buffers.bar.${id}`) }))}
+          onChange={(mode) => setPreferences({ bufferBar: mode })} />
+      </section>
       <section className="ambience-group">
         <h3>{t('topbar.paperAppearance')}</h3>
         {theme === 'dark' ? <>

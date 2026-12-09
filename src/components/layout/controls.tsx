@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { ButtonHTMLAttributes, InputHTMLAttributes, KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import type { ComponentPropsWithRef, InputHTMLAttributes, KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy, Eye, EyeOff } from 'lucide-react';
 import { useI18n } from '../../i18n';
@@ -7,7 +7,7 @@ import { PresenceFrame, usePresence } from '../../utils/presence';
 
 export function IconButton({
   label, shortcutHint, className = '', children, ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; shortcutHint?: string }) {
+}: ComponentPropsWithRef<'button'> & { label: string; shortcutHint?: string }) {
   return <button type="button" className={`icon-button ${className}`}
     title={shortcutHint ? `${label} (${shortcutHint})` : label} aria-label={label}
     {...props}>{children}</button>;

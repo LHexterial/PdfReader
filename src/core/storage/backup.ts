@@ -1,7 +1,7 @@
 import type {
   BackupImportMode, BackupImportSummary, ReaderPreferences, ReadingStatsBackup, TranslationSettings, WorkspaceBackupV1,
 } from '../../types';
-import { clampSidebarWidth, sanitizeAmbience } from '../../store/readerState';
+import { clampSidebarWidth, isBufferBarMode, sanitizeAmbience } from '../../store/readerState';
 import { isDarkPaperMode } from '../../utils/darkPaperMode';
 import { clampZoomStepPercent } from '../pdf/zoom';
 import { defaultTranslationSettings } from '../translation/settings';
@@ -159,6 +159,7 @@ function sanitizeReaderPreferences(raw: unknown): ReaderPreferences | undefined 
     rightInspectorOpen: typeof raw.rightInspectorOpen === 'boolean' ? raw.rightInspectorOpen : true,
     ...(typeof raw.leftSidebarWidth === 'number' ? { leftSidebarWidth: clampSidebarWidth('left', raw.leftSidebarWidth) } : {}),
     ...(typeof raw.rightInspectorWidth === 'number' ? { rightInspectorWidth: clampSidebarWidth('right', raw.rightInspectorWidth) } : {}),
+    ...(isBufferBarMode(raw.bufferBar) ? { bufferBar: raw.bufferBar } : {}),
     ...(locale ? { locale } : {}),
     ...(ambience ? { ambience } : {}),
     ...(raw.keepFigureColors === 'off' || raw.keepFigureColors === 'images' || raw.keepFigureColors === 'images-and-charts'
