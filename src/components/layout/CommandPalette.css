@@ -39,3 +39,5 @@
 .palette-footer span { display: inline-flex; align-items: center; gap: 3px; }
 .palette-pinyin { margin-inline-start: auto; }
 @media (max-width: 640px) { .palette-footer { display: none; } .command-palette { margin-top: calc(var(--safe-top) + 12px); } }
+.palette-cursor { --indicator-fill: var(--hover); --indicator-shadow: none; }
+.palette-results:has(> .palette-cursor[data-ready]) .palette-option[aria-selected="true"] { background: transparent; }

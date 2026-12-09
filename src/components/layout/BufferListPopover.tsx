@@ -1,12 +1,15 @@
+import { panelSize } from '../../utils/positioning';
 import { Search, X } from 'lucide-react';
 import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { useI18n } from '../../i18n';
 import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
 import { listLeaves } from '../../store/windowTree';
+import { usePresenceClosing } from '../../utils/presence';
 import { middleEllipsis } from '../../utils/middleEllipsis';
 import { EmptyBuffersIllustration, EmptyState } from '../icons/EmptyIllustrations';
 import { IconButton } from './controls';
+import { useShellCommands } from './shellActions';
 import './BufferListPopover.css';
 
 function visibleAnchor(anchor: HTMLElement | null) {
@@ -17,6 +20,8 @@ export default function BufferListPopover({ anchor, onClose, openPicker }: {
   anchor: HTMLElement | null; onClose: () => void; openPicker: () => void;
 }) {
   const { t } = useI18n();
+  const closing = usePresenceClosing();
+  const commands = useShellCommands();
   const { switchTab, closeTab } = useReaderActions();
   const { tabs, activeTabId, deskOpen } = useReaderSelector(({ state }) => ({
     tabs: state.tabs, activeTabId: state.activeTabId, deskOpen: state.deskOpen,
@@ -43,7 +48,7 @@ export default function BufferListPopover({ anchor, onClose, openPicker }: {
 
   useLayoutEffect(() => {
     const node = panel.current;
-    if (!node) return;
+    if (!node || closing) return;
     const viewport = window.visualViewport;
     const position = () => {
       const width = viewport?.width ?? window.innerWidth;
@@ -56,7 +61,7 @@ export default function BufferListPopover({ anchor, onClose, openPicker }: {
       const bottom = top + height - 2 * insetY;
       node.style.maxWidth = `${right - left}px`;
       node.style.setProperty('--buffer-viewport-height', `${bottom - top}px`);
-      const { width: panelWidth, height: panelHeight } = node.getBoundingClientRect();
+      const { width: panelWidth, height: panelHeight } = panelSize(node);
       const rect = visibleAnchor(anchor)?.getBoundingClientRect();
       const beside = rect && anchor?.closest('.sidebar-rail');
       const chromeBottom = node.parentElement?.querySelector('.reader-chrome')?.getBoundingClientRect().bottom ?? top;
@@ -79,9 +84,10 @@ export default function BufferListPopover({ anchor, onClose, openPicker }: {
       viewport?.removeEventListener('resize', position);
       viewport?.removeEventListener('scroll', position);
     };
-  }, [anchor]);
+  }, [anchor, closing]);
 
   useLayoutEffect(() => {
+    if (closing) return;
     // The rail and overflow buttons toggle the list. The More trigger only anchors it.
     const trigger = anchor?.getAttribute('aria-haspopup') === 'dialog' ? anchor : null;
     function outside(event: MouseEvent) {
@@ -101,14 +107,16 @@ export default function BufferListPopover({ anchor, onClose, openPicker }: {
       document.removeEventListener('pointerdown', outside, true);
       window.removeEventListener('keydown', escape, true);
     };
-  }, [anchor, dismiss]);
+  }, [anchor, dismiss, closing]);
 
   useLayoutEffect(() => {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
   }, [current, selected?.tabId]);
 
   function activate(tabId: string) {
-    void switchTab(tabId);
+    const documentId = matches.find((tab) => tab.tabId === tabId)?.documentId;
+    if (deskOpen && documentId && commands?.switchDeskTab) commands.switchDeskTab(tabId, documentId);
+    else void switchTab(tabId);
     dismiss();
   }
 
@@ -134,7 +142,7 @@ export default function BufferListPopover({ anchor, onClose, openPicker }: {
     event.preventDefault();
   }
 
-  return <div className="buffer-list-popover" ref={panel} role="dialog" aria-label={t('buffers.openList')}
+  return <div className="buffer-list-popover float-rise" ref={panel} role="dialog" aria-label={t('buffers.openList')}
     onKeyDown={onKeyDown}>
     <div className="buffer-filter">
       <Search aria-hidden="true" />

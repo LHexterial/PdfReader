@@ -11,7 +11,7 @@ import { useAnnotationEditor } from '../../store/useAnnotationEditor';
 import { useAreaRecognition } from '../../store/useAreaRecognition';
 import type { AnnotationRecord } from '../../types';
 import { copyToClipboard } from '../../utils/clipboard';
-import { positionPopover } from '../../utils/positioning';
+import { panelSize, positionPopover } from '../../utils/positioning';
 import { getActiveReader } from '../../utils/readerDom';
 import { useSheetDragDismiss } from '../../utils/useSheetDragDismiss';
 import { useTransientState } from '../../utils/useTransientState';
@@ -77,7 +77,7 @@ function AnnotationCard({ note, popover, focusMode }: {
       };
       card.style.maxWidth = `${Math.max(0, view.width - 16)}px`;
       card.style.maxHeight = `${Math.max(0, view.height - 16)}px`;
-      const { top, left, placement } = positionPopover(popover.anchorRect, card.getBoundingClientRect(), view);
+      const { top, left, placement } = positionPopover(popover.anchorRect, panelSize(card), view);
       card.style.left = `${left}px`;
       card.style.top = `${top}px`;
       card.dataset.placement = placement;
@@ -128,7 +128,7 @@ function AnnotationCard({ note, popover, focusMode }: {
     };
   }, [actions, popover, compactTouchUi, closing]);
 
-  return <section className="annotation-popover" ref={root} aria-label={t('annot.popoverAria')}
+  return <section className={compactTouchUi ? "annotation-popover" : "annotation-popover float-rise"} ref={root} aria-label={t('annot.popoverAria')}
     data-sheet={compactTouchUi || undefined} data-color={note.color}>
     <div className="float-scroll">
       <div className="annotation-popover-tools">

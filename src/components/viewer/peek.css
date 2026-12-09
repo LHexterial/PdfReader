@@ -15,7 +15,7 @@
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
 }
-.peek-card[data-placement="above"] { animation-name: peek-in-above; }
+.peek-card[data-narrow][data-placement="above"] { animation-name: peek-in-above; }
 .peek-card[data-narrow] {
   left: 50% !important;
   top: auto !important;

@@ -32,6 +32,9 @@ interface PasswordPrompt {
 
 type PdfTask = ReturnType<typeof loadPdf>;
 
+/** Wraps the final activation of a loaded document, after PDF I/O has finished. */
+type CommitOpen = (activate: () => void, signal?: AbortSignal) => Promise<void>;
+
 interface PdfRequest {
   controller: AbortController;
   task?: PdfTask;
@@ -533,12 +536,13 @@ function useReaderController() {
   const startOpen = useCallback(async (
     name: string,
     getBytes: () => Promise<Uint8Array<ArrayBuffer>>,
-    { readFallback, target, existingTabId, sourceFile, batchSignal }: {
+    { readFallback, target, existingTabId, sourceFile, batchSignal, commitOpen }: {
       readFallback?: () => Promise<OutlineItem[]>;
       target?: PageTarget;
       existingTabId?: string;
       sourceFile?: File;
       batchSignal?: AbortSignal;
+      commitOpen?: CommitOpen;
     } = {},
   ) => {
     if (batchSignal?.aborted) return false;
@@ -564,11 +568,17 @@ function useReaderController() {
       }
       // If this document is already open with a live runtime, simply focus its tab.
       if (existing?.runtime) {
-        pending.current = null;
-        void flushProgress();
-        dispatchWithViewports({ type: 'switch-tab', tabId: existing.tabId, target });
-        if (target && existing.tabId === stateRef.current.activeTabId) clearViewport();
-        return true;
+        const activate = () => {
+          if (signal.aborted) return;
+          pending.current = null;
+          void flushProgress();
+          dispatchWithViewports({ type: 'switch-tab', tabId: existing.tabId, target });
+          if (target && existing.tabId === stateRef.current.activeTabId) clearViewport();
+        };
+        if (commitOpen) await commitOpen(activate, signal);
+        else activate();
+        if (pending.current === request) cancel();
+        return !signal.aborted;
       }
 
       const task = load(bytes);
@@ -601,41 +611,49 @@ function useReaderController() {
         ...(previous?.inferredOutline ? { inferredOutline: previous.inferredOutline } : {}),
       };
 
-      const cacheable = bytes.byteLength <= MAX_CACHED_PDF_SIZE;
-      if (cacheable) setPendingCacheIds((ids) => new Set(ids).add(id));
-      void flushProgress();
-      void queueWrite(async () => {
-        try {
-          await readerStorage.saveDocument(docMeta, bytes, { preserveNativeAnnotationMetadata: true });
-          const cachedIds = new Set(await readerStorage.listCachedDocumentIds());
-          setCachedRecentIds((current) => (
-            current.size === cachedIds.size && [...cachedIds].every((cachedId) => current.has(cachedId)) ? current : cachedIds
-          ));
-        } finally {
-          if (cacheable) setPendingCacheIds((ids) => {
-            const remaining = new Set(ids);
-            remaining.delete(id);
-            return remaining;
-          });
+      let committed = false;
+      const activate = () => {
+        if (signal.aborted) return;
+        const cacheable = bytes.byteLength <= MAX_CACHED_PDF_SIZE;
+        if (cacheable) setPendingCacheIds((ids) => new Set(ids).add(id));
+        void flushProgress();
+        void queueWrite(async () => {
+          try {
+            await readerStorage.saveDocument(docMeta, bytes, { preserveNativeAnnotationMetadata: true });
+            const cachedIds = new Set(await readerStorage.listCachedDocumentIds());
+            setCachedRecentIds((current) => (
+              current.size === cachedIds.size && [...cachedIds].every((cachedId) => current.has(cachedId)) ? current : cachedIds
+            ));
+          } finally {
+            if (cacheable) setPendingCacheIds((ids) => {
+              const remaining = new Set(ids);
+              remaining.delete(id);
+              return remaining;
+            });
+          }
+        });
+        setRecents((entries) => [docMeta, ...entries.filter((entry) => entry.id !== id)]);
+        const previousRuntime = activeRuntimes.current.get(id);
+        const infer = resolveAmbience(stateRef.current.preferences).paper.inferOutline;
+        const outline = bookmarks.length || !infer ? bookmarks : storedInferredOutline(docMeta.inferredOutline) ?? [];
+        const runtime = {
+          instance: ++nextDocumentInstance, pdfDoc, docMeta, rawBytes: bytes, pages, outline,
+        };
+        activeRuntimes.current.set(id, { task, instance: runtime.instance });
+        pending.current = null;
+        if (existingTabId) {
+          dispatchWithViewports({ type: 'switch-tab', tabId: existingTabId, runtime, target });
+        } else {
+          dispatchWithViewports({ type: 'opened', target, document: runtime });
         }
-      });
-      setRecents((entries) => [docMeta, ...entries.filter((entry) => entry.id !== id)]);
-      const previousRuntime = activeRuntimes.current.get(id);
-      const infer = resolveAmbience(stateRef.current.preferences).paper.inferOutline;
-      const outline = bookmarks.length || !infer ? bookmarks : storedInferredOutline(docMeta.inferredOutline) ?? [];
-      const runtime = {
-        instance: ++nextDocumentInstance, pdfDoc, docMeta, rawBytes: bytes, pages, outline,
+        if (target && id === stateRef.current.opened?.docMeta.id) clearViewport();
+        destroyRuntime(previousRuntime);
+        committed = true;
       };
-      activeRuntimes.current.set(id, { task, instance: runtime.instance });
-      pending.current = null;
-      if (existingTabId) {
-        dispatchWithViewports({ type: 'switch-tab', tabId: existingTabId, runtime, target });
-      } else {
-        dispatchWithViewports({ type: 'opened', target, document: runtime });
-      }
-      if (target && id === stateRef.current.opened?.docMeta.id) clearViewport();
-      destroyRuntime(previousRuntime);
-      return true;
+      if (commitOpen) await commitOpen(activate, signal);
+      else activate();
+      if (!committed && pending.current === request) cancel();
+      return committed;
     } catch (error: unknown) {
       if (pending.current !== request) return false;
       pending.current = null;
@@ -683,13 +701,17 @@ function useReaderController() {
     });
   }, []);
 
-  const openRecent = useCallback((meta: PdfDocumentMeta, target?: PageTarget) => {
+  const openRecent = useCallback((meta: PdfDocumentMeta, target?: PageTarget, commitOpen?: CommitOpen) => {
     void flushProgress();
     const existingLive = stateRef.current.tabs.find((tab) => tab.documentId === meta.id && tab.runtime !== null);
     if (existingLive) {
       if (pending.current || fileBatch.current) cancel();
-      dispatchWithViewports({ type: 'switch-tab', tabId: existingLive.tabId, target });
-      if (target && existingLive.tabId === stateRef.current.activeTabId) clearViewport();
+      const activate = () => {
+        dispatchWithViewports({ type: 'switch-tab', tabId: existingLive.tabId, target });
+        if (target && existingLive.tabId === stateRef.current.activeTabId) clearViewport();
+      };
+      if (commitOpen) return commitOpen(activate).then(() => true);
+      activate();
       return Promise.resolve(true);
     }
     return startOpen(meta.name, async () => {
@@ -700,7 +722,7 @@ function useReaderController() {
         throw new MissingCachedPdf();
       }
       return bytes;
-    }, { target });
+    }, { target, commitOpen });
   }, [cancel, clearViewport, dispatchWithViewports, flushProgress, forgetCachedId, startOpen]);
 
   const readTabBytes = useCallback(async (documentId: string) => {
@@ -713,16 +735,18 @@ function useReaderController() {
     throw new MissingCachedPdf();
   }, [forgetCachedId]);
 
-  const switchTab = useCallback((tabId: string) => {
+  const switchTab = useCallback((tabId: string, commitOpen?: CommitOpen) => {
     void flushProgress();
     const tab = stateRef.current.tabs.find((item) => item.tabId === tabId);
     if (!tab) return Promise.resolve(false);
     if (tab.runtime) {
       if (pending.current || fileBatch.current) cancel();
-      dispatchWithViewports({ type: 'switch-tab', tabId });
+      const activate = () => dispatchWithViewports({ type: 'switch-tab', tabId });
+      if (commitOpen) return commitOpen(activate).then(() => true);
+      activate();
       return Promise.resolve(true);
     }
-    return startOpen(tab.docMeta.name, () => readTabBytes(tab.documentId), { existingTabId: tabId });
+    return startOpen(tab.docMeta.name, () => readTabBytes(tab.documentId), { existingTabId: tabId, commitOpen });
   }, [cancel, dispatchWithViewports, flushProgress, readTabBytes, startOpen]);
 
   const hydrateTab = useCallback((tabId: string): Promise<boolean> => {
@@ -792,6 +816,10 @@ function useReaderController() {
     const neighbor = tabs[index + 1] ?? tabs[index - 1];
     if (!deskOpen && tabId === activeTabId && neighbor && !neighbor.runtime) void switchTab(neighbor.tabId);
   }, [cancel, dispatchWithViewports, flushProgress, switchTab]);
+
+  const reorderTab = useCallback((tabId: string, targetId: string) => {
+    dispatch({ type: 'reorder-tab', tabId, targetId });
+  }, []);
 
   const openDesk = useCallback(() => {
     void flushProgress();
@@ -1046,7 +1074,7 @@ function useReaderController() {
 
   const actions = useMemo(() => ({
     openFiles, openSample, openRecent, removeRecent, cancel, setPreferences, goToPage, goBack, goForward,
-    switchTab, hydrateTab, closeTab, closeAllDocuments, openDesk, closeDesk,
+    switchTab, hydrateTab, closeTab, reorderTab, closeAllDocuments, openDesk, closeDesk,
     splitWindow, closeWindow, onlyWindow, focusWindow, focusWindowDirection, cycleWindow, resizeSplit, equalizeSplits,
     setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
     reportViewport, getWindowViewport, registerViewportReader, registerProgressReader, saveViewportSnapshot,
@@ -1081,7 +1109,7 @@ function useReaderController() {
     },
   }), [
     openFiles, openSample, openRecent, removeRecent, cancel, setPreferences, goToPage, goBack, goForward,
-    switchTab, hydrateTab, closeTab, closeAllDocuments, openDesk, closeDesk,
+    switchTab, hydrateTab, closeTab, reorderTab, closeAllDocuments, openDesk, closeDesk,
     splitWindow, closeWindow, onlyWindow, focusWindow, focusWindowDirection, cycleWindow, resizeSplit, equalizeSplits,
     setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
     reportViewport, getWindowViewport, registerViewportReader, registerProgressReader, saveViewportSnapshot,

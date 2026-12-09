@@ -35,6 +35,8 @@ export interface ShellCommands {
   openCommandPalette: () => void;
   openBufferList: (anchor?: HTMLElement | null) => void;
   openToolbarEditor: () => void;
+  toggleDesk?: () => void;
+  switchDeskTab?: (tabId: string, documentId: string) => void;
   toggleFocusMode: () => void;
   toggleLamp: () => void;
   toggleRuler: () => void;
@@ -196,7 +198,7 @@ export function useShellActions(forToolbar = false): ShellAction[] {
     add({ id: 'shortcuts', group: 'app', label: t('topbar.shortcuts'), Icon: Keyboard, shortcut: '?', keys: '?', dialog: true,
       run: settings('shortcuts') });
     if (state.hasDocument) add({ id: 'desk', group: 'app', label: t('tabs.home'), Icon: House, stateKind: 'toggle', pressed: state.deskOpen,
-      run: () => (state.deskOpen ? reader.closeDesk() : reader.openDesk()) });
+      run: commands?.toggleDesk ?? (state.deskOpen ? reader.closeDesk : reader.openDesk) });
     add({ id: 'close', group: 'app', label: t('topbar.closeDoc'), Icon: X, needsDocument: true, disabled: docOnly,
       run: () => reader.closeDocument() });
 

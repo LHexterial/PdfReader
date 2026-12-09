@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Download, Ellipsis, Highlighter, LoaderCircle, MousePointer2, Redo2, SquareDashed, StickyNote, Undo2 } from 'lucide-react';
+import { useSlidingIndicator } from '../../utils/slidingIndicator';
 import { annotationColorOptions } from '../../core/pdf/annotationStyles';
 import { annotationColorLabel, formatLocalizedMessage, useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
@@ -11,7 +12,8 @@ import type { OpenDocument } from '../../store/readerState';
 import { useVocabActions, useVocabStore } from '../../store/useVocabStore';
 import type { AnnotationTool } from '../../types';
 import { platformShortcut } from '../../utils/platformKeys';
-import { positionPopover } from '../../utils/positioning';
+import { PresenceFrame, usePresence } from '../../utils/presence';
+import { panelSize, positionPopover } from '../../utils/positioning';
 import { InlineGloss, RegionRecognize } from '../icons';
 import { ToolbarAdd, ToolbarCustomize } from '../icons/phase17';
 import { IconButton, MenuCheckSlot, MenuSwitch, Popover } from '../layout/controls';
@@ -107,9 +109,9 @@ export function useToolbarActions(annotationActions: Record<string, ToolbarActio
 
 type AnnotationToolbar = ReturnType<typeof useAnnotationToolbar>;
 
-function ToolbarButton({ item }: { item: ToolbarAction }) {
+function ToolbarButton({ item, mode }: { item: ToolbarAction; mode?: string }) {
   return <IconButton label={item.label} title={item.title ?? item.label} aria-keyshortcuts={item.keys}
-    disabled={item.disabled} aria-pressed={item.pressed} onClick={(event) => item.run?.(event.currentTarget)}
+    disabled={item.disabled} aria-pressed={item.pressed} data-tool-mode={mode} onClick={(event) => item.run?.(event.currentTarget)}
     onDoubleClick={item.doubleClick}>{item.icon}</IconButton>;
 }
 
@@ -129,7 +131,7 @@ function ColorMenu({ toolbar }: { toolbar: AnnotationToolbar }) {
   </Popover>;
 }
 
-function DefaultTools({ toolbar }: { toolbar: AnnotationToolbar }) {
+function DefaultTools({ toolbar, indicator }: { toolbar: AnnotationToolbar; indicator: ReactNode }) {
   const { t } = useI18n();
   const { buttons, colors, compactActive } = toolbar;
   const menuAction = (id: string, dismiss: () => void) => <MenuAction key={id} item={buttons[id]} run={() => {
@@ -138,12 +140,13 @@ function DefaultTools({ toolbar }: { toolbar: AnnotationToolbar }) {
   }} />;
   return <>
     <div className="toolbar-history-actions">
+      {indicator}
       {historyTools.map(({ id }) => <ToolbarButton key={id} item={buttons[id]} />)}
       <span className="toolbar-divider" aria-hidden="true" />
     </div>
-    <ToolbarButton item={buttons.select} />
+    <ToolbarButton item={buttons.select} mode="select" />
     <div className="wide-annotation-tools">
-      {['area', 'area-ai', 'note'].map((id) => <ToolbarButton key={id} item={buttons[id]} />)}
+      {['area', 'area-ai', 'note'].map((id) => <ToolbarButton key={id} item={buttons[id]} mode={id} />)}
       <ColorMenu toolbar={toolbar} />
       <span className="toolbar-divider" aria-hidden="true" />
       <ToolbarButton item={buttons.gloss} />
@@ -184,7 +187,7 @@ function CustomTools({ items, toolbar }: { items: readonly string[]; toolbar: An
       const key = toolbarItemKey(id, index);
       if (id === 'divider') return <span key={key} className="toolbar-divider" aria-hidden="true" />;
       if (id === 'color') return <ColorMenu key={key} toolbar={toolbar} />;
-      return <ToolbarButton key={key} item={actions[id]} />;
+      return <ToolbarButton key={key} item={actions[id]} mode={Object.hasOwn(modeIcons, id) ? id : undefined} />;
     })}
     {overflow.length > 0 && <Popover label={t('toolbar.overflow')} className="toolbar-overflow" trigger={<Ellipsis />}>
       {(dismiss, getTrigger) => overflow.map((id, index) => {
@@ -208,15 +211,19 @@ export function AnnotationTools({ opened, focused = false, items = DEFAULT_TOOLB
   const toolbar = useAnnotationToolbar(opened, focused);
   const { status } = toolbar;
   const root = useRef<HTMLDivElement>(null);
+  const mode = Object.keys(modeIcons).find((id) => toolbar.buttons[id].pressed);
+  const indicator = useSlidingIndicator(root, '[data-tool-mode][aria-pressed="true"]', mode);
   const [statusHost, setStatusHost] = useState<Element>();
   const customized = !isDefaultToolbar(items);
   useLayoutEffect(() => {
     setStatusHost(root.current?.closest('.app-shell') ?? document.body);
   }, []);
 
-  return <div className="top-annotation-tools" ref={root} role="group" aria-label={t('annot.toolsGroup')}
+  const thumb = <span className="sliding-indicator" ref={indicator} data-target={mode} aria-hidden="true" />;
+  return <div className="top-annotation-tools indicator-track" ref={root} role="group" aria-label={t('annot.toolsGroup')}
     data-customized={customized || undefined} inert={inert}>
-    {customized ? <CustomTools items={items} toolbar={toolbar} /> : <DefaultTools toolbar={toolbar} />}
+    {customized ? <>{thumb}<CustomTools items={items} toolbar={toolbar} /></>
+      : <DefaultTools toolbar={toolbar} indicator={thumb} />}
     {status && statusHost && createPortal(<div className="annotation-export-status" role="status" key={status}>{status}</div>, statusHost)}
   </div>;
 }
@@ -224,16 +231,18 @@ export function AnnotationTools({ opened, focused = false, items = DEFAULT_TOOLB
 const PILL_REVEAL_DISTANCE = 96;
 
 function ToolbarContextMenu({ point, host, customized, close, customize, restore }: {
-  point: { x: number; y: number }; host: Element; customized: boolean;
+  point?: { x: number; y: number }; host: Element; customized: boolean;
   close: (returnFocus?: boolean) => void; customize: () => void; restore: () => void;
 }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
+  const presence = usePresence<HTMLDivElement>(Boolean(point));
   useLayoutEffect(() => {
-    const menu = ref.current!;
+    const menu = ref.current;
+    if (!point || !menu) return;
     const viewport = window.visualViewport;
     const { top, left } = positionPopover({ left: point.x, right: point.x, top: point.y, bottom: point.y, width: 0, height: 0 },
-      menu.getBoundingClientRect(), {
+      panelSize(menu), {
         width: viewport?.width ?? window.innerWidth, height: viewport?.height ?? window.innerHeight,
         left: viewport?.offsetLeft, top: viewport?.offsetTop,
       }, 4);
@@ -241,6 +250,7 @@ function ToolbarContextMenu({ point, host, customized, close, customize, restore
     menu.querySelector('button')?.focus({ preventScroll: true });
   }, [point]);
   useEffect(() => {
+    if (!point) return;
     const outside = (event: PointerEvent) => {
       if (event.target instanceof Node && !ref.current?.contains(event.target)) close();
     };
@@ -259,8 +269,9 @@ function ToolbarContextMenu({ point, host, customized, close, customize, restore
       document.removeEventListener('keydown', escape, true);
       window.removeEventListener('resize', resize);
     };
-  }, [close]);
-  return createPortal(<div className="popover-panel toolbar-context-menu" ref={ref}
+  }, [close, point]);
+  if (!presence.mounted) return null;
+  return createPortal(<PresenceFrame presence={presence}><div className="popover-panel toolbar-context-menu float-rise" ref={ref}
     role="group" aria-label={t('toolbar.sectionTitle')} onBlur={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget)) close();
     }}>
@@ -270,7 +281,7 @@ function ToolbarContextMenu({ point, host, customized, close, customize, restore
         <Undo2 aria-hidden="true" />{t('toolbar.restore')}
       </button>}
     </div>
-  </div>, host);
+  </div></PresenceFrame>, host);
 }
 
 /** The floating annotation pill stays outside the PDF viewer, including during customization. */
@@ -321,7 +332,7 @@ export function AnnotationPill({ opened, quiet, focused, items = DEFAULT_TOOLBAR
       setMenu({ x: event.clientX || anchor?.left || 0, y: event.clientY || anchor?.top || 0 });
     }}>
     {children ?? <AnnotationTools opened={opened} focused={focused} items={items} inert={editing || undefined} />}
-    {menu && !editing && commands && <ToolbarContextMenu point={menu} customized={customized} close={closeMenu}
+    {commands && <ToolbarContextMenu point={editing ? undefined : menu ?? undefined} customized={customized} close={closeMenu}
       host={root.current?.closest('.app-shell') ?? document.body}
       customize={() => { closeMenu(); commands.openToolbarEditor(); }} restore={restore} />}
   </div>;

@@ -117,3 +117,5 @@
 @media (pointer: coarse), (max-width: 760px) {
   .bookmark-edit-form input { height: 34px; }
 }
+.left-sidebar:not([hidden]) .sidebar-content { animation: sidebar-content-in var(--dur-3) var(--ease-enter); }
+@keyframes sidebar-content-in { from { opacity: 0; transform: translateY(8px); } }

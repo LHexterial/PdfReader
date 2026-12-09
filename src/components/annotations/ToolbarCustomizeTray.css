@@ -187,3 +187,19 @@
 @media (prefers-contrast: more), (forced-colors: active) {
   .toolbar-tray, .toolbar-tray-cell.in-bar { border-color: var(--strong-line); }
 }
+.drag-ghost {
+  border-radius: var(--radius-sm);
+  animation: drag-tilt var(--dur-2) var(--ease-spring);
+  animation-composition: add;
+}
+@keyframes drag-tilt { from { transform: rotate(2deg); } to { transform: rotate(0deg); } }
+.drag-ghost::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: var(--elev-4), var(--edge-light);
+  animation: motion-fade-in var(--dur-2) var(--ease-spring) both;
+}
+.toolbar-editor-item[data-dropped] { animation: drop-settle var(--dur-2) var(--ease-spring) both; }

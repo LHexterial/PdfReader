@@ -7,6 +7,7 @@ import { useReaderStore } from '../../store/useReaderStore';
 import type { OutlineItem } from '../../types';
 import { fuzzyMatch } from '../../utils/fuzzyMatch';
 import { platformShortcut } from '../../utils/platformKeys';
+import { useFlipItems, useSlidingIndicator } from '../../utils/slidingIndicator';
 import { useModalDialog } from '../../utils/presence';
 import { MiniPage, MiniPageActive } from '../icons/phase17';
 import { onDialogBackdropClick } from './controls';
@@ -119,7 +120,10 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
       all.push({
         id: `buffer:${tab.tabId}`, group: 'buffers', label: tab.docMeta.name, current, icon: <PageIcon aria-hidden="true" />,
         detail: t('welcome.pageOf', { page: tab.currentPage, total: tab.docMeta.numPages }),
-        run: () => void switchTab(tab.tabId),
+        run: () => {
+          if (deskOpen && commands?.switchDeskTab) commands.switchDeskTab(tab.tabId, tab.documentId);
+          else void switchTab(tab.tabId);
+        },
       });
     }
     for (const action of actions) {
@@ -140,13 +144,13 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
           id: `outline:${item.id}`, group: 'outline', label: item.title, icon: <ListTree aria-hidden="true" />,
           detail: t('palette.page', { page: item.pageNumber! }),
           run: () => goToPage(item.pageNumber!, item.top === undefined ? undefined
-            : { x: 0.08, y: item.top, width: 0.84, height: 0.02 }, item.top !== undefined),
+            : { x: 0.08, y: item.top, width: 0.84, height: 0.02 }, true),
         });
       }
       for (const bookmark of bookmarks) {
         all.push({
           id: `bookmark:${bookmark.id}`, group: 'bookmarks', label: bookmark.title, icon: <Bookmark aria-hidden="true" />,
-          detail: t('palette.page', { page: bookmark.pageNumber }), run: () => goToPage(bookmark.pageNumber),
+          detail: t('palette.page', { page: bookmark.pageNumber }), run: () => goToPage(bookmark.pageNumber, undefined, true),
         });
       }
     }
@@ -190,6 +194,10 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
   }, [items, query, recentIds]);
   const flat = groups.flatMap(({ items }) => items);
   const current = Math.min(active, Math.max(0, flat.length - 1));
+  const results = useRef<HTMLDivElement>(null);
+  const activeId = flat[current]?.id;
+  const cursor = useSlidingIndicator(results, '[aria-selected="true"]', activeId, 1);
+  useFlipItems(results, JSON.stringify(flat.map(({ id }) => id)), 1);
   const optionId = (index: number) => `${listId}-option-${index}`;
 
   const run = (item: Item | undefined) => {
@@ -235,14 +243,15 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
         }} />
       <kbd>Esc</kbd>
     </div>
-    <div className="palette-results" role="listbox" id={listId} aria-label={t('palette.results')}>
+    <div className="palette-results indicator-track" ref={results} role="listbox" id={listId} aria-label={t('palette.results')}>
+      <span className="sliding-indicator palette-cursor" ref={cursor} data-target={flat.length ? optionId(current) : undefined} aria-hidden="true" />
       {groups.length === 0 && <p className="palette-empty" role="status">{t('palette.empty')}</p>}
       {groups.map(({ group, items }) => <div role="group" key={group} aria-labelledby={`${listId}-${group}`}>
         <div className="palette-group" id={`${listId}-${group}`} role="presentation">{t(groupKeys[group])}</div>
         {items.map((item) => {
           index++;
           const position = index;
-          return <div key={item.id} role="option" id={optionId(position)} className="palette-option"
+          return <div key={item.id} role="option" id={optionId(position)} className="palette-option" data-flip-key={item.id}
             aria-selected={position === current} aria-disabled={item.disabled || undefined}
             onPointerMove={() => { if (position !== current) setActive(position); }}
             onClick={() => run(item)}>

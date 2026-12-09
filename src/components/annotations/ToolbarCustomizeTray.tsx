@@ -1,3 +1,5 @@
+import { prefersReducedMotion, useReducedMotion } from '../../utils/motion';
+import { DURATION } from '../../utils/motionTokens';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import { useI18n } from '../../i18n';
@@ -81,6 +83,10 @@ export default function ToolbarCustomizeTray({ opened, focused, items, onDone }:
   const gesture = useRef<Drag | undefined>(undefined);
   const suppressedClick = useRef<HTMLElement | undefined>(undefined);
   const pendingFocus = useRef<number | undefined>(undefined);
+  const reduced = useReducedMotion();
+  const [dropped, setDropped] = useState<number>();
+  const dropTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(dropTimer.current), []);
   const [dragPreview, setPreview] = useState<DragPreview>();
   const preview = dragPreview?.drag.items === items ? dragPreview : undefined;
   const [announcement, setAnnouncement] = useState({ message: '', revision: 0 });
@@ -148,7 +154,7 @@ export default function ToolbarCustomizeTray({ opened, focused, items, onDone }:
 
   function positionGhost(drag: Drag) {
     if (ghost.current) {
-      ghost.current.style.transform = `translate3d(${drag.x}px, ${drag.y}px, 0) translate(-50%, -50%) rotate(-2deg)`;
+      ghost.current.style.transform = `translate3d(${drag.x}px, ${drag.y}px, 0) translate(-50%, -50%)${prefersReducedMotion() ? '' : ' rotate(-2deg)'}`;
     }
   }
 
@@ -186,13 +192,19 @@ export default function ToolbarCustomizeTray({ opened, focused, items, onDone }:
     drag.x = event.clientX;
     drag.y = event.clientY;
     const to = destinationAt(drag);
-    if (to !== undefined) insert(drag.source.id, to, drag.layout.from, drag.source.kind === 'pill');
-    else if (drag.source.kind === 'pill') remove(drag.source.index, true);
+    if (to !== undefined) {
+      insert(drag.source.id, to, drag.layout.from, drag.source.kind === 'pill');
+      if (!prefersReducedMotion()) {
+        clearTimeout(dropTimer.current);
+        setDropped(to);
+        dropTimer.current = setTimeout(() => setDropped(undefined), DURATION[2]);
+      }
+    } else if (drag.source.kind === 'pill') remove(drag.source.index, true);
   });
 
   useLayoutEffect(() => {
     if (preview) positionGhost(preview.drag);
-  }, [preview]);
+  }, [preview, reduced]);
 
   useEffect(() => {
     const move = (event: globalThis.PointerEvent) => onMove(event);
@@ -276,6 +288,7 @@ export default function ToolbarCustomizeTray({ opened, focused, items, onDone }:
             <IconButton className="toolbar-editor-item" label={labelFor(id)} data-toolbar-item={id}
               aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Delete Backspace"
               data-dragging={preview?.drag.layout?.from === index || undefined}
+              data-dropped={dropped === index || undefined}
               style={{ transform: offsetFor(index, preview) }}
               onPointerDown={(event) => start(event, { kind: 'pill', id, index })}
               onKeyDown={(event) => onItemKey(event, index)}>

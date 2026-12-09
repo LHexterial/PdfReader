@@ -1,3 +1,4 @@
+import '../../styles/navigation.css';
 import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { DURATION, EASING } from '../../utils/motionTokens';
@@ -144,6 +145,8 @@ interface PdfViewerProps {
   onPreferencesPatch?: (patch: WindowPreferencesPatch) => void;
   onReportViewport?: (anchor: ViewportAnchor, readingAnchor?: ReadingAnchor) => void;
 }
+
+const pageLandingRect = { x: 0.08, y: 0.08, width: 0.84, height: 0.04 };
 
 export const PdfViewer = memo(function PdfViewer({
   opened, openTabCount = 1, windowCount = 1, immersive, onImmersiveTap, windowId, tabId: viewerTabId, isActiveWindow, windowState,
@@ -677,6 +680,8 @@ export const PdfViewer = memo(function PdfViewer({
     const pageDocTop = node.scrollTop + box.top - stage.top;
     const targetTop = node.scrollTop + y - stage.top;
     pendingMatch.current = null;
+    mark.dataset.landed = 'true';
+    mark.addEventListener('animationend', () => delete mark.dataset.landed, { once: true });
     beginProgrammaticScroll(pending.behavior);
     node.scrollTo({
       top: targetTop,
@@ -1411,7 +1416,7 @@ export const PdfViewer = memo(function PdfViewer({
             matches={matches.get(number)}
             activeMatch={activeMatch?.pageNumber === number ? activeMatch.id : null}
             onMatchReady={onMatchReady}
-            pulseRect={navigation.pulsePage === number ? navigation.rect : undefined}
+            pulseRect={navigation.pulsePage === number ? navigation.rect ?? pageLandingRect : undefined}
             pulseSequence={navigation.pulsePage === number ? navigation.sequence : undefined}
             resumeMarkerY={resumeMarker?.page === number ? resumeMarker.y : undefined}
             resumeMarkerKey={resumeMarker?.page === number ? resumeMarker.key : undefined}

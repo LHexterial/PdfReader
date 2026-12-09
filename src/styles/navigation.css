@@ -121,6 +121,41 @@
 .text-reference {
   position: absolute;
   border-bottom: 1.5px dotted transparent;
-  transition: border-color var(--dur-2);
 }
 .text-reference[data-hover] { border-bottom-color: color-mix(in srgb, var(--page-mark-accent) 70%, transparent); }
+
+.page-current { position: relative; display: inline-flex; align-items: center; }
+.page-field .page-digit-overlay {
+  position: absolute;
+  inset-inline: 0;
+  margin: auto;
+  width: max-content;
+  pointer-events: none;
+  color: var(--ink);
+  font-weight: 560;
+}
+.page-current:has(.page-digit-overlay) input:not(:focus) { color: transparent; }
+.rolling-digits { position: relative; display: inline-flex; white-space: nowrap; }
+.rolling-leading { position: absolute; inset-block: 0; right: 100%; display: flex; }
+.rolling-column { position: relative; display: inline-grid; overflow: clip; }
+.rolling-leading .rolling-column { width: 1ch; }
+.rolling-column > span { animation: digit-in var(--dur-2) var(--ease-standard) both; }
+.rolling-ghost::before {
+  content: attr(data-prev);
+  position: absolute;
+  inset: 0;
+  animation: digit-out var(--dur-2) var(--ease-standard) both;
+}
+.rolling-digits[data-direction="up"] { --digit-offset: 100%; }
+.rolling-digits[data-direction="down"] { --digit-offset: -100%; }
+@keyframes digit-in { from { opacity: 0; transform: translateY(var(--digit-offset)); } }
+@keyframes digit-out { to { opacity: 0; transform: translateY(calc(-1 * var(--digit-offset))); } }
+
+@keyframes desk-frame {
+  from { opacity: .96; clip-path: inset(0 var(--space-2) var(--space-2) var(--space-2) round var(--radius-lg)); }
+  to { opacity: 1; clip-path: inset(0 round 0); }
+}
+@keyframes desk-restore {
+  from { opacity: .96; clip-path: inset(0 round 0); }
+  to { opacity: 1; clip-path: inset(0 round var(--radius-lg)); }
+}

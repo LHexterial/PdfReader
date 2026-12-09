@@ -39,9 +39,9 @@ export const LeftSidebar = memo(function LeftSidebar({ opened, hidden, resizeHan
     { id: 'search', label: t('nav.tabSearch'), icon: <Search /> },
   ] as const;
 
-  function jumpToPage(page: number, top?: number) {
+  function jumpToPage(page: number, top?: number, pulse = true) {
     // An inferred heading knows its line: land on it rather than at the top of the page.
-    goToPage(page, top === undefined ? undefined : { x: 0.08, y: top, width: 0.84, height: 0.02 }, top !== undefined);
+    goToPage(page, top === undefined ? undefined : { x: 0.08, y: top, width: 0.84, height: 0.02 }, pulse);
     if (isNarrowReaderViewport()) setPreferences({ leftSidebarOpen: false });
   }
 
@@ -69,7 +69,7 @@ export const LeftSidebar = memo(function LeftSidebar({ opened, hidden, resizeHan
                   {t('nav.browsePages')}
                 </button>
               </>} />)}
-        {leftTab === 'thumbnails' && <ThumbnailsPanel key={opened.instance} opened={opened} goToPage={jumpToPage} />}
+        {leftTab === 'thumbnails' && <ThumbnailsPanel key={opened.instance} opened={opened} goToPage={(page) => jumpToPage(page, undefined, false)} />}
         {leftTab === 'bookmarks' && <BookmarksPanel opened={opened} goToPage={jumpToPage} />}
         {leftTab === 'search' && <SearchPanel hidden={hidden} />}
       </div>

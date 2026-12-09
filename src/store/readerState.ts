@@ -317,6 +317,7 @@ type Action =
   | { type: 'close-desk' }
   | { type: 'switch-tab'; tabId: string; runtime?: OpenDocument; target?: PageTarget }
   | { type: 'close-tab'; tabId: string }
+  | { type: 'reorder-tab'; tabId: string; targetId: string }
   | { type: 'hydrate-tab'; tabId: string; runtime: OpenDocument }
   | { type: 'split-window'; direction: SplitDirection; windowId?: string }
   | { type: 'close-window'; windowId?: string }
@@ -618,6 +619,15 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
       const tabs = replaceTab(state.tabs, tab.tabId, (item) => ({ ...item, runtime: { ...action.runtime, docMeta: item.docMeta } }));
       return mirrorActiveWindow({ ...state, tabs });
     }
+    case 'reorder-tab': {
+      const from = state.tabs.findIndex(({ tabId }) => tabId === action.tabId);
+      const to = state.tabs.findIndex(({ tabId }) => tabId === action.targetId);
+      if (from < 0 || to < 0 || from === to) return state;
+      const tabs = state.tabs.slice();
+      const [moved] = tabs.splice(from, 1);
+      tabs.splice(to, 0, moved);
+      return { ...state, tabs };
+    }
     case 'close-tab': {
       const index = state.tabs.findIndex((tab) => tab.tabId === action.tabId);
       if (index < 0) return state;
@@ -759,7 +769,7 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
         sequence: navigation.sequence + 1,
         matchId: null,
         ...(action.rect && { rect: action.rect }),
-        ...(action.rect && action.pulse && { pulsePage: nextPage }),
+        ...(action.pulse && { pulsePage: nextPage }),
         ...(action.instant && { instant: action.instant }),
       });
     }

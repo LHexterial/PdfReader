@@ -899,19 +899,35 @@ button.vocab-source { color: var(--accent-ink); }
   position: absolute;
   pointer-events: none;
   z-index: 2;
-  border: 2px solid var(--accent);
+  border-inline-start: 3px solid var(--accent);
   border-radius: var(--radius-xs);
   opacity: 0;
-  animation: paragraph-pulse var(--dur-pulse) ease-out 2;
+  transform-origin: left center;
+  animation: paragraph-pulse var(--dur-spin) var(--ease-exit);
+}
+/* Search already has an exact text mark, so its bar can follow that mark. */
+.textLayer .pdf-match[data-landed] { position: relative; }
+.textLayer .pdf-match[data-landed]::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -3px;
+  border-inline-start: 3px solid var(--accent);
+  opacity: 0;
+  pointer-events: none;
+  animation: paragraph-pulse var(--dur-spin) var(--ease-exit);
 }
 @keyframes paragraph-pulse {
-  from { opacity: 1; }
-  to { opacity: 0; }
+  from { opacity: 1; transform: scaleY(.85); }
+  to { opacity: 0; transform: scaleY(1); }
 }
+@keyframes paragraph-highlight { from { opacity: 1; } }
+html[data-motion="reduced"] .paragraph-pulse,
+html[data-motion="reduced"] .pdf-match[data-landed]::before { animation: paragraph-highlight var(--dur-spin) var(--ease-exit) !important; }
+html[data-motion="reduced"] .toast-timer { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  html:not([data-motion="full"]) .history-toast-host[data-visible="true"] { animation: none; }
-  html:not([data-motion="full"]) .paragraph-pulse { animation: paragraph-highlight 1.3s step-end; }
-  @keyframes paragraph-highlight { from { opacity: 1; } to { opacity: 0; } }
+  html:not([data-motion="full"]) .paragraph-pulse,
+  html:not([data-motion="full"]) .pdf-match[data-landed]::before { animation: paragraph-highlight var(--dur-spin) var(--ease-exit) !important; }
+  html:not([data-motion="full"]) .toast-timer { display: none; }
 }
 
 /* Phase 11 · ink strokes for annotations the reader just created */
@@ -982,3 +998,18 @@ html[data-motion="reduced"] .ink-area-frame { display: none; }
   from { opacity: 0; transform: translate(-50%, -75%) scale(.85); }
   to { opacity: 1; transform: translate(-50%, -75%) scale(1); }
 }
+
+.document-tab[data-dragging] { z-index: 2; }
+.document-tab[data-dragging] .document-tab-trigger {
+  animation: pickup-tilt var(--dur-2) var(--ease-spring) both;
+}
+.document-tab[data-dragging] .document-tab-trigger::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--elev-4), var(--edge-light);
+  pointer-events: none;
+  animation: motion-fade-in var(--dur-2) var(--ease-spring) both;
+}
+.document-tab[data-dropped] .document-tab-trigger { animation: drop-settle var(--dur-2) var(--ease-spring) both; }

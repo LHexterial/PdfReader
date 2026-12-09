@@ -18,3 +18,5 @@
 .reading-progress progress::-webkit-progress-bar { background: var(--inset); border-radius: var(--radius-sm); }
 .reading-progress progress::-webkit-progress-value { background: var(--accent); border-radius: var(--radius-sm); }
 .reading-progress progress::-moz-progress-bar { background: var(--accent); border-radius: var(--radius-sm); }
+.right-inspector:not([hidden]) { animation: inspector-in var(--dur-3) var(--ease-enter); }
+@keyframes inspector-in { from { opacity: 0; transform: translateX(12px); } }

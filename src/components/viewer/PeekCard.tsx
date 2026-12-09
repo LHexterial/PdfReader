@@ -214,7 +214,7 @@ function ExternalCard({ url, anchor, narrow, width, windowId, cardRef, onPointer
     const actual = cardRef.current?.offsetHeight;
     if (actual && Math.abs(actual - (measured ?? 0)) > 1) setMeasured(actual);
   });
-  return <div ref={cardRef} id={closing ? undefined : peekCardDomId(windowId)} className="peek-card peek-external" role="tooltip"
+  return <div ref={cardRef} id={closing ? undefined : peekCardDomId(windowId)} className={narrow ? "peek-card peek-external" : "peek-card peek-external float-rise"} role="tooltip"
     data-narrow={narrow || undefined} data-placement={place.placement}
     style={narrow ? { width } : hoverPosition(anchor, place)}
     onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
@@ -270,7 +270,7 @@ function InternalHoverCard({ hover, subject, opened, windowId, paper, narrow, wi
     return () => window.removeEventListener('keydown', onKeyDown, true);
   });
   const label = subject.label ? `${subject.label} · ${t('peek.page', { page })}` : t('peek.page', { page });
-  return <div ref={cardRef} id={closing ? undefined : peekCardDomId(windowId)} className="peek-card" role="dialog" aria-labelledby={titleId}
+  return <div ref={cardRef} id={closing ? undefined : peekCardDomId(windowId)} className={narrow ? "peek-card" : "peek-card float-rise"} role="dialog" aria-labelledby={titleId}
     data-paper={paper} data-narrow={narrow || undefined} data-placement={place.placement} tabIndex={-1}
     style={narrow ? { width } : hoverPosition(hover.anchor, place)}
     onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
@@ -346,7 +346,7 @@ function PinnedCard({ pinned, opened, paper, onJump }: {
     }
   };
   const label = pinned.subject.label ? `${pinned.subject.label} · ${t('peek.page', { page })}` : t('peek.page', { page });
-  return <section className="peek-card peek-pinned" aria-labelledby={titleId} data-paper={paper} tabIndex={-1}
+  return <section className="peek-card peek-pinned float-rise" aria-labelledby={titleId} data-paper={paper} tabIndex={-1}
     style={{ left: pinned.x, top: pinned.y, width: pinned.width }} onKeyDown={onKeyDown}>
     <header className="peek-head" onPointerDown={begin('move')} onPointerMove={move} onPointerUp={end}
       onPointerCancel={end} title={t('peek.dragHint')}>

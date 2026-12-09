@@ -15,7 +15,7 @@ import { ToastHost } from './components/layout/ToastHost';
 import { TopBar } from './components/layout/TopBar';
 import { WelcomeScreen } from './components/layout/WelcomeScreen';
 import { IconButton } from './components/layout/controls';
-import { SplitWorkspace } from './components/viewer/SplitWorkspace';
+import { preloadPdfViewer, SplitWorkspace } from './components/viewer/SplitWorkspace';
 import { isPdfFile } from './core/pdf/document';
 import { syncStorage, translationStorage } from './core/storage/db';
 import { formatLocalizedMessage, useI18n } from './i18n';
@@ -43,8 +43,9 @@ import { ReaderProvider, shallowEqual, useReaderActions, useReaderSelector } fro
 import { TranslationProvider, useTranslationActions, useTranslationState } from './store/useTranslationStore';
 import { VocabProvider, useVocabActions } from './store/useVocabStore';
 import { countLeaves } from './store/windowTree';
-import type { ReadingTheme, SyncSettings } from './types';
-import { abortActiveViewTransition, runViewTransition } from './utils/motion';
+import type { PdfDocumentMeta, ReadingTheme, SyncSettings } from './types';
+import { abortActiveViewTransition, canRunViewTransition, runViewTransition, useReducedMotion } from './utils/motion';
+import { DURATION } from './utils/motionTokens';
 import { getActiveReader } from './utils/readerDom';
 import { getReaderShortcut } from './utils/shortcuts';
 import { Presence, useModalDialog } from './utils/presence';
@@ -241,6 +242,20 @@ function Workspace() {
     document.documentElement.lang = locale;
   }, [locale]);
   const shell = useRef<HTMLDivElement>(null);
+  const reducedMotion = useReducedMotion();
+  const lastFocus = useRef(focused);
+  useLayoutEffect(() => {
+    const root = shell.current;
+    const changed = lastFocus.current !== focused;
+    lastFocus.current = focused;
+    if (!root || !readerOpen || !changed || reducedMotion) return;
+    root.dataset.focusTransition = focused ? 'enter' : 'exit';
+    const timer = setTimeout(() => delete root.dataset.focusTransition, DURATION[3]);
+    return () => {
+      clearTimeout(timer);
+      delete root.dataset.focusTransition;
+    };
+  }, [focused, readerOpen, reducedMotion]);
   const { ambience, lampMode } = useAmbienceEffects({ shell, preferences, readerOpen });
   const { lamp, paperTexture, warmth: { schedule: warmthSchedule } } = ambience;
   const endCard = useReadingEndCard();
@@ -463,6 +478,75 @@ function Workspace() {
       ? { origin: { x: box.left + box.width / 2, y: box.top + box.height / 2 } }
       : undefined);
   }, [preferences.theme, setPreferences]);
+  const deskIntent = useRef(0);
+  const deskCommit = useCallback((documentId: string, toDesk: boolean) => {
+    const intent = ++deskIntent.current;
+    if (!canRunViewTransition()) return undefined;
+    const viewer = toDesk ? undefined : preloadPdfViewer().catch(() => undefined);
+    return async (activate: () => void, signal?: AbortSignal) => {
+      if (viewer) await viewer;
+      if (intent !== deskIntent.current || signal?.aborted) return;
+      const root = shell.current;
+      if (!root) return;
+      const thumb = () => [...root.querySelectorAll<HTMLElement>('.recent-thumb[data-document-id]')]
+        .find((node) => node.dataset.documentId === documentId);
+      const page = () => {
+        const { currentPage } = readerActions.getReaderState();
+        return getActiveReader(root)?.querySelector<HTMLElement>(`.pdf-page[data-page-number="${currentPage}"]`);
+      };
+      const source = toDesk ? page() : thumb();
+      if (!source || !canRunViewTransition()) {
+        activate();
+        return;
+      }
+      await new Promise<void>((resolve) => {
+        let target: HTMLElement | undefined | null;
+        let applied = false;
+        const name = (node: HTMLElement) => node.style.setProperty('view-transition-name', 'lexipdf-doc-hero');
+        const clear = (node?: HTMLElement | null) => node?.style.removeProperty('view-transition-name');
+        runViewTransition((inTransition) => {
+          if (intent !== deskIntent.current || signal?.aborted) return;
+          applied = true;
+          clear(source);
+          if (inTransition) {
+            flushSync(activate);
+            target = toDesk ? thumb() : page();
+            if (target) name(target);
+          } else {
+            activate();
+          }
+        }, {
+          kind: 'desk',
+          onStart: () => name(source),
+          onFinished: () => {
+            clear(source);
+            clear(target);
+            if (!applied && root.isConnected && intent === deskIntent.current && !signal?.aborted) activate();
+            resolve();
+          },
+        });
+      });
+    };
+  }, [readerActions]);
+  const toggleDesk = useCallback(() => {
+    const { deskOpen, opened, activeTabId, tabs } = readerActions.getReaderState();
+    const tab = tabs.find(({ tabId }) => tabId === activeTabId);
+    const documentId = opened?.docMeta.id ?? tab?.documentId;
+    const commit = documentId ? deskCommit(documentId, !deskOpen) : undefined;
+    if (deskOpen && !opened && tab) {
+      void readerActions.switchTab(tab.tabId, commit);
+      return;
+    }
+    const activate = deskOpen ? readerActions.closeDesk : readerActions.openDesk;
+    if (commit) void commit(activate);
+    else activate();
+  }, [deskCommit, readerActions]);
+  const openDeskRecent = useCallback((meta: PdfDocumentMeta) => {
+    void readerActions.openRecent(meta, undefined, deskCommit(meta.id, false));
+  }, [deskCommit, readerActions]);
+  const switchDeskTab = useCallback((tabId: string, documentId: string) => {
+    void readerActions.switchTab(tabId, deskCommit(documentId, false));
+  }, [deskCommit, readerActions]);
   const toggleImmersive = useCallback(() => {
     if (!immersive) setPreferences({ leftSidebarOpen: false, rightInspectorOpen: false });
     setImmersiveChrome(!immersive);
@@ -499,9 +583,9 @@ function Workspace() {
   }, [ambience, setPreferences]);
   const shellCommands = useMemo<ShellCommands>(() => ({
     openPicker, openSearch, openSettings, openCommandPalette, openBufferList, openToolbarEditor,
-    toggleFocusMode, toggleLamp, toggleRuler, setTheme,
+    toggleFocusMode, toggleLamp, toggleRuler, setTheme, toggleDesk, switchDeskTab,
   }), [openPicker, openSearch, openSettings, openCommandPalette, openBufferList, openToolbarEditor,
-    toggleFocusMode, toggleLamp, toggleRuler, setTheme]);
+    toggleFocusMode, toggleLamp, toggleRuler, setTheme, toggleDesk, switchDeskTab]);
 
   useEffect(() => registerServiceWorker((handle) => setPwaUpdate(handle)), []);
   useEffect(() => {
@@ -616,7 +700,7 @@ function Workspace() {
           void openFiles(files);
         }} />
       <div className="reader-chrome" inert={immersive}>
-        {!focused && <TopBar syncing={syncCount > 0} />}
+        <Presence show={!focused}><TopBar syncing={syncCount > 0} /></Presence>
         <DocumentTabs openPicker={openPicker} focusMode={focused} onExitFocusMode={exitFocusMode} onOpenBuffers={openBufferList} />
         {readerOpen && opened && <ChromeProgressBar />}
       </div>
@@ -677,7 +761,8 @@ function Workspace() {
             && <FocusPanelInput request={panelFocus} onHandled={clearPanelFocus} />}
         </Suspense>}
       </div>}
-      {!readerOpen && <WelcomeScreen openPicker={openPicker} openBackup={openBackup} dragging={dragging} />}
+      {!readerOpen && <WelcomeScreen openPicker={openPicker} openBackup={openBackup} dragging={dragging}
+        onOpenRecent={openDeskRecent} onResume={toggleDesk} />}
       {!readerOpen && <WhatsNewCard />}
       {mobileReader && !focused && canGoBack && <button className="mobile-history-back" type="button" onClick={() => goBack()}>
         <ArrowLeft aria-hidden="true" /> {t('topbar.back')}
@@ -711,9 +796,9 @@ function Workspace() {
       <Presence show={paletteOpen}><Suspense fallback={null}>
         <CommandPalette onClose={closeCommandPalette} />
       </Suspense></Presence>
-      {bufferList && <Suspense fallback={null}>
+      <Presence show={Boolean(bufferList)}>{bufferList && <Suspense fallback={null}>
         <BufferListPopover anchor={bufferList.anchor} onClose={closeBufferList} openPicker={openPicker} />
-      </Suspense>}
+      </Suspense>}</Presence>
       {dragging && readerOpen && <div className="drop-overlay" aria-hidden="true">
         <span><Upload /> {t('app.dropToOpen')}</span>
       </div>}
@@ -722,12 +807,12 @@ function Workspace() {
         <span>{error ? formatLocalizedMessage(t, error) : t('app.storageUnavailable')}</span>
         <IconButton label={t('app.dismissMessage')} onClick={error ? dismissError : () => setDismissedStorage(true)}><X /></IconButton>
       </div>}
-      {pwaUpdate && <div className="pwa-update-toast" role="status">
+      <Presence show={Boolean(pwaUpdate)}>{pwaUpdate && <div className="pwa-update-toast float-rise" role="status">
         <RefreshCw aria-hidden="true" />
         <span>{t('pwa.updateReady')}</span>
         <button type="button" className="button primary" onClick={() => pwaUpdate.applyUpdate()}>{t('pwa.reload')}</button>
         <IconButton label={t('app.dismissMessage')} onClick={() => setPwaUpdate(null)}><X /></IconButton>
-      </div>}
+      </div>}</Presence>
       {loading && !passwordPrompt && <div className="loading-status" role="status">
         <LoaderCircle className="spinner" />
         <div><strong>{t('app.openingPdf')}</strong><span>{loading}</span></div>

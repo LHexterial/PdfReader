@@ -27,3 +27,7 @@
   /* A small overshoot for buttons and badges only, never for panels or pages. */
   :root { --ease-spring: linear(0, .36 12%, .82 28%, 1.03 45%, 1.01 60%, 1); }
 }
+
+@keyframes motion-fade-in { from { opacity: 0; } }
+@keyframes pickup-tilt { to { transform: rotate(-2deg); } }
+@keyframes drop-settle { from { transform: scale(.96); } }

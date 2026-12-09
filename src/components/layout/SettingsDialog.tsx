@@ -1,6 +1,7 @@
 import { lazy, Suspense, useLayoutEffect, useRef } from 'react';
 import type { KeyboardEvent } from 'react';
 import { ChevronLeft, DatabaseBackup, FileText, Keyboard, Languages, Settings, SlidersHorizontal, BookOpen, X } from 'lucide-react';
+import { useSlidingIndicator } from '../../utils/slidingIndicator';
 import { useI18n } from '../../i18n';
 import type { SyncResult, SyncSettings } from '../../types';
 import { useModalDialog } from '../../utils/presence';
@@ -54,6 +55,8 @@ export default function SettingsDialog({ category, detail, onCategory, onBack, o
   const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   useModalDialog(dialog);
+  const track = useRef<HTMLDivElement>(null);
+  const indicator = useSlidingIndicator(track, '[aria-selected="true"]', category);
   useLayoutEffect(() => dialog.current?.querySelector<HTMLButtonElement>('.settings-close')?.focus({ preventScroll: true }), []);
   const select = (next: SettingsCategory) => {
     onCategory(next);
@@ -76,7 +79,8 @@ export default function SettingsDialog({ category, detail, onCategory, onBack, o
     onCancel={(event) => { event.preventDefault(); onClose(); }}>
     <nav className="settings-nav" aria-labelledby="settings-dialog-title">
       <h2 id="settings-dialog-title">{t('prefs.title')}</h2>
-      <div role="tablist" aria-orientation="vertical" aria-label={t('prefs.categories')}>
+      <div className="indicator-track" ref={track} role="tablist" aria-orientation="vertical" aria-label={t('prefs.categories')}>
+        <span className="sliding-indicator" ref={indicator} data-target={category} aria-hidden="true" />
         {settingsCategories.map((id, index) => {
           const Icon = categoryIcons[id];
           return <button key={id} type="button" role="tab" id={`settings-nav-${id}`} aria-selected={id === category}

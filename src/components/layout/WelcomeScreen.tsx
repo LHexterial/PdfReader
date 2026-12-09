@@ -6,7 +6,7 @@ import { MAX_CACHED_PDF_SIZE } from '../../core/storage/db';
 import { isMobileViewport, subscribeRuntimeViewport } from '../../platform/runtime';
 import { translate, useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
-import type { ResolvedLocale } from '../../types';
+import type { PdfDocumentMeta, ResolvedLocale } from '../../types';
 import { useReaderStore } from '../../store/useReaderStore';
 import { middleEllipsis } from '../../utils/middleEllipsis';
 import { modifierLabel } from '../../utils/platformKeys';
@@ -56,14 +56,16 @@ function useMinuteClock(paused: boolean) {
   return now;
 }
 
-function RecentThumb({ sheets }: { sheets: 2 | 3 }) {
-  return <span className="recent-thumb" data-sheets={sheets} aria-hidden="true">
+function RecentThumb({ sheets, documentId }: { sheets: 2 | 3; documentId?: string }) {
+  return <span className="recent-thumb" data-document-id={documentId} data-sheets={sheets} aria-hidden="true">
     <span className="recent-thumb-front"><i /><i /><i /></span>
   </span>;
 }
 
-export function WelcomeScreen({ openPicker, openBackup, dragging }: {
+export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, onResume }: {
   openPicker: () => void; openBackup?: () => void; dragging: boolean;
+  onOpenRecent?: (meta: PdfDocumentMeta) => void;
+  onResume?: () => void;
 }) {
   const { state, recents, openRecent, openSample, removeRecent, closeDesk } = useReaderStore();
   const { locale, t } = useI18n();
@@ -90,7 +92,8 @@ export function WelcomeScreen({ openPicker, openBackup, dragging }: {
       openPicker();
     } else {
       setOriginalFileId(undefined);
-      void openRecent(meta);
+      if (onOpenRecent) onOpenRecent(meta);
+      else void openRecent(meta);
     }
   };
   const stagger = (index: number) => ({ '--enter-index': index } as CSSProperties);
@@ -120,7 +123,7 @@ export function WelcomeScreen({ openPicker, openBackup, dragging }: {
             }}><X /></IconButton>}
           </div>
           <div className="welcome-composer-actions">
-            {state.deskOpen && state.activeTabId && <button type="button" className="chip-button accent" onClick={closeDesk}>
+            {state.deskOpen && state.activeTabId && <button type="button" className="chip-button accent" onClick={onResume ?? closeDesk}>
               <ArrowRight /> {t('welcome.resumeCurrent')}
             </button>}
             <button type="button" className="chip-button" aria-label={t('welcome.openLocal')} onClick={pickLocalFile}>
@@ -164,7 +167,7 @@ export function WelcomeScreen({ openPicker, openBackup, dragging }: {
               return <li key={meta.id} className="recent-row">
                 <button type="button" className="recent-open" onClick={() => open(meta)}
                   aria-label={t('welcome.resumeAria', { name: meta.name, page: meta.lastPage })}>
-                  <RecentThumb sheets={meta.numPages > 40 ? 3 : 2} />
+                  <RecentThumb documentId={meta.id} sheets={meta.numPages > 40 ? 3 : 2} />
                   <span className="recent-text">
                     <strong title={meta.name}>{middleEllipsis(meta.name, 64)}</strong>
                     <small>{t('welcome.pageOf', { page: meta.lastPage, total: meta.numPages })}

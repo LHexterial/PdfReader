@@ -1,8 +1,10 @@
+import { panelSize } from '../../utils/positioning';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ComponentPropsWithRef, InputHTMLAttributes, KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy, Eye, EyeOff } from 'lucide-react';
 import { useI18n } from '../../i18n';
+import { useSlidingIndicator } from '../../utils/slidingIndicator';
 import { PresenceFrame, usePresence } from '../../utils/presence';
 
 export function IconButton({
@@ -123,9 +125,9 @@ export function Popover({ label, trigger, children, className = '', align = 'end
       const maxY = originY + height - insetY;
 
       panel.style.setProperty('--popover-max-width', `${maxWidth}px`);
-      const rect = panel.getBoundingClientRect();
-      const panelWidth = Math.min(rect.width, maxWidth);
-      const panelHeight = Math.max(rect.height, content.scrollHeight);
+      const size = panelSize(panel);
+      const panelWidth = Math.min(size.width, maxWidth);
+      const panelHeight = Math.max(size.height, content.scrollHeight);
       const below = Math.max(minY, Math.min(maxY, anchor.bottom + 7));
       const above = Math.max(minY, Math.min(maxY, anchor.top - 7));
       const roomBelow = maxY - below;
@@ -188,7 +190,7 @@ export function Popover({ label, trigger, children, className = '', align = 'end
       {trigger}
     </button>
     {presence.mounted && createPortal(<PresenceFrame presence={presence}>
-      <div className={['popover-panel', ...panelClasses].join(' ')} ref={panelRef} id={id} role="group" aria-label={label} tabIndex={-1}
+      <div className={['popover-panel float-rise', ...panelClasses].join(' ')} ref={panelRef} id={id} role="group" aria-label={label} tabIndex={-1}
         onKeyDown={(event) => {
           if (event.key !== 'Tab') return;
           const controls = event.currentTarget.querySelectorAll<HTMLElement>(popoverControls);
@@ -215,6 +217,8 @@ export function SegmentedTabs<T extends string>({ name, ariaLabel, tabs, active,
   active: T;
   setTab: (id: T) => void;
 }) {
+  const track = useRef<HTMLDivElement>(null);
+  const indicator = useSlidingIndicator(track, '[aria-selected="true"]', active);
   const selectFromKeyboard = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     let next: number;
     switch (event.key) {
@@ -229,7 +233,8 @@ export function SegmentedTabs<T extends string>({ name, ariaLabel, tabs, active,
     setTab(id);
     document.getElementById(`${name}-tab-${id}`)?.focus();
   };
-  return <div className="segments" role="tablist" aria-label={ariaLabel ?? (name === 'navigation' ? 'Navigation' : 'Inspector')}>
+  return <div className="segments indicator-track" ref={track} role="tablist" aria-label={ariaLabel ?? (name === 'navigation' ? 'Navigation' : 'Inspector')}>
+    <span className="sliding-indicator" ref={indicator} data-target={active} aria-hidden="true" />
     {tabs.map(({ id, label, icon, badge }, index) => (
       <button key={id} type="button" role="tab" id={`${name}-tab-${id}`}
         aria-selected={id === active} aria-controls={id === active ? `${name}-panel` : undefined}

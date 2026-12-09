@@ -21,7 +21,6 @@ html[data-motion="reduced"] *::backdrop {
   position: absolute;
   inset-block: 0;
   background: color-mix(in srgb, var(--accent) 16%, transparent);
-  transition: left var(--dur-3) var(--ease-enter), width var(--dur-3) var(--ease-enter);
 }
 .chrome-progress span { position: relative; }
 .chrome-progress-tick {
@@ -304,7 +303,6 @@ html[data-view-transition="theme"]::view-transition-new(root) {
   height: 15px;
   border-radius: var(--radius-full);
   background: var(--strong-line);
-  transition: background var(--dur-2);
 }
 .ambience-switch::after {
   content: "";
@@ -339,13 +337,10 @@ html[data-view-transition="theme"]::view-transition-new(root) {
   position: absolute;
   contain: layout style;
   pointer-events: none;
-  transition: top var(--dur-2) var(--ease-enter), left var(--dur-2) var(--ease-enter),
-    width var(--dur-2) var(--ease-enter), height var(--dur-2) var(--ease-enter);
 }
 .reading-lamp-shade {
   position: absolute;
   background: rgb(var(--lamp-shade) / var(--lamp-dim));
-  transition: background-color var(--dur-3) ease;
 }
 .reading-lamp-top { bottom: calc(100% + 24px); left: -120vw; right: -120vw; height: 200vh; }
 .reading-lamp-bottom { top: calc(100% + 24px); left: -120vw; right: -120vw; height: 200vh; }
@@ -508,3 +503,13 @@ html[data-view-transition="theme"]::view-transition-new(root) {
 .ambience-times label { display: grid; gap: 4px; color: var(--muted); font-size: var(--text-sm); }
 .ambience-times input { min-width: 0; }
 .ambience-hint { margin: 0; color: var(--muted); font-size: var(--text-sm); line-height: 1.45; }
+
+html[data-view-transition="desk"] { view-transition-name: none; }
+html[data-view-transition="desk"]::view-transition-group(lexipdf-doc-hero) {
+  animation-duration: var(--dur-4);
+  animation-timing-function: var(--ease-standard);
+}
+html[data-motion="reduced"]::view-transition-group(*) { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"])::view-transition-group(*) { animation: none; }
+}

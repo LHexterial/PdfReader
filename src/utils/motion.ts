@@ -30,10 +30,11 @@ type ViewTransitionDocument = Document & {
 
 let activeTransition: ViewTransitionHandle | undefined;
 let activeTransitionId = 0;
+let activeCleanup: (() => void) | undefined;
 let activePendingUpdate: ((inTransition: boolean) => void) | undefined;
 
 /**
- * Stops an in-flight theme view transition and invalidates any older queued update callbacks.
+ * Stops an in-flight view transition and invalidates any older queued update callbacks.
  * Pass `commitPending = true` when aborting due to reduced motion so the user's chosen theme is still applied
  * (outside `flushSync` so calling from an effect never triggers a React lifecycle warning);
  * pass `commitPending = false` when a newer theme selection supersedes or cancels the pending one.
@@ -50,7 +51,13 @@ export function abortActiveViewTransition(commitPending = false) {
     } catch { /* Ignore browsers whose transition is already finishing. */ }
   }
   if (typeof document !== 'undefined') delete document.documentElement.dataset.viewTransition;
-  if (commitPending && pending) pending(false);
+  const cleanup = activeCleanup;
+  activeCleanup = undefined;
+  try {
+    if (commitPending && pending) pending(false);
+  } finally {
+    cleanup?.();
+  }
 }
 
 /** Called by the app shell whenever the ambience motion preference changes. */
@@ -82,6 +89,11 @@ export function useReducedMotion(): boolean {
   return useSyncExternalStore(subscribeReducedMotion, readReducedMotion, readReducedMotion);
 }
 
+export function canRunViewTransition() {
+  const doc = typeof document === 'undefined' ? undefined : document as ViewTransitionDocument;
+  return Boolean(doc?.startViewTransition) && !prefersReducedMotion();
+}
+
 /**
  * Runs `update` inside a View Transition when the browser supports one and motion is allowed;
  * otherwise runs it immediately. `inTransition` is true only when called from `startViewTransition`
@@ -89,12 +101,17 @@ export function useReducedMotion(): boolean {
  */
 export function runViewTransition(
   update: (inTransition: boolean) => void,
-  options: { origin?: { x: number; y: number } } = {},
+  options: {
+    origin?: { x: number; y: number };
+    kind?: 'theme' | 'desk';
+    onStart?: () => void;
+    onFinished?: () => void;
+  } = {},
 ) {
   const doc = typeof document === 'undefined' ? undefined : document as ViewTransitionDocument;
+  abortActiveViewTransition(false);
   if (!doc?.startViewTransition || prefersReducedMotion()) {
-    abortActiveViewTransition(false);
-    update(false);
+    try { update(false); } finally { options.onFinished?.(); }
     return;
   }
   const root = doc.documentElement;
@@ -105,10 +122,17 @@ export function runViewTransition(
     root.style.removeProperty('--vt-x');
     root.style.removeProperty('--vt-y');
   }
-  // Supersede any earlier pending transition without applying its stale update.
-  activePendingUpdate = undefined;
   const id = ++activeTransitionId;
-  root.dataset.viewTransition = 'theme';
+  root.dataset.viewTransition = options.kind ?? 'theme';
+  const finish = () => {
+    if (activeTransitionId !== id) return;
+    activeTransition = undefined;
+    activeCleanup = undefined;
+    if (activePendingUpdate === runOnce) activePendingUpdate = undefined;
+    delete root.dataset.viewTransition;
+    options.onFinished?.();
+  };
+  activeCleanup = options.onFinished;
   let ran = false;
   const runOnce = (inTransition: boolean) => {
     if (ran) return;
@@ -123,21 +147,16 @@ export function runViewTransition(
     runOnce(true);
   };
   try {
+    options.onStart?.();
     const transition = doc.startViewTransition(invoke);
     activeTransition = transition;
     void transition.ready?.catch(() => undefined);
-    void transition.finished.catch(() => undefined).finally(() => {
-      if (activeTransitionId === id) {
-        activeTransition = undefined;
-        if (activePendingUpdate === runOnce) activePendingUpdate = undefined;
-        delete root.dataset.viewTransition;
-      }
-    });
+    void transition.finished.catch(() => undefined).finally(finish);
   } catch {
-    if (activeTransitionId === id) {
-      activeTransition = undefined;
-      delete root.dataset.viewTransition;
+    try {
+      if (!ran && activeTransitionId === id) runOnce(false);
+    } finally {
+      finish();
     }
-    if (!ran && activeTransitionId === id) runOnce(false);
   }
 }

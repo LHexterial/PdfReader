@@ -4,13 +4,21 @@ import { useI18n } from '../../i18n';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
 import { useReaderActions, useReaderSelector } from '../../store/useReaderStore';
 import type { OpenDocument, WindowPreferencesPatch } from '../../store/readerState';
-import { countLeaves, findLeaf, MAX_SPLIT_RATIO, MAX_WINDOWS, MIN_SPLIT_RATIO } from '../../store/windowTree';
+import { countLeaves, findLeaf, listLeaves, MAX_SPLIT_RATIO, MAX_WINDOWS, MIN_SPLIT_RATIO } from '../../store/windowTree';
 import type { ViewportAnchor, WindowLeaf, WindowNode, WindowSplit } from '../../store/windowTree';
 import type { ReadingAnchor } from '../../types';
+import { useReducedMotion } from '../../utils/motion';
 import { IconButton } from '../layout/controls';
 import { isSplitResizing, setSplitResizing } from './scrollActivity';
 
-const PdfViewer = lazy(() => import('./PdfViewer').then(({ PdfViewer }) => ({ default: PdfViewer })));
+let loadedViewer: typeof import('./PdfViewer').PdfViewer | undefined;
+
+export async function preloadPdfViewer() {
+  loadedViewer ??= (await import('./PdfViewer')).PdfViewer;
+  return loadedViewer;
+}
+
+const LazyPdfViewer = lazy(async () => ({ default: await preloadPdfViewer() }));
 
 interface ViewerChrome {
   immersive?: boolean;
@@ -37,6 +45,24 @@ export const SplitWorkspace = memo(function SplitWorkspace({ immersive, onImmers
         && tab.docMeta.name === next.docMeta.name && tab.docMeta.numPages === next.docMeta.numPages;
     })
   ));
+  const paneIds = useRef<Set<string>>(null);
+  const workspace = useRef<HTMLDivElement>(null);
+  const reduced = useReducedMotion();
+  useLayoutEffect(() => {
+    const previous = paneIds.current;
+    paneIds.current = windowTree ? new Set(listLeaves(windowTree).map(({ id }) => id)) : null;
+    const root = workspace.current;
+    if (!root || !previous) return;
+    if (reduced) {
+      root.querySelectorAll('[data-split-enter]').forEach((pane) => pane.removeAttribute('data-split-enter'));
+      return;
+    }
+    if (!activeWindowId || previous.has(activeWindowId)) return;
+    const pane = Array.from(root.querySelectorAll<HTMLElement>('.window-pane'))
+      .find((node) => node.dataset.windowId === activeWindowId);
+    const direction = pane?.closest<HTMLElement>('.split-node')?.dataset.direction;
+    if (pane && direction) pane.dataset.splitEnter = direction;
+  }, [activeWindowId, reduced, windowTree]);
   if (!windowTree) return null;
   const leafCount = countLeaves(windowTree);
 
@@ -63,7 +89,7 @@ export const SplitWorkspace = memo(function SplitWorkspace({ immersive, onImmers
     const leaf = findLeaf(windowTree, activeWindowId ?? '');
     return leaf ? renderNode(leaf, false) : null;
   }
-  return <div className="split-workspace">{renderNode(windowTree, true)}</div>;
+  return <div className="split-workspace" ref={workspace}>{renderNode(windowTree, true)}</div>;
 });
 
 const Pane = memo(function Pane({
@@ -110,6 +136,9 @@ const Pane = memo(function Pane({
     if (!runtime) void hydrateTab(tabId);
   }, [hydrateTab, runtime, tabId]);
 
+  const viewerType = useRef<typeof loadedViewer | typeof LazyPdfViewer>(undefined);
+  if (runtime) viewerType.current ??= loadedViewer ?? LazyPdfViewer;
+  const PdfViewer = viewerType.current ?? LazyPdfViewer;
   const wait = <div className="viewer-wait" aria-busy="true" />;
   const viewer = <Suspense fallback={wait}>
     {runtime ? <PdfViewer key={`${id}:${runtime.instance}`} opened={runtime}
@@ -123,7 +152,12 @@ const Pane = memo(function Pane({
   if (!showWinbar) return viewer;
   return <section className="window-pane" data-window-id={id} data-active={isActive || undefined}
     aria-label={t('windows.paneAria', { name: docName })}
-    onPointerDownCapture={focus} onClickCapture={focus} onFocus={focus}>
+    onPointerDownCapture={focus} onClickCapture={focus} onFocus={focus}
+    onAnimationEnd={(event) => {
+      if (event.target === event.currentTarget && event.animationName === 'split-unfold') {
+        delete event.currentTarget.dataset.splitEnter;
+      }
+    }}>
     <div className="window-winbar">
       <span className="window-document" title={docName}><FileText aria-hidden="true" /><span>{docName}</span></span>
       <span className="window-page">{currentPage} / {numPages}</span>

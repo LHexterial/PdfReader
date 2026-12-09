@@ -7,7 +7,7 @@ import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtim
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
 import type { PdfDocumentMeta } from '../../types';
-import { positionPopover } from '../../utils/positioning';
+import { panelSize, positionPopover } from '../../utils/positioning';
 import { getSelectionReader } from '../../utils/readerDom';
 import { pdfSelectionSignature, readPdfSelection } from '../../utils/selection';
 import { useSheetDragDismiss } from '../../utils/useSheetDragDismiss';
@@ -214,7 +214,7 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
       };
       card.style.maxWidth = `${Math.max(0, view.width - 16)}px`;
       card.style.maxHeight = `${Math.max(0, view.height - 16)}px`;
-      const { top, left, placement } = positionPopover(anchor, card.getBoundingClientRect(), view);
+      const { top, left, placement } = positionPopover(anchor, panelSize(card), view);
       card.style.left = `${left}px`;
       card.style.top = `${top}px`;
       card.style.setProperty('--popover-tail-x', `${anchor.left + anchor.width / 2 - left}px`);
@@ -239,7 +239,7 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
   }, [anchor, popoverOpen, compactTouchUi, store]);
 
   const visible = documentId !== undefined && Boolean(activeSelection) && popoverOpen;
-  return <Presence show={visible}>{visible && activeSelection && <section className="selection-popover" ref={root} data-sheet={compactTouchUi || undefined}
+  return <Presence show={visible}>{visible && activeSelection && <section className={compactTouchUi ? "selection-popover" : "selection-popover float-rise"} ref={root} data-sheet={compactTouchUi || undefined}
     aria-label={t(compactTouchUi ? 'mobile.selectionAria' : 'translate.selectedAria')}>
     {!compactTouchUi && <span className="popover-tail" aria-hidden="true" />}
     <div className="float-scroll">

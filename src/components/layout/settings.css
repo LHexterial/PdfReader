@@ -56,3 +56,5 @@
   .settings-content { padding-inline: var(--space-5); }
   .theme-cards { grid-template-columns: repeat(3, minmax(88px, 1fr)); overflow-x: auto; }
 }
+.settings-nav [role="tablist"]:has(> [data-ready]) [aria-selected="true"] { background: transparent; }
+.settings-nav [role="tablist"]:has(> [data-ready]) [aria-selected="true"]:not(:focus-visible) { box-shadow: none; }

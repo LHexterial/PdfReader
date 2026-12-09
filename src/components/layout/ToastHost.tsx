@@ -21,7 +21,7 @@ export function ToastHost() {
   }, [current, history, presence.ref, toast]);
 
   const description = toast?.actionDescription;
-  return <div className="history-toast-host" ref={presence.ref} data-visible={!!toast}
+  return <div className={toast ? "history-toast-host float-rise" : "history-toast-host"} ref={presence.ref} data-visible={!!toast}
     data-presence={presence.closing ? 'closing' : undefined} inert={presence.closing || undefined}
     onMouseEnter={() => {
       hovered.current = true;

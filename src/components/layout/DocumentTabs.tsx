@@ -1,14 +1,18 @@
 import { Home, Minimize2, Plus, X } from 'lucide-react';
-import { memo, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useI18n } from '../../i18n';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
 import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
 import { resolveBufferBarMode, shouldShowBufferBar } from '../../store/readerState';
 import { listLeaves } from '../../store/windowTree';
 import { observeHorizontalScroll } from '../../utils/horizontalScroll';
+import { useReducedMotion } from '../../utils/motion';
+import { DURATION } from '../../utils/motionTokens';
+import { animateMotion, useFlipItems } from '../../utils/slidingIndicator';
 import { middleEllipsis } from '../../utils/middleEllipsis';
 import { Buffers, MiniPage, MiniPageActive } from '../icons/phase17';
 import { IconButton } from './controls';
+import { useShellCommands } from './shellActions';
 
 export const DocumentTabs = memo(function DocumentTabs({ openPicker, focusMode = false, onExitFocusMode, onOpenBuffers }: {
   openPicker: () => void;
@@ -16,8 +20,9 @@ export const DocumentTabs = memo(function DocumentTabs({ openPicker, focusMode =
   onExitFocusMode?: () => void;
   onOpenBuffers?: (anchor: HTMLElement) => void;
 }) {
-  const { switchTab, closeTab, openDesk, closeDesk } = useReaderActions();
+  const { switchTab, closeTab, reorderTab, openDesk, closeDesk } = useReaderActions();
   const { t } = useI18n();
+  const commands = useShellCommands();
   const { compactTouchUi } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
   const { activeTabId, deskOpen, mode } = useReaderSelector(({ state }) => ({
     activeTabId: state.activeTabId, deskOpen: state.deskOpen, mode: resolveBufferBarMode(state.preferences),
@@ -36,6 +41,15 @@ export const DocumentTabs = memo(function DocumentTabs({ openPicker, focusMode =
   const visible = shouldShowBufferBar({
     tabCount: tabs.length, deskOpen, focusMode, otherWindowCount: otherWindowTabs.length, compactTouchUi, mode,
   });
+  const reduced = useReducedMotion();
+  const [dragging, setDragging] = useState<string>();
+  const [dropped, setDropped] = useState<string>();
+  const dropTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(dropTimer.current), []);
+  const order = JSON.stringify(tabs.map(({ tabId }) => tabId));
+  useFlipItems(list, visible ? order : '', 2, true);
+  const previousCap = useRef<{ tabId: string; x: number; y: number }>(undefined);
+  const capMotion = useRef<Animation>(undefined);
   const connected = !deskOpen && !focusMode && !compactTouchUi;
 
   useLayoutEffect(() => {
@@ -59,6 +73,37 @@ export const DocumentTabs = memo(function DocumentTabs({ openPicker, focusMode =
       ?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
   }, [activeTabId, deskOpen, visible]);
 
+  useLayoutEffect(() => {
+    const cap = list.current?.querySelector<HTMLElement>('.document-tab[data-connected] .document-tab-cap');
+    const tab = cap?.parentElement;
+    const before = previousCap.current;
+    if (reduced) capMotion.current?.cancel();
+    if (!cap?.offsetWidth || !tab || !activeTabId) {
+      previousCap.current = undefined;
+      return;
+    }
+    const x = tab.offsetLeft + cap.offsetLeft;
+    const y = tab.offsetTop + cap.offsetTop;
+    previousCap.current = { tabId: activeTabId, x, y };
+    if (before && before.tabId !== activeTabId && !reduced) {
+      capMotion.current?.cancel();
+      capMotion.current = animateMotion(cap, [
+        { transform: `translate3d(${before.x - x}px, ${before.y - y}px, 0)` },
+        { transform: 'none' },
+      ], 2);
+    }
+  }, [activeTabId, connected, order, visible, reduced]);
+  useLayoutEffect(() => () => capMotion.current?.cancel(), []);
+
+  function finishDrop(tabId: string, targetId: string) {
+    setDragging(undefined);
+    reorderTab(tabId, targetId);
+    if (reduced) return;
+    clearTimeout(dropTimer.current);
+    setDropped(tabId);
+    dropTimer.current = setTimeout(() => setDropped(undefined), DURATION[2]);
+  }
+
   if (!visible) return null;
 
   return (
@@ -75,6 +120,19 @@ export const DocumentTabs = memo(function DocumentTabs({ openPicker, focusMode =
               key={tab.tabId}
               className="document-tab"
               data-active={active}
+              data-flip-key={tab.tabId}
+              data-dragging={dragging === tab.tabId || undefined}
+              data-dropped={dropped === tab.tabId || undefined}
+              onDragOver={(event) => {
+                if (!dragging) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = 'move';
+              }}
+              onDrop={(event) => {
+                if (!dragging) return;
+                event.preventDefault();
+                finishDrop(dragging, tab.tabId);
+              }}
               data-connected={(active && connected) || undefined}
               data-in-window={inOtherWindow || undefined}
               onMouseDown={(event) => {
@@ -87,11 +145,21 @@ export const DocumentTabs = memo(function DocumentTabs({ openPicker, focusMode =
               <button
                 type="button"
                 role="tab"
+                draggable={!compactTouchUi}
+                onDragStart={(event) => {
+                  event.dataTransfer.effectAllowed = 'move';
+                  event.dataTransfer.setData('application/x-lexipdf-tab', tab.tabId);
+                  setDragging(tab.tabId);
+                }}
+                onDragEnd={() => setDragging(undefined)}
                 className="document-tab-trigger"
                 aria-selected={active}
                 aria-description={inOtherWindow ? t('windows.tabInOtherWindow') : undefined}
                 title={tab.docMeta.name}
-                onClick={() => void switchTab(tab.tabId)}
+                onClick={() => {
+                  if (deskOpen && commands?.switchDeskTab) commands.switchDeskTab(tab.tabId, tab.docMeta.id);
+                  else void switchTab(tab.tabId);
+                }}
               >
                 <PageIcon aria-hidden="true" />
                 <span>{middleEllipsis(tab.docMeta.name, 40)}</span>
@@ -122,7 +190,7 @@ export const DocumentTabs = memo(function DocumentTabs({ openPicker, focusMode =
         {focusMode
           ? <IconButton className="focus-restore-btn" label={t('tabs.exitFocusMode')} shortcutHint="Shift+F"
               aria-keyshortcuts="Shift+F" onClick={onExitFocusMode}><Minimize2 />{t('tabs.exitFocusMode')}</IconButton>
-          : <IconButton label={t('tabs.home')} aria-pressed={deskOpen} onClick={deskOpen ? closeDesk : openDesk}><Home /></IconButton>}
+          : <IconButton label={t('tabs.home')} aria-pressed={deskOpen} onClick={commands?.toggleDesk ?? (deskOpen ? closeDesk : openDesk)}><Home /></IconButton>}
       </div>
     </nav>
   );

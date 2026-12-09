@@ -1,4 +1,4 @@
-import { memo, useId, useState, useSyncExternalStore } from 'react';
+import { memo, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { Check, ChevronLeft, ChevronRight, Ellipsis, Minus, MoveHorizontal, Plus, Scan, Square } from 'lucide-react';
 import { FitColumn, TrimMargins } from '../icons';
 import {
@@ -9,11 +9,13 @@ import { useI18n } from '../../i18n';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
 import { useBookmarkActions } from '../../store/useBookmarkStore';
 import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
-import type { DarkPaperMode, KeepFigureColors } from '../../types';
+import type { DarkPaperMode, KeepFigureColors, ReadingTheme } from '../../types';
 import { resolveDarkPaperMode } from '../../utils/darkPaperMode';
 import { middleEllipsis } from '../../utils/middleEllipsis';
 import { platformShortcut } from '../../utils/platformKeys';
+import { useSlidingIndicator } from '../../utils/slidingIndicator';
 import { IconButton, MenuCheckSlot, MenuSwitch, Popover } from './controls';
+import { RollingDigits } from './RollingDigits';
 import { AnnotationTools } from '../annotations/AnnotationTools';
 import { getLiveZoomScale, subscribeLiveZoom } from '../viewer/scrollActivity';
 import { requestFitColumn } from '../viewer/columnView';
@@ -87,13 +89,7 @@ function ThemeMenu() {
   return <Popover label={t('topbar.readingTheme')} className="theme-menu" trigger={<ThemeMorph theme={theme} />}>
     {(dismiss, getTrigger) => <>
       <div className="popover-heading">{t('topbar.readingTheme')}</div>
-      <div className="theme-options">
-        {themeOptions.map(({ id, key }) => <button key={id} type="button" aria-pressed={theme === id}
-          onClick={(event) => commands?.setTheme(id, getTrigger() ?? event.currentTarget)}>
-          <span className={`theme-swatch ${id}`} aria-hidden="true" />{t(key)}
-          {theme === id && <Check className="theme-check" aria-hidden="true" />}
-        </button>)}
-      </div>
+      <ThemeOptions theme={theme} select={(id, button) => commands?.setTheme(id, getTrigger() ?? button)} />
       {theme === 'dark' && <div className="paper-setting">
         <div className="popover-heading">{t('topbar.paperAppearance')}</div>
         <div className="paper-segments" role="group" aria-label={t('topbar.paperAppearance')}>
@@ -118,8 +114,25 @@ function ThemeMenu() {
   </Popover>;
 }
 
+function ThemeOptions({ theme, select }: {
+  theme: ReadingTheme; select: (id: ReadingTheme, button: HTMLButtonElement) => void;
+}) {
+  const { t } = useI18n();
+  const track = useRef<HTMLDivElement>(null);
+  const indicator = useSlidingIndicator(track, '[aria-pressed="true"]', theme);
+  return <div className="theme-options indicator-track" ref={track}>
+    <span className="sliding-indicator" ref={indicator} data-target={theme} aria-hidden="true" />
+    {themeOptions.map(({ id, key }) => <button key={id} type="button" aria-pressed={theme === id}
+      onClick={(event) => select(id, event.currentTarget)}>
+      <span className={`theme-swatch ${id}`} aria-hidden="true" />{t(key)}
+      {theme === id && <Check className="theme-check" aria-hidden="true" />}
+    </button>)}
+  </div>;
+}
+
 export const TopBar = memo(function TopBar({ syncing }: { syncing?: boolean }) {
   const { setPreferences, openDesk, closeDesk } = useReaderActions();
+  const commands = useShellCommands();
   const { opened, deskOpen, leftSidebarOpen, rightInspectorOpen } = useReaderSelector(({ state }) => ({
     opened: state.opened, deskOpen: state.deskOpen,
     leftSidebarOpen: state.preferences.leftSidebarOpen, rightInspectorOpen: state.preferences.rightInspectorOpen,
@@ -138,7 +151,7 @@ export const TopBar = memo(function TopBar({ syncing }: { syncing?: boolean }) {
           onClick={() => setPreferences({ leftSidebarOpen: !leftSidebarOpen })}><SidebarToggleMorph open={leftSidebarOpen} /></IconButton>}
         {opened || deskOpen
           ? <button className="wordmark" type="button" aria-label={t('app.name')} aria-pressed={deskOpen}
-              title={t(deskOpen ? 'welcome.resumeCurrent' : 'topbar.backToDesk')} onClick={deskOpen ? closeDesk : openDesk}>
+              title={t(deskOpen ? 'welcome.resumeCurrent' : 'topbar.backToDesk')} onClick={commands?.toggleDesk ?? (deskOpen ? closeDesk : openDesk)}>
               <BrandMark />{!reader && <span>{t('app.name')}</span>}
             </button>
           : <div className="wordmark"><BrandMark /><span>{t('app.name')}</span></div>}
@@ -215,7 +228,7 @@ const ZoomPercentLabel = memo(function ZoomPercentLabel({ activeWindowId, effect
   effectiveScale: number;
 }) {
   const liveScale = useSyncExternalStore(subscribeLiveZoom, () => getLiveZoomScale(activeWindowId));
-  return <>{Math.round((liveScale ?? effectiveScale) * 100)}%</>;
+  return <RollingDigits value={`${Math.round((liveScale ?? effectiveScale) * 100)}%`} />;
 });
 
 const ZoomMenu = memo(function ZoomMenu() {
@@ -329,21 +342,24 @@ function ZoomStepSetting({ zoomStep, onChange }: { zoomStep: number; onChange: (
 function PageNumber({ current, count, go }: { current: number; count: number; go: (page: number) => void }) {
   const { t } = useI18n();
   const [draft, setDraft] = useState<string | null>(null);
+  const [focused, setFocused] = useState(false);
   return <form className="page-field" onSubmit={(event) => {
     event.preventDefault();
     if (draft?.trim()) go(Number(draft));
     setDraft(null);
     event.currentTarget.querySelector('input')?.blur();
   }}>
-    <input id="reader-page-number" aria-label={t('topbar.pageNumber')} aria-keyshortcuts="Control+G Meta+G"
+    <span className="page-current"><input id="reader-page-number" aria-label={t('topbar.pageNumber')} aria-keyshortcuts="Control+G Meta+G"
       type="text" inputMode="numeric" autoComplete="off"
       style={{ width: `calc(${Math.max(2, String(count).length)}ch + 2 * var(--space-1))` }} value={draft ?? current}
-      onFocus={(event) => event.currentTarget.select()}
+      onFocus={(event) => { setFocused(true); event.currentTarget.select(); }}
       onChange={(event) => setDraft(event.target.value.replace(/[^0-9]/g, ''))}
-      onBlur={() => setDraft(null)}
+      onBlur={() => { setFocused(false); setDraft(null); }}
       onKeyDown={(event) => {
         if (event.key === 'Escape') event.currentTarget.blur();
       }} />
+      <RollingDigits value={String(current)} enabled={!focused} overlay />
+    </span>
     <span aria-label={t('topbar.ofPages', { count })}>/ {count}</span>
   </form>;
 }

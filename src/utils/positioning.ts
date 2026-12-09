@@ -23,3 +23,11 @@ export function positionPopover(anchor: AnchorRect, card: Size, viewport: Viewpo
   const top = Math.max(minTop, Math.min(placement === 'above' ? above : below, maxTop));
   return { top, left, maxWidth, maxHeight, placement };
 }
+
+
+/** Floating panels should anchor to their layout size while their entrance transforms are running. */
+export function panelSize(node: HTMLElement): Size {
+  return node.offsetWidth && node.offsetHeight
+    ? { width: node.offsetWidth, height: node.offsetHeight }
+    : node.getBoundingClientRect();
+}
