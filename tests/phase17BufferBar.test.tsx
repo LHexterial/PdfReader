@@ -100,6 +100,7 @@ describe('Phase 17 open documents bar', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Reading' }));
     const modes = within(await screen.findByRole('group', { name: 'Open documents bar' }));
     fireEvent.click(modes.getByRole('button', { name: 'Never' }));
+    await waitFor(async () => expect(await readerStorage.readPreferences()).toMatchObject({ bufferBar: 'never' }));
     closeSettings();
     expect(within(tablist()).getAllByRole('tab')).toHaveLength(2);
   });
@@ -222,6 +223,7 @@ describe('Phase 17 open documents list', () => {
     listbox.focus();
     fireEvent.keyDown(listbox, { key: 'Delete' });
     expect(within(panel).getByRole('status')).toHaveTextContent('Open a PDF to see it here.');
+    await waitFor(async () => expect(await readerStorage.readPreferences()).toMatchObject({ leftSidebarOpen: false }));
   });
 
   it('shows All N on overflow and hides it when the tab list fits again', async () => {

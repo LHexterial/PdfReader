@@ -22,7 +22,6 @@ html[data-motion="reduced"] *::backdrop {
   inset-block: 0;
   background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
-.chrome-progress span { position: relative; }
 .chrome-progress-tick {
   position: absolute;
   inset-block: 0;
@@ -31,10 +30,8 @@ html[data-motion="reduced"] *::backdrop {
   background: var(--toolbar);
 }
 .chrome-progress-hit {
-  position: absolute;
-  inset: auto 0 calc(var(--chrome-progress-offset, 0px) - 3px) 0;
+  bottom: -3px;
   height: 8px;
-  z-index: 5;
   cursor: help;
 }
 .chrome-progress-hit:focus-visible {

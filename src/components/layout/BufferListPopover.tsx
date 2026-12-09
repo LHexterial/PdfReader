@@ -8,7 +8,7 @@ import { listLeaves } from '../../store/windowTree';
 import { usePresenceClosing } from '../../utils/presence';
 import { middleEllipsis } from '../../utils/middleEllipsis';
 import { EmptyBuffersIllustration, EmptyState } from '../icons/EmptyIllustrations';
-import { IconButton } from './controls';
+import { DISMISS_POPOVERS_EVENT, IconButton } from './controls';
 import { useShellCommands } from './shellActions';
 import './BufferListPopover.css';
 
@@ -101,13 +101,15 @@ export default function BufferListPopover({ anchor, onClose, openPicker }: {
     }
     document.addEventListener('click', outside, true);
     document.addEventListener('pointerdown', outside, true);
+    window.addEventListener(DISMISS_POPOVERS_EVENT, onClose);
     window.addEventListener('keydown', escape, true);
     return () => {
       document.removeEventListener('click', outside, true);
       document.removeEventListener('pointerdown', outside, true);
+      window.removeEventListener(DISMISS_POPOVERS_EVENT, onClose);
       window.removeEventListener('keydown', escape, true);
     };
-  }, [anchor, dismiss, closing]);
+  }, [anchor, dismiss, closing, onClose]);
 
   useLayoutEffect(() => {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
@@ -142,7 +144,7 @@ export default function BufferListPopover({ anchor, onClose, openPicker }: {
     event.preventDefault();
   }
 
-  return <div className="buffer-list-popover float-rise" ref={panel} role="dialog" aria-label={t('buffers.openList')}
+  return <div className="buffer-list-popover shell-menu float-rise" ref={panel} role="dialog" aria-label={t('buffers.openList')}
     onKeyDown={onKeyDown}>
     <div className="buffer-filter">
       <Search aria-hidden="true" />

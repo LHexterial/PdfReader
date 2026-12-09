@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
 import 'fake-indexeddb/auto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
@@ -100,13 +102,29 @@ async function readingSettings() {
 
 function mockPillRects() {
   const cells = [...pill().querySelectorAll<HTMLElement>('.toolbar-editor-cell')];
-  vi.spyOn(pill(), 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 400, cells.length * 38 + 16, 46));
+  const trailingCell = cells.at(-1)!;
+  const idleWidth = (cells.length - 1) * 38 + 16;
+  vi.spyOn(pill(), 'getBoundingClientRect').mockImplementation(() => trailingCell.childElementCount
+    ? new DOMRect(-7, 400, idleWidth + 34, 46)
+    : new DOMRect(10, 400, idleWidth, 46));
   cells.forEach((cell, index) => {
-    vi.spyOn(cell, 'getBoundingClientRect').mockReturnValue(new DOMRect(18 + index * 38, 406, 34, 34));
+    vi.spyOn(cell, 'getBoundingClientRect').mockReturnValue(new DOMRect(18 + index * 38, 406, cell === trailingCell ? 0 : 34, 34));
   });
+  return trailingCell;
 }
 
 describe('Phase 17 customizable toolbar', () => {
+  it('gives editor cells an explicit intrinsic width for Firefox and collapses the empty end slot', () => {
+    const css = readFileSync(resolve(__dirname, '../src/components/annotations/ToolbarCustomizeTray.css'), 'utf8');
+    const editorCell = css.match(/\.toolbar-editor-cell\s*\{([^}]*)\}/)?.[1];
+    const emptyEndSlot = css.match(/\.toolbar-editor-cell:last-child:empty\s*\{([^}]*)\}/)?.[1];
+    expect(editorCell).toMatch(/(?:^|\s)(?:width|inline-size):\s*34px;/);
+    expect(editorCell).toMatch(/(?:^|\s)min-(?:width|inline-size):\s*34px;/);
+    expect(emptyEndSlot).toMatch(/(?:^|\s)flex:\s*0 0 0px;/);
+    expect(emptyEndSlot).toMatch(/(?:^|\s)(?:width|inline-size):\s*0;/);
+    expect(emptyEndSlot).toMatch(/(?:^|\s)min-(?:width|inline-size):\s*0;/);
+  });
+
   it('preserves the default history, select, wide and compact groups', async () => {
     await openReader();
     const tools = pill().querySelector('.top-annotation-tools')!;
@@ -255,6 +273,37 @@ describe('Phase 17 customizable toolbar', () => {
     fireEvent.pointerCancel(window, { pointerId: 4 });
     expect(ids()).toEqual(['undo', 'select', 'lamp']);
     expect(document.querySelector('.drag-ghost')).toBeNull();
+  });
+
+  it('appends from the tray through the expanded end slot and moves a pill tool to the end', async () => {
+    await openReader(['select', 'note', 'undo']);
+    await editFromContextMenu();
+    let trailingCell = mockPillRects();
+    expect(trailingCell).toBeEmptyDOMElement();
+
+    const lamp = checkbox('Reading lamp');
+    fireEvent.pointerDown(lamp, { pointerId: 1, isPrimary: true, clientX: 47, clientY: 310, button: 0 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 134, clientY: 424 });
+    expect(trailingCell.querySelector('.drag-slot')).toBeInTheDocument();
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 150, clientY: 424 });
+    expect(trailingCell.querySelector('.drag-slot')).toBeInTheDocument();
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 150, clientY: 424 });
+    expect(ids()).toEqual(['select', 'note', 'undo', 'lamp']);
+    expect(trailingCell).toBeEmptyDOMElement();
+    expect(live()).toHaveTextContent('Added Reading lamp.');
+
+    trailingCell = mockPillRects();
+    const select = tool('Select text');
+    fireEvent.pointerDown(select, { pointerId: 2, isPrimary: true, clientX: 35, clientY: 424, button: 0 });
+    fireEvent.pointerMove(window, { pointerId: 2, clientX: 172, clientY: 424 });
+    expect(trailingCell).toBeEmptyDOMElement();
+    expect(trailingCell.previousElementSibling?.querySelector('.drag-slot')).toBeInTheDocument();
+    expect(tool('Reading lamp')).toHaveStyle({ transform: 'translate3d(-38px, 0px, 0)' });
+    fireEvent.pointerUp(window, { pointerId: 2, clientX: 172, clientY: 424 });
+    expect(ids()).toEqual(['note', 'undo', 'lamp', 'select']);
+    expect(pill().querySelector('.drag-slot')).toBeNull();
+    expect(select).toHaveFocus();
+    expect(live()).toHaveTextContent('Moved Select text to position 4.');
   });
 
   it('keeps extra tools runnable in overflow and unavailable tools visible', async () => {

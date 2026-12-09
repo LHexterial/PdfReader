@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180">
+  <!-- Frame grain (L0 only). Slightly coarser and warmer than the Phase 16 desk grain. Inline as a data URI token. -->
+  <filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".72" numOctaves="3" stitchTiles="stitch"/>
+    <feColorMatrix values="0 0 0 0 .30 0 0 0 0 .22 0 0 0 0 .12 0 0 0 .11 -.025"/></filter>
+  <rect width="100%" height="100%" filter="url(#n)"/>
+</svg>

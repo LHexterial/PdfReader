@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Open documents: three sheets, the front one with a folded corner. -->
+  <path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3H17l3 3v9.5a1.5 1.5 0 0 1-1.5 1.5H17"/>
+  <path d="M5 9V7.5A1.5 1.5 0 0 1 6.5 6"/>
+  <path d="M14 9H4.5A1.5 1.5 0 0 0 3 10.5v9A1.5 1.5 0 0 0 4.5 21h9a1.5 1.5 0 0 0 1.5-1.5V10z"/>
+  <path d="M13.5 9v1.5H15"/>
+</svg>

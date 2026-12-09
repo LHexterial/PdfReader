@@ -2,6 +2,14 @@
 
 LexiPDF is a browser-based PDF reading desk for close reading and vocabulary study, with full **English and Simplified Chinese (简体中文)** UI support and offline PWA installation. Open a local PDF, drop one onto the desk, or try the built-in four-page sample.
 
+## New in v0.8 — a layered desk
+
+- **A desk with depth.** A paper-grain frame (L0) surrounds the softly lit reading desk and inspector card (L1). Paper sheets (L2) cast small contact shadows, menus and the toolbar float in frosted glass (L3), and dialogs sit above them (L4). Fields and pressed controls sit in recessed wells (L−1). Glass becomes solid with reduced transparency or a low rendering budget. A 260-pair WCAG contrast matrix covers Light, Sepia and Dark, including high-contrast variants.
+- **Open documents at hand.** The document bar is always visible on desktop by default, with an active folder tab that joins the desk. Change when it appears in **Settings → Reading**. Use **All N** when tabs overflow, or open the filterable **Open documents** list from the rail or **⋯** menu. The command palette also has an **Open documents** group.
+- **Toggles you can read at a glance.** An active control sits in a recessed clay well with a short bar beneath its icon, so its state is visible without relying on colour. The **⋯** menu uses switches and checkmarks, and the command palette shows **On** and **Off** badges.
+- **A toolbar you can arrange.** Right-click the floating pill, go to **Settings → Reading**, or choose **Customize toolbar…** in the command palette. Drag tools into place or edit the whole layout with the keyboard. The pill shows up to 14 items and puts extras under **⋯**. Your layout is saved and syncs through backups. **Restore default** offers an **Undo** toast.
+- **Small details and quiet motion.** Five illustrated empty states, folio page chips, keycaps and engraved rules give the desk a little texture. The undo timer can pause, page and zoom digits roll, selection thumbs slide, and the desk eases into the reader. Reduced-motion fallbacks keep these changes immediate. The effects are silent and require no extra PDF canvas redraws.
+
 ## New in v0.7 — a calmer desk
 
 - **A new look.** Warm ivory paper and a soft charcoal night theme, with one clay accent. Reading text is set in a serif and controls in a sans serif, and every size, corner and shadow comes from one shared scale. Sepia and Dark were retuned to match, and every text and control colour passes WCAG AA contrast in all three themes.

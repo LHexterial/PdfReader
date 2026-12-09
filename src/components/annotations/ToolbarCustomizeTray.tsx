@@ -37,20 +37,19 @@ interface DragPreview {
 
 const categories = Object.keys(TOOLBAR_CATEGORIES) as ToolbarCategory[];
 
-function destinationAt({ layout, x, y }: Drag) {
+function destinationAt({ layout, x, y }: Drag, list: HTMLDivElement | null) {
   if (!layout) return;
   const { pill, cells, from } = layout;
-  if (x < pill.left || x > pill.right || y < pill.top || y > pill.bottom) return;
+  if (x < pill.left || y < pill.top || y > pill.bottom) return;
+  if (x > pill.right) {
+    // A visible end slot can widen the pill beyond its original right edge.
+    const expandedPill = list?.lastElementChild?.firstElementChild && list.closest('.annotation-pill');
+    if (!expandedPill || x > expandedPill.getBoundingClientRect().right) return;
+  }
 
   // Use the original cell positions so moving a button out of the way never moves the hit targets.
-  const row = cells.reduce((nearest, cell) => {
-    const distance = (rect: DOMRect) => Math.abs(y - (rect.top + rect.bottom) / 2);
-    return distance(cell) < distance(nearest) ? cell : nearest;
-  });
-  const next = cells.findIndex((cell, index) => index !== from && cell.top === row.top
-    && x < (cell.left + cell.right) / 2);
-  const lastInRow = cells.findLastIndex((cell) => cell.top === row.top);
-  const before = next < 0 ? lastInRow + 1 : next;
+  const next = cells.findIndex((cell, index) => index !== from && x < (cell.left + cell.right) / 2);
+  const before = next < 0 ? cells.length : next;
   return Math.min(before - (from >= 0 && from < before ? 1 : 0), cells.length - (from < 0 ? 1 : 2));
 }
 
@@ -140,7 +139,7 @@ export default function ToolbarCustomizeTray({ opened, focused, items, onDone }:
   useLayoutEffect(() => {
     if (gesture.current?.items !== items) gesture.current = undefined;
     if (pendingFocus.current === undefined) return;
-    list.current?.querySelectorAll<HTMLButtonElement>('.toolbar-editor-item')[pendingFocus.current]?.focus({ preventScroll: true });
+    list.current?.querySelectorAll<HTMLButtonElement>('.toolbar-editor-item')[pendingFocus.current]?.focus();
     pendingFocus.current = undefined;
   }, [items]);
 
@@ -176,7 +175,7 @@ export default function ToolbarCustomizeTray({ opened, focused, items, onDone }:
       drag.handle.setPointerCapture?.(event.pointerId);
     }
     event.preventDefault();
-    const destination = destinationAt(drag);
+    const destination = destinationAt(drag, list.current);
     positionGhost(drag);
     setPreview((current) => current?.drag === drag && current.destination === destination ? current : { drag, destination });
   });
@@ -191,7 +190,7 @@ export default function ToolbarCustomizeTray({ opened, focused, items, onDone }:
     suppressedClick.current = drag.handle;
     drag.x = event.clientX;
     drag.y = event.clientY;
-    const to = destinationAt(drag);
+    const to = destinationAt(drag, list.current);
     if (to !== undefined) {
       insert(drag.source.id, to, drag.layout.from, drag.source.kind === 'pill');
       if (!prefersReducedMotion()) {

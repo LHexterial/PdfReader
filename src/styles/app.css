@@ -178,15 +178,22 @@
   min-width: 0;
   height: var(--top-chrome-height);
 }
-.chrome-progress {
+.chrome-progress, .chrome-progress-hit {
   position: absolute;
-  inset: auto 0 var(--chrome-progress-offset, 0px) 0;
+  inset: auto 0 0;
+  z-index: 5;
+}
+.chrome-progress {
   height: 2px;
   pointer-events: none;
-  z-index: 5;
-  background: transparent;
+}
+@media (width > 950px) {
+  .app-shell[data-tabs="true"]:not([data-focus-mode], [data-compact-touch-ui]) :is(.chrome-progress, .chrome-progress-hit) {
+    inset: 0 0 auto;
+  }
 }
 .chrome-progress span {
+  position: relative;
   display: block;
   width: 100%;
   height: 100%;
@@ -254,7 +261,7 @@
 }
 .top-bar-start, .top-bar-center, .top-bar-end, .page-navigation, .zoom-controls { display: flex; align-items: center; min-width: 0; }
 .top-bar-start { gap: var(--space-1); }
-.top-bar-end { justify-content: flex-end; gap: 2px; }
+.top-bar-end { grid-column: 3; justify-content: flex-end; gap: 2px; }
 .document-title {
   min-width: 0;
   margin-inline-start: var(--space-1);
@@ -320,7 +327,7 @@
   transition: transform var(--dur-1) var(--ease-spring), opacity var(--dur-1) var(--ease-standard);
 }
 .icon-button[aria-pressed="true"]::after { width: 12px; height: 3px; background: var(--pressed-bar); transform: scaleX(1); opacity: 1; }
-:is(.page-pill, .document-tabs-actions) .icon-button[aria-pressed]::after { bottom: 2px; }
+:is(.page-pill, .document-tabs-actions, .annotation-pill) .icon-button[aria-pressed]::after { bottom: 2px; }
 @media (hover: hover) {
   .icon-button[aria-pressed="true"]:hover:where(:not(:disabled)) {
     background: linear-gradient(var(--hover), var(--hover)), var(--pressed-fill);
@@ -1157,10 +1164,11 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
 .recent-finished { display: inline-flex; align-items: center; gap: 4px; color: var(--quiet); font-size: var(--text-xs); }
 .recent-finished svg { width: var(--icon-xs); height: var(--icon-xs); color: var(--accent); }
 .recent-when { justify-self: end; color: var(--quiet); font-size: var(--text-xs); white-space: nowrap; }
+.sample-row .recent-when { grid-column: -2 / -1; justify-self: end; }
 .recent-when svg { width: var(--icon-sm); height: var(--icon-sm); }
 .recent-remove { position: absolute; top: 50%; right: var(--space-2); translate: 0 -50%; opacity: 0; }
 .recent-row:is(:hover, :focus-within) .recent-remove { opacity: 1; }
-.recent-row:is(:hover, :focus-within) .recent-when { visibility: hidden; }
+.recent-row:not(.sample-row):is(:hover, :focus-within) .recent-when { visibility: hidden; }
 @media (hover: none) { .recent-remove { opacity: .72; } .recent-row .recent-when { visibility: visible; } }
 .recent-notice { margin: 0 var(--space-2) var(--space-2); overflow-wrap: anywhere; }
 .welcome-local { margin-top: var(--space-6); text-align: center; color: var(--quiet); font-size: var(--text-xs); }
@@ -1737,7 +1745,7 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
   transition: opacity var(--dur-2) var(--ease-standard), translate var(--dur-2) var(--ease-standard);
 }
 .annotation-pill[data-quiet]:not(:focus-within, :has([aria-expanded="true"])) { opacity: 0; translate: 0 4px; pointer-events: none; }
-.more-menu-panel { --popover-min-width: 256px; max-height: min(72vh, 600px); }
+.more-menu-panel { --popover-min-width: 286px; max-height: min(72vh, 600px); }
 .theme-menu-panel { --popover-min-width: 224px; }
 .menu-group + .menu-group { position: relative; margin-top: 4px; padding-top: 5px; }
 .menu-group + .menu-group::before {
@@ -1763,6 +1771,7 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
 @media (min-width: 900px) {
   .annotation-pill .wide-annotation-tools { display: flex; }
   .annotation-pill .compact-annotation-tools { display: none; }
+  .annotation-pill .icon-button { width: 34px; height: 34px; }
 }
 
 /* L3 floats share one material. The viewer and desk surfaces stay free of backdrop filters. */
@@ -1852,6 +1861,9 @@ html[data-motion="reduced"] .window-pane[data-split-enter] { animation: none; }
   animation: float-away calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) both;
 }
 :is(.presence[data-presence="closing"] > .float-rise, .float-rise[data-presence="closing"])::before { animation-name: presence-fade; }
+/* An outgoing menu can fade on its own, but must clear the space for its replacement. */
+.app-shell:has([data-presence="open"] > .shell-menu, dialog[open], .toolbar-edit-controls)
+  [data-presence="closing"] > .shell-menu { display: none; }
 @keyframes float-rise { from { opacity: 0; transform: translateY(4px) scale(.98); } }
 @keyframes float-away { to { opacity: 0; transform: translateY(4px) scale(.98); } }
 

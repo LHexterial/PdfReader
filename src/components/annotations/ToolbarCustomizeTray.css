@@ -95,6 +95,13 @@
   user-select: none;
 }
 .toolbar-tray-cell span { color: var(--muted); }
+:is(.toolbar-tray-cell, .toolbar-editor-item, .drag-ghost) .annotation-color-dot {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: var(--radius-full);
+}
 .toolbar-tray-cell.in-bar {
   border-color: transparent;
   background: var(--well-on-desk);
@@ -120,19 +127,34 @@
   position: relative;
   z-index: 6;
   flex: none;
-  border-radius: var(--radius-lg);
+  width: max-content;
+  max-width: calc(min(100%, 100vw) - 2 * var(--space-4));
+  border-radius: var(--radius-full);
   box-shadow: var(--elev-4), var(--edge-light);
   padding-block: var(--space-2) var(--space-1);
   pointer-events: auto;
 }
 .toolbar-edit-controls .top-annotation-tools {
-  flex-wrap: wrap;
-  row-gap: var(--space-2);
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* Leave room for the grips and focus rings within the scroll area. */
+  padding: var(--space-2) var(--space-1) var(--space-1);
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-1)) calc(-1 * var(--space-1));
 }
 .toolbar-editor-cell {
   position: relative;
   flex: 0 0 34px;
+  /* Firefox uses the explicit width when sizing the scrollable list to max-content. */
+  width: 34px;
+  min-width: 34px;
   height: 34px;
+}
+.toolbar-editor-cell:last-child:empty {
+  /* Keep the flex gap so the drag layout can still measure the end position. */
+  flex: 0 0 0px;
+  width: 0;
+  min-width: 0;
 }
 .toolbar-editor-cell .toolbar-editor-item {
   width: 100%;

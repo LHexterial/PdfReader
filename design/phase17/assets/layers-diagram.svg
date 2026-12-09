@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="580" viewBox="0 0 780 580" font-family="DM Sans, PingFang SC, Noto Sans SC, system-ui, sans-serif">
+<title>Layered desk: five layers, back to front</title>
+<defs>
+<filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="8"/></filter>
+<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .28 0 0 0 0 .22 0 0 0 0 .14 0 0 0 .16 -.03"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+<radialGradient id="lamp" cx=".5" cy="0" r=".9"><stop offset="0" stop-color="#fffdf9" stop-opacity=".95"/><stop offset=".6" stop-color="#fffdf9" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="780" height="580" fill="#f3f0e9"/>
+<g stroke="#c0603c" stroke-width="1.5" stroke-linecap="round" fill="none"><circle cx="496" cy="36" r="7" fill="#f4e6dd"/><path d="M496 49v10M487 46l-6 8M505 46l6 8"/></g>
+<text x="516" y="34" font-size="13" fill="#5c5852">光从上方略偏前</text>
+<text x="516" y="52" font-size="12" fill="#736e67">one light, above and slightly in front</text>
+<g transform="translate(250 418) matrix(0.866 0.5 -0.866 0.5 0 0)"><rect x="-144.0" y="-95.0" width="300" height="210" rx="10" fill="rgb(60 42 20 / .16)" filter="url(#soft)"/><rect x="-150.0" y="-105.0" width="300" height="210" rx="10" fill="#ebe7dd" stroke="rgb(70 55 35 / .22)" stroke-width="1"/><rect x="-150.0" y="-105.0" width="300" height="210" rx="10" fill="#ebe7dd" filter="url(#grain)"/><rect x="-142.0" y="-97.0" width="284" height="16" rx="5" fill="rgb(70 55 35 / .07)"/><rect x="-142.0" y="-75.0" width="20" height="172" rx="5" fill="rgb(70 55 35 / .07)"/></g>
+<path d="M388 418 H478" stroke="rgb(70 55 35 / .35)" stroke-dasharray="2 3"/>
+<circle cx="388" cy="418" r="2.5" fill="#c0603c"/>
+<text x="488" y="415" font-size="15" font-weight="560" fill="#1f1d1a">L0 桌框</text>
+<text x="488" y="433" font-size="12" fill="#5c5852">Frame · shelf, buffer tabs, rail, sidebar</text>
+<g transform="translate(250 330) matrix(0.866 0.5 -0.866 0.5 0 0)"><rect x="-109.0" y="-75.0" width="230" height="170" rx="14" fill="rgb(60 42 20 / .16)" filter="url(#soft)"/><rect x="-115.0" y="-85.0" width="230" height="170" rx="14" fill="#f6f4ee" stroke="rgb(70 55 35 / .18)" stroke-width="1"/><rect x="-115.0" y="-85.0" width="230" height="170" rx="14" fill="url(#lamp)"/><path d="M35.0 -84.0 v-12 a6 6 0 0 1 6 -6 h44 a6 6 0 0 1 6 6 v12 z" fill="#f6f4ee" stroke="rgb(70 55 35 / .18)"/><rect x="36.0" y="-86.0" width="54" height="4" fill="#f6f4ee"/><rect x="51.0" y="-88.0" width="24" height="2.4" rx="1.2" fill="#c0603c"/></g>
+<path d="M358 330 H478" stroke="rgb(70 55 35 / .35)" stroke-dasharray="2 3"/>
+<circle cx="358" cy="330" r="2.5" fill="#c0603c"/>
+<text x="488" y="327" font-size="15" font-weight="560" fill="#1f1d1a">L1 桌面</text>
+<text x="488" y="345" font-size="12" fill="#5c5852">Desk · reading area, inspector</text>
+<g transform="translate(250 246) matrix(0.866 0.5 -0.866 0.5 0 0)"><rect x="-54.0" y="-65.0" width="120" height="150" rx="2" fill="rgb(60 42 20 / .16)" filter="url(#soft)"/><rect x="-60.0" y="-75.0" width="120" height="150" rx="2" fill="#ffffff" stroke="rgb(60 45 30 / .20)" stroke-width="1"/><rect x="-46.0" y="-65.0" width="60" height="5" rx="2.5" fill="rgb(60 45 30 / .5)"/><rect x="-46.0" y="-51.0" width="92" height="3" rx="1.5" fill="rgb(60 45 30 / .22)"/><rect x="-46.0" y="-37.0" width="78" height="3" rx="1.5" fill="rgb(60 45 30 / .22)"/><rect x="-46.0" y="-23.0" width="64" height="3" rx="1.5" fill="rgb(60 45 30 / .22)"/><rect x="-46.0" y="-9.0" width="92" height="3" rx="1.5" fill="rgb(60 45 30 / .22)"/><rect x="-46.0" y="5.0" width="78" height="3" rx="1.5" fill="rgb(60 45 30 / .22)"/><rect x="-46.0" y="19.0" width="64" height="3" rx="1.5" fill="rgb(60 45 30 / .22)"/><rect x="-46.0" y="33.0" width="92" height="3" rx="1.5" fill="rgb(60 45 30 / .22)"/><rect x="-46.0" y="47.0" width="78" height="3" rx="1.5" fill="rgb(60 45 30 / .22)"/></g>
+<path d="M310 246 H478" stroke="rgb(70 55 35 / .35)" stroke-dasharray="2 3"/>
+<circle cx="310" cy="246" r="2.5" fill="#c0603c"/>
+<text x="488" y="243" font-size="15" font-weight="560" fill="#1f1d1a">L2 纸张</text>
+<text x="488" y="261" font-size="12" fill="#5c5852">Sheet · PDF pages, active tab, selected rows</text>
+<g transform="translate(250 170) matrix(0.866 0.5 -0.866 0.5 0 0)"><rect x="-69.0" y="-7.0" width="150" height="34" rx="17" fill="rgb(60 42 20 / .16)" filter="url(#soft)"/><rect x="-75.0" y="-17.0" width="150" height="34" rx="17" fill="rgb(252 251 247 / .9)" stroke="rgb(70 55 35 / .20)" stroke-width="1"/><circle cx="-57.0" cy="0" r="5" fill="rgb(70 55 35 / .14)"/><circle cx="-38.0" cy="0" r="5" fill="rgb(70 55 35 / .14)"/><circle cx="-19.0" cy="0" r="5" fill="#efd5c3"/><circle cx="0.0" cy="0" r="5" fill="rgb(70 55 35 / .14)"/><circle cx="19.0" cy="0" r="5" fill="rgb(70 55 35 / .14)"/><circle cx="38.0" cy="0" r="5" fill="rgb(70 55 35 / .14)"/><circle cx="57.0" cy="0" r="5" fill="rgb(70 55 35 / .14)"/><rect x="-24.0" y="7" width="10" height="2" rx="1" fill="#c0603c"/></g>
+<path d="M323 170 H478" stroke="rgb(70 55 35 / .35)" stroke-dasharray="2 3"/>
+<circle cx="323" cy="170" r="2.5" fill="#c0603c"/>
+<text x="488" y="167" font-size="15" font-weight="560" fill="#1f1d1a">L3 浮层</text>
+<text x="488" y="185" font-size="12" fill="#5c5852">Float · toolbar pill, menus, toasts (glass)</text>
+<g transform="translate(250 100) matrix(0.866 0.5 -0.866 0.5 0 0)"><rect x="-79.0" y="-45.0" width="170" height="110" rx="14" fill="rgb(60 42 20 / .16)" filter="url(#soft)"/><rect x="-85.0" y="-55.0" width="170" height="110" rx="14" fill="#fdfcf9" stroke="rgb(70 55 35 / .20)" stroke-width="1"/><rect x="-73.0" y="-43.0" width="146" height="18" rx="6" fill="#e6e1d6"/><rect x="-73.0" y="-15.0" width="146" height="10" rx="3" fill="#efd5c3"/><rect x="-73.0" y="1.0" width="116" height="10" rx="3" fill="rgb(70 55 35 / .08)"/><rect x="-73.0" y="17.0" width="146" height="10" rx="3" fill="rgb(70 55 35 / .08)"/><rect x="-73.0" y="33.0" width="116" height="10" rx="3" fill="rgb(70 55 35 / .08)"/></g>
+<path d="M332 100 H478" stroke="rgb(70 55 35 / .35)" stroke-dasharray="2 3"/>
+<circle cx="332" cy="100" r="2.5" fill="#c0603c"/>
+<text x="488" y="97" font-size="15" font-weight="560" fill="#1f1d1a">L4 模态</text>
+<text x="488" y="115" font-size="12" fill="#5c5852">Modal · settings, palette, drag ghost</text>
+<text x="24" y="562" font-size="12" fill="#736e67">井（L-1）：页码胶囊、搜索框、分段轨道、开启的开关 · Wells: page pill, search, segment tracks, pressed toggles</text>
+</svg>

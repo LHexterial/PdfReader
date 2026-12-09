@@ -14,7 +14,7 @@ import { WhatsNewCard } from './components/layout/WhatsNewCard';
 import { ToastHost } from './components/layout/ToastHost';
 import { TopBar } from './components/layout/TopBar';
 import { WelcomeScreen } from './components/layout/WelcomeScreen';
-import { IconButton } from './components/layout/controls';
+import { dismissPopovers, IconButton } from './components/layout/controls';
 import { preloadPdfViewer, SplitWorkspace } from './components/viewer/SplitWorkspace';
 import { isPdfFile } from './core/pdf/document';
 import { syncStorage, translationStorage } from './core/storage/db';
@@ -402,6 +402,7 @@ function Workspace() {
     if (openedInstance !== undefined) setPanelFocus({ id: 'manual-translation', instance: openedInstance });
   };
   const openSettings = useCallback((category: SettingsCategory) => {
+    dismissPopovers();
     setBufferList(null);
     translations.dismissPopover();
     if (category === 'translation') translations.openSettings();
@@ -411,6 +412,7 @@ function Workspace() {
   const openShortcuts = useCallback(() => openSettings('shortcuts'), [openSettings]);
   const openBackup = useCallback(() => openSettings('backup'), [openSettings]);
   const openCommandPalette = useCallback(() => {
+    dismissPopovers();
     translations.dismissPopover();
     paletteReturnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setBufferList(null);
@@ -425,12 +427,14 @@ function Workspace() {
     });
   }, []);
   const openBufferList = useCallback((anchor: HTMLElement | null = null) => {
+    dismissPopovers();
     translations.dismissPopover();
-    setBufferList((current) => anchor && current?.anchor === anchor ? null : { anchor });
-  }, [translations]);
+    setBufferList(anchor && bufferList?.anchor === anchor ? null : { anchor });
+  }, [bufferList, translations]);
   const closeBufferList = useCallback(() => setBufferList(null), []);
   const openToolbarEditor = useCallback(() => {
     if (!readerOpen || openedInstance === undefined) return;
+    dismissPopovers();
     annotationActions.closePopover();
     translations.dismissPopover();
     translations.closeSettings();
@@ -664,7 +668,6 @@ function Workspace() {
   return (<ShellCommandsProvider value={shellCommands}>
     <div className="app-shell" ref={shell} style={{
       '--lamp-pane-dim': lamp.dim * INACTIVE_PANE_DIM_FACTOR, '--tabs-desk-offset': tabsDeskOffset,
-      '--chrome-progress-offset': tabsJoinDesk && showTabs ? 'var(--tab-bar-height)' : undefined,
     } as CSSProperties} data-theme={preferences.theme} data-tabs={showTabs}
       data-focus-mode={focused || undefined}
       data-compact-touch-ui={compactTouchUi || undefined}

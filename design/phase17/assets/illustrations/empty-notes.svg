@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120" viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <title>No notes yet</title>
+  <ellipse cx="80" cy="106" rx="46" ry="5" style="fill: var(--illus-shadow, rgb(70 55 35 / .08))" stroke="none"/>
+  <path d="M46 28l58-8 8 60-14 16-44 6z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M98 96l-2-14 16-2" />
+  <path d="M58 46l36-5M60 58l30-4M61 70l22-3" opacity=".55"/>
+  <circle cx="75" cy="27" r="5" style="fill: var(--illus-accent, #c0603c); stroke: var(--illus-accent, #c0603c)"/>
+  <path d="M75 32v6" style="stroke: var(--illus-accent, #c0603c)"/>
+  <path d="M124 30l10 10-26 26-12 2 2-12z"/>
+  <path d="M120 34l10 10" style="stroke: var(--illus-accent, #c0603c)"/>
+</svg>

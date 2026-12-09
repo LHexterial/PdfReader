@@ -71,6 +71,12 @@ export function SecretInput({ label, className = '', ...props }:
 
 const popoverControls = 'button:not(:disabled), input:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])';
 
+export const DISMISS_POPOVERS_EVENT = 'lexipdf:dismiss-popovers';
+
+export function dismissPopovers(exceptId?: string) {
+  window.dispatchEvent(new CustomEvent(DISMISS_POPOVERS_EVENT, { detail: { exceptId } }));
+}
+
 export function Popover({ label, trigger, children, className = '', align = 'end' }: {
   label: string;
   trigger: ReactNode;
@@ -84,6 +90,16 @@ export function Popover({ label, trigger, children, className = '', align = 'end
   const contentRef = useRef<HTMLDivElement>(null);
   const id = useId();
   const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const onDismiss = (event: Event) => {
+      if ((event as CustomEvent<{ exceptId?: string }>).detail?.exceptId !== id) setOpen(false);
+    };
+    window.addEventListener(DISMISS_POPOVERS_EVENT, onDismiss);
+    dismissPopovers(id);
+    return () => window.removeEventListener(DISMISS_POPOVERS_EVENT, onDismiss);
+  }, [id, open]);
+
   function dismiss() {
     setOpen(false);
     button.current?.focus({ preventScroll: true });
@@ -190,7 +206,7 @@ export function Popover({ label, trigger, children, className = '', align = 'end
       {trigger}
     </button>
     {presence.mounted && createPortal(<PresenceFrame presence={presence}>
-      <div className={['popover-panel float-rise', ...panelClasses].join(' ')} ref={panelRef} id={id} role="group" aria-label={label} tabIndex={-1}
+      <div className={['popover-panel shell-menu float-rise', ...panelClasses].join(' ')} ref={panelRef} id={id} role="group" aria-label={label} tabIndex={-1}
         onKeyDown={(event) => {
           if (event.key !== 'Tab') return;
           const controls = event.currentTarget.querySelectorAll<HTMLElement>(popoverControls);

@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, expect, it, vi } from 'vitest';
 import App from '../src/App';
 import { Popover } from '../src/components/layout/controls';
+import { useShellCommands } from '../src/components/layout/shellActions';
 
 vi.mock('../src/core/pdf/loadPdf', () => ({
   loadPdf: () => ({
@@ -23,7 +24,12 @@ vi.mock('../src/core/pdf/loadPdf', () => ({
 }));
 
 vi.mock('../src/components/viewer/PdfViewer', () => ({
-  PdfViewer: () => <main aria-label="PDF pages" />,
+  PdfViewer: () => {
+    const commands = useShellCommands();
+    return <main aria-label="PDF pages">
+      <button type="button" onClick={commands?.openToolbarEditor}>Open toolbar editor</button>
+    </main>;
+  },
 }));
 
 afterEach(() => {
@@ -144,6 +150,63 @@ it('flips a tall panel above its trigger and caps its height within the visual v
   viewport.offsetLeft = 10;
   viewport.dispatchEvent(new Event('resize'));
   expect(panel).toHaveStyle({ left: '18px' });
+});
+
+it('closes the theme menu when More opens without an outside pointer event', () => {
+  render(<App />);
+  const theme = screen.getByRole('button', { name: 'Reading theme' });
+  fireEvent.click(theme);
+  expect(screen.getByRole('group', { name: 'Reading theme' })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'More' }));
+  expect(theme).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('group', { name: 'Reading theme' })).toBeNull();
+  expect(screen.getByRole('group', { name: 'More' })).toBeInTheDocument();
+});
+
+it.each([
+  ['Command palette', { key: 'k', ctrlKey: true }],
+  ['Keyboard shortcuts', { key: '?', shiftKey: true }],
+] as const)('closes an open menu when the %s dialog opens by shortcut', async (name, shortcut) => {
+  render(<App />);
+  const theme = screen.getByRole('button', { name: 'Reading theme' });
+  fireEvent.click(theme);
+  expect(theme).toHaveAttribute('aria-expanded', 'true');
+
+  fireEvent.keyDown(document, shortcut);
+  expect(await screen.findByRole('dialog', { name })).toBeInTheDocument();
+  expect(theme).toHaveAttribute('aria-expanded', 'false');
+});
+
+it('hands off between the theme menu, the open-documents list, the toolbar context menu, and the editor', async () => {
+  vi.stubGlobal('innerWidth', 1280);
+  const container = await renderReader();
+  fireEvent.click(screen.getByRole('button', { name: 'Hide navigation' }));
+  const theme = screen.getByRole('button', { name: 'Reading theme' });
+  const buffers = within(screen.getByRole('navigation', { name: 'Navigation rail' }))
+    .getByRole('button', { name: 'Open documents' });
+  const pill = container.querySelector('.annotation-pill')!;
+
+  fireEvent.click(theme);
+  fireEvent.click(buffers);
+  expect(await screen.findByRole('dialog', { name: 'Open documents' })).toBeInTheDocument();
+  expect(theme).toHaveAttribute('aria-expanded', 'false');
+
+  fireEvent.contextMenu(pill);
+  expect(screen.queryByRole('dialog', { name: 'Open documents' })).toBeNull();
+  expect(container.querySelector('.toolbar-context-menu')).toBeInTheDocument();
+
+  fireEvent.click(theme);
+  expect(theme).toHaveAttribute('aria-expanded', 'true');
+  expect(container.querySelector('.toolbar-context-menu')).toBeNull();
+  fireEvent.contextMenu(pill);
+  expect(theme).toHaveAttribute('aria-expanded', 'false');
+
+  fireEvent.click(theme);
+  expect(theme).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Open toolbar editor' }));
+  expect(await screen.findByRole('region', { name: 'Customize toolbar' })).toBeInTheDocument();
+  expect(theme).toHaveAttribute('aria-expanded', 'false');
 });
 
 it('keeps one pair of history buttons in the annotation pill while the compact annotation menu is open', async () => {

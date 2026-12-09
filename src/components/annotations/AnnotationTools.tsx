@@ -16,7 +16,7 @@ import { PresenceFrame, usePresence } from '../../utils/presence';
 import { panelSize, positionPopover } from '../../utils/positioning';
 import { InlineGloss, RegionRecognize } from '../icons';
 import { ToolbarAdd, ToolbarCustomize } from '../icons/phase17';
-import { IconButton, MenuCheckSlot, MenuSwitch, Popover } from '../layout/controls';
+import { DISMISS_POPOVERS_EVENT, dismissPopovers, IconButton, MenuCheckSlot, MenuSwitch, Popover } from '../layout/controls';
 import { useShellActions, useShellCommands } from '../layout/shellActions';
 import { ColorDot } from './ColorDot';
 import { useRestoreToolbar } from './useRestoreToolbar';
@@ -260,18 +260,20 @@ function ToolbarContextMenu({ point, host, customized, close, customize, restore
       event.stopImmediatePropagation();
       close(true);
     };
-    const resize = () => close();
+    const dismiss = () => close();
     document.addEventListener('pointerdown', outside);
     document.addEventListener('keydown', escape, true);
-    window.addEventListener('resize', resize);
+    window.addEventListener(DISMISS_POPOVERS_EVENT, dismiss);
+    window.addEventListener('resize', dismiss);
     return () => {
       document.removeEventListener('pointerdown', outside);
       document.removeEventListener('keydown', escape, true);
-      window.removeEventListener('resize', resize);
+      window.removeEventListener(DISMISS_POPOVERS_EVENT, dismiss);
+      window.removeEventListener('resize', dismiss);
     };
   }, [close, point]);
   if (!presence.mounted) return null;
-  return createPortal(<PresenceFrame presence={presence}><div className="popover-panel toolbar-context-menu float-rise" ref={ref}
+  return createPortal(<PresenceFrame presence={presence}><div className="popover-panel toolbar-context-menu shell-menu float-rise" ref={ref}
     role="group" aria-label={t('toolbar.sectionTitle')} onBlur={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget)) close();
     }}>
@@ -326,6 +328,7 @@ export function AnnotationPill({ opened, quiet, focused, items = DEFAULT_TOOLBAR
     onContextMenu={(event) => {
       if (editing || !commands) return;
       event.preventDefault();
+      dismissPopovers();
       const anchor = event.target instanceof Element ? event.target.getBoundingClientRect() : null;
       previousFocus.current = document.activeElement instanceof HTMLElement && root.current?.contains(document.activeElement)
         ? document.activeElement : null;

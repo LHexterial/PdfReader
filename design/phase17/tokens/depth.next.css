@@ -1,0 +1,191 @@
+/*
+ * Phase 17 · "Layered desk" depth tokens (draft for review).
+ *
+ * Overlay on top of src/styles/tokens.css: every rule is scoped to [data-depth="next"], so the review board can show
+ * before/after side by side. PR A of Phase 17 folds these into tokens.css and drops the attribute.
+ *
+ * One light, from above and slightly in front of the screen:
+ *   - raised things get a lighter top edge (--edge-light) and cast shadows downward;
+ *   - recessed things (wells) get a darker top inner edge and a light bottom lip;
+ *   - the higher a layer, the softer, wider and more transparent its shadow.
+ *
+ * Layers, back to front:
+ *   L0 frame  – window chrome: top shelf, buffer tabs, rail, sidebar. Darkest neutral, carries the grain.
+ *   L1 desk   – the reading area and the inspector: large rounded cards set into the frame, lit from above.
+ *               The active buffer tab is part of this layer (same --desk-top color, concave feet into the desk).
+ *   L2 sheet  – PDF pages, the active buffer tab's lip, selected rows, segmented-control thumbs, keycaps.
+ *   L3 float  – annotation pill, popovers, menus, toasts, selection popover. May use glass.
+ *   L4 modal  – settings, command palette, dialogs, drag ghosts.
+ * Wells (L-1) – page pill track, search fields, segmented tracks, pressed toggles.
+ */
+
+/* ── Light (ivory) ─────────────────────────────────────────────────────────────────────────────────── */
+.app-shell[data-depth="next"] {
+  /* L0 frame. */
+  --frame: #ebe7dd;
+  /* On the frame, tertiary text uses --frame-ink-soft: --quiet drops to 4.1:1 on this darker ground. */
+  --frame-ink-soft: #655f57;
+  --frame-grain: url("../assets/textures/frame-grain.svg");
+
+  /* L1 desk. --desk keeps its Phase 16 value so pages, contrast pairs and the theme color stay put. */
+  --desk-card: var(--desk);
+  /* The lamp is overhead, so the desk is lightest along its top edge and settles to --desk within 260px. The active buffer
+   * tab is painted --desk-top, the exact color of that edge, which is what lets it read as part of the desk. */
+  --desk-top: color-mix(in srgb, var(--desk), #fffdf9 55%);
+  --desk-light: linear-gradient(var(--desk-top), var(--desk) 260px);
+  --desk-vignette: radial-gradient(150% 120% at 50% 35%, rgb(70 55 35 / 0) 58%, rgb(70 55 35 / .045));
+  --desk-inner: inset 0 1px 0 rgb(255 255 255 / .75), inset 0 0 0 var(--hairline) rgb(70 55 35 / .07);
+
+  /* Surfaces by layer. */
+  --sheet: #fdfcf9;
+  --float: rgb(252 251 247 / .82);
+  --float-solid: #fcfbf7;
+  --modal: #fdfcf9;
+  --well: #e6e1d6;
+  --well-on-desk: #eeeae1;
+
+  /* Edges. */
+  --edge-light: inset 0 1px 0 rgb(255 255 255 / .8);
+  --edge-line: 0 0 0 var(--hairline) rgb(70 55 35 / .10);
+  --engrave-dark: rgb(70 55 35 / .12);
+  --engrave-light: rgb(255 255 255 / .7);
+
+  /* Elevation: contact + key + ambient, warm-tinted, negative spread keeps them tight to the object. */
+  --elev-1: 0 0 0 var(--hairline) rgb(70 55 35 / .10), 0 1px 2px rgb(60 42 20 / .05), 0 6px 16px -6px rgb(60 42 20 / .10);
+  --elev-2: 0 0 0 var(--hairline) rgb(70 55 35 / .08), 0 1px 1px rgb(60 42 20 / .05), 0 3px 6px -2px rgb(60 42 20 / .07),
+    0 12px 28px -10px rgb(60 42 20 / .12);
+  --elev-3: 0 0 0 var(--hairline) rgb(70 55 35 / .10), 0 2px 4px rgb(60 42 20 / .06), 0 8px 16px -4px rgb(60 42 20 / .08),
+    0 28px 56px -14px rgb(60 42 20 / .20);
+  --elev-4: 0 0 0 var(--hairline) rgb(70 55 35 / .10), 0 2px 4px rgb(60 42 20 / .06), 0 12px 24px -6px rgb(60 42 20 / .10),
+    0 44px 88px -20px rgb(60 42 20 / .30);
+  /* A PDF page: a crisp edge, a short contact shadow and a long soft one; the bottom edge reads slightly heavier. */
+  --elev-page: 0 0 0 var(--hairline) rgb(60 45 30 / .09), 0 1px 1px rgb(60 42 20 / .06), 0 4px 8px -3px rgb(60 42 20 / .08),
+    0 18px 36px -14px rgb(60 42 20 / .16);
+
+  /* Wells. */
+  --well-shadow: inset 0 1px 2px rgb(60 42 20 / .09), inset 0 0 0 var(--hairline) rgb(70 55 35 / .09),
+    0 1px 0 rgb(255 255 255 / .65);
+
+  /* Toggle "on": pressed into the surface, tinted clay, with a clay bar as the non-color cue. */
+  --pressed-fill: #efd5c3;
+  --pressed-shadow: inset 0 1px 2px rgb(124 58 33 / .16), inset 0 0 0 var(--hairline) rgb(162 78 46 / .22);
+  --pressed-ink: var(--clay-80);
+  --pressed-bar: var(--clay-60);
+
+  /* Glass for L3 floats. Falls back to --float-solid under reduced transparency. */
+  --glass-filter: blur(18px) saturate(1.35);
+
+  /* Accent material: primary buttons, badges, the active-tab underline. */
+  --accent-material: linear-gradient(180deg, #c96a47, #b4573a);
+  --accent-edge: inset 0 1px 0 rgb(255 236 220 / .35), 0 1px 2px rgb(124 58 33 / .30);
+  --accent-glow: 0 0 0 3px rgb(192 96 60 / .14), 0 2px 10px -2px rgb(192 96 60 / .40);
+
+  /* Keycaps in menus, tooltips and the shortcuts pane. */
+  --keycap: linear-gradient(180deg, #fffdf9, #f1ede4);
+  --keycap-edge: inset 0 0 0 var(--hairline) rgb(70 55 35 / .18), 0 1px 0 rgb(70 55 35 / .20);
+
+  /* Scroll shadow under a sticky header once content passes beneath it. */
+  --scroll-shade: linear-gradient(rgb(60 42 20 / .10), rgb(60 42 20 / 0));
+}
+
+/* ── Sepia ─────────────────────────────────────────────────────────────────────────────────────────── */
+.app-shell[data-depth="next"][data-theme="sepia"] {
+  --frame: #e1d6bf;
+  --frame-ink-soft: #66573f;
+  --desk-top: color-mix(in srgb, var(--desk), #fffaee 45%);
+  --desk-light: linear-gradient(var(--desk-top), var(--desk) 260px);
+  --desk-vignette: radial-gradient(150% 120% at 50% 35%, rgb(90 60 25 / 0) 58%, rgb(90 60 25 / .06));
+  --desk-inner: inset 0 1px 0 rgb(255 250 238 / .6), inset 0 0 0 var(--hairline) rgb(90 60 25 / .09);
+  --sheet: #f7f1e4;
+  --float: rgb(248 242 229 / .84);
+  --float-solid: #f8f2e5;
+  --modal: #f9f4e8;
+  --well: #dacfb7;
+  --well-on-desk: #e4dac6;
+  --edge-light: inset 0 1px 0 rgb(255 250 238 / .7);
+  --edge-line: 0 0 0 var(--hairline) rgb(90 60 25 / .12);
+  --engrave-dark: rgb(90 60 25 / .14);
+  --engrave-light: rgb(255 250 238 / .6);
+  --elev-1: 0 0 0 var(--hairline) rgb(90 60 25 / .12), 0 1px 2px rgb(80 50 20 / .06), 0 6px 16px -6px rgb(80 50 20 / .12);
+  --elev-2: 0 0 0 var(--hairline) rgb(90 60 25 / .10), 0 1px 1px rgb(80 50 20 / .06), 0 3px 6px -2px rgb(80 50 20 / .08),
+    0 12px 28px -10px rgb(80 50 20 / .14);
+  --elev-3: 0 0 0 var(--hairline) rgb(90 60 25 / .12), 0 2px 4px rgb(80 50 20 / .07), 0 8px 16px -4px rgb(80 50 20 / .09),
+    0 28px 56px -14px rgb(80 50 20 / .22);
+  --elev-4: 0 0 0 var(--hairline) rgb(90 60 25 / .12), 0 2px 4px rgb(80 50 20 / .07), 0 12px 24px -6px rgb(80 50 20 / .11),
+    0 44px 88px -20px rgb(80 50 20 / .32);
+  --elev-page: 0 0 0 var(--hairline) rgb(90 60 25 / .11), 0 1px 1px rgb(80 50 20 / .07), 0 4px 8px -3px rgb(80 50 20 / .09),
+    0 18px 36px -14px rgb(80 50 20 / .18);
+  --well-shadow: inset 0 1px 2px rgb(80 50 20 / .11), inset 0 0 0 var(--hairline) rgb(90 60 25 / .11),
+    0 1px 0 rgb(255 250 238 / .55);
+  --pressed-fill: #e8c9b0;
+  --pressed-shadow: inset 0 1px 2px rgb(110 50 25 / .18), inset 0 0 0 var(--hairline) rgb(140 68 37 / .25);
+  --pressed-ink: #8c4425;
+  --pressed-bar: #a8542f;
+  --keycap: linear-gradient(180deg, #fbf6ea, #ede4d1);
+  --keycap-edge: inset 0 0 0 var(--hairline) rgb(90 60 25 / .2), 0 1px 0 rgb(90 60 25 / .22);
+  --scroll-shade: linear-gradient(rgb(80 50 20 / .12), rgb(80 50 20 / 0));
+}
+
+/* ── Dark (warm charcoal) ──────────────────────────────────────────────────────────────────────────────
+ * Shadows are nearly invisible on dark grounds, so depth comes from three things instead:
+ * each layer is one step lighter, raised edges catch a faint rim light, and shadows get darker and tighter. */
+.app-shell[data-depth="next"][data-theme="dark"] {
+  --frame: #151413;
+  --frame-grain: url("../assets/textures/frame-grain-dark.svg");
+  --frame-ink-soft: #a29d94;
+  --desk-top: color-mix(in srgb, var(--desk), #fff0dc 5%);
+  --desk-light: linear-gradient(var(--desk-top), var(--desk) 260px);
+  --desk-vignette: radial-gradient(150% 120% at 50% 35%, rgb(0 0 0 / 0) 58%, rgb(0 0 0 / .22));
+  --desk-inner: inset 0 1px 0 rgb(255 245 230 / .06), inset 0 0 0 var(--hairline) rgb(255 245 230 / .07);
+  --sheet: #2a2926;
+  --float: rgb(44 42 39 / .80);
+  --float-solid: #2c2a27;
+  --modal: #2c2a27;
+  --well: #0f0e0d;
+  --well-on-desk: #181715;
+  --edge-light: inset 0 1px 0 rgb(255 245 230 / .07);
+  --edge-line: 0 0 0 var(--hairline) rgb(255 245 230 / .08);
+  --engrave-dark: rgb(0 0 0 / .45);
+  --engrave-light: rgb(255 245 230 / .05);
+  --elev-1: 0 0 0 var(--hairline) rgb(255 245 230 / .07), 0 1px 2px rgb(0 0 0 / .35), 0 6px 16px -6px rgb(0 0 0 / .45);
+  --elev-2: 0 0 0 var(--hairline) rgb(255 245 230 / .08), 0 1px 1px rgb(0 0 0 / .30), 0 3px 6px -2px rgb(0 0 0 / .35),
+    0 12px 28px -10px rgb(0 0 0 / .50);
+  --elev-3: 0 0 0 var(--hairline) rgb(255 245 230 / .10), 0 2px 4px rgb(0 0 0 / .30), 0 8px 16px -4px rgb(0 0 0 / .40),
+    0 28px 56px -14px rgb(0 0 0 / .60);
+  --elev-4: 0 0 0 var(--hairline) rgb(255 245 230 / .10), 0 2px 4px rgb(0 0 0 / .30), 0 12px 24px -6px rgb(0 0 0 / .45),
+    0 44px 88px -20px rgb(0 0 0 / .70);
+  --elev-page: 0 0 0 var(--hairline) rgb(255 245 230 / .08), 0 1px 1px rgb(0 0 0 / .35), 0 4px 8px -3px rgb(0 0 0 / .40),
+    0 18px 36px -14px rgb(0 0 0 / .55);
+  --well-shadow: inset 0 1px 2px rgb(0 0 0 / .45), inset 0 0 0 var(--hairline) rgb(255 245 230 / .05),
+    0 1px 0 rgb(255 245 230 / .04);
+  --pressed-fill: #43302a;
+  --pressed-shadow: inset 0 1px 2px rgb(0 0 0 / .40), inset 0 0 0 var(--hairline) rgb(231 154 122 / .22);
+  --pressed-ink: var(--clay-40);
+  --pressed-bar: var(--clay-50);
+  --accent-material: linear-gradient(180deg, #e3906d, #d9805c);  /* dark label (--warm-90) on it */
+  --accent-edge: inset 0 1px 0 rgb(255 225 205 / .30), 0 1px 2px rgb(0 0 0 / .45);
+  --accent-glow: 0 0 0 3px rgb(217 128 92 / .18), 0 2px 12px -2px rgb(217 128 92 / .45);
+  --keycap: linear-gradient(180deg, #3a3835, #302e2b);
+  --keycap-edge: inset 0 0 0 var(--hairline) rgb(255 245 230 / .10), 0 1px 0 rgb(0 0 0 / .6);
+  --scroll-shade: linear-gradient(rgb(0 0 0 / .35), rgb(0 0 0 / 0));
+}
+
+/* ── Accessibility fallbacks ───────────────────────────────────────────────────────────────────────── */
+@media (prefers-reduced-transparency: reduce) {
+  .app-shell[data-depth="next"] { --float: var(--float-solid); --glass-filter: none; }
+}
+@media (prefers-contrast: more) {
+  /* Shadows are not a reliable boundary: every layer gets a solid line; glass goes solid; vignette and light go. */
+  .app-shell[data-depth="next"] {
+    --edge-line: 0 0 0 1px var(--strong-line);
+    --float: var(--float-solid);
+    --glass-filter: none;
+    --frame-grain: none;
+    --desk-top: var(--desk);
+    --desk-light: none;
+    --desk-vignette: none;
+  }
+}
+@media (forced-colors: active) {
+  .app-shell[data-depth="next"] { --frame-grain: none; --desk-top: var(--desk); --desk-light: none; --desk-vignette: none; --glass-filter: none; }
+}

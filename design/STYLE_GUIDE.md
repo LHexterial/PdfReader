@@ -1,0 +1,795 @@
+# LexiPDF UI style guide and visual design specification
+
+**Version:** 1.1 · 2026-12-09 · matches app v0.8 (Phase 17 "layered desk")
+**For:** designers, illustrators, front-end contributors and AI agents creating LexiPDF interfaces or visual assets.
+**Language:** English. All interface copy is bilingual (English and Simplified Chinese); §13 has the rules.
+**Shareable copy:** the "LexiPDF Design System" artifact (https://claude.ai/artifact/FPHvZCQMjBct8WLXHXb52T) holds this guide plus the tokens, fonts, logo, icons and illustrations in browsable form. It is private until you share it; keep it in step when this file changes.
+
+> **If you are an AI agent or new to the project, read §0 (the quick rules), the section for your task, and §17 (definition of done).**
+> When this guide and the code disagree, the code wins: `src/styles/tokens.css` and `src/styles/motion.css` are the source of truth for every value. Report the mismatch rather than guessing.
+
+---
+
+## Contents
+
+0. [Quick rules](#0-quick-rules)
+1. [Brand essence and design principles](#1-brand-essence-and-design-principles)
+2. [Color](#2-color)
+3. [Typography](#3-typography)
+4. [Layout, spacing and sizing](#4-layout-spacing-and-sizing)
+5. [Shape and radius](#5-shape-and-radius)
+6. [Elevation, depth and materials](#6-elevation-depth-and-materials)
+7. [Iconography](#7-iconography)
+8. [Logo and app icon](#8-logo-and-app-icon)
+9. [Illustration, artwork and texture](#9-illustration-artwork-and-texture)
+10. [Components](#10-components)
+11. [States and interaction](#11-states-and-interaction)
+12. [Motion](#12-motion)
+13. [Writing and copy (bilingual)](#13-writing-and-copy-bilingual)
+14. [Accessibility](#14-accessibility)
+15. [Themes, paper modes and system preferences](#15-themes-paper-modes-and-system-preferences)
+16. [Asset production and file conventions](#16-asset-production-and-file-conventions)
+17. [Hand-off brief, review checklist and definition of done](#17-hand-off-brief-review-checklist-and-definition-of-done)
+18. [Reference index](#18-reference-index)
+
+---
+
+## 0. Quick rules
+
+The twenty rules that catch most mistakes. Every one is explained later.
+
+| # | Do | Don't |
+| --- | --- | --- |
+| 1 | Use **warm** neutrals (hue 40–50°, a touch of yellow) | Use cool or blue-grey greys, or pure `#000` / `#fff` for interface surfaces |
+| 2 | Use **clay** (`#c0603c` family) as the **only** accent | Add a second accent hue (blue links, green success, purple AI…) |
+| 3 | Keep clay to **small areas**: the primary button, the active state, focus, progress, links | Fill large areas with clay. A big clay block on screen is a defect |
+| 4 | **Serif** (Newsreader) for content: document names, greetings, translations, AI answers | Serif on buttons, menus, labels or numbers |
+| 5 | **Sans** (DM Sans) for controls, labels, menus, numbers | Any other typeface. No system-UI stand-ins in mockups |
+| 6 | Weights **420** and **560** (sans), **400** and **500** (serif) | Bold (≥ 600) anywhere in the interface |
+| 7 | Minimum text size **12px** | 10–11px text, even in badges (a test rejects font sizes outside the token scale) |
+| 8 | Radii from the scale: **4 · 8 · 12 · 16 · 24 · full** | Other radii. PDF pages are always **square** |
+| 9 | Spacing on the **4px grid** | Odd spacings (5, 7, 13px…) in new designs |
+| 10 | Hairlines (`--line`) for most separation; shadows only for things that **float** | Heavy borders, or shadows on everything |
+| 11 | Warm-tinted shadows in light mode (`rgb(40 30 20 / …)`) | Neutral black shadows on ivory |
+| 12 | Icons: lucide style, **24 grid, 1.75 stroke, round caps**, outline only | Filled, duotone, emoji or 3D icons |
+| 13 | **Sparkles** only for AI-generated content | Sparkles for "magic", new features or decoration |
+| 14 | One light source, from above | Inconsistent highlights, inner glows, neon |
+| 15 | Motion: opacity and transform only, ≤ 360ms, with a reduced-motion fallback | Bouncy or looping decoration, parallax, page curls, **any sound** |
+| 16 | Chinese: **no full stop (`。`) at the end** of a UI string; a space between CJK and Latin or digits | `第3页`, `翻译与AI`, `设置。` |
+| 17 | English: sentence case, curly quotes (`’ “ ”`), `…` for commands that open a dialog | Title Case For Everything, straight quotes |
+| 18 | Contrast: text ≥ 4.5:1, UI shapes and focus ≥ 3:1, in **all three themes** | Checking light mode only |
+| 19 | Design **light, sepia and dark** together | Designing one theme and "inverting later" |
+| 20 | Make it ours | Copying another product's look, and **never** Anthropic or Claude marks (sparkle or asterisk logos, their palette as a brand) |
+
+---
+
+## 1. Brand essence and design principles
+
+### 1.1 What LexiPDF is
+
+A **local-first PDF reader for close reading**, especially academic papers and bilingual (English ↔ Chinese) study. Documents never leave the device unless the reader turns on cloud sync or an AI provider. The product helps people read *slowly and well*: look up words, annotate, translate passages, follow references, keep their place.
+
+### 1.2 Personality
+
+| Is | Is not |
+| --- | --- |
+| Calm, quiet, unhurried | Busy, gamified, attention-seeking |
+| Warm: ivory paper, lamplight, clay | Clinical white-and-blue "productivity" |
+| Literate: book typography, good measure | Dashboard-like, data-dense |
+| Precise: aligned, consistent, crafted details | Decorative for its own sake |
+| Trustworthy: local, private, honest about AI | Hype-y ("magic", "supercharge") |
+
+### 1.3 The guiding metaphor: a reading desk
+
+The interface is **a desk with paper on it, lit by a lamp**. The PDF is the paper and the hero. Everything else is furniture that recedes: the frame, the shelf of tools, the inspector beside the page. When you need a visual idea, ask what it would be on a real reading desk: a sheet, an index tab, a ribbon bookmark, a margin note, a lamp, a ruler.
+
+### 1.4 Design principles (in priority order)
+
+1. **Content first.** The PDF, translations, AI answers and notes are the subject. Controls are ghost buttons, hairlines and low-contrast icons that come forward on hover.
+2. **One accent, used sparingly.** Clay appears only on primary buttons, the current or active state, focus, progress and links.
+3. **Warm neutrals.** Every grey leans slightly yellow: ivory paper in light, warm charcoal in dark. No blue-greys.
+4. **Hairlines before shadows.** Separate with 1px (0.5px on dense screens) low-alpha warm lines. Shadows are for things that float.
+5. **Serif speaks, sans works.** Serif for what you read, sans for what you operate.
+6. **White space is order.** Remove a button rather than squeeze the spacing.
+7. **Quiet motion, no sound.** Motion explains change. It never decorates. The app has no audio (a deliberate product decision).
+8. **Accessible in every theme.** Contrast, focus and reduced motion are requirements, not polish.
+
+---
+
+## 2. Color
+
+All colors are CSS custom properties. **Use the semantic tokens** (`--ink`, `--accent`…), never the hex values, in code. Hex values are given here so designers can reproduce them in design tools.
+
+### 2.1 Primitive ramps (inputs to the semantic tokens; do not use directly in components)
+
+**Warm grey**, from ivory to warm charcoal:
+
+| Token | Hex | Token | Hex |
+| --- | --- | --- | --- |
+| `--warm-0` | `#fffdf9` | `--warm-60` | `#5c5852` |
+| `--warm-10` | `#f6f4ee` | `--warm-70` | `#3b3935` |
+| `--warm-20` | `#e8e4da` | `--warm-80` | `#2e2d2a` |
+| `--warm-30` | `#d2cdc2` | `--warm-90` | `#1f1e1c` |
+| `--warm-40` | `#a8a298` | `--warm-100` | `#141312` |
+| `--warm-50` | `#827d75` | | |
+
+**Clay**, the only accent hue:
+
+| Token | Hex | Token | Hex |
+| --- | --- | --- | --- |
+| `--clay-10` | `#faf0ea` | `--clay-60` | `#c0603c` ← the brand clay |
+| `--clay-20` | `#f4e6dd` | `--clay-70` | `#a24e2e` |
+| `--clay-30` | `#ebc8b5` | `--clay-80` | `#7c3a21` |
+| `--clay-40` | `#e79a7a` | `--clay-90` | `#3a2c25` |
+| `--clay-50` | `#d9805c` | | |
+
+### 2.2 Semantic tokens by theme
+
+| Token | Role | Light ("Paper") | Sepia | Dark |
+| --- | --- | --- | --- | --- |
+| `--desk` | App background, the reading desk | `#f6f4ee` | `#ece4d3` | `#1f1e1c` |
+| `--sidebar` | Sidebar and rail | `#efece4` | `#e5dcc8` | `#1a1917` |
+| `--surface` | Quiet panels and cards | `#faf9f5` | `#f4eddf` | `#262523` |
+| `--raised` | Popovers, menus, dialogs, pill | `#fffdf9` | `#faf5ea` | `#2e2d2a` |
+| `--toolbar` | Frosted bars (94% alpha) | `rgb(246 244 238 / .94)` | `rgb(236 228 211 / .94)` | `rgb(31 30 28 / .94)` |
+| `--inset` | Recessed fields | `#f1eee7` | `#e9e0cc` | `#1b1a18` |
+| `--line` | Hairline dividers | `rgb(70 55 35 / .12)` | `rgb(90 60 25 / .14)` | `rgb(255 245 230 / .10)` |
+| `--strong-line` | Input borders, emphasized dividers | `rgb(70 55 35 / .20)` | `rgb(90 60 25 / .24)` | `rgb(255 245 230 / .18)` |
+| `--hover` | Hover fill | `rgb(70 55 35 / .06)` | `rgb(90 60 25 / .07)` | `rgb(255 245 230 / .06)` |
+| `--ink` | Primary text | `#1f1d1a` | `#2f261c` | `#ece9e2` |
+| `--muted` | Secondary text, idle icons | `#5c5852` | `#5f5242` | `#b5b0a7` |
+| `--quiet` | Tertiary text, hints, disabled labels | `#736e67` | `#6e604e` | `#97928a` |
+| `--accent` | Clay for marks, indicators, focus | `#c0603c` | `#a8542f` | `#d9805c` |
+| `--accent-ink` | Clay text and icons on light fills | `#a24e2e` | `#8c4425` | `#e79a7a` |
+| `--accent-fill` | Soft clay background (selected, pressed) | `#f4e6dd` | `#eedac6` | `#3a2c25` |
+| `--primary` | Primary button fill | `#b4573a` | `#96482a` | `#d9805c` |
+| `--primary-hover` | Primary button hover | `#9d4a30` | `#823d23` | `#e3906d` |
+| `--primary-text` | Label on the primary button | `#ffffff` | `#fffaf0` | `#1f1e1c` |
+| `--focus-ring` | Keyboard focus ring | `#c0603c` | `#a8542f` | `#d9805c` |
+| `--selection` | Text selection | `rgb(192 96 60 / .22)` | `rgb(168 84 47 / .24)` | `rgb(217 128 92 / .34)` |
+| `--danger` / `--danger-ink` | Destructive actions, errors | `#b4321f` / `#9c2b1b` | (inherits light) | `#f07a62` / `#f6a08c` |
+| `--paper` | Default PDF paper | `#ffffff` | — | — |
+
+Notes:
+- **Dark mode reverses the accent steps**: on charcoal, the lighter clays (`--clay-40`, `--clay-50`) carry text and marks, and the primary button has *dark* text.
+- **There is no "success green" or "info blue".** Success is expressed with a clay check and wording; errors use `--danger`.
+- The browser `theme-color` and the PWA manifest use `#f6f4ee` (light desk). Keep them in step if `--desk` ever changes.
+
+### 2.3 How much accent
+
+- At most **one solid clay area per view**: the primary button. Everything else that is clay is a line, a dot, a small mark or text.
+- Clay marks *state* (active, current, focused, progress) or *the single most important action*. Never use it for decoration or emphasis in prose.
+- If a screenshot squinted at 25% shows clay as a "blob", there is too much.
+
+### 2.4 Content colors (not interface colors)
+
+These belong to the *document*, are written into exported PDFs, and **must not be changed or reused as UI accents**:
+
+| Annotation color | Hex (approx. of the PDF RGB) |
+| --- | --- |
+| Amber (default) | `#f0b847` |
+| Mint | `#63bf96` |
+| Sky | `#5cabdb` |
+| Rose | `#e07a96` |
+| Violet | `#a685d6` |
+
+Search highlights use warm yellows (`--pdf-match`, `--pdf-match-active`). Reading markers and ribbon bookmarks are clay, tuned per paper mode (§15).
+
+### 2.5 Color don'ts
+
+- Reserve surface effects for the frame grain (§9.4), the desk's top light and the clay button material.
+- No transparency stacked over the PDF except highlights, selection and the lamp overlay.
+- No new hues. If you think you need one, write down why and ask.
+
+---
+
+## 3. Typography
+
+### 3.1 Families
+
+| Role | Family | Fallbacks (as shipped) |
+| --- | --- | --- |
+| **Sans**, interface | **DM Sans** (variable, bundled as `DM Sans Variable`) | Inter, PingFang SC, Hiragino Sans GB, Noto Sans SC, Microsoft YaHei, -apple-system, Segoe UI, sans-serif |
+| **Serif**, content | **Newsreader** (variable, bundled as `Newsreader Variable`) | Songti SC, Noto Serif SC, Georgia, serif |
+
+Both are OFL fonts bundled locally (`@fontsource-variable`), so there are no web-font requests. Chinese text uses the system CJK fonts in the fallback list. In design tools, use DM Sans, Newsreader, and Noto Sans SC or Noto Serif SC for Chinese.
+
+### 3.2 What gets which family
+
+| Serif (Newsreader) | Sans (DM Sans) |
+| --- | --- |
+| Welcome greeting | Buttons, menus, tabs, labels |
+| Document title in the top bar, recent-document names | Page numbers, zoom, counters, times |
+| Translations, AI answers, word definitions | Settings, form fields, hints, tooltips |
+| Dialog and section titles (settings pane headings) | Keyboard shortcuts |
+| Sample text and quotes | Badges, status, toasts |
+
+### 3.3 Type scale
+
+| Token | Size / line height | Typical use |
+| --- | --- | --- |
+| `--text-xs` | 12 / 16 | Group labels, hints, tab labels, shortcuts |
+| `--text-sm` | 13 / 18 | Secondary UI text, menu rows |
+| `--text-md` | 14 / 20 | Default UI text, inputs |
+| `--text-lg` | 16 / 26 | Reading-sized content in panels (answers, translations) |
+| `--text-xl` | 20 / 28 | Panel and dialog titles |
+| `--text-2xl` | 28 / 34 | Large headings |
+| `--text-display` | 40 / 46 (32 / 38 under 640px) | Welcome greeting |
+
+### 3.4 Weight, tracking, numerals
+
+- **Weights**: sans `--weight-sans` **420** (regular) and `--weight-sans-strong` **560** (emphasis); serif `--weight-serif` **400** and `--weight-serif-strong` **500**. A test rejects any interface weight above 560.
+- **Tracking**: display −0.015em (`--tracking-display`), titles −0.005em (`--tracking-title`), 12px group labels +0.02em (`--tracking-label`). Body text uses the default.
+- **Numerals**: interface numbers are `tabular-nums lining-nums`, so the page pill doesn't change width between 9 and 10. Serif prose may use old-style figures.
+- **Measure**: reading text in panels is at most **62ch** wide.
+- **Italic** is for quotes and the original text in context; it is not for emphasis in UI.
+
+### 3.5 Chinese and mixed text
+
+- Put a space between CJK and Latin letters or digits: `翻译与 AI`, `第 3 页`, `按 Ctrl + K`.
+- Use full-width punctuation in Chinese (`，：；？！（）`) and half-width digits.
+- Titles that may wrap use `text-wrap: balance` plus `word-break: keep-all`, and the strings carry zero-width spaces (`​`) at phrase boundaries so Chinese never breaks mid-word: `早上好，​今天​读点什么？`
+- Long file names are truncated **in the middle**, keeping the extension (`Attention-is-a…-v3-final.pdf`). The full name goes in the tooltip.
+
+---
+
+## 4. Layout, spacing and sizing
+
+### 4.1 Spacing scale (4px base)
+
+`--space-1` 4 · `--space-2` 8 · `--space-3` 12 · `--space-4` 16 · `--space-5` 20 · `--space-6` 24 · `--space-7` 32 · `--space-8` 40 · `--space-9` 48 · `--space-10` 64
+
+Rules: padding inside controls is 4–12; between related items 4–8; between groups 12–16; between sections 24–32; page-level margins 32–64.
+
+### 4.2 Shell anatomy (desktop, v0.7)
+
+```
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Top bar 52px:  [sidebar toggle] Document title (serif)   [‹ 3 / 12 ⌑ · 110% ›]   [theme][inspector][⋯] │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ Buffer tabs 32px (when 2+ documents are open)                                  │
+├────────┬───────────────────────────────────────────────────────┬────────────┤
+│Sidebar │                Reading area (desk)                      │ Inspector  │
+│260px   │                  ┌──────────┐                           │ 320px      │
+│(200–420│                  │ PDF page │                           │ (280–600)  │
+│) or    │                  │ (square) │                           │ floating   │
+│52px    │                  └──────────┘                           │ card, 8px  │
+│rail    │           ( annotation pill, bottom centre )             │ gap        │
+└────────┴───────────────────────────────────────────────────────┴────────────┘
+```
+
+| Constant | Value |
+| --- | --- |
+| Top bar height | 52px (`--top-bar-height`) |
+| Buffer tab bar | 32px when visible (`--tab-bar-height`) |
+| Icon rail | 52px (`--rail-width`) |
+| Sidebar | 260px default, resizable 200–420 |
+| Inspector | 320px default, resizable 280–600, `--inspector-gap` 8px from the edges |
+| Welcome column | 720px (`--welcome-width`) |
+| Settings dialog | 880px wide (`--settings-width`), 660px tall at most |
+| Command palette | 640px wide, 14vh from the top |
+| Small dialogs (password, confirm) | 390px |
+| Menus | Minimums of 174px by default, 286px for the ⋯ menu and 224px for the theme menu |
+
+### 4.3 Breakpoints and input modes
+
+| Condition | What changes |
+| --- | --- |
+| `max-width: 640px` | Phone: settings become a bottom sheet with list → detail navigation; the palette footer hides; the greeting drops to 32px |
+| `max-width: 760px` | The top bar keeps only the page number in the pill |
+| `min-width: 900px` | The annotation pill shows its full tool set (otherwise tools collapse into one popover) |
+| `pointer: coarse` | Touch: hit areas at least 44px, redundant desktop controls hidden |
+| `hover: hover` / `hover: none` | Hover-reveal controls (page arrows, remove buttons) only where hover exists |
+
+**Priority**: design for desktop (1280–1920 wide) first. Phone layouts must not regress, but new phone designs and the Android shell are **on hold**.
+
+### 4.4 Density and alignment
+
+- Icon buttons are 32 × 32 in the top bar (20px glyph), 34 × 34 in the desktop annotation pill and 29 × 29 by default (16px glyph). Text buttons are at least 39px tall, outline rows are 36px, and menu rows are 32px.
+- Align text baselines and icon centers on the same row. Icons sit optically centered, not mathematically.
+- Concentric radii: **inner radius = outer radius − padding** (a 12px menu with 6px padding has 8px rows; a 16px inspector with 8px padding has 8px rows).
+
+---
+
+## 5. Shape and radius
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `--radius-xs` | 4px | Tags, color dots' rings, inline code, small chips |
+| `--radius-sm` | 8px | Buttons, inputs, list rows, menu rows |
+| `--radius-md` | 12px | Menus, cards, popovers, small dialogs |
+| `--radius-lg` | 16px | Inspector, composer, settings dialog, command palette |
+| `--radius-xl` | 24px | Top edge of phone bottom sheets |
+| `--radius-full` | 999px | Pills (annotation pill, page pill, tabs, badges, switches) |
+
+- **PDF pages are always square-cornered.** They are paper.
+- No other radius values in component styles (a test enforces it). The one exception is the reading lamp's internal 18px geometry.
+- The logo tile uses 10/40 of its size (25%).
+
+---
+
+## 6. Elevation, depth and materials
+
+### 6.1 Previous system (v0.7)
+
+| Level | What | Treatment |
+| --- | --- | --- |
+| 1 | Panels on the desk (sidebar, top bar, tabs) | **No shadow**, separated by `--line` only (or by background tone) |
+| 2 | Floating things: menus, popovers, annotation pill, inspector card | `--float-shadow` = `0 4px 16px rgb(40 30 20 / .08)` + a 1px warm ring; in dark, a 5% top inner highlight |
+| 3 | Dialogs and the command palette | `--float-shadow` on `--raised`, over a warm scrim blurred 3px (`--scrim-dialog`). `--shadow-3` (`0 16px 48px rgb(40 30 20 / .14)` + ring) is reserved for the largest floating sheets |
+| Page | PDF pages on the desk | `--page-shadow` (1px ring + soft 10px shadow) |
+
+Rules:
+- Light-mode shadows are **warm** (`rgb(40 30 20 / …)`); dark-mode shadows are black, plus a faint top highlight because shadows vanish on charcoal.
+- **Desk grain**: a static 180px SVG noise tile at roughly 2–4% alpha on the desk only. It should be *felt, not seen*. It is never on panels, popovers or the PDF, and it is off in high-contrast mode.
+
+### 6.2 The "layered desk" (Phase 17, shipped in v0.8)
+
+The app uses the depth tokens in `src/styles/tokens.css`. The reference board lives in `design/phase17/mockups/`.
+
+- **One light, above and slightly in front.** Raised things have a light top edge and cast shadows down. Recessed **wells** are dark along their top inner edge.
+- **Five layers**:
+
+| Layer | Contains | Light | Sepia | Dark |
+| --- | --- | --- | --- | --- |
+| L0 Frame | Top shelf, buffer tabs, rail, sidebar (one material, grain, no dividers) | `#ebe7dd` | `#e1d6bf` | `#151413` |
+| L1 Desk | Reading area and inspector: rounded 16px cards set into the frame, lightest along the top | `#f6f4ee` | `#ece4d3` | `#1f1e1c` |
+| L2 Sheet | PDF pages, the active tab, selected rows, segment thumbs, keycaps | `#fdfcf9` | `#f7f1e4` | `#2a2926` |
+| L3 Float | Pill, menus, toasts: frosted glass (82–84% plus blur 18px) | `#fcfbf7` | `#f8f2e5` | `#2c2a27` |
+| L4 Modal | Settings, palette, drag ghosts | `#fdfcf9` | `#f9f4e8` | `#2c2a27` |
+| L−1 Well | Page pill, search, segment tracks, pressed toggles | `#e6e1d6` | `#dacfb7` | `#0f0e0d` |
+
+- Shadows have three parts (contact, key, ambient), with negative spread so they hug the object. Higher layers are wider and softer.
+- In dark, depth comes from each layer being one step lighter plus a faint rim light.
+- The **active buffer tab is part of the desk**: the same `--desk-top` color, with concave feet that flow into the desk.
+- Never animate `box-shadow` or `backdrop-filter`. Glass is only for small floating elements and becomes solid with reduced transparency or a low rendering budget.
+
+![Layered desk: five layers](phase17/assets/layers-diagram.svg)
+
+---
+
+## 7. Iconography
+
+### 7.1 Style
+
+| Property | Value |
+| --- | --- |
+| Base set | **lucide** (`lucide-react`) |
+| Grid | 24 × 24, 2px padding (live area 20 × 20) |
+| Stroke | **1.75**, round caps, round joins |
+| Fill | None. The exceptions are a state fill (bookmark on, folded corner of the current page) and tiny dots |
+| Rendered sizes | `--icon-xs` 12 · `--icon-sm` 14 · `--icon-md` 16 (default) · `--icon-lg` 20 (top bar) |
+| Color | `--muted` at rest, `--ink` on hover, `--accent-ink` when active. Icons inherit `currentColor` |
+| Corners | Rectangles inside icons use radius 1.5–2 at 24 grid |
+
+### 7.2 Meaning rules
+
+- **Sparkles = AI-generated content only.** Never for "new" or "magic".
+- Region recognition has its own icon (a scan frame with a T), not a sparkle.
+- One concept, one icon, everywhere (menu, toolbar, palette, settings).
+- Icons are never the only label for something unfamiliar: buttons carry an accessible name and a tooltip with the shortcut.
+
+### 7.3 LexiPDF's own icons
+
+Twelve concept icons for features lucide doesn't cover: Reading lamp, Reading ruler, Inline gloss, Link peek, Margin map, Auto-scroll, Focus mode, Parallel text, Region recognition, Fit column, Trim margins, Auto outline. There are also four **state-morph** icons: bookmark (off/on), sidebar toggle (closed/open), theme (light/sepia/dark) and play/pause.
+
+- Source of truth: `design/phase16/icons/icons.mjs` (lucide IconNode data). `node design/phase16/icons/build.mjs` regenerates the SVGs and `LexiIcons.tsx`, which becomes `src/components/icons/index.tsx`.
+- Phase 17 icon references (buffers, mini page, customize toolbar, drag grip, add to toolbar, resize handle, menu switch) live in `design/phase17/assets/icons/`.
+
+### 7.4 Drawing a new icon
+
+1. Start from the closest lucide icon. If lucide has it, use it rather than drawing a new one.
+2. Draw on the 24 grid, keeping to the 20 × 20 live area. Use whole or half-pixel coordinates so 1.75 strokes render crisply at 16px.
+3. Reduce to the fewest strokes that read at **16px**. Test at 12, 16 and 20.
+4. Match the visual weight of neighbors: the same stroke, similar optical size (circles slightly larger than squares).
+5. No text inside icons (the "T" in region recognition is a shape), no perspective, no fills for decoration.
+6. Deliver as lucide IconNode data plus a standalone SVG (§16).
+
+---
+
+## 8. Logo and app icon
+
+### 8.1 The mark
+
+**A page with a folded top-right corner and a small clay annotation mark in its right margin**: "read and annotate". It is built on a 40 × 40 grid:
+
+| Part | Geometry (40 grid) | Color |
+| --- | --- | --- |
+| Page | `M9.5 8.75a2.25 2.25 0 0 1 2.25-2.25H24.5l6 6v18.75a2.25 2.25 0 0 1-2.25 2.25h-16.5a2.25 2.25 0 0 1-2.25-2.25Z`, stroke 2, round joins | Fill `#fffdf9`, stroke `#2a2723` |
+| Fold | `M24.5 6.5v4a2 2 0 0 0 2 2h4`, stroke 2 | `#2a2723` |
+| Text lines | `M14 17h8 M14 21.5h8 M14 26h5.5`, stroke 1.75, round caps | `#8a8378` |
+| Clay mark | Rect x 25.5, y 16, 2.5 × 11, radius 1.25 | `#c0603c` (dark: `#d9805c`) |
+| Tile (app icon) | 40 × 40, radius 10, fill `#f6f4ee`, hairline `#463723` at 14% | — |
+
+The wordmark is **"LexiPDF"** set in Newsreader (serif), weight 500, with no letter-spacing tricks.
+
+### 8.2 Variants and files
+
+All are generated from one definition in `design/phase16/brand/src/build-svgs.sh`, and `design/phase16/brand/render.sh` renders the PNGs.
+
+| File | Use |
+| --- | --- |
+| `mark.svg` | Ivory tile, the default app icon |
+| `mark-dark.svg` | Charcoal tile (`#1f1e1c`) for dark surfaces |
+| `glyph.svg` | No tile; the page follows `currentColor` and the clay mark stays clay |
+| `favicon.svg` | Simplified for 16px (heavier lines) |
+| `maskable.svg` | PWA maskable: full-bleed ivory, artwork within the 40% safe radius |
+| `android-*.svg` | Adaptive icon layers (foreground, background, monochrome) |
+
+### 8.3 Rules
+
+- **Clear space**: at least 25% of the mark's width on every side. **Minimum size**: 16px (use `favicon.svg` below 24px).
+- The clay mark is the only color accent. Don't recolor the page, add gradients, outlines, shadows or rotation, or place the mark on busy imagery.
+- Don't animate the logo, except for the existing slow clay-mark breathing that shows sync in progress.
+- **Never** use or approximate starbursts, sparkles, asterisks or any mark resembling Anthropic or Claude, or other companies' logos.
+
+---
+
+## 9. Illustration, artwork and texture
+
+### 9.1 Illustration style ("margin drawings")
+
+Illustrations look like **quick, careful line drawings in the margin of a notebook**: single-weight lines, paper motifs and one touch of clay.
+
+| Property | Spec |
+| --- | --- |
+| Canvas | 160 × 120 for empty states and spot art; scale up proportionally for larger art (320 × 240, 640 × 480) |
+| Line | **1.5px** at 160 × 120 (scale with the canvas), round caps and joins, `currentColor` (renders as `--muted`) |
+| Fills | Paper shapes filled with `--illus-paper` (= `--sheet`/`--raised`); nothing else filled |
+| Accent | **One** clay element per drawing (`--illus-accent`, default `#c0603c`): a ribbon, a pin, a dot, a plus |
+| Ground | A soft ellipse under the subject (`--illus-shadow`, about 8% warm) |
+| Secondary marks | Text lines at 50–70% opacity; dotted paths (`1 4` dasharray) for motion or connection |
+| Motifs | Sheets with folded corners, text lines, ribbons, index tabs, pins, a lamp, a ruler, magnifier, pencil, stacked papers |
+| Perspective | Flat, front view, occasionally a slight rotation (−8° to 8°) for liveliness |
+
+**Do**: keep it sparse (5–12 strokes), center the subject, leave 12px+ margins, and make it readable at 50% size.
+**Don't**: draw people, faces, hands, mascots, 3D, gradients, drop shadows, photographs, more than one accent color, or text inside the art. No sparkle or star shapes (they carry AI meaning, §7.2).
+
+Reference set (Phase 17): `design/phase17/assets/illustrations/` has five empty states (outline, bookmarks, search, notes, open documents).
+
+### 9.2 Theming illustrations
+
+Illustrations are inline SVG using CSS variables with fallbacks, so one file works in every theme:
+
+```svg
+<svg viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <ellipse cx="80" cy="106" rx="46" ry="5" style="fill: var(--illus-shadow, rgb(70 55 35 / .08))" stroke="none"/>
+  <path d="…" style="fill: var(--illus-paper, #fdfcf9)"/>          <!-- paper -->
+  <circle … style="fill: var(--illus-accent, #c0603c); stroke: var(--illus-accent, #c0603c)"/>  <!-- the one clay touch -->
+</svg>
+```
+
+Set `--illus-paper`, `--illus-accent` and `--illus-shadow` on the container; `color` sets the line color.
+
+### 9.3 Empty states
+
+Composition, top to bottom: the illustration (about 132 × 99 on screen), a **title** (sans 13px, 560, `--ink`), **one helpful line** (12px, `--quiet`, ≤ 22ch per line, mentions the shortcut), and **one action** (a secondary button). Never "No data" on its own.
+
+### 9.4 Textures
+
+- Grain is a **static** SVG `feTurbulence` tile (180px, `stitchTiles`), inlined as a data URI token. Alpha is about 2–4% in light and about 1.5% (light specks) in dark.
+- Apply grain to the L0 frame. Keep panels, popovers, text areas and the PDF clear.
+- Off under `prefers-contrast: more` and `forced-colors`.
+- Must not be visible in a 50% screenshot. If you can see it, it's too strong.
+
+### 9.5 Marketing, store and documentation art
+
+- Backgrounds: `--desk` ivory (or warm charcoal for dark variants), with optional grain.
+- Show real UI screenshots on a desk-colored field, with soft warm shadows (§6) and no device mockups with glossy reflections.
+- Headlines in Newsreader; supporting text in DM Sans; clay used once.
+- Keep generous margins (≥ 8% of the width).
+
+### 9.6 Prompt template for image-generation tools
+
+For raster artwork (store banners, docs headers). Adapt the subject only:
+
+> *Minimal editorial line illustration, single-weight warm charcoal line (#5c5852) on ivory paper background (#f6f4ee), subject: {SUBJECT, e.g. "a stack of academic papers with a folded corner and a ribbon bookmark"}, flat front view, generous negative space, one small accent in terracotta clay (#c0603c), subtle paper grain, calm and quiet mood, no people, no text, no gradients, no 3D, no glow, no sparkles or stars, no logos.*
+
+Always vectorize or redraw generated art to the §9.1 rules before it goes into the product UI. Raster AI art is acceptable only for marketing surfaces, and must be reviewed.
+
+---
+
+## 10. Components
+
+These component specs describe the layered desk shipped in v0.8.
+
+### 10.1 Buttons
+
+| Variant | Spec | Use |
+| --- | --- | --- |
+| **Primary** | Fill `--primary`, text `--primary-text`, 560 weight, 14px, radius `--radius-sm`, min height 39, horizontal padding 12, a faint top inner highlight plus a soft clay shadow | The single main action of a view (Open PDF, Save) |
+| **Secondary** | `--raised` fill or an L2 sheet, `--rule` border, `--ink` text | Other actions in dialogs and empty states |
+| **Ghost** | Transparent; `--hover` on hover | Toolbar and inline actions |
+| **Icon button** | 32 × 32 in the top bar (20px glyph), 34 × 34 in the desktop annotation pill, 29 × 29 by default (16px glyph), radius `--radius-sm`, `--muted` → `--ink` on hover | Toolbars, pill, panels |
+| **Danger** | `--danger` text (ghost) or fill only in an irreversible confirm dialog | Clear all data |
+
+Labels are verbs in sentence case ("Open PDF", "Restore default"). Commands that open a dialog end with `…`.
+
+### 10.2 Inputs and the composer
+
+- Height 32–36, radius `--radius-sm` (the composer uses `--radius-lg`), `--strong-line` border, `--raised` or `--inset` fill.
+- **Focus: fields glow, buttons ring.** A focused field gets a clay-leaning border plus `--composer-glow` (4px at 10–14% clay). Don't put a thick ring around text fields.
+- The caret is clay (`--caret`). Placeholder text uses `--quiet`.
+
+### 10.3 Toggle switch and segmented control
+
+- **Switch** uses a pill track and a round knob. The knob sits on the right of a clay track when on and on the left of a recessed neutral track when off. The ⋯ menu uses a 24–26 × 14–15 switch.
+- **Segmented control** uses a recessed track and a raised thumb that slides to the selection. Labels are 12px.
+
+### 10.4 Menus and popovers
+
+- Frosted L3 surface with a `--radius-md` corner and 5–6px padding. The ⋯ menu's minimum width is 286px where space allows.
+- Rows: 32px, radius `--radius-sm`, icon (14) + label + right-aligned shortcut.
+- Engraved double rules separate groups.
+- **Toggle rows show their state** with `aria-pressed` and a small switch for on/off items or a checkmark for one-of-several. Hover and on states have distinct treatments.
+- Disabled rows stay visible in `--quiet` and say why ("Parallel text (translate first)").
+- The panel scrolls within 72vh and contains its own scrolling (`overscroll-behavior: contain`).
+
+### 10.5 Dialogs
+
+- **Settings**: 880 × ≤ 660, radius `--radius-lg`, left category nav (212px) plus content (≤ 620px measure); on phones a bottom sheet with list → detail.
+- **Small dialogs**: 390px wide, padding 20, radius `--radius-md`.
+- Backdrop: a warm scrim (`--scrim-dialog`: `rgb(31 29 26 / .32)`; dark `rgb(10 9 8 / .55)`) blurred 3px. Dialogs open with a fade and a 0.98 → 1 scale.
+- Prefer **undo over confirm**. Only irreversible actions (clear all data) get a confirmation dialog.
+
+### 10.6 Command palette
+
+640px wide, 14vh from the top, radius `--radius-lg`, L4. A 16px input with a search icon sits above results grouped under Open documents, Actions, Outline, Bookmarks, Recent and Settings. The selected row shows `--hover` plus a clay left rail. Toggle actions carry On or Off badges. Matches use `--match-ink`, 560 weight and a thin underline. A footer shows ↑↓ Navigate · ↵ Open · Esc Close.
+
+### 10.7 Top bar and page pill
+
+The 52px top bar is three columns: start (sidebar toggle, serif title with middle ellipsis), center (page pill), end (theme, inspector toggle, ⋯). The **page pill** is a full-radius group: ‹ page field / total · bookmark · zoom − % + ›; its arrows reveal on hover. Numbers are tabular.
+
+### 10.8 Buffer (document) tabs
+
+- The bar is always visible on desktop by default and configurable in **Settings → Reading**. The **active tab joins the desk** with a folder-tab shape, `--desk-top` color, concave 10px feet and a clay cap.
+- Inactive tabs are shallow wells that lift to sheets on hover, with a mini-page icon, middle-ellipsis name, a 1.5px progress line and a hover-only close button. **All N** opens the filterable buffer list, also available from the rail and ⋯ menu.
+
+### 10.9 Annotation pill (floating toolbar)
+
+Bottom center of the reading area, full radius, frosted L3, padding 4 × 8, 16px above the bottom. Small dividers separate history, modes and color, and toggles and actions. It fades (opacity 0, 4px down) while the lamp, focus mode or auto-scroll is on, and returns when the pointer nears the bottom 96px or focus enters. Edit the single-row pill with the customization tray by dragging tools or using the keyboard. The reader pill keeps up to 14 items visible and puts extras under ⋯.
+
+### 10.10 Sidebar and inspector
+
+- The sidebar sits on the frame with a segmented control (Outline · Pages · Bookmarks · Search) and 36px outline rows. Nested rows have a 1px guide line. The current row is a raised sheet with a 2.5px clay rail.
+- The inspector is an L1 card with a `--radius-lg` corner and an 8px gap. Answers and translations sit directly on the panel in **serif 16/26, ≤ 62ch**.
+
+### 10.11 Feedback: toasts, badges, progress, skeletons
+
+- **Toast** appears at bottom center above the pill on L3, with a `--radius-md` corner, a small round status icon, one line and an optional Undo in clay. Its 5s, 2px hairline timer pauses on hover or focus.
+- **Badge**: full-radius, clay, 16–18px tall, 12px tabular numeral.
+- **Progress** uses 1.5–2px hairline bars, clay for the current item and `--muted` at 50% otherwise. A finished document shows "✓ Finished". The reader bar runs along the top edge when the desktop tabs join the desk.
+- **Loading**: show nothing for 300ms; a skeleton then stays at least 450ms. Page skeletons are warm grey text bars on paper. Never flash a spinner.
+
+### 10.12 Tooltips
+
+Use native `title` tooltips with the format `Label (Shortcut)`, for example `Hide navigation (Ctrl + \)`. Buttons with visible labels already name their action.
+
+---
+
+## 11. States and interaction
+
+| State | Spec shipped in v0.8 |
+| --- | --- |
+| Rest | Transparent, `--muted` icon |
+| Hover | `--hover` fill, `--ink` icon (only on `hover: hover` devices) |
+| Pressed (momentary) | `--hover` fill and scale 0.96 over `--dur-1` |
+| **On / selected** (`aria-pressed="true"`) | Recessed `--pressed-fill` and inner shadow, with a **3 × 12px clay bar** at the bottom as a non-color cue |
+| On + hover | On fill plus a hover layer |
+| Focus (keyboard) | 2px surface-color gap (`--focus-gap`), 2px `--focus-ring` and a faint 3px clay glow |
+| Disabled | 38% opacity, no hover |
+| Text selection | `--selection` (clay at 22–34%) |
+
+Interaction rules:
+- **Controls are not text**: `user-select: none` and the default cursor on buttons, tabs and menu items. Content stays selectable.
+- **Undo instead of confirm** for recoverable destructive actions (delete a highlight or note, remove a recent document, close a tab).
+- **Platform-true shortcuts**: show `⌘ ⌥ ⇧` on Apple platforms and `Ctrl Alt Shift` elsewhere. Key labels never wrap.
+- Panels own their scroll (`overscroll-behavior: contain`).
+- Touch: hit areas of at least 44px under `pointer: coarse`, without changing the visual size.
+
+---
+
+## 12. Motion
+
+### 12.1 Tokens (`src/styles/motion.css`)
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `--dur-1` | 100ms | Press, hover, icon state |
+| `--dur-2` | 160ms | Popovers, menus, tooltips, small fades |
+| `--dur-3` | 240ms | Sheets, cards, panel content |
+| `--dur-4` | 360ms | Page-level movement, column paging, view transitions |
+| `--dur-pulse` / `--dur-spin` | 650ms / 800ms | Attention pulses, spinners (deliberately slower) |
+| `--stagger` | 40ms | Between staggered items |
+| `--ease-standard` | `cubic-bezier(.2, 0, 0, 1)` | Most changes |
+| `--ease-enter` | `cubic-bezier(.05, .7, .1, 1)` | Things arriving |
+| `--ease-exit` | `cubic-bezier(.3, 0, .8, .15)` | Things leaving |
+| `--ease-spring` | A small `linear()` overshoot (≤ 3%) | Buttons and badges only, never panels or pages |
+| `--exit-factor` | 0.7 | Exits run at 70% of the entrance duration |
+
+### 12.2 Rules
+
+1. Animate **opacity and transform** (and `clip-path`) only. Never animate layout, `box-shadow` or `backdrop-filter`.
+2. Enter with `--ease-enter`; exit faster with `--ease-exit` × `--exit-factor`. Typical entrance: fade plus 4–8px of travel.
+3. Every animation has a reduced-motion fallback (instant, or a plain fade). This covers the system setting *and* the app's own Motion preference.
+4. Motion must explain something (where it came from, what changed, which direction). No idle loops, except sync breathing and loading indicators.
+5. **No sound, ever.**
+6. Never animate anything that would make the PDF canvas re-render.
+7. Theme switching uses one view-transition wipe and disables all other transitions for that frame.
+
+Examples in the product: the welcome entrance sequence (greeting → input → list, 6px rise, staggered), bookmark ribbon drop, highlight ink strokes, the theme wipe, link-peek cards, chapter cards, dialog scale 0.98 → 1 with fade.
+
+---
+
+## 13. Writing and copy (bilingual)
+
+### 13.1 Voice
+
+Calm, plain, helpful, a little warm. We speak like a good librarian: brief, specific, never cute, never alarmist.
+
+- Say what happens: "Documents stay on this device." Not "Your data is 100% secure!!"
+- Tell people how to proceed: "Press B to bookmark this page."
+- AI is named honestly ("AI answer", "sent to your configured provider"), never "magic".
+
+### 13.2 English
+
+- **Sentence case** everywhere ("Reading ruler", "Open local PDF").
+- Curly apostrophes and quotes (`’ “ ”`), an ellipsis character `…` (not three dots), an en dash for ranges.
+- `…` at the end of commands that open a dialog or need more input ("Customize toolbar…").
+- Paths use `›`: "Settings › Ambience".
+- Shortcuts: `Ctrl + K`, `Shift + L` (spaces around `+`); `⌘` forms on Apple platforms.
+
+### 13.3 Simplified Chinese
+
+- **No `。` at the end of any UI string** (tests enforce this). Use `，` or `；` inside, and `？` or `！` only when truly a question or exclamation.
+- A space between CJK and Latin letters or digits: `翻译与 AI`, `第 3 / 12 页`, `Ctrl + K`.
+- Full-width punctuation; UI element names in 「」: `可在「设置 › 氛围」中开启`.
+- Use `​` (zero-width space) at phrase boundaries in titles that may wrap.
+- Keep the Chinese natural. Don't translate word for word from English.
+
+### 13.4 Terminology (use exactly these)
+
+| English | 中文 | Notes |
+| --- | --- | --- |
+| LexiPDF | LexiPDF | Never translated |
+| Reading desk (home) | 阅读工作台 | Tab or home button |
+| Open documents (buffers) | 已打开文档 | "Buffer" is the internal and dev term; avoid it in UI copy |
+| Inspector | 学习面板 | Right panel |
+| Command palette | 命令面板 | |
+| Reading lamp | 阅读台灯 | Concept icon list says 阅读灯 |
+| Reading ruler | 阅读标尺 | |
+| Inline word gloss | 页内生词注音 | Short form 页内注音 |
+| Focus mode | 专注阅读模式 | |
+| Auto-scroll | 自动滚动 | |
+| Paper · Sepia · Dark (themes) | 纸张 · 护眼 · 深色 | |
+| Draw area annotation · Place sticky note | 区域框选标注 · 添加便利贴批注 | |
+| Lookup | 查词与追问 | Inspector tab |
+
+When a term is missing, search `src/i18n/en.ts` and `src/i18n/zh-CN.ts` before inventing one. Every new key must exist in both files.
+
+---
+
+## 14. Accessibility
+
+| Requirement | Target |
+| --- | --- |
+| Text contrast | ≥ 4.5:1 (body and secondary text), in all three themes and their high-contrast variants |
+| Non-text contrast | ≥ 3:1 for icons that carry meaning, input borders, focus rings, state indicators |
+| State | Never by color alone. Pressed and selected states need a second cue (shape, bar, check, weight) |
+| Focus | Visible on every interactive element, on every surface (`--focus-gap` set to the surface color) |
+| Keyboard | Everything reachable and operable; menus and lists navigable with arrows; Esc closes |
+| Names | Every icon-only button has an accessible name; toggles expose `aria-pressed` |
+| Motion | Reduced-motion fallback for every animation |
+| Touch | ≥ 44px hit areas on coarse pointers |
+| Zoom | Layouts survive 200% browser zoom without overlap |
+
+Check contrast with `node design/phase16/tools/contrast.mjs` (v0.7 tokens) and `node design/phase17/tools/contrast-depth.mjs` (Phase 17 tokens). The test suite's `tests/phase16Contrast.test.ts` checks the shipped pairs on every run.
+
+---
+
+## 15. Themes, paper modes and system preferences
+
+- **Three interface themes**: Paper (light ivory), Sepia (eye-care), Dark (warm charcoal). Every design is delivered in all three.
+- **Paper modes** (how the PDF page itself is shown in dark reading): `white`, `sepia`, `dim`, `night`. Reading markers and ribbons are retuned per mode (≥ 4.3:1 on their paper), and figures can keep their color in night mode.
+- **`prefers-contrast: more`**: lines and secondary text step up, hairlines become 1px, grain turns off.
+- **`prefers-reduced-transparency`**: frosted bars and floats become solid.
+- **`forced-colors`**: focus and accent hand over to the system `Highlight`; grain, light and vignette turn off.
+- **`prefers-reduced-motion`** plus the in-app Motion preference: animations become instant or plain fades.
+
+---
+
+## 16. Asset production and file conventions
+
+### 16.1 Formats
+
+| Asset | Format | Rules |
+| --- | --- | --- |
+| Icons | SVG (24 × 24 viewBox) **and** lucide IconNode data | `stroke="currentColor"`, no hard-coded colors (except a documented accent via `style="… var(--icon-accent, #c0603c)"`), no transforms, no IDs, no embedded raster |
+| Illustrations | SVG (160 × 120 or proportional) | §9.2 variables; `<title>` for the accessible name; no fonts or text |
+| Textures | SVG `feTurbulence` tile, 180px | Static, inlined as a data URI token |
+| Logo and app icons | SVG masters → PNG via `brand/render.sh` | Generated from `build-svgs.sh`, never hand-edited PNGs |
+| Mockups | HTML boards using the real tokens (see `design/phase17/mockups/`) or design-tool files exported to PNG at 1× and 2× | Must show light, sepia and dark |
+| Screenshots | PNG, 1280 × 800 or 1440 × 900 desktop; 375 × 812 phone | Real app or board; no fake data that looks like real people |
+
+- Optimize SVGs (remove editor metadata), keep paths readable, and use XML comments sparingly (**no `--` inside comments**: it breaks XML parsers).
+- Validate every SVG renders (for example `rsvg-convert file.svg -o /tmp/check.png`).
+
+### 16.2 Naming and location
+
+- File names are `kebab-case`, descriptive and in English: `empty-bookmarks.svg`, `mini-page-active.svg`.
+- Work for a phase goes in `design/phase<N>/` with a `README.md` that lists every file, its purpose and the PR or feature that will use it.
+- Don't edit `src/`, `public/` or `tests/` as part of a design task unless the brief says so. **Never touch `android-port/`** (on hold).
+- Generated files say so in a header comment and name their generator.
+
+### 16.3 Previewing
+
+- The v0.7 app: `npm run dev` (port 5173).
+- The Phase 17 board, from the repository root: `python3 -m http.server 5299 --bind 127.0.0.1`, then open `/design/phase17/mockups/`. Use `?lang=en` for English and `?frame=N&scale=S` to inspect one frame.
+
+---
+
+## 17. Hand-off brief, review checklist and definition of done
+
+### 17.1 Brief template (copy this when delegating)
+
+```
+Task:            <what to design or draw, one sentence>
+Where it lives:  <screen / component / file path>
+Phase & status:  <release and design status> (v0.8 uses §6.2 and §10)
+Audience/use:    <who sees it, when>
+Inputs:          <screens, copy (en + zh-CN), data, sizes>
+Constraints:     style guide §0 quick rules; tokens only; desktop first; no sound; android-port untouched
+Deliverables:    <files + formats (§16)>, light + sepia + dark, en + zh-CN where text appears
+Done when:       §17.3 checklist passes; contrast check run; README updated
+```
+
+### 17.2 Review checklist
+
+**Look**
+- [ ] Warm neutrals only; a single clay accent, used sparingly
+- [ ] Serif only for content; sans for controls; weights ≤ 560; no text under 12px
+- [ ] Radii, spacing and type sizes from the scales
+- [ ] Hairlines for separation; shadows only on floating things; warm shadows in light
+- [ ] Icons: 24 grid, 1.75 stroke, outline, consistent optical size; Sparkles only for AI
+- [ ] Works in light, sepia and dark; nothing designed for one theme only
+
+**Behavior**
+- [ ] Every state shown: rest, hover, pressed, on, focus, disabled (and loading or empty where relevant)
+- [ ] "On" never looks like "hover"; state has a non-color cue
+- [ ] Motion specified with tokens, plus its reduced-motion fallback; no sound
+
+**Words**
+- [ ] English and Chinese provided; Chinese without a final `。`; CJK–Latin spacing; terms from §13.4
+- [ ] Commands that open dialogs end with `…`; shortcuts formatted per platform
+
+**Access**
+- [ ] Contrast checked (text ≥ 4.5:1, UI ≥ 3:1) in all themes and high-contrast
+- [ ] Focus visible on every surface; keyboard path described; accessible names given
+
+**Files**
+- [ ] SVGs valid and render; `currentColor` and documented variables; kebab-case names
+- [ ] Phase folder README updated; nothing changed outside the brief's scope
+
+### 17.3 Definition of done
+
+A design or asset is done when it passes the checklist above, has been viewed at 1× in all three themes, has both languages wherever text appears, the relevant contrast script exits 0, and its README entry says where it goes. For anything that will touch app code: `npm run typecheck`, `npx vitest run` and `npm run build` stay green, main JS < 500 kB, and the CSS growth stays inside the phase budget.
+
+---
+
+## 18. Reference index
+
+| What | Where |
+| --- | --- |
+| Color, radius, spacing and type tokens (source of truth) | `src/styles/tokens.css` |
+| Motion tokens | `src/styles/motion.css` (mirrored in `src/utils/motionTokens.ts`) |
+| Guard tests (no stray radii, font sizes, colors, easings; weights ≤ 560; theme colors) | `tests/phase16Tokens.test.ts`, `tests/phase15MotionTokens.test.ts` |
+| Contrast tests | `tests/phase16Contrast.test.ts`; `design/phase16/tools/contrast.mjs`; `design/phase17/tools/contrast-depth.mjs` |
+| Phase 16 design kit (tokens, 41 refinement details, icons, logo, copy, review board) | `design/phase16/` (start with `README.md` and `details.md`) |
+| Phase 17 kit (layered desk tokens, board, illustrations, icons, textures) | `design/phase17/README.md` |
+| Plans and decisions | `plans/16-phase16-visual-redesign.md`, `plans/17-phase17-motion-buffers-and-toolbar.md`, `resolutions/16-phase16-resolution.md` |
+| Interface copy | `src/i18n/en.ts`, `src/i18n/zh-CN.ts`, `design/phase16/copy.md` |
+| App icons and favicon | `public/favicon.svg`, `public/icons/`, `public/manifest.webmanifest` |
+| Concept and morph icons in code | `src/components/icons/index.tsx`, `src/components/icons/morph.tsx` |
+| Annotation colors | `src/core/pdf/annotationStyles.ts` |
+
+*Maintainers: update this guide whenever tokens, components or rules change. Bump the version line at the top, and note Phase 17 items as "current" once that phase lands.*

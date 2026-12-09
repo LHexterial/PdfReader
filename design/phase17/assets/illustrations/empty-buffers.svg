@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120" viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <title>No open documents</title>
+  <ellipse cx="80" cy="106" rx="46" ry="5" style="fill: var(--illus-shadow, rgb(70 55 35 / .08))" stroke="none"/>
+  <path d="M30 100h100" opacity=".35"/>
+  <path d="M44 46h36l10 10v44H44z" style="fill: var(--illus-paper, #fdfcf9)" opacity=".9"/>
+  <path d="M38 52h36l10 10v38H38z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M74 52v10h10"/>
+  <path d="M46 72h26M46 82h20" opacity=".5"/>
+  <g transform="rotate(-8 112 40)">
+    <path d="M96 20h24l8 8v32H96z" style="fill: var(--illus-paper, #fdfcf9)" stroke-dasharray="3 3"/>
+    <path d="M112 34v12M106 40h12" style="stroke: var(--illus-accent, #c0603c)"/>
+  </g>
+  <path d="M100 70c-4 6-10 10-16 12" stroke-dasharray="1 4" opacity=".6"/>
+</svg>

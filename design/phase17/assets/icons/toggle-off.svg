@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="14" viewBox="0 0 24 14">
+  <!-- The small switch, off state: a recessed track and a raised knob. -->
+  <rect x=".5" y=".5" width="23" height="13" rx="6.5" style="fill: var(--toggle-off, #e6e1d6); stroke: var(--toggle-edge, rgb(70 55 35 / .16))"/>
+  <circle cx="7" cy="7" r="5" fill="#fff" style="stroke: var(--toggle-edge, rgb(70 55 35 / .16))"/>
+</svg>

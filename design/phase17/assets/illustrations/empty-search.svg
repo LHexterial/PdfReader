@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120" viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <title>No results</title>
+  <ellipse cx="80" cy="106" rx="46" ry="5" style="fill: var(--illus-shadow, rgb(70 55 35 / .08))" stroke="none"/>
+  <path d="M38 24h56a4 4 0 0 1 4 4v72a4 4 0 0 1-4 4H38a4 4 0 0 1-4-4V28a4 4 0 0 1 4-4z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M44 40h40M44 50h44M44 60h30M44 70h42M44 80h36M44 90h24" opacity=".5"/>
+  <circle cx="104" cy="62" r="18" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <circle cx="104" cy="62" r="18"/>
+  <path d="M117 75l15 15" stroke-width="4"/>
+  <path d="M97 62h14" stroke-dasharray="2 3" style="stroke: var(--illus-accent, #c0603c)"/>
+</svg>
