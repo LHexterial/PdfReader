@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="240" viewBox="0 0 640 240" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>A library shelf: books of every height, one in clay, one leaning, a bookend and a stack with a note</title>
+<ellipse cx="320" cy="226" rx="270" ry="8" style="fill: var(--illus-shadow, rgb(70 55 35 / .08))" stroke="none"/>
+  <path d="M40 196H600M48 204H592" />
+  <path d="M60 204v14M580 204v14" opacity=".6"/>
+  <path d="M62 196V126h6V196z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M62 196h34" stroke-width="3"/>
+  <path d="M70 196V78h22V196z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M70 88h22M70 182h22" stroke-width="1.25" opacity=".55"/>
+  <path d="M75 102h12v14h-12z" stroke-width="1.25" opacity=".6"/>
+  <path d="M94 196V92h16V196z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M94 102h16M94 182h16" stroke-width="1.25" opacity=".55"/>
+  <path d="M112 196V64h26V196z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M112 74h26M112 182h26" stroke-width="1.25" opacity=".55"/>
+  <path d="M117 88h16v14h-16z" stroke-width="1.25" opacity=".6"/>
+  <path d="M140 196V100h18V196z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M140 110h18M140 182h18" stroke-width="1.25" opacity=".55"/>
+  <path d="M160 196V72h30V196z" style="fill: var(--illus-accent, #c0603c); stroke: var(--illus-accent, #c0603c)"/>
+  <path d="M160 82h30M160 182h30" stroke-width="1.25" style="stroke: var(--illus-paper, #fdfcf9)"/>
+  <path d="M192 196V86h14V196z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M192 96h14M192 182h14" stroke-width="1.25" opacity=".55"/>
+  <path d="M208 196V56h20V196z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M208 66h20M208 182h20" stroke-width="1.25" opacity=".55"/>
+  <path d="M213 80h10v14h-10z" stroke-width="1.25" opacity=".6"/>
+  <path d="M230 196V96h24V196z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M230 106h24M230 182h24" stroke-width="1.25" opacity=".55"/>
+  <path d="M235 120h14v14h-14z" stroke-width="1.25" opacity=".6"/>
+  <path d="M256 196V68h18V196z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M256 78h18M256 182h18" stroke-width="1.25" opacity=".55"/>
+  <path d="M276 196V80h28V196z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M276 90h28M276 182h28" stroke-width="1.25" opacity=".55"/>
+  <path d="M281 104h18v14h-18z" stroke-width="1.25" opacity=".6"/>
+  <path d="M306 196V104h16V196z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M306 114h16M306 182h16" stroke-width="1.25" opacity=".55"/>
+  <path d="M349.4 196.0 L315.2 76.8 L336.3 70.7 L370.5 189.9Z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M346.0 184.1L367.1 178.0" stroke-width="1.25" opacity=".55"/>
+  <path d="M319.3 91.1L340.5 85.0" stroke-width="1.25" opacity=".55"/>
+  <path d="M418 182h120v14h-120z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M524 182v14" stroke-width="1.25" opacity=".55"/>
+  <path d="M424 170h108v12h-108z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M518 170v12" stroke-width="1.25" opacity=".55"/>
+  <path d="M418 154h126v16h-126z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M530 154v16" stroke-width="1.25" opacity=".55"/>
+  <path d="M424 142h100v12h-100z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M510 142v12" stroke-width="1.25" opacity=".55"/>
+  <path d="M448 142l6-34h26l6 6-6 28z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M480 108l-1 7h7" stroke-width="1.5"/>
+</svg>

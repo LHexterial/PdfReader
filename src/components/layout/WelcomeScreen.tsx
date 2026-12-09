@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { ArrowRight, BookOpen, Check, DatabaseBackup, FolderOpen, Search, X } from 'lucide-react';
@@ -11,6 +11,13 @@ import { useReaderStore } from '../../store/useReaderStore';
 import { MiddleEllipsisText } from './MiddleEllipsisText';
 import { modifierLabel } from '../../utils/platformKeys';
 import { IconButton } from './controls';
+
+/* Phase 18 ornaments load with their own chunk and motif tiles; the wrappers below reserve their space. */
+const welcomeOrnaments = () => import('../ornaments/WelcomeOrnaments');
+const WelcomeEndpaper = lazy(() => welcomeOrnaments().then(({ WelcomeEndpaper }) => ({ default: WelcomeEndpaper })));
+const WelcomeRule = lazy(() => welcomeOrnaments().then(({ WelcomeRule }) => ({ default: WelcomeRule })));
+const WelcomeFirstSheet = lazy(() => welcomeOrnaments().then(({ WelcomeFirstSheet }) => ({ default: WelcomeFirstSheet })));
+export const DropZoneArt = lazy(() => import('../ornaments/DropZoneArt'));
 
 /** Hours [from, to) for each greeting (§2.5.1); night wraps past midnight. */
 export function greetingKey(hour: number): MessageKey {
@@ -100,6 +107,7 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
 
   return (
     <main className="welcome-scroll" data-entrance={entrance || undefined}>
+      <Suspense fallback={null}><WelcomeEndpaper /></Suspense>
       <div className="welcome-shell">
         <h1 className="welcome-greeting" lang={locale} style={stagger(0)}>
           <span className="welcome-mark" aria-hidden="true" />{greeting}
@@ -137,15 +145,24 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
             </button>}
             <kbd className="welcome-kbd" aria-hidden="true">{modifierLabel()} K</kbd>
           </div>
-          {dragging && <div className="welcome-drop" aria-hidden="true">{t('welcome.input.drop')}</div>}
+          {dragging && <div className="welcome-drop" aria-hidden="true">
+            <Suspense fallback={null}><DropZoneArt /></Suspense>{t('welcome.input.drop')}
+          </div>}
         </form>
 
-        <section className="recents" aria-labelledby="recents-title" style={stagger(2)}
+        <div className="welcome-rule" aria-hidden="true" style={stagger(2)}>
+          <Suspense fallback={null}><WelcomeRule play={entrance} /></Suspense>
+        </div>
+
+        <section className="recents" aria-labelledby="recents-title" style={stagger(3)}
           onPointerEnter={() => setHovering(true)} onPointerLeave={() => setHovering(false)}>
           <div className="section-heading">
             <h2 id="recents-title">{recents.length ? t('welcome.recentHeading') : t('welcome.startHere')}</h2>
             {recents.length > 0 && <span className="recent-count">{t('welcome.allRecents', { count: recents.length })}</span>}
           </div>
+          {recents.length === 0 && <div className="welcome-first-sheet" aria-hidden="true">
+            <Suspense fallback={null}><WelcomeFirstSheet play={entrance} /></Suspense>
+          </div>}
           {recents.length === 0 ? <ul className="recent-list">
             <li className="recent-row sample-row">
               <button type="button" className="recent-open" onClick={() => void openSample()}>

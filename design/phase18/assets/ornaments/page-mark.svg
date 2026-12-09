@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+  <title>Page mark: the logo's sheet as a 20px seal, for list bullets, colophons and the about box</title>
+  <path d="M5 3.5h6.5l3.5 3.5v9.5H5z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M11.5 3.5V7H15"/>
+  <path d="M7.5 9.5h3.5M7.5 12h3.5" stroke-width="1" opacity=".6"/>
+  <path d="M13 9.5v4" stroke-width="1.5" style="stroke: var(--ornament-accent, #c0603c)"/>
+</svg>

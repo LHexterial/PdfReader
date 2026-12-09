@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="320" viewBox="0 0 640 320" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>A reading desk: lamp, a stack of papers, an open sheet with a ribbon, a ruler and a pencil</title>
+  <ellipse cx="320" cy="292" rx="250" ry="10" style="fill: var(--illus-shadow, rgb(70 55 35 / .08))" stroke="none"/>
+  <path d="M60 280H580" opacity=".45"/>
+  <!-- Lamp: base, two arms, shade; its light is a dotted outline, never a fill. -->
+  <path d="M96 280h60" stroke-width="2.5"/>
+  <path d="M126 280v-8"/>
+  <path d="M126 272l-22-86 70-48"/>
+  <circle cx="104" cy="186" r="4" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <circle cx="174" cy="138" r="4" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M174 138l30 14-18 34-40-22z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M168 176l-4 8" opacity=".6"/>
+  <path d="M186 188L250 278M156 172L196 278" stroke-dasharray="1 7" opacity=".55"/>
+  <!-- Stack of papers. -->
+  <path d="M236 278h176" opacity=".5"/>
+  <path d="M244 270h164v8H244z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M248 262h158v8H248z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M242 254h160v8H242z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M262 258h60M262 274h90" opacity=".35"/>
+  <!-- Open sheet leaning on the stack, folded corner, text lines, clay ribbon (the one accent). -->
+  <path d="M300 92h104l28 28v130a4 4 0 0 1-4 4H300a4 4 0 0 1-4-4V96a4 4 0 0 1 4-4z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M404 92v24a4 4 0 0 0 4 4h24"/>
+  <path d="M318 124h50" stroke-width="3"/>
+  <path d="M318 146h92M318 160h86M318 174h94M318 188h70" opacity=".5"/>
+  <path d="M318 210h92M318 224h60" opacity=".5"/>
+  <path d="M384 84v58l9-8 9 8V84z" style="fill: var(--illus-accent, #c0603c); stroke: var(--illus-accent, #c0603c)"/>
+  <!-- Ruler with ticks. -->
+  <path d="M452 266l112-14 2 16-112 14z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M468 264l1 6M482 262l1 9M496 260l1 6M510 259l1 9M524 257l1 6M538 255l1 9M552 254l1 6" stroke-width="1.5" opacity=".6"/>
+  <!-- Pencil. -->
+  <path d="M460 236l84-36 6 12-84 36z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M460 236l-12 18 18-6" />
+  <path d="M532 205l6 12" opacity=".6"/>
+  <!-- Margin note: a small dotted path from the sheet to the pencil. -->
+  <path d="M436 170c18 4 30 16 34 36" stroke-dasharray="1 6" opacity=".55"/>
+</svg>

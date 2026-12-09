@@ -674,6 +674,8 @@ export const enMessages = {
   'pwa.reload': 'Reload',
 
   'viewer.pages': 'PDF pages',
+  'viewer.endOfDocument': 'End of document · {count} pages',
+  'viewer.endOfDocumentOne': 'End of document · 1 page',
   'viewer.pageAria': 'Page {page}',
   'viewer.prerendering': 'Preparing pages {done} / {total}…',
   'viewer.skipPrerender': 'Skip',
@@ -860,8 +862,8 @@ export const enMessages = {
   'cmd.readingLamp': 'Reading lamp',
   'cmd.readingRuler': 'Reading ruler',
   'cmd.theme': 'Theme: {theme}',
-  'whatsNew.title': 'A quieter new look',
-  'whatsNew.body': 'More actions now live in the “⋯” menu and the command palette ({shortcut}).',
+  'whatsNew.title': 'Small things, drawn with care',
+  'whatsNew.body': 'Buttons are easier to hit, a few book ornaments mark the start and the end, and drawings draw themselves once. Press {shortcut} for every action.',
   'whatsNew.dismiss': 'Got it',
   'shortcuts.commandPalette': 'Open the command palette',
 } as const;

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120" viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <title>Drop a PDF: a sheet lowered into the frame</title>
+  <ellipse cx="80" cy="106" rx="46" ry="5" style="fill: var(--illus-shadow, rgb(70 55 35 / .08))" stroke="none"/>
+  <path d="M40 34H48V26M120 34H112V26M40 96H48V104M120 96H112V104"/>
+  <path d="M62 20h28l8 8v40H62z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M90 20v8h8"/>
+  <path d="M68 38h18M68 46h22M68 54h14" opacity=".5"/>
+  <path d="M80 76v14M74 84l6 6 6-6" style="stroke: var(--illus-accent, #c0603c)"/>
+</svg>

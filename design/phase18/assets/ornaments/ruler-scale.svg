@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="12" viewBox="0 0 160 12" fill="none" stroke="currentColor" stroke-width=".75" stroke-linecap="round">
+  <title>Ruler scale: a measuring edge with one clay mark at the current position, for progress, zoom and the reading ruler</title>
+  <path d="M4.00 1V8 M8.75 1V3.5 M13.50 1V3.5 M18.25 1V3.5 M23.00 1V5.5 M27.75 1V3.5 M32.50 1V3.5 M37.25 1V3.5 M42.00 1V8 M46.75 1V3.5 M51.50 1V3.5 M56.25 1V3.5 M61.00 1V5.5 M65.75 1V3.5 M70.50 1V3.5 M75.25 1V3.5 M80.00 1V8 M84.75 1V3.5 M89.50 1V3.5 M94.25 1V3.5 M99.00 1V5.5 M103.75 1V3.5 M108.50 1V3.5 M113.25 1V3.5 M118.00 1V8 M122.75 1V3.5 M127.50 1V3.5 M132.25 1V3.5 M137.00 1V5.5 M141.75 1V3.5 M146.50 1V3.5 M151.25 1V3.5 M156.00 1V8" opacity=".7"/>
+  <path d="M90.25 1V11" stroke-width="1.5" style="stroke: var(--ornament-accent, #c0603c)"/>
+</svg>

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="6" viewBox="0 0 160 6" preserveAspectRatio="none" fill="none" stroke="currentColor">
+  <title>Oxford rule: a thick line over a hairline, for titled sections</title>
+  <path d="M0 1.25H160" stroke-width="1.5"/>
+  <path d="M0 4.75H160" stroke-width=".5"/>
+</svg>

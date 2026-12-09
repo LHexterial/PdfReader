@@ -22,7 +22,7 @@
   border-bottom: var(--rule);
 }
 .outline-toolbar .search-field, .outline-toolbar input { flex: 1; min-width: 0; }
-.outline-toolbar .search-field { min-height: 30px; }
+.outline-toolbar .search-field { min-height: var(--control-min); }
 .outline-toolbar .search-field > svg { flex-shrink: 0; }
 .outline-panel .outline-row { scroll-margin-top: 47px; }
 .outline-hint {
@@ -62,7 +62,7 @@
   forced-color-adjust: none;
   pointer-events: none;
 }
-.outline-row .icon-button { width: 21px; height: 24px; }
+.outline-row .icon-button { width: 28px; height: 28px; }
 .outline-leaf { width: 14px; height: 14px; margin-left: 4px; color: var(--frame-ink-soft); }
 .outline-row[data-current="true"] .outline-leaf { color: var(--accent); }
 .outline-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -99,7 +99,7 @@
 
 .bookmarks-panel { display: flex; flex-direction: column; min-height: 100%; }
 .bookmarks-toolbar { padding: 10px 10px 4px; }
-.bookmarks-add-btn { width: 100%; justify-content: center; gap: 6px; min-height: 30px; font-size: var(--text-sm); }
+.bookmarks-add-btn { width: 100%; justify-content: center; gap: 6px; min-height: var(--control-min); font-size: var(--text-sm); }
 .bookmark-row .icon-button { opacity: 0.72; }
 .bookmark-row:hover .icon-button, .bookmark-row:focus-within .icon-button { opacity: 1; }
 .bookmark-edit-form { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }

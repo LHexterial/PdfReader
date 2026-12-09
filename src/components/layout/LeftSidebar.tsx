@@ -19,6 +19,7 @@ import { getActiveReader } from '../../utils/readerDom';
 import { EmptyBookmarksIllustration, EmptyOutlineIllustration, EmptySearchIllustration, EmptyState } from '../icons/EmptyIllustrations';
 import { Thumbnails } from '../viewer/Thumbnails';
 import { IconButton, SegmentedTabs } from './controls';
+import '../ornaments/ornaments.css';
 import './LeftSidebar.css';
 
 export const LeftSidebar = memo(function LeftSidebar({ opened, hidden, resizeHandle }: {
@@ -334,7 +335,8 @@ function OutlineTree({ items, currentId, ancestors, goToPage, collapsed, toggle,
             ? <span className="outline-label muted" title={item.title}>{item.title}</span>
             : <button type="button" className="outline-link" aria-current={emphasized ? 'page' : undefined}
                 title={item.title} onClick={() => goToPage(item.pageNumber!, item.top)}>
-                <span className="outline-label">{item.title}</span><span className="outline-page">{item.pageNumber}</span>
+                <span className="outline-label">{item.title}</span>
+                <span className="outline-leader" aria-hidden="true" /><span className="outline-page">{item.pageNumber}</span>
               </button>}
           {editable && editingId !== item.id && <>
             <IconButton label={t('nav.inferredRename', { title: item.title })} onClick={() => {

@@ -506,6 +506,8 @@ describe('Batch 2 reading desk', () => {
     await seedRecents([{ name: 'Alpha.pdf' }, { name: 'Beta.pdf' }, { name: 'Gamma.pdf' }, { name: 'Delta.pdf' }]);
     render(<ReaderProvider><WelcomeScreen openPicker={vi.fn()} dragging={false} /></ReaderProvider>);
     const search = await screen.findByRole('searchbox', { name: 'Search recent documents' });
+    // The search box renders before the recents arrive from IndexedDB; filter only once they are listed.
+    await screen.findByRole('button', { name: 'Resume Beta.pdf, page 3' });
     fireEvent.change(search, { target: { value: '  ALPHA  ' } });
     expect(screen.getByRole('button', { name: 'Resume Alpha.pdf, page 3' })).toBeVisible();
     expect(screen.queryByRole('button', { name: /Resume Beta/ })).not.toBeInTheDocument();

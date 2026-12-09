@@ -1,0 +1,43 @@
+/*
+ * Phase 18 · hit targets (proposal). Fold into src/styles/tokens.css (the two sizes) and app.css (the .hit
+ * utility and the per-control rules). See hit-targets/audit.md for the findings and priorities.
+ */
+:root {
+  --hit-min: 32px;          /* every control, fine pointer */
+  --hit-min-coarse: 44px;   /* every control, touch */
+  --control-min: 32px;      /* visual height of text buttons, segments and fields in panels and dialogs */
+  --close-min: 24px;        /* visual size of close and remove buttons */
+}
+@media (pointer: coarse) { :root { --hit-min: var(--hit-min-coarse); } }
+
+/*
+ * Extends the clickable area to --hit-min without changing the look. Each inset is negative only when the
+ * element is smaller than the target, and percentages in inset resolve against the element itself
+ * (top and bottom against its height, left and right against its width), so one rule centres the area.
+ */
+.hit { position: relative; }
+.hit::before {
+  content: "";
+  position: absolute;
+  inset: min(0px, calc(50% - var(--hit-min) / 2));
+}
+
+/* The proposals in the audit, as they would read in app CSS. */
+.document-tab-close { width: var(--close-min); height: var(--close-min); }
+.document-tab-close svg { width: var(--icon-sm); height: var(--icon-sm); }
+.document-tab[data-active="false"]:not(:hover, :focus-within) .document-tab-close { pointer-events: none; }
+.document-tabs-actions .icon-button,
+.selection-note-tools .icon-button,
+.selection-popover .translation-action-group .icon-button,
+.outline-row .icon-button,
+.note-colors .icon-button,
+.study-card-head .icon-button { width: 28px; height: 28px; }
+.settings-dialog .segments button,
+.tool-mode-banner .button,
+.translation-history-head .button,
+.toast-undo,
+.settings-dialog .button { min-height: var(--control-min); }
+.popover-panel .toolbar-colors .annotation-color-button { width: var(--hit-min); min-height: var(--hit-min); }
+.popover-panel .toolbar-colors .annotation-color-dot { width: var(--icon-md); height: var(--icon-md); }
+input[type="checkbox"], input[type="radio"] { width: var(--icon-md); height: var(--icon-md); }
+label:has(> input[type="checkbox"], > input[type="radio"]) { min-height: var(--control-min); display: flex; align-items: center; }

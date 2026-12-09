@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+  <title>Corner flourish: top-left; a frame line that curls into a scroll. Mirror for the other corners</title>
+  <path d="M3 45V20C3 10.6 10.6 3 20 3H45" stroke-width="1"/>
+  <path d="M9 45V24C9 15.7 15.7 9 24 9H45" stroke-width=".5" opacity=".7"/>
+  <path d="M9 24C9 18.5 13 15.5 16.5 16.5 19.5 17.4 19.5 21.5 16.8 21.8 15 22 14.3 20.3 15.4 19.4" stroke-width="1"/>
+  <path d="M24 9C18.5 9 15.5 13 16.5 16.5" stroke-width="1"/>
+  <circle cx="26" cy="26" r="1.5" style="fill: var(--ornament-accent, #c0603c)" stroke="none"/>
+</svg>

@@ -366,6 +366,14 @@ it('emits the illustration geometry and styles only in lazy chunks, within the e
     const shellCode = await Promise.all(coreAssets.filter((name) => /\.(js|css)$/.test(name))
       .map((name) => readFile(join(outDir, name), 'utf8')));
     expect(shellCode.join('\n')).not.toMatch(/--illus-(paper|accent|shadow)|data-illustration/);
+    // Phase 18: the motif tiles and the drawn-motion vocabulary ship in a lazy chunk, never in the shell.
+    expect(shellCode.join('\n')).not.toMatch(/--motif-endpaper-lattice|@keyframes m-draw/);
+    const cssAssets = assets.filter((name) => name.endsWith('.css'));
+    const ornamentCss = (await Promise.all(cssAssets.map(async (name) => [name, await readFile(join(outDir, 'assets', name), 'utf8')] as const)))
+      .filter(([, text]) => text.includes('--motif-endpaper-lattice'));
+    expect(ornamentCss).toHaveLength(1);
+    expect(ornamentCss[0][1]).toContain('@keyframes m-draw');
+    expect(coreAssets).not.toContain(`./assets/${ornamentCss[0][0]}`);
     const [css, js] = await Promise.all(['.css', '.js'].map((ext) =>
       readFile(join(outDir, 'assets', illustrations.find((asset) => asset.endsWith(ext))!), 'utf8')));
     expect(css).toContain('.illustrated-empty');
@@ -374,8 +382,9 @@ it('emits the illustration geometry and styles only in lazy chunks, within the e
     const entryCss = coreAssets.find((name) => /^\.\/assets\/index-.*\.css$/.test(name));
     expect(entryCss).toBeDefined();
     const mainCss = await readFile(join(outDir, entryCss!));
-    // Ratchet below the plan's D10 budget (136.7 kB); raised from 132.5 kB for middle-truncated names and text-toggle cues.
-    expect(mainCss.byteLength).toBeLessThanOrEqual(133_000);
+    // Ratchet below the plan's D10 budget (136.7 kB). Raised from 133 kB in Phase 18 for the hit-target tokens and rule
+    // (§4.4), the motif inks per theme and the ornament base styles; motion vocabulary and tiles stay in a lazy chunk.
+    expect(mainCss.byteLength).toBeLessThanOrEqual(135_200);
   } finally {
     await rm(outDir, { recursive: true, force: true });
   }

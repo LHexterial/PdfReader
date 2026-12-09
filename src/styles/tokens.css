@@ -85,6 +85,12 @@
   --icon-md: 16px;
   --icon-lg: 20px;
 
+  /* Phase 18 · hit targets (style guide §4.4). Visual size may be smaller; .hit extends the pointer area. */
+  --hit-min: 32px;
+  --hit-min-coarse: 44px;
+  --control-min: 32px;
+  --close-min: 24px;
+
   --paper-white: #fff;
   --paper-sepia: #f9f2df;
   --paper-night: #1a1a1a;
@@ -107,6 +113,9 @@
 
 @media (min-resolution: 2dppx) {
   :root { --hairline: .5px; }
+}
+@media (pointer: coarse) {
+  :root { --hit-min: var(--hit-min-coarse); }
 }
 
 @media (max-width: 640px) {
@@ -251,6 +260,12 @@
 
   /* Scroll shadow under a sticky header once content passes beneath it. */
   --scroll-shade: linear-gradient(rgb(60 42 20 / .10), rgb(60 42 20 / 0));
+
+  /* Phase 18 · motifs and ornaments (style guide §9.7). Motif tiles are alpha masks painted with these inks. */
+  --motif-ink: rgb(70 55 35 / .07);
+  --motif-ink-strong: rgb(70 55 35 / .14);
+  --ornament-ink: var(--quiet);
+  --ornament-accent: var(--accent);
 }
 
 /* ── 3. Semantic tokens · sepia (eye-care paper, re-tuned to sit with ivory) ────────────────────────────── */
@@ -316,6 +331,8 @@
   --keycap: linear-gradient(180deg, #fbf6ea, #ede4d1);
   --keycap-edge: inset 0 0 0 var(--hairline) rgb(90 60 25 / .2), 0 1px 0 rgb(90 60 25 / .22);
   --scroll-shade: linear-gradient(rgb(80 50 20 / .12), rgb(80 50 20 / 0));
+  --motif-ink: rgb(90 60 25 / .08);
+  --motif-ink-strong: rgb(90 60 25 / .16);
 }
 
 /* ── 4. Semantic tokens · dark (warm charcoal) ──────────────────────────────────────────────────────────── */
@@ -395,6 +412,8 @@
   --keycap: linear-gradient(180deg, #3a3835, #302e2b);
   --keycap-edge: inset 0 0 0 var(--hairline) rgb(255 245 230 / .10), 0 1px 0 rgb(0 0 0 / .6);
   --scroll-shade: linear-gradient(rgb(0 0 0 / .35), rgb(0 0 0 / 0));
+  --motif-ink: rgb(255 245 230 / .045);
+  --motif-ink-strong: rgb(255 245 230 / .10);
 }
 
 /* Resolve shadows that depend on a local surface, annotation color, or lamp dimmer. */
@@ -463,6 +482,10 @@
     --tab-foot-display: none;
     --pressed-shadow: var(--well-shadow);
   }
+}
+/* Motifs are ornament, never information: they leave with grain in high contrast and forced colours. */
+@media (prefers-contrast: more), (forced-colors: active) {
+  .app-shell, .app-shell[data-theme] { --motif-ink: transparent; --motif-ink-strong: var(--line); }
 }
 
 /* Less transparency: frosted bars become solid. */

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="32" viewBox="0 0 240 32" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+  <title>Vine tailpiece: tendrils curling out from a seed, the closing ornament of a document or a long answer</title>
+  <defs>
+    <linearGradient id="vt-l" gradientUnits="userSpaceOnUse" x1="16" x2="100" y1="0" y2="0"><stop offset="0" stop-color="currentColor" stop-opacity="0"/><stop offset="1" stop-color="currentColor"/></linearGradient>
+    <linearGradient id="vt-r" gradientUnits="userSpaceOnUse" x1="140" x2="224" y1="0" y2="0"><stop offset="0" stop-color="currentColor"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient>
+  </defs>
+  <g stroke="url(#vt-l)">
+    <path d="M112 16C100 16 92 10 82 10S64 22 52 22 32 16 16 16"/>
+  </g>
+  <g stroke="url(#vt-r)">
+    <path d="M128 16C140 16 148 10 158 10S176 22 188 22 208 16 224 16"/>
+  </g>
+  <path d="M82 10C78 4.5 72 4.5 72 9 72 12 76 12 75.5 9.5"/>
+  <path d="M158 10C162 4.5 168 4.5 168 9 168 12 164 12 164.5 9.5"/>
+  <path d="M96 14C93 8.5 87.5 6.5 83 7.5 85.5 12 90.5 14.5 96 14Z" fill="currentColor" stroke="none" opacity=".85"/>
+  <path d="M144 14C147 8.5 152.5 6.5 157 7.5 154.5 12 149.5 14.5 144 14Z" fill="currentColor" stroke="none" opacity=".85"/>
+  <path d="M64 19C61 24 56 26.5 51 26 53.5 21.5 58.5 19 64 19Z" fill="currentColor" stroke="none" opacity=".6"/>
+  <path d="M176 19C179 24 184 26.5 189 26 186.5 21.5 181.5 19 176 19Z" fill="currentColor" stroke="none" opacity=".6"/>
+  <path d="M120 11L125 16L120 21L115 16Z" style="stroke: var(--ornament-accent, #c0603c)"/>
+  <circle cx="120" cy="16" r="1.25" style="fill: var(--ornament-accent, #c0603c)" stroke="none"/>
+</svg>

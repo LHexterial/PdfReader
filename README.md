@@ -2,6 +2,12 @@
 
 LexiPDF is a browser-based PDF reading desk for close reading and vocabulary study, with full **English and Simplified Chinese (简体中文)** UI support and offline PWA installation. Open a local PDF, drop one onto the desk, or try the built-in four-page sample.
 
+## New in v0.9 — small things, drawn with care
+
+- **Easier to hit.** Every control now has a click target of at least 32 × 32 px with a mouse (44 × 44 px on touch). Where a small look suits the space, such as the page pill or a tab's close button, the target is enlarged invisibly. Settings segments, checkboxes, sync buttons and toast actions are now 32 px tall. An inactive tab's close button can't be clicked until you hover or focus the tab.
+- **Ornament from the book trade.** A faint endpaper pattern sits behind the welcome greeting, and a lozenge rule separates Recent reading. Outline entries have contents-page dot leaders. A leaf colophon marks the end of each document. The session summary has bookplate corners, chapter cards carry a small medallion, and Settings has laid paper and an Oxford rule under each heading. Dragging a file shows printer's crop marks closing in. Patterns are below the threshold you'd notice at a glance and turn off in high-contrast modes.
+- **Drawings that draw themselves once.** The first-visit sheet, the section rule, the colophon, the medallion and the toast check draw themselves once, for a reason. Only loading (lines being written) and syncing (a seed passing between two sheets) loop, and only while the work runs. With motion reduced, every drawing appears complete. Effects are silent, need no extra PDF canvas redraws, and their styles load with the parts of the app that use them.
+
 ## New in v0.8 — a layered desk
 
 - **A desk with depth.** A paper-grain frame (L0) surrounds the softly lit reading desk and inspector card (L1). Paper sheets (L2) cast small contact shadows, menus and the toolbar float in frosted glass (L3), and dialogs sit above them (L4). Fields and pressed controls sit in recessed wells (L−1). Glass becomes solid with reduced transparency or a low rendering budget. A 260-pair WCAG contrast matrix covers Light, Sepia and Dark, including high-contrast variants.

@@ -1,6 +1,6 @@
 # LexiPDF UI style guide and visual design specification
 
-**Version:** 1.1 · 2026-12-09 · matches app v0.8 (Phase 17 "layered desk")
+**Version:** 1.2 · 2026-12-09 · matches app v0.9 (Phase 18 "ornament, drawn motion and hit targets")
 **For:** designers, illustrators, front-end contributors and AI agents creating LexiPDF interfaces or visual assets.
 **Language:** English. All interface copy is bilingual (English and Simplified Chinese); §13 has the rules.
 **Shareable copy:** the "LexiPDF Design System" artifact (https://claude.ai/artifact/FPHvZCQMjBct8WLXHXb52T) holds this guide plus the tokens, fonts, logo, icons and illustrations in browsable form. It is private until you share it; keep it in step when this file changes.
@@ -286,6 +286,17 @@ Rules: padding inside controls is 4–12; between related items 4–8; between g
 ### 4.4 Density and alignment
 
 - Icon buttons are 32 × 32 in the top bar (20px glyph), 34 × 34 in the desktop annotation pill and 29 × 29 by default (16px glyph). Text buttons are at least 39px tall, outline rows are 36px, and menu rows are 32px.
+- **Hit targets (Phase 18).** Every control's hit area is at least **32 × 32 to a fine pointer** (`--hit-min`) and **44 × 44 to touch** (`--hit-min-coarse`); this clears WCAG 2.2 SC 2.5.8 with room to spare.
+
+  | | Fine pointer | Touch |
+  | --- | --- | --- |
+  | Icon buttons, visual | 28 minimum; 32 in bars | unchanged |
+  | Close and remove buttons, visual | `--close-min` 24 (glyph 14), never 18 | 32 |
+  | Text buttons, segments and fields in panels and dialogs | `--control-min` 32 tall; 39 for primary | 44 |
+  | Checkboxes and radios | 16 visual; the whole label is the target, ≥ 32 tall | 44 |
+  | Gap between neighbouring hit areas | may touch, never overlap | 8 |
+
+  Visual size and hit size are separate. Where density needs a smaller look (the page pill, a tab's close button), keep the look and extend the target invisibly with `.hit` (an absolutely positioned `::before`; `::after` belongs to the clay "on" bar). Where a control is simply cramped, make it bigger. A control that is invisible until hover takes no clicks while invisible (`pointer-events: none`) when a slip would be costly, such as an inactive tab's close. `design/phase18/tools/hit-audit.js` lists anything still under the target.
 - Align text baselines and icon centers on the same row. Icons sit optically centered, not mathematically.
 - Concentric radii: **inner radius = outer radius − padding** (a 12px menu with 6px padding has 8px rows; a 16px inspector with 8px padding has 8px rows).
 
@@ -487,6 +498,28 @@ For raster artwork (store banners, docs headers). Adapt the subject only:
 
 Always vectorize or redraw generated art to the §9.1 rules before it goes into the product UI. Raster AI art is acceptable only for marketing surfaces, and must be reviewed.
 
+### 9.7 Motifs and ornaments (Phase 18)
+
+LexiPDF borrows its ornament from the **book and print trade**: endpapers, laid paper, contents-page dot leaders, section rules, a leaf colophon, bookplate corners, printer's crop marks, a chapter medallion, a key border. Each goes on a surface that already exists and marks a moment that already happens (a first visit, a section, the end of a document, a file arriving). **An ornament never adds a panel or a control.**
+
+- **Motifs** are pattern tiles drawn as **alpha masks** (black on transparent), so one tile serves every theme. Paint a layer with `--motif-ink` (fields, about 7%) or `--motif-ink-strong` (lines, about 14%) and cut the tile out with `mask-image`. Never on the PDF, never behind body text, never animated, invisible in a 50% screenshot, and **at most one motif per view**.
+- **Ornaments** are inline SVG on the icon spec (1–1.5 line, round caps, `currentColor` = `--ornament-ink`) with at most one clay touch (`--ornament-accent`). They mark structure (a section, an end, an occasion) and never fill space. Never stars, asterisks or sparkles (§7.2).
+- **Where they live.** Kit: `design/phase18/`. App: `src/components/ornaments/`, exported by `design/phase18/tools/export-to-app.mjs`, which drops each SVG's `<style>`, `<title>`, fixed size and hex fallbacks. Inline art takes colour only from its container (`--ornament-paper`, `--ornament-accent`, `--ornament-shadow`). The `Ornament` component scopes gradient ids per instance, so copies never collide.
+- **Weight.** Tiles and the drawn-motion vocabulary ship in the lazy ornament chunk (`ornaments.css`), never in the entry CSS. Surfaces in the shell reserve their ornament's space, so the art arriving never shifts the layout.
+- **Contrast.** Under `prefers-contrast: more` and `forced-colors`, motif inks become transparent (`--motif-ink`) or `--line` (`--motif-ink-strong`), and masked layers are removed in forced colours.
+
+| Surface | Ornament |
+| --- | --- |
+| Welcome desk | Endpaper lattice behind the greeting, fading downward; a lozenge rule before Recent reading; a sheet that draws itself on the first visit |
+| File dragged over the window | Crop marks close in on a hatched field; a sheet is lowered into the frame |
+| Outline | Dot leaders before page numbers |
+| End of the document | Leaf colophon and "End of document · N pages" |
+| Session-end card | Bookplate corners, a deckle bottom edge, a vine when the goal is met |
+| Chapter card | Medallion holding the chapter number when the title has one |
+| What's new | A key border along the top |
+| Settings | Laid paper under the category list; an Oxford rule (thick over thin) under each pane title |
+| Toasts, loading, syncing, empty vocabulary | Drawn check, writing loop, travelling seed, vocabulary spot drawing |
+
 ---
 
 ## 10. Components
@@ -609,10 +642,10 @@ Interaction rules:
 
 ### 12.2 Rules
 
-1. Animate **opacity and transform** (and `clip-path`) only. Never animate layout, `box-shadow` or `backdrop-filter`.
+1. Animate **opacity and transform** (and `clip-path`) only. Never animate layout, `box-shadow` or `backdrop-filter`. **Exception (Phase 18):** `stroke-dashoffset` may animate to draw lines on small inline SVG (≤ 640 × 320), never on the PDF. Drawn art uses the shared vocabulary (`.m-draw`, `.m-rise`, `.m-fade`, `.m-grow-x/y`, `.m-drop`, `.m-settle`, `.m-pop`, `.m-light`, `.m-converge`, `.m-slide`, `.m-press`), plays **once, on a cause**, finishes within about 900ms, and every keyframe animates **from** the hidden state, so removing the animation leaves the finished art. Art seen before shows still (`Ornament still`).
 2. Enter with `--ease-enter`; exit faster with `--ease-exit` × `--exit-factor`. Typical entrance: fade plus 4–8px of travel.
 3. Every animation has a reduced-motion fallback (instant, or a plain fade). This covers the system setting *and* the app's own Motion preference.
-4. Motion must explain something (where it came from, what changed, which direction). No idle loops, except sync breathing and loading indicators.
+4. Motion must explain something (where it came from, what changed, which direction). No idle loops, except sync breathing and loading indicators: `.m-loop-write` (loading) and `.m-loop-travel` (syncing) are the only drawn loops, and run only while the work does.
 5. **No sound, ever.**
 6. Never animate anything that would make the PDF canvas re-render.
 7. Theme switching uses one view-transition wipe and disables all other transitions for that frame.
@@ -757,6 +790,8 @@ Done when:       §17.3 checklist passes; contrast check run; README updated
 - [ ] Every state shown: rest, hover, pressed, on, focus, disabled (and loading or empty where relevant)
 - [ ] "On" never looks like "hover"; state has a non-color cue
 - [ ] Motion specified with tokens, plus its reduced-motion fallback; no sound
+- [ ] Every control's hit area is at least 32 × 32 (44 on touch), extended with `.hit` where the look is smaller (§4.4)
+- [ ] Motifs and ornaments follow §9.7: on an existing surface, one motif per view, nothing behind body text or on the PDF, gone in high contrast
 
 **Words**
 - [ ] English and Chinese provided; Chinese without a final `。`; CJK–Latin spacing; terms from §13.4

@@ -191,7 +191,8 @@
 .compact-annotation-tools-panel button:disabled { opacity: .38; }
 .annotation-color-menu-panel { --popover-min-width: 0px; }
 .toolbar-colors { display: flex; align-items: center; justify-content: space-between; gap: 2px; }
-.popover-panel .toolbar-colors .annotation-color-button { justify-content: center; width: 26px; min-height: 26px; padding: 0; }
+.popover-panel .toolbar-colors .annotation-color-button { justify-content: center; width: var(--hit-min); min-height: var(--hit-min); padding: 0; }
+.popover-panel .toolbar-colors .annotation-color-dot { width: var(--icon-md); height: var(--icon-md); }
 .annotation-export-status {
   position: fixed;
   z-index: 11;
@@ -235,8 +236,8 @@
   max-width: 198px;
 }
 .selection-note-feedback { flex-basis: 100%; }
-.selection-note-tools .icon-button { width: 21px; height: 26px; }
-.selection-popover .translation-action-group .icon-button { width: 26px; height: 26px; }
+.selection-note-tools .icon-button { width: 28px; height: 28px; }
+.selection-popover .translation-action-group .icon-button { width: 28px; height: 28px; }
 .selection-note-tools .selection-colors { gap: 0; }
 .selection-note-tools .annotation-color-button { width: 22px; }
 .annotation-color-dot {
@@ -299,7 +300,7 @@
 .study-filters .search-field input { min-width: 0; }
 .study-filters .search-field > svg { flex-shrink: 0; }
 .reset-note-filters { border-color: var(--line); }
-.note-colors .icon-button { width: 25px; height: 25px; }
+.note-colors .icon-button { width: 28px; height: 28px; }
 .study-exports .button {
   gap: 5px;
   min-height: 27px;
@@ -335,7 +336,7 @@
 }
 .note-card { border-inline-start: 3px solid rgb(var(--annotation-rgb)); cursor: pointer; }
 .study-card-head { display: flex; gap: 4px; align-items: center; }
-.study-card-head .icon-button { width: 24px; height: 24px; }
+.study-card-head .icon-button { width: 28px; height: 28px; }
 .study-card-head .icon-button svg { width: 13px; height: 13px; }
 .study-card-head select {
   margin-left: auto;
@@ -424,7 +425,7 @@ button.vocab-source { color: var(--accent-ink); }
   animation: appear var(--dur-2) var(--ease-standard) both;
 }
 .native-import-banner > svg { width: 15px; height: 15px; color: var(--accent); }
-.native-import-banner .button { min-height: 26px; padding: 3px 10px; font-size: var(--text-xs); }
+.native-import-banner .button { min-height: var(--control-min); padding: 3px 10px; font-size: var(--text-xs); }
 .backup-dialog-body { display: grid; gap: 14px; }
 .backup-tabs {
   display: grid;
@@ -611,13 +612,14 @@ button.vocab-source { color: var(--accent-ink); }
   opacity: .55;
   transform-origin: left;
 }
-.document-tab-close { width: 18px; height: 18px; border-radius: var(--radius-full); }
-.document-tab-close svg { width: 11px; height: 11px; }
+.document-tab-close { width: var(--close-min); height: var(--close-min); border-radius: var(--radius-full); }
+.document-tab-close svg { width: var(--icon-sm); height: var(--icon-sm); }
 @media (hover: hover) {
-  .document-tab[data-active="false"]:not(:hover, :focus-within) .document-tab-close { opacity: 0; }
+  /* An invisible close never takes a click: a slip costs a document, so it waits for hover or focus. */
+  .document-tab[data-active="false"]:not(:hover, :focus-within) .document-tab-close { opacity: 0; pointer-events: none; }
 }
-.document-tabs-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; margin-bottom: var(--space-1); }
-.document-tabs-actions .icon-button { width: 24px; height: 24px; }
+.document-tabs-actions { display: flex; align-items: center; gap: var(--space-1); flex-shrink: 0; margin-bottom: var(--space-1); }
+.document-tabs-actions .icon-button { width: 28px; height: 28px; }
 .document-tabs-actions .icon-button svg { width: 14px; height: 14px; }
 .document-tabs-actions :is(.document-tabs-overflow, .focus-restore-btn) {
   display: inline-flex;
@@ -802,7 +804,7 @@ button.vocab-source { color: var(--accent-ink); }
   animation: appear var(--dur-2) var(--ease-standard) both;
 }
 .pwa-update-toast > svg { width: 15px; height: 15px; color: var(--accent); }
-.pwa-update-toast .button { min-height: 26px; padding: 3px 10px; font-size: var(--text-xs); }
+.pwa-update-toast .button { min-height: var(--control-min); padding: 3px 10px; font-size: var(--text-xs); }
 
 .history-toast-host {
   position: fixed;
@@ -831,12 +833,10 @@ button.vocab-source { color: var(--accent-ink); }
   place-items: center;
   width: 24px;
   height: 24px;
-  border-radius: var(--radius-full);
-  background: var(--pressed-fill);
   color: var(--pressed-ink);
 }
-.toast-status-icon svg { width: var(--icon-sm); height: var(--icon-sm); }
-.toast-undo { min-height: 28px; padding-inline: var(--space-1); }
+.toast-status-icon .ornament { width: 24px; color: inherit; }
+.toast-undo { min-height: var(--control-min); padding-inline: var(--space-2); }
 .toast-timer {
   position: absolute;
   inset: auto var(--space-3) 0;

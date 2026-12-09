@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="#000" stroke-width="1" stroke-linejoin="round">
+  <title>Endpaper lattice (mask tile, repeat both ways)</title>
+  <path d="M24 7L41 24L24 41L7 24Z"/>
+  <path d="M24 19.5L28.5 24L24 28.5L19.5 24Z" stroke-width=".75"/>
+  <path d="M0 24H7M41 24H48M24 0V7M24 41V48" stroke-width=".75"/>
+  <g fill="#000" stroke="none"><circle cx="0" cy="0" r="1.5"/><circle cx="48" cy="0" r="1.5"/><circle cx="0" cy="48" r="1.5"/><circle cx="48" cy="48" r="1.5"/></g>
+</svg>

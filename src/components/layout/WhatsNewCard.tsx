@@ -5,9 +5,11 @@ import { useI18n } from '../../i18n';
 import { modifierLabel } from '../../utils/platformKeys';
 import { IconButton } from './controls';
 import { BrandMark } from './TopBar';
+import keyBorder from '../ornaments/art/key-border.svg?raw';
+import { Ornament } from '../ornaments/Ornament';
 
 export const WHATS_NEW_KEY = 'lexipdf-whats-new';
-export const WHATS_NEW_VERSION = '0.7';
+export const WHATS_NEW_VERSION = '0.9';
 
 function seen() {
   try {
@@ -26,8 +28,9 @@ function markSeen() {
 }
 
 /**
- * "A quieter new look" (details §5.5): one dismissible card on the reading desk after the 0.7 update, for people who
- * already had documents. Never over the page, and never again once dismissed. New installs never see it.
+ * One dismissible card on the reading desk after an update (details §5.5), for people who already had documents.
+ * Never over the page, and never again once dismissed. New installs never see it. Since 0.9 (Phase 18 O9) a key
+ * border draws itself along the top edge as the card arrives.
  */
 export function WhatsNewCard() {
   const { t } = useI18n();
@@ -48,6 +51,7 @@ export function WhatsNewCard() {
     setShow(false);
   };
   return <aside className="whats-new" aria-labelledby="whats-new-title">
+    <Ornament svg={keyBorder} name="key-border" className="whats-new-border" />
     <BrandMark />
     <div>
       <h2 id="whats-new-title">{t('whatsNew.title')}</h2>

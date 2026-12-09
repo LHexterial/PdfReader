@@ -1,0 +1,11 @@
+<svg viewBox="0 0 160 12" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+  <path class="m-grow-x" style="--i: 0" d="M0 11H160"/>
+  <path class="m-draw" style="--i: 1" pathLength="1" d="M6 11V3H14V8H10V6"/>
+  <path class="m-draw" style="--i: 2" pathLength="1" d="M26 11V3H34V8H30V6"/>
+  <path class="m-draw" style="--i: 3" pathLength="1" d="M46 11V3H54V8H50V6"/>
+  <path class="m-draw" style="--i: 4" pathLength="1" d="M66 11V3H74V8H70V6"/>
+  <path class="m-draw" style="--i: 5" pathLength="1" d="M86 11V3H94V8H90V6"/>
+  <path class="m-draw" style="--i: 6" pathLength="1" d="M106 11V3H114V8H110V6"/>
+  <path class="m-draw" style="--i: 7" pathLength="1" d="M126 11V3H134V8H130V6"/>
+  <path class="m-draw" style="--i: 8" pathLength="1" d="M146 11V3H154V8H150V6"/>
+</svg>

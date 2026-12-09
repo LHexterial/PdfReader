@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 8 8" stroke="#000" stroke-width=".75" stroke-linecap="square">
+  <title>Engraved hatch (mask tile, repeat both ways)</title>
+  <path d="M-2 2L2 -2M0 8L8 0M6 10L10 6"/>
+</svg>

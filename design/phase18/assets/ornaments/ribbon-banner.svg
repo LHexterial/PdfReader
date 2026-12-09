@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="40" viewBox="0 0 160 40" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round">
+  <title>Ribbon banner: a scroll with swallow-tail ends, for a milestone such as Finished or a reading goal met</title>
+  <path d="M28 14H6L14 22L6 30H34" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M132 14H154L146 22L154 30H126" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M28 26L34 30V26M132 26L126 30V26" stroke="none" style="fill: var(--ornament-accent, #c0603c)"/>
+  <path d="M28 26L34 30M132 26L126 30"/>
+  <path d="M28 8H132V26H28Z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M34 11.5H126" stroke-width=".5" opacity=".6"/>
+  <path d="M34 22.5H126" stroke-width=".5" opacity=".6"/>
+</svg>

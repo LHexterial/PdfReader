@@ -29,9 +29,38 @@
 .settings-back { display: none; align-items: center; gap: var(--space-1); margin-inline-end: auto; padding: 4px 8px; border-radius: var(--radius-sm); color: var(--accent-ink); font-weight: 560; }
 .settings-back svg { width: 16px; height: 16px; }
 .settings-pane { max-width: 620px; }
-.settings-pane-head { margin-bottom: var(--space-2); }
+.settings-pane-head { margin-bottom: var(--space-3); }
+/* Phase 18 · O13: an Oxford rule (thick over thin) under each pane title, and laid paper under the category list. */
+.settings-pane-head::after {
+  content: "";
+  display: block;
+  height: 4px;
+  margin-top: var(--space-2);
+  border-block: 1.5px solid var(--ornament-ink);
+  border-bottom-width: var(--hairline);
+  opacity: .45;
+}
+/* The rule already separates the title; the first section needs no line of its own. */
+.settings-pane-head + :is(.translation-setting-section, section) { margin-top: 0; padding-top: 0; border-top: 0; }
+.settings-nav { position: relative; isolation: isolate; }
+.settings-nav::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--motif-ink);
+  mask-image: var(--motif-laid-paper);
+  mask-size: 96px 24px;
+  pointer-events: none;
+}
+@media (forced-colors: active) { .settings-nav::before { display: none; } }
 .settings-pane-head h2 { margin-top: 0; }
 .settings-pane-loading { min-height: 200px; }
+/* Phase 18 · hit targets in panes (style guide §4.4): segments, buttons and the close button are at least 32 tall. */
+.settings-dialog .settings-close { width: var(--hit-min); height: var(--hit-min); }
+.settings-dialog :is(.locale-segments, .paper-segments, .zoom-step-presets) button { min-height: var(--control-min); }
+.settings-dialog input:is([type="checkbox"], [type="radio"]) { width: var(--icon-md); height: var(--icon-md); }
+.settings-dialog label:has(> input:is([type="checkbox"], [type="radio"])) { min-height: var(--control-min); }
 .theme-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin-bottom: var(--space-2); }
 .theme-card { display: grid; gap: var(--space-2); padding: var(--space-2); border: var(--rule); border-radius: var(--radius-md); color: var(--ink); text-align: start; }
 .theme-card:hover { border-color: var(--strong-line); }

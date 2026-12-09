@@ -1,0 +1,13 @@
+<svg viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <ellipse cx="80" cy="106" rx="46" ry="5" style="fill: var(--ornament-shadow)" stroke="none"/>
+  <path class="m-converge" style="--i: 0; --dx: -1; --dy: -1" d="M40 34H48V26"/>
+  <path class="m-converge" style="--i: 0; --dx: 1; --dy: -1" d="M120 34H112V26"/>
+  <path class="m-converge" style="--i: 0; --dx: -1; --dy: 1" d="M40 96H48V104"/>
+  <path class="m-converge" style="--i: 0; --dx: 1; --dy: 1" d="M120 96H112V104"/>
+  <g class="m-settle" style="--i: 2">
+    <path d="M62 30h28l8 8v40H62z" style="fill: var(--ornament-paper)"/>
+    <path d="M90 30v8h8"/>
+    <path d="M68 48h18M68 56h22M68 64h14" opacity=".5"/>
+  </g>
+  <path style="--i: 5; stroke: var(--ornament-accent)" class="m-rise" d="M80 84v8M76 88l4 4 4-4"/>
+</svg>

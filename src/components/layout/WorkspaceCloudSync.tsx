@@ -5,6 +5,9 @@ import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
 import type { SyncResult, SyncSettings } from '../../types';
 import { SecretInput } from './controls';
+import loopSync from '../ornaments/art/loop-sync.svg?raw';
+import { Ornament } from '../ornaments/Ornament';
+import '../ornaments/ornaments.css';
 
 interface Feedback {
   key: MessageKey;
@@ -173,6 +176,8 @@ export function WorkspaceCloudSync({ syncing, onSync }: {
           {t(feedback.key, { status: feedback.status ?? '' })}
         </p>}
         <p className="backup-stats">
+          {/* O12 · a seed travels between two copies of the sheet, only while syncing. */}
+          {(syncing || operation === 'sync') && <Ornament svg={loopSync} name="loop-sync" className="sync-loop" />}
           {status?.lastSyncedAt ? t('sync.last', { date: new Date(status.lastSyncedAt).toLocaleString(locale) }) : t('sync.never')}
           {stats && <><br />{t('backup.statsSummary', {
             docs: stats.documents, notes: stats.annotations, vocab: stats.vocab, bookmarks: stats.bookmarks,

@@ -1,9 +1,11 @@
 import { useLayoutEffect, useRef } from 'react';
-import { Check, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { useHistoryStore, useOptionalHistoryActions } from '../../store/useHistoryStore';
 import { usePresence } from '../../utils/presence';
 import { IconButton } from './controls';
+import drawnCheck from '../ornaments/art/check.svg?raw';
+import { Ornament } from '../ornaments/Ornament';
 
 export function ToastHost() {
   const history = useOptionalHistoryActions();
@@ -34,7 +36,8 @@ export function ToastHost() {
     onFocus={history?.pauseToast} onBlur={(event) => {
       if (!hovered.current && !event.currentTarget.contains(event.relatedTarget)) history?.resumeToast();
     }}>
-    {toast && <span className="toast-status-icon" aria-hidden="true"><Check /></span>}
+    {/* O10 · the check draws itself once per toast. */}
+    {toast && <span className="toast-status-icon" aria-hidden="true"><Ornament key={toast.id} svg={drawnCheck} name="check" /></span>}
     <div className="history-toast-status" role="status">
       {toast && <span key={toast.id}>{t(toast.key, {
         ...toast.params,

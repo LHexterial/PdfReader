@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-linejoin="round">
+  <title>Chapter medallion: a lozenge around a ring, to hold a chapter number on chapter cards and the outline</title>
+  <path d="M20 1.5L38.5 20L20 38.5L1.5 20Z" stroke-width=".75" opacity=".7"/>
+  <circle cx="20" cy="20" r="12" stroke-width="1" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <circle cx="20" cy="20" r="9.5" stroke-width=".5" style="stroke: var(--ornament-accent, #c0603c)"/>
+  <g fill="currentColor" stroke="none"><circle cx="20" cy="4.5" r=".9"/><circle cx="35.5" cy="20" r=".9"/><circle cx="20" cy="35.5" r=".9"/><circle cx="4.5" cy="20" r=".9"/></g>
+</svg>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120" viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <title>Focus mode: one sheet framed, everything around it set back</title>
+<ellipse cx="80" cy="106" rx="50" ry="5" style="fill: var(--illus-shadow, rgb(70 55 35 / .08))" stroke="none"/>
+
+  <path d="M20 30h14M20 44h10M126 30h14M130 44h10M20 80h12M128 80h12" stroke-dasharray="1 4" opacity=".4"/>
+  <path d="M56 18h36l12 12v70H56z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M92 18v12h12"/>
+  <path d="M64 42h28M64 52h34M64 62h30M64 72h34M64 82h20" opacity=".55"/>
+  <path d="M48 22v-8h8M112 22v-8h-8M48 96v8h8M112 96v8h-8" style="stroke: var(--illus-accent, #c0603c)"/>
+</svg>

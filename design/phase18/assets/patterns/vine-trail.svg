@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="16" viewBox="0 0 64 16" fill="none" stroke="#000" stroke-width=".9" stroke-linecap="round">
+  <title>Vine trail (mask strip, repeat-x): a running vine with alternate leaves, for headpieces and the reading-goal band</title>
+  <path d="M0 8C10 3 22 3 32 8S54 13 64 8"/>
+  <path d="M13 4.4C13.6 1.9 16 .8 19.5 .9 18.8 3.2 16.4 4.6 13 4.4Z" fill="#000" stroke="none"/>
+  <path d="M45 11.6C45.6 14.1 48 15.2 51.5 15.1 50.8 12.8 48.4 11.4 45 11.6Z" fill="#000" stroke="none"/>
+  <path d="M26 5.6C27 3.6 29.4 3.4 29.4 5 29.4 6 28.2 6 28.2 5.2" stroke-width=".6"/>
+  <path d="M58 10.4C59 12.4 61.4 12.6 61.4 11 61.4 10 60.2 10 60.2 10.8" stroke-width=".6"/>
+</svg>

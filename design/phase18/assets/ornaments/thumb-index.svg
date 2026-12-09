@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="120" viewBox="0 0 20 120" fill="none" stroke="currentColor" stroke-width="1">
+  <title>Thumb index: the half-moon cuts in a dictionary's fore-edge, for jumping through the vocabulary A to Z</title>
+  <path d="M19.5 0V120" opacity=".5"/>
+  <path d="M19.5 8A8 8 0 0 0 19.5 24" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M19.5 36A8 8 0 0 0 19.5 52" style="fill: var(--illus-paper, #fdfcf9); stroke: var(--ornament-accent, #c0603c)"/>
+  <path d="M19.5 64A8 8 0 0 0 19.5 80" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M19.5 92A8 8 0 0 0 19.5 108" style="fill: var(--illus-paper, #fdfcf9)" opacity=".6"/>
+</svg>

@@ -1,6 +1,5 @@
 import '../../styles/navigation.css';
 import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { LoaderCircle } from 'lucide-react';
 import { DURATION, EASING } from '../../utils/motionTokens';
 import { openOverlay } from '../../utils/presence';
 import { groupMatches } from '../../core/pdf/search';
@@ -26,6 +25,9 @@ import { prefersReducedMotion } from '../../utils/motion';
 import { intersectionArea, mostVisiblePage, READING_LINE_RATIO, viewportBounds } from './geometry';
 import type { Bounds } from './geometry';
 import { ChapterCard } from './ChapterCard';
+import { EndColophon } from './EndColophon';
+import loopWriting from '../ornaments/art/loop-writing.svg?raw';
+import { Ornament } from '../ornaments/Ornament';
 import { JourneyRail } from './JourneyRail';
 import type { Journey } from './JourneyRail';
 import { MarginMap } from './MarginMap';
@@ -1482,10 +1484,12 @@ export const PdfViewer = memo(function PdfViewer({
           doc={opened.pdfDoc} docInstance={opened.instance} pages={opened.pages} rotation={rotation} mode={lampMode}
           dim={lampDim} layoutKey={ambienceLayoutKey} />}
       </div>
+      {hasViewport && !pending && !blocking && !columnView.view && <EndColophon pages={pageCount} near={visiblePages.has(pageCount)} root={root} />}
       {blocking && (
         <div className="viewer-warmup-overlay" role="status">
           <div className="viewer-warmup-panel">
-            <LoaderCircle className="spinner" aria-hidden="true" />
+            {/* O11 · lines being written, the one loop besides syncing, and only while pages are prepared. */}
+            <Ornament svg={loopWriting} name="loop-writing" className="warmup-art" />
             <span>{t('viewer.prerendering', { done, total })}</span>
             <progress aria-label={t('viewer.prerendering', { done, total })} value={done} max={total} />
             <button type="button" className="button secondary" onClick={() => {

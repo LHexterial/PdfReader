@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="14" viewBox="0 0 120 14" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round">
+  <title>Index tabs: the tabbed edge of a reference book, for panel headers and section starts</title>
+  <path d="M0 13.5H120" opacity=".5"/>
+  <path d="M8 13.5V5.5a3 3 0 0 1 3-3h18a3 3 0 0 1 3 3v8" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M36 13.5V5.5a3 3 0 0 1 3-3h18a3 3 0 0 1 3 3v8" style="fill: var(--illus-paper, #fdfcf9); stroke: var(--ornament-accent, #c0603c)"/>
+  <path d="M64 13.5V5.5a3 3 0 0 1 3-3h18a3 3 0 0 1 3 3v8" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M92 13.5V5.5a3 3 0 0 1 3-3h18a3 3 0 0 1 3 3v8" style="fill: var(--illus-paper, #fdfcf9)" opacity=".6"/>
+</svg>

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="320" viewBox="0 0 640 320" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Night reading: a window with a crescent moon, a lamp lighting an open book, a cup of tea</title>
+  <ellipse cx="330" cy="294" rx="250" ry="9" style="fill: var(--illus-shadow, rgb(70 55 35 / .08))" stroke="none"/>
+  <path d="M60 282H600" opacity=".45"/>
+  <path d="M84 40h168v148H84z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M168 40v148M84 114h168" stroke-width="1.5" opacity=".7"/>
+  <path d="M84 170c30-14 52-14 84-2s60 10 84-4" stroke-width="1.5" opacity=".55"/>
+  <path d="M138 64a18 18 0 1 0 14 28 14 14 0 1 1-14-28z" stroke-width="1.75"/>
+  <path d="M76 188h184" stroke-width="2.5"/>
+  <path d="M262 270c28-10 58-10 70 0 12-10 42-10 70 0v8c-28-10-58-10-70 0-12-10-42-10-70 0z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M262 270c0-36 0-62 0-72 28-10 58-10 70 0v72M332 270v-72c12-10 42-10 70 0v72" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M278 214c14-4 28-4 40 0M278 228c14-4 28-4 40 0M278 242c12-3 24-3 34 0M346 214c14-4 28-4 40 0M346 228c14-4 28-4 40 0M346 242c10-3 20-3 28 0" stroke-width="1.5" opacity=".5"/>
+  <path d="M372 270v26l6-5 6 5v-26" style="fill: var(--illus-accent, #c0603c); stroke: var(--illus-accent, #c0603c)"/>
+  <path d="M520 282h-56M492 282v-10l-30-96 46-40"/>
+  <circle cx="462" cy="176" r="4" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M508 136l20 12-12 30-30-16z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M486 164L404 214M516 178L432 262" stroke-dasharray="1 7" opacity=".55"/>
+  <path d="M548 250h36v18a12 12 0 0 1-12 12h-12a12 12 0 0 1-12-12z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M584 256c8 0 10 10 0 12"/>
+  <path d="M560 238c-4-6 4-10 0-16M572 238c-4-6 4-10 0-16" stroke-width="1.5" stroke-dasharray="1 5" opacity=".6"/>
+</svg>

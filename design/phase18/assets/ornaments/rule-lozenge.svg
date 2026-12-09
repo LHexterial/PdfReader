@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="12" viewBox="0 0 160 12" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+  <title>Lozenge rule: a section break</title>
+  <defs>
+    <linearGradient id="fade-l" gradientUnits="userSpaceOnUse" x1="4" x2="68" y1="0" y2="0"><stop offset="0" stop-color="currentColor" stop-opacity="0"/><stop offset="1" stop-color="currentColor"/></linearGradient>
+    <linearGradient id="fade-r" gradientUnits="userSpaceOnUse" x1="92" x2="156" y1="0" y2="0"><stop offset="0" stop-color="currentColor"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient>
+  </defs>
+  <path d="M4 6H68" stroke="url(#fade-l)"/>
+  <path d="M92 6H156" stroke="url(#fade-r)"/>
+  <circle cx="72" cy="6" r=".9" fill="currentColor" stroke="none"/>
+  <circle cx="88" cy="6" r=".9" fill="currentColor" stroke="none"/>
+  <path d="M80 1.5L84.5 6L80 10.5L75.5 6Z" style="stroke: var(--ornament-accent, #c0603c)"/>
+  <circle cx="80" cy="6" r="1" style="fill: var(--ornament-accent, #c0603c)" stroke="none"/>
+</svg>

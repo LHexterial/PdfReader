@@ -305,6 +305,20 @@
   transition: scale var(--dur-1) var(--ease-spring);
 }
 .icon-button svg { width: var(--icon-md); height: var(--icon-md); }
+/*
+ * Phase 18 · hit targets (style guide §4.4). Extends the pointer area to --hit-min without changing the look: each
+ * inset is negative only when the control is smaller than the target, and inset percentages resolve against the
+ * control itself, so one rule centres the area. ::before because ::after draws the clay "on" bar; a keyboard focus
+ * ring reuses ::before at inset 0, which only shrinks the target while the ring shows.
+ */
+.hit { position: relative; }
+.hit::before, :is(.page-pill, .document-tabs-actions, .document-tab, .selection-note-tools, .translation-action-group,
+  .outline-row, .note-colors, .study-card-head, .annotation-popover-tools, .search-field, .search-toolbar,
+  .focus-search-actions, .window-actions, .area-vision-card, .translate-search, .secret-input) .icon-button::before {
+  content: "";
+  position: absolute;
+  inset: min(0px, calc(50% - var(--hit-min) / 2));
+}
 .top-bar .icon-button { width: 32px; height: 32px; }
 .top-bar .icon-button svg { width: var(--icon-lg); height: var(--icon-lg); }
 .page-pill .icon-button { width: 28px; height: 28px; border-radius: var(--radius-full); color: var(--frame-ink-soft); }
@@ -349,6 +363,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
+  min-height: var(--control-min);
   padding: 2px var(--space-1);
   flex: none;
   color: var(--ink);
@@ -451,7 +466,7 @@
 .popover-panel button {
   display: flex;
   width: 100%;
-  min-height: 32px;
+  min-height: var(--control-min);
   align-items: center;
   gap: 9px;
   padding: 4px 7px;
@@ -548,7 +563,7 @@
 .zoom-step-presets { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .zoom-step-setting .zoom-custom { padding-bottom: 4px; }
 .locale-segments button, .paper-segments button, .zoom-step-presets button {
-  min-height: 26px;
+  min-height: 28px;
   justify-content: center;
   padding: 2px 6px;
   font-size: var(--text-xs);
@@ -592,7 +607,7 @@
   font-size: var(--text-xs);
   font-weight: 560;
 }
-.tool-mode-banner .button { min-height: 24px; padding: 2px 7px; font-size: inherit; }
+.tool-mode-banner .button { min-height: var(--control-min); padding: 2px 9px; font-size: inherit; }
 .workspace[hidden], .reader-sidebar[hidden] { display: none; }
 .reader-scroll, .viewer-wait { grid-column: 2; grid-row: var(--reader-row); min-width: 0; min-height: 0; }
 .split-workspace {
@@ -747,6 +762,7 @@
   place-items: center;
   padding: 16px;
 }
+.warmup-art { width: 96px; color: var(--muted); }
 .viewer-warmup-panel {
   width: min(100%, 300px);
   display: grid;
@@ -911,7 +927,7 @@
   justify-content: center;
   gap: 5px;
   min-width: 0;
-  min-height: 29px;
+  min-height: var(--control-min);
   padding: 1px 3px;
   white-space: nowrap;
   color: var(--muted);
@@ -972,7 +988,7 @@
 }
 .search-field:focus-within { border-color: var(--accent); box-shadow: var(--well-shadow), var(--field-focus-shadow); }
 .search-field > svg { width: 15px; height: 15px; }
-.search-field input { outline: 0; width: 100%; color: var(--ink); font-size: var(--text-sm); }
+.search-field input { align-self: stretch; outline: 0; width: 100%; color: var(--ink); font-size: var(--text-sm); }
 .search-field input::-webkit-search-cancel-button { appearance: none; }
 .search-field .icon-button { width: 20px; height: 22px; }
 .search-field .icon-button svg { width: 13px; }
@@ -1002,6 +1018,8 @@
 
 
 .welcome-scroll {
+  position: relative;
+  isolation: isolate;
   overflow: auto;
   margin: 0 var(--space-2) var(--space-2);
   border-radius: var(--radius-lg);
@@ -1067,7 +1085,7 @@
 }
 .welcome-kbd, .action-kbd, .palette-option kbd, .palette-input kbd, .palette-footer kbd { margin-inline-start: auto; }
 .welcome-drop { position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; color: var(--accent-ink); background: color-mix(in srgb, var(--accent-fill) 88%, transparent); font-size: var(--text-lg); pointer-events: none; }
-.welcome-scroll[data-entrance] :is(.welcome-greeting, .welcome-composer, .recents) {
+.welcome-scroll[data-entrance] :is(.welcome-greeting, .welcome-composer, .recents, .welcome-rule) {
   animation: welcome-enter var(--dur-4) var(--ease-enter) both;
   animation-delay: calc(var(--enter-index, 0) * var(--stagger));
 }
@@ -1104,7 +1122,12 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
 .button.primary:focus-visible { box-shadow: var(--accent-edge), var(--focus-ring-shadow); }
 .button.secondary { color: var(--ink); border-color: var(--strong-line); background: var(--raised); }
 .button.secondary:hover { background: var(--hover); }
-.recents { margin-top: var(--space-8); }
+.recents { margin-top: var(--space-4); }
+/* Phase 18 · O2 and O3: room for the lozenge rule and the first-visit sheet, so their lazy art never shifts the layout. */
+.welcome-rule { display: flex; justify-content: center; height: 12px; margin-top: var(--space-5); }
+.welcome-rule .ornament { width: 160px; }
+.welcome-first-sheet { display: flex; justify-content: center; height: 99px; margin-bottom: var(--space-3); }
+.welcome-first-sheet .ornament { width: 132px; color: var(--muted); }
 .section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin: 0 var(--space-2) var(--space-2); }
 .section-heading h2, .recent-count { color: var(--quiet); font-size: var(--text-xs); font-weight: 560; letter-spacing: var(--tracking-label); }
 .recent-count { font-weight: var(--weight-sans); }
@@ -1200,6 +1223,8 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
   animation: appear var(--dur-3) var(--ease-enter) both;
 }
 .whats-new > div { flex: 1; min-width: 0; }
+.whats-new-border { position: absolute; top: var(--space-2); left: 50%; width: 120px; translate: -50% 0; opacity: .75; }
+.whats-new:has(.whats-new-border) { padding-top: calc(var(--space-3) + var(--space-4)); }
 .whats-new h2 { font: var(--weight-serif-strong) var(--text-lg)/var(--leading-md) var(--serif); }
 .whats-new p { margin: 2px 0 var(--space-2); color: var(--muted); font-size: var(--text-sm); }
 .notification, .loading-status {
@@ -1226,14 +1251,16 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
   z-index: 9;
   display: grid;
   place-items: center;
+  align-content: center;
+  gap: var(--space-3);
   inset: 55px 8px 8px;
   background: color-mix(in srgb, var(--accent-fill) 76%, transparent);
   border: 2px dashed var(--accent);
   border-radius: var(--radius-md);
   pointer-events: none;
 }
-.drop-overlay span { display: inline-flex; align-items: center; gap: 9px; padding: 12px 17px; border-radius: var(--radius-sm); background: var(--raised); color: var(--accent-ink); box-shadow: var(--elev-3), var(--edge-light); font-weight: 560; }
-.drop-overlay svg { width: 19px; height: 19px; }
+.drop-overlay .drop-label { display: inline-flex; align-items: center; gap: 9px; padding: 12px 17px; border-radius: var(--radius-sm); background: var(--raised); color: var(--accent-ink); box-shadow: var(--elev-3), var(--edge-light); font-weight: 560; }
+.drop-overlay .drop-label svg { width: 19px; height: 19px; }
 
 /* L4 dialogs share the same modal surface. */
 .password-dialog, .settings-dialog {
@@ -1429,7 +1456,7 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
 .translate-panel { padding: 12px 13px 17px; min-width: 0; }
 .translate-search-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .translate-search-head label { font-size: var(--text-sm); font-weight: 560; }
-.translate-search-head .icon-button { width: 28px; height: 27px; }
+.translate-search-head .icon-button { width: var(--hit-min); height: var(--hit-min); }
 .translate-search-head .icon-button svg { width: 15px; height: 15px; }
 .translate-search {
   display: flex;
@@ -1452,11 +1479,11 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
 .translation-history { margin-top: 15px; }
 .translation-history-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; }
 .translation-history h3 { color: var(--muted); font-size: var(--text-xs); font-weight: 560; }
-.translation-history-head .button { min-height: 26px; padding: 3px 7px; font-size: var(--text-xs); }
+.translation-history-head .button { min-height: var(--control-min); padding: 3px 9px; font-size: var(--text-xs); }
 .translation-history ol { list-style: none; padding: 0; margin: 0; }
 .translation-history li { display: flex; align-items: center; gap: 3px; }
 .translation-history li + li { border-top: var(--rule); }
-.translation-history li .icon-button { width: 26px; height: 26px; }
+.translation-history li .icon-button { width: 28px; height: 28px; }
 .translation-history li .icon-button svg { width: 13px; height: 13px; }
 .translation-history-entry {
   display: grid;
@@ -1477,8 +1504,8 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
 .translation-setting-section h3 { font-size: var(--text-md); font-weight: 560; }
 .translation-setting-section p { margin: 0; font-size: var(--text-xs); line-height: 1.5; }
 .translation-settings :is(label, p) { margin-bottom: 0; }
-.translation-settings .translation-setting-toggle { display: flex; gap: 8px; justify-content: space-between; align-items: center; }
-.translation-settings input[type="checkbox"] { flex: none; width: auto; padding: 0; accent-color: var(--accent); }
+.translation-settings .translation-setting-toggle { display: flex; gap: 8px; justify-content: space-between; align-items: center; min-height: var(--control-min); }
+.translation-settings input[type="checkbox"] { flex: none; width: var(--icon-md); height: var(--icon-md); padding: 0; accent-color: var(--accent); }
 .translation-settings :is(.translation-language, .translation-file, .provider-fields label) { display: grid; gap: 4px; }
 .translation-settings .translation-language { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); align-items: center; }
 :is(.translation-language, .sync-fields) select {
@@ -1490,7 +1517,8 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
 }
 .provider-presets, .translation-setting-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .provider-presets button {
-  padding: 4px 8px;
+  min-height: var(--control-min);
+  padding: 4px 10px;
   border: var(--rule);
   border-radius: var(--radius-full);
   color: var(--accent-ink);
@@ -1507,7 +1535,7 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
 .secret-input input { padding-inline-end: 34px; }
 .secret-input .icon-button { position: absolute; inset-inline-end: 3px; top: 50%; transform: translateY(-50%); }
 .translation-setting-actions span { color: var(--muted); font-size: var(--text-xs); }
-.translation-setting-actions .button { min-height: 28px; padding: 4px 8px; font-size: var(--text-xs); }
+.translation-setting-actions .button { min-height: var(--control-min); padding: 4px 10px; font-size: var(--text-xs); }
 .translation-file input::file-selector-button {
   margin-right: 8px;
   padding: 3px 7px;
@@ -1529,7 +1557,7 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
   gap: 6px 8px;
 }
 .translation-progress .button, .study-section-head .button, .paragraph-status .button, .study-result-actions .button {
-  min-height: 29px;
+  min-height: var(--control-min);
   padding: 3px 8px;
   font-size: var(--text-xs);
 }
@@ -1557,7 +1585,7 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
   border: var(--rule);
   border-radius: var(--radius-xs);
 }
-.area-vision-card .icon-button { width: 26px; height: 26px; }
+.area-vision-card .icon-button { width: 28px; height: 28px; }
 .study-chips, .study-result-actions { display: flex; flex-wrap: wrap; gap: 5px; }
 .study-chip {
   min-height: 28px;
@@ -1884,3 +1912,17 @@ html[data-motion="reduced"] .window-pane[data-split-enter] { animation: none; }
   animation: focus-glow var(--dur-1) var(--ease-standard) both;
 }
 @keyframes focus-glow { from { opacity: 0; transform: scale(.96); } }
+
+/*
+ * Phase 18 · ornaments and spot drawings (style guide §9.7). Colour comes from the container, never from the art. The
+ * drawn-motion vocabulary (.m-*) and the motif tiles load with the lazy ornament chunk (ornaments/ornaments.css).
+ */
+.ornament {
+  --ornament-paper: var(--sheet);
+  --ornament-shadow: var(--line);
+  display: inline-block;
+  color: var(--ornament-ink);
+  line-height: 0;
+  pointer-events: none;
+}
+.ornament > svg { display: block; width: 100%; height: auto; overflow: visible; }

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120" viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <title>Reading ruler: one line lifted, the rest set back</title>
+  <ellipse cx="80" cy="106" rx="46" ry="5" style="fill: var(--illus-shadow, rgb(70 55 35 / .08))" stroke="none"/>
+  <path d="M42 20h52l12 12v68H42z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M94 20v12h12"/>
+  <path d="M50 38h40M50 48h46M50 58h36" opacity=".3"/>
+  <path d="M34 66h80v12H34z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M42 72h50" />
+  <path d="M34 66h80" style="stroke: var(--illus-accent, #c0603c)"/>
+  <path d="M50 88h44M50 96h30" opacity=".3"/>
+  <path d="M120 66v12M124 69v6" opacity=".6"/>
+</svg>

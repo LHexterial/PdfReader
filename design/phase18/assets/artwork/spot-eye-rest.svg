@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120" viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <title>Eye rest: look out of the window at something far away</title>
+<ellipse cx="80" cy="106" rx="50" ry="5" style="fill: var(--illus-shadow, rgb(70 55 35 / .08))" stroke="none"/>
+
+  <path d="M38 16h84v74H38z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M80 16v74M38 53h84" stroke-width="1" opacity=".55"/>
+  <path d="M38 76c14-8 26-8 40-2s28 6 44-4" opacity=".6"/>
+  <path d="M100 74V68M108 72v-4"/>
+  <path d="M100 56l-6 12h12z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M108 60l-4.5 8h9z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <circle cx="58" cy="34" r="5" style="fill: var(--illus-accent, #c0603c)" stroke="none"/>
+  <path d="M32 90h96" stroke-width="2"/>
+</svg>

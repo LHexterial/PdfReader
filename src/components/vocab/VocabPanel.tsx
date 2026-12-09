@@ -11,6 +11,9 @@ import { pdfStem, shareOrDownloadFile } from '../../utils/download';
 import { pronounce } from '../../utils/speech';
 import { useTransientState } from '../../utils/useTransientState';
 import { IconButton, Popover } from '../layout/controls';
+import spotVocabulary from '../ornaments/art/spot-vocabulary.svg?raw';
+import { Ornament } from '../ornaments/Ornament';
+import '../ornaments/ornaments.css';
 
 const exportFormats = [
   { label: 'vocab.formatAnki', extension: 'tsv', mime: 'text/tab-separated-values', format: exportVocabAnkiTsv },
@@ -161,9 +164,13 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
       </div>
     </div>
     {status && <p className="study-status" role="status">{formatLocalizedMessage(t, status)}</p>}
-    {ready && !filtered.length && <p className="study-status">
-      {scoped.length ? t('vocab.emptyFiltered') : t('vocab.emptyInitial')}
-    </p>}
+    {ready && !filtered.length && (scoped.length
+      ? <p className="study-status">{t('vocab.emptyFiltered')}</p>
+      // O14 · an empty vocabulary book gets its margin drawing.
+      : <div className="vocab-empty">
+        <Ornament svg={spotVocabulary} name="spot-vocabulary" />
+        <p className="study-status">{t('vocab.emptyInitial')}</p>
+      </div>)}
     <ul className="study-cards">
       {filtered.map((entry) => <li key={entry.id} className="study-card vocab-card" data-focused={focusedEntryId === entry.id}
         ref={focusedEntryId === entry.id ? focusedCard : undefined}>

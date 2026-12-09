@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>Wax seal: a clay seal pressed with the logo's sheet, for a finished document or a completed backup</title>
+  <path d="M24 4.5C29 4 33.5 6.6 37 9.6 40.7 12.6 43.4 17.2 43.5 22.4 43.8 27.6 41.6 32.2 38.4 36 35 39.8 30 43.2 24.6 43.5 19.2 43.9 14.4 41.6 10.8 38.2 7 34.6 4.4 29.8 4.5 24.4 4.4 19 6.8 14.4 10.4 10.8 14 7.2 18.8 5 24 4.5Z" style="fill: var(--ornament-accent, #c0603c)"/>
+  <circle cx="24" cy="24" r="14" stroke-width=".75" style="stroke: var(--illus-paper, #fdfcf9)" opacity=".55"/>
+  <path d="M19 15.5h7l4 4V32H19z" stroke-width="1.25" style="stroke: var(--illus-paper, #fdfcf9)"/>
+  <path d="M26 15.5v4h4" stroke-width="1.25" style="stroke: var(--illus-paper, #fdfcf9)"/>
+  <path d="M22 23h5M22 26.5h5" stroke-width="1" style="stroke: var(--illus-paper, #fdfcf9)" opacity=".8"/>
+</svg>

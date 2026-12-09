@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#000" stroke-width=".5" stroke-linecap="square">
+  <title>Engraved crosshatch (mask tile, repeat both ways): the shading of an etching, for deeper wells and shadow sides</title>
+  <path d="M-2.5 2.5L2.5 -2.5M0 10L10 0M7.5 12.5L12.5 7.5"/>
+  <path d="M-2.5 7.5L2.5 12.5M0 0L10 10M7.5 -2.5L12.5 2.5" opacity=".6"/>
+</svg>

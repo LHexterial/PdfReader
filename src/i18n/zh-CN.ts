@@ -676,6 +676,8 @@ export const zhCNMessages: Record<MessageKey, string> = {
   'pwa.reload': '立即刷新',
 
   'viewer.pages': 'PDF 页面',
+  'viewer.endOfDocument': '文档结束 · 共 {count} 页',
+  'viewer.endOfDocumentOne': '文档结束 · 共 1 页',
   'viewer.pageAria': '第 {page} 页',
   'viewer.prerendering': '正在预渲染页面 {done} / {total}…',
   'viewer.skipPrerender': '立即进入',
@@ -862,8 +864,8 @@ export const zhCNMessages: Record<MessageKey, string> = {
   'cmd.readingLamp': '阅读灯',
   'cmd.readingRuler': '阅读标尺',
   'cmd.theme': '主题：{theme}',
-  'whatsNew.title': '界面已更新',
-  'whatsNew.body': '更多操作移到了「⋯」菜单和命令面板（{shortcut}）',
+  'whatsNew.title': '细节，用心画过',
+  'whatsNew.body': '按钮更容易点中，几处书页装饰标出开头和结尾，插画会自己画出来一次，按 {shortcut} 查看全部操作',
   'whatsNew.dismiss': '知道了',
   'shortcuts.commandPalette': '打开命令面板',
 };

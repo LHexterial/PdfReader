@@ -6,10 +6,14 @@ import { dismissSessionEndCard, selectGoalProgress, useReadingRhythm } from '../
 import type { ReadingSession, ReadingTheme } from '../../types';
 import { shareOrDownloadFile } from '../../utils/download';
 import { IconButton } from '../layout/controls';
+import bookplateCorner from '../ornaments/art/corner-bookplate.svg?raw';
+import { Ornament } from '../ornaments/Ornament';
+import '../ornaments/ornaments.css';
 import './reading.css';
 import { usePresenceClosing } from '../../utils/presence';
 
 const MAX_WORD_CHIPS = 5;
+const CORNERS = ['tl', 'tr', 'bl', 'br'] as const;
 
 /** A quiet summary of a reading session of five minutes or more. Loaded on demand. */
 export function SessionEndCard({ session, theme, onOpenWord }: {
@@ -58,6 +62,10 @@ export function SessionEndCard({ session, theme, onOpenWord }: {
     : status === 'shared' ? t('session.imageShared') : status === 'failed' ? t('session.imageFailed') : '';
 
   return <section ref={card} className="session-end-card" aria-labelledby="session-end-title" data-theme-card={theme}>
+    {/* O7 · an occasion card framed like a bookplate, with a deckle bottom edge. */}
+    {CORNERS.map((corner) => <Ornament key={corner} svg={bookplateCorner} name="corner-bookplate" className="bookplate-corner"
+      data-c={corner} />)}
+    <span className="session-deckle" aria-hidden="true" />
     <header>
       <div>
         <h2 id="session-end-title">{session.documentName || t('session.untitled')}</h2>

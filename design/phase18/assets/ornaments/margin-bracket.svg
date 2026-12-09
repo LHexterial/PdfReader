@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="12" height="48" viewBox="0 0 12 48" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <title>Margin bracket: marks a passage that has a note, as a reader would in pencil</title>
+  <g style="stroke: var(--ornament-accent, #c0603c)">
+    <path d="M9.5 2.5H5.5V45.5H9.5"/>
+    <path d="M5.5 24H2.5" stroke-width="1"/>
+  </g>
+</svg>

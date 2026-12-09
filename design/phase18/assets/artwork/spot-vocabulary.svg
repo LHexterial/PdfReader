@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120" viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <title>Vocabulary: index cards with one tab raised</title>
+  <ellipse cx="80" cy="106" rx="50" ry="5" style="fill: var(--illus-shadow, rgb(70 55 35 / .08))" stroke="none"/>
+  <path d="M46 30h68v40H46z" style="fill: var(--illus-paper, #fdfcf9)" opacity=".7"/>
+  <path d="M42 40h76v40H42z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M92 50v-7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v7" style="fill: var(--illus-accent, #c0603c); stroke: var(--illus-accent, #c0603c)"/>
+  <path d="M38 50h84v48H38z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M48 64h30" stroke-width="2.5"/>
+  <path d="M48 76h56M48 86h40" opacity=".5"/>
+</svg>

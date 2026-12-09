@@ -1,0 +1,6 @@
+<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+  <path class="m-draw" style="--i: 0" pathLength="1" d="M20 1.5L38.5 20L20 38.5L1.5 20Z" stroke-width=".75" opacity=".7"/>
+  <circle style="--i: 3; fill: var(--ornament-paper)" class="m-pop" cx="20" cy="20" r="12" stroke-width="1"/>
+  <circle style="--i: 5; stroke: var(--ornament-accent)" class="m-draw" pathLength="1" cx="20" cy="20" r="9.5" stroke-width=".5"/>
+  <g class="m-fade" style="--i: 6" fill="currentColor" stroke="none"><circle cx="20" cy="4.5" r=".9"/><circle cx="35.5" cy="20" r=".9"/><circle cx="20" cy="35.5" r=".9"/><circle cx="4.5" cy="20" r=".9"/></g>
+</svg>

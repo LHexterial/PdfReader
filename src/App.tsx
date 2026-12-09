@@ -13,7 +13,7 @@ import { SidebarResizeHandle } from './components/layout/SidebarResizeHandle';
 import { WhatsNewCard } from './components/layout/WhatsNewCard';
 import { ToastHost } from './components/layout/ToastHost';
 import { TopBar } from './components/layout/TopBar';
-import { WelcomeScreen } from './components/layout/WelcomeScreen';
+import { DropZoneArt, WelcomeScreen } from './components/layout/WelcomeScreen';
 import { dismissPopovers, IconButton } from './components/layout/controls';
 import { preloadPdfViewer, SplitWorkspace } from './components/viewer/SplitWorkspace';
 import { isPdfFile } from './core/pdf/document';
@@ -803,7 +803,8 @@ function Workspace() {
         <BufferListPopover anchor={bufferList.anchor} onClose={closeBufferList} openPicker={openPicker} />
       </Suspense>}</Presence>
       {dragging && readerOpen && <div className="drop-overlay" aria-hidden="true">
-        <span><Upload /> {t('app.dropToOpen')}</span>
+        <Suspense fallback={null}><DropZoneArt art /></Suspense>
+        <span className="drop-label"><Upload /> {t('app.dropToOpen')}</span>
       </div>}
       {(error || (storageStatus && !dismissedStorage)) && <div className="notification" role="alert">
         <TriangleAlert />

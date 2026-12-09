@@ -1,0 +1,204 @@
+/*
+ * Phase 18 · where the motifs and ornaments sit (style guide §9.7). Only lazy chunks import this file, with the motif
+ * tiles, so none of it weighs on the entry CSS. Motifs are felt, not seen: never on the PDF, never behind body text,
+ * never animated, at most one per view, and gone in high contrast (tokens.css sets the inks to transparent / --line).
+ */
+@import './motifs.css';
+
+/*
+ * Drawn motion (style guide §12.2, rule 1 exception). Ornaments and spot drawings draw themselves once, on a cause.
+ * Every duration and curve is a motion.css token; each step is at most --dur-4, and --i places an element in the
+ * sequence. Every keyframe starts FROM the hidden state, so with the animation removed (reduced motion, or before
+ * this chunk has loaded) the art is simply complete. Line drawing needs pathLength="1" and stays on small inline
+ * SVG, never on the PDF. Only the two .m-loop-* repeat, and only while work runs.
+ */
+.m-draw, .m-rise, .m-fade, .m-grow-x, .m-grow-y, .m-drop, .m-settle, .m-pop, .m-light, .m-converge, .m-slide, .m-press {
+  animation-duration: var(--dur-4);
+  animation-timing-function: var(--ease-enter);
+  animation-delay: calc(var(--i, 0) * var(--stagger) * 2);
+  animation-fill-mode: both;
+  transform-box: fill-box;
+}
+.m-draw { animation-name: m-draw; }
+.m-rise { animation-name: m-rise; animation-duration: var(--dur-3); }
+.m-fade { animation-name: m-fade; animation-duration: var(--dur-3); }
+.m-grow-x { animation-name: m-grow-x; transform-origin: left center; }
+.m-grow-x[data-from="center"] { transform-origin: center; }
+.m-grow-x[data-from="right"] { transform-origin: right center; }
+.m-grow-y { animation-name: m-grow-y; transform-origin: center top; }
+.m-drop { animation-name: m-drop; animation-timing-function: var(--ease-spring); }
+.m-settle { animation-name: m-settle; }
+.m-pop { animation-name: m-pop; transform-origin: center; animation-timing-function: var(--ease-spring); }
+.m-light { animation-name: m-fade; animation-duration: var(--dur-pulse); animation-timing-function: var(--ease-standard); }
+.m-converge { animation-name: m-converge; }
+.m-slide { animation-name: m-slide; }
+.m-press { animation-name: m-press; transform-origin: center; animation-timing-function: var(--ease-spring); }
+@keyframes m-draw { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
+@keyframes m-rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes m-fade { from { opacity: 0; } }
+@keyframes m-grow-x { from { transform: scaleX(0); } }
+@keyframes m-grow-y { from { transform: scaleY(0); } }
+@keyframes m-drop { from { opacity: 0; transform: translateY(-14px); } }
+@keyframes m-settle { from { opacity: 0; transform: translate(-6px, -12px) rotate(-3deg); } }
+@keyframes m-pop { from { opacity: 0; transform: scale(.6) rotate(-45deg); } }
+@keyframes m-converge { from { opacity: 0; transform: translate(calc(var(--dx, -1) * 8px), calc(var(--dy, -1) * 8px)); } }
+@keyframes m-slide { from { opacity: 0; transform: translate(var(--fx, -16px), var(--fy, 0px)); } }
+@keyframes m-press { from { opacity: 0; transform: scale(1.18); } }
+.m-loop-write {
+  animation: m-loop-write calc(var(--dur-spin) * 3) var(--ease-standard) infinite both;
+  animation-delay: calc(var(--i, 0) * var(--dur-spin) / 2);
+  transform-box: fill-box;
+  transform-origin: left center;
+}
+@keyframes m-loop-write { 0% { transform: scaleX(0); } 30%, 70% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
+.m-loop-travel { animation: m-loop-travel calc(var(--dur-spin) * 2) var(--ease-standard) infinite; }
+@keyframes m-loop-travel {
+  0% { transform: translate(-32px, 18px); opacity: 0; }
+  15%, 85% { opacity: 1; }
+  50% { transform: translate(0, 0); }
+  100% { transform: translate(32px, 18px); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) :is(.m-draw, .m-rise, .m-fade, .m-grow-x, .m-grow-y, .m-drop, .m-settle, .m-pop, .m-light,
+    .m-converge, .m-slide, .m-press, .m-loop-travel) { animation: none; }
+  html:not([data-motion="full"]) .m-loop-write { animation: none; opacity: .5; }
+}
+html[data-motion="reduced"] :is(.m-draw, .m-rise, .m-fade, .m-grow-x, .m-grow-y, .m-drop, .m-settle, .m-pop, .m-light,
+  .m-converge, .m-slide, .m-press, .m-loop-travel) { animation: none; }
+html[data-motion="reduced"] .m-loop-write { animation: none; opacity: .5; }
+/* Every visit after the first shows the finished art (Ornament `still`). */
+.ornament[data-still] :is(.m-draw, .m-rise, .m-fade, .m-grow-x, .m-grow-y, .m-drop, .m-settle, .m-pop, .m-light,
+  .m-converge, .m-slide, .m-press) { animation: none; }
+
+/* O1 · the endpaper behind the welcome greeting, fading out downward. */
+.welcome-endpaper {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: min(56vh, 440px);
+  background: var(--motif-ink);
+  opacity: .6;
+  mask-image: var(--motif-endpaper-lattice), linear-gradient(#000, transparent 85%);
+  mask-size: 48px 48px, 100% 100%;
+  mask-repeat: repeat, no-repeat;
+  mask-position: top center, 0 0;
+  mask-composite: intersect;
+  pointer-events: none;
+}
+
+/* O4 · a file over the window: printer's crop marks close in on a hatched field. */
+:is(.drop-overlay, .welcome-drop):has(.drop-hatch) { isolation: isolate; }
+.drop-hatch {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--motif-ink-strong);
+  mask-image: var(--motif-hatch);
+  mask-size: 8px 8px;
+  pointer-events: none;
+}
+.drop-crop {
+  position: absolute;
+  width: 24px;
+  color: var(--accent-ink);
+}
+.drop-crop[data-c="tl"] { top: var(--crop-inset, 10px); left: var(--crop-inset, 10px); }
+.drop-crop[data-c="tr"] { top: var(--crop-inset, 10px); right: var(--crop-inset, 10px); }
+.drop-crop[data-c="bl"] { bottom: var(--crop-inset, 10px); left: var(--crop-inset, 10px); }
+.drop-crop[data-c="br"] { bottom: var(--crop-inset, 10px); right: var(--crop-inset, 10px); }
+.drop-crop[data-c="tr"] > svg { transform: scaleX(-1); }
+.drop-crop[data-c="bl"] > svg { transform: scaleY(-1); }
+.drop-crop[data-c="br"] > svg { transform: scale(-1); }
+.drop-art { position: relative; width: 132px; color: var(--accent-ink); }
+.welcome-drop { --crop-inset: 6px; }
+.welcome-drop .drop-crop { width: 18px; }
+:is(.drop-overlay, .welcome-drop):has(.drop-crop) { border-color: transparent; }
+
+/*
+ * O5 · contents-page dot leaders between an outline entry and its page number. One-pixel dots must read in every
+ * theme, and the dark motif ink (10%) loses them, so leaders take the strong line colour instead.
+ */
+.outline-leader {
+  flex: 1 1 12px;
+  min-width: 12px;
+  height: 4px;
+  margin-top: .45em;
+  background: var(--strong-line);
+  mask-image: var(--motif-leader-dots);
+  mask-size: 6px 4px;
+  mask-repeat: repeat-x;
+  mask-position: right center;
+}
+
+/* O6 · the end of the document: a leaf colophon under the last page. */
+.end-colophon {
+  position: sticky;
+  left: 0;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) 0 calc(var(--space-9) + var(--space-6));
+  color: var(--ornament-ink);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: var(--tracking-label);
+}
+.end-colophon-mark { width: 160px; height: 16px; }
+.end-colophon .ornament { width: 160px; }
+.reader-scroll[data-column-view="on"] .end-colophon { display: none; }
+
+/* O7 · the session-end card: bookplate corners, a deckle bottom edge, a vine when the goal is met. */
+.bookplate-corner { position: absolute; width: 28px; color: var(--ornament-ink); opacity: .75; }
+.bookplate-corner[data-c="tl"] { top: 6px; left: 6px; }
+.bookplate-corner[data-c="tr"] { top: 6px; right: 6px; }
+.bookplate-corner[data-c="bl"] { bottom: 12px; left: 6px; }
+.bookplate-corner[data-c="br"] { bottom: 12px; right: 6px; }
+.bookplate-corner[data-c="tr"] > svg { transform: scaleX(-1); }
+.bookplate-corner[data-c="bl"] > svg { transform: scaleY(-1); }
+.bookplate-corner[data-c="br"] > svg { transform: scale(-1); }
+.session-deckle {
+  position: absolute;
+  inset: auto 0 0;
+  height: 8px;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  background: var(--motif-ink-strong);
+  mask-image: var(--motif-deckle-edge);
+  mask-size: 96px 8px;
+  mask-repeat: repeat-x;
+  pointer-events: none;
+}
+.session-end-goal[data-reached]::after {
+  content: "";
+  flex: 1;
+  min-width: 32px;
+  height: 16px;
+  background: var(--motif-ink-strong);
+  mask-image: var(--motif-vine-trail);
+  mask-size: 64px 16px;
+  mask-repeat: repeat-x;
+  mask-position: left center;
+}
+
+/* O8 · the chapter medallion at the head of a chapter card. */
+.chapter-card-medallion { position: relative; display: grid; flex: none; place-items: center; width: 24px; height: 24px; }
+.chapter-card-medallion .ornament { position: absolute; inset: 0; }
+.chapter-card-medallion b {
+  position: relative;
+  color: var(--accent-ink);
+  font: 600 var(--text-xs)/1 var(--serif);
+  font-variant-numeric: lining-nums;
+}
+
+/* O12 · the syncing loop beside the sync status, only while syncing. */
+.sync-loop { display: block; width: 64px; margin-bottom: var(--space-1); color: var(--muted); }
+
+/* O14 · an empty vocabulary book. */
+.vocab-empty { display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-4) var(--space-2) var(--space-2); text-align: center; }
+.vocab-empty .ornament { width: 120px; color: var(--muted); }
+.vocab-empty .study-status { max-width: 28ch; }
+
+@media (forced-colors: active) {
+  .welcome-endpaper, .drop-hatch, .outline-leader, .session-deckle, .session-end-goal[data-reached]::after { display: none; }
+}

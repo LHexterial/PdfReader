@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+  <title>Bookplate corner: top-left; mirror with scale(-1, 1) and friends for the other three</title>
+  <path d="M2.5 30V10.5a8 8 0 0 1 8-8H30" stroke-width="1"/>
+  <path d="M6.5 30V12.5a6 6 0 0 1 6-6H30" stroke-width=".5" opacity=".7"/>
+  <path d="M10.5 8.5L12.5 10.5L10.5 12.5L8.5 10.5Z" stroke-width="1" style="stroke: var(--ornament-accent, #c0603c)"/>
+</svg>

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none" stroke="#000" stroke-width="1" stroke-linejoin="round">
+  <title>Folded corners (mask tile, repeat both ways): the logo's sheet, small and staggered</title>
+  <path d="M9.5 8.5h6l3 3v10h-9z"/><path d="M15.5 8.5v3h3" stroke-width=".75"/>
+  <path d="M41.5 40.5h6l3 3v10h-9z"/><path d="M47.5 40.5v3h3" stroke-width=".75"/>
+</svg>

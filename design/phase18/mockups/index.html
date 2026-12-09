@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phase 18 · Ornament and motion review board</title>
+  <link rel="icon" href="../../../public/favicon.svg">
+  <!-- Served from the repository root (see ../README.md): real tokens, local fonts, no network. -->
+  <link rel="stylesheet" href="../../../node_modules/@fontsource-variable/dm-sans/wght.css">
+  <link rel="stylesheet" href="../../../node_modules/@fontsource-variable/newsreader/wght.css">
+  <link rel="stylesheet" href="../../../src/styles/motion.css">
+  <link rel="stylesheet" href="../../../src/styles/tokens.css">
+  <link rel="stylesheet" href="../tokens/motifs.next.css">
+  <link rel="stylesheet" href="../motion/ornaments.next.css">
+  <link rel="stylesheet" href="board.css">
+</head>
+<body>
+  <header class="board-head app-shell">
+    <h1>LexiPDF · Phase 18</h1>
+    <span class="sub">Ornament, motion and hit targets · 纹样、动效与点击区域</span>
+    <span class="spacer"></span>
+    <nav aria-label="Sections">
+      <a href="#patterns">Patterns</a><a href="#ornaments">Ornaments</a><a href="#artwork">Artwork</a><a href="#scenes">Scenes</a>
+      <a href="#animated">Animated</a><a href="#applied">Applied</a><a href="#hit">Hit targets</a>
+    </nav>
+    <label class="toggle"><input type="checkbox" id="inspect"> Inspect motifs ×4</label>
+    <label class="toggle"><input type="checkbox" id="reduced"> Reduced motion</label>
+  </header>
+  <main class="board"></main>
+  <script src="board.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <title>Onboarding, read: an open book under a lamp</title>
+  <ellipse cx="160" cy="184" rx="110" ry="6" style="fill: var(--illus-shadow, rgb(70 55 35 / .08))" stroke="none"/>
+  <path d="M60 176H260" opacity=".45"/>
+  <path d="M92 160c22-8 46-8 68 0 22-8 46-8 68 0v6c-22-8-46-8-68 0-22-8-46-8-68 0z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M92 160V96c22-8 46-8 68 0v64M160 160V96c22-8 46-8 68 0v64" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M104 112c14-3 30-3 44 0M104 124c14-3 30-3 44 0M104 136c10-2 22-2 32 0M172 112c14-3 30-3 44 0M172 124c14-3 30-3 44 0M172 136c12-2 24-2 36 0" stroke-width="1.25" opacity=".5"/>
+  <path d="M196 160v18l5-4 5 4v-18" style="fill: var(--illus-accent, #c0603c); stroke: var(--illus-accent, #c0603c)"/>
+  <path d="M138 24h44l10 20h-64z" style="fill: var(--illus-paper, #fdfcf9)"/>
+  <path d="M160 24V8"/>
+  <path d="M132 48L110 88M188 48L210 88" stroke-dasharray="1 5" opacity=".55"/>
+</svg>

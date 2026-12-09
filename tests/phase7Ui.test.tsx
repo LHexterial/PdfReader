@@ -372,7 +372,7 @@ describe('Phase 7 in the reading workspace', () => {
     expect(await translationStorage.readSettings()).toMatchObject({ ai: { streaming: false, visionModel: 'reader-vision' } });
 
     const backup = await createWorkspaceBackup();
-    expect(backup.appVersion).toBe('0.8.0');
+    expect(backup.appVersion).toBe('0.9.0');
     expect(backup.data.translationSettings?.ai).toMatchObject({
       apiKey: '', streaming: false, visionModel: 'reader-vision',
     });

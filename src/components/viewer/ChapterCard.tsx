@@ -3,11 +3,24 @@ import { flattenSections, sectionAt } from '../../core/pdf/outlineSections';
 import { DURATION } from '../../utils/motionTokens';
 import { useI18n } from '../../i18n';
 import type { OutlineItem } from '../../types';
+import medallion from '../ornaments/art/medallion.svg?raw';
+import { Ornament } from '../ornaments/Ornament';
 
 /** A section must stay current this long before its card appears, so fast scrolling shows only where it stops. */
 export const CHAPTER_CARD_SETTLE_MS = 400;
 /** How long a card stays fully visible before fading out. */
 export const CHAPTER_CARD_VISIBLE_MS = 1600;
+
+/**
+ * A chapter number written at the head of a title ("2 Layout", "2. Layout", "Chapter 2", "第 2 章") goes into the
+ * medallion; the title keeps the rest. Titles without one get an empty medallion, never a guessed number.
+ */
+export function chapterNumber(title: string): { number?: string; rest: string } {
+  const plain = title.match(/^\s*(\d{1,2})(?:[.:、)]\s*|\s+)(\S.*)$/u);
+  if (plain) return { number: plain[1], rest: plain[2] };
+  const named = title.match(/^\s*(?:chapter\s+(\d{1,2})\b|第\s*(\d{1,2})\s*章)/iu);
+  return { number: named?.[1] ?? named?.[2], rest: title };
+}
 
 interface ChapterCardProps {
   outline: readonly OutlineItem[];
@@ -94,10 +107,16 @@ export const ChapterCard = memo(function ChapterCard({
     <div className="chapter-card-status" aria-live="polite">
       {card && <span role="status" className="visually-hidden">{t('progress.enteredChapter', { title: card.title })}</span>}
     </div>
-    {card && <div className="chapter-card" key={card.key} data-leaving={card.leaving || undefined} aria-hidden="true">
-      <span className="chapter-card-rule" />
-      <span className="chapter-card-title">{card.title}</span>
-      <span className="chapter-card-rule" />
-    </div>}
+    {card && <ChapterCardFace key={card.key} title={card.title} leaving={card.leaving} />}
   </div>;
 });
+
+/** O8 · the card itself: the medallion draws once as the card arrives, then the title, then a closing rule. */
+function ChapterCardFace({ title, leaving }: { title: string; leaving: boolean }) {
+  const { number, rest } = chapterNumber(title);
+  return <div className="chapter-card" data-leaving={leaving || undefined} aria-hidden="true">
+    <span className="chapter-card-medallion"><Ornament svg={medallion} name="medallion" />{number && <b>{number}</b>}</span>
+    <span className="chapter-card-title">{rest}</span>
+    <span className="chapter-card-rule" />
+  </div>;
+}

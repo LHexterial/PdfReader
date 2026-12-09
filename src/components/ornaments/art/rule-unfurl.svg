@@ -1,0 +1,14 @@
+<svg viewBox="0 0 160 12" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="u-l" gradientUnits="userSpaceOnUse" x1="4" x2="68" y1="0" y2="0"><stop offset="0" stop-color="currentColor" stop-opacity="0"/><stop offset="1" stop-color="currentColor"/></linearGradient>
+    <linearGradient id="u-r" gradientUnits="userSpaceOnUse" x1="92" x2="156" y1="0" y2="0"><stop offset="0" stop-color="currentColor"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient>
+  </defs>
+  <path class="m-grow-x" data-from="right" style="--i: 2" d="M4 6H68" stroke="url(#u-l)"/>
+  <path class="m-grow-x" style="--i: 2" d="M92 6H156" stroke="url(#u-r)"/>
+  <circle class="m-fade" style="--i: 1" cx="72" cy="6" r=".9" fill="currentColor" stroke="none"/>
+  <circle class="m-fade" style="--i: 1" cx="88" cy="6" r=".9" fill="currentColor" stroke="none"/>
+  <g class="m-pop" style="--i: 0">
+    <path d="M80 1.5L84.5 6L80 10.5L75.5 6Z" style="stroke: var(--ornament-accent)"/>
+    <circle cx="80" cy="6" r="1" style="fill: var(--ornament-accent)" stroke="none"/>
+  </g>
+</svg>
