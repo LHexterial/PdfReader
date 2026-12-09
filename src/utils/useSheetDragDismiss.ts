@@ -10,6 +10,7 @@ export function useSheetDragDismiss(
   useLayoutEffect(() => {
     const sheet = ref.current;
     if (!enabled || !sheet) return;
+    const scrollArea = sheet.querySelector(':scope > .float-scroll') ?? sheet;
 
     let dismissed = false;
     sheet.style.removeProperty('transform');
@@ -25,7 +26,7 @@ export function useSheetDragDismiss(
       if (event.touches.length !== 1
         || (event.target instanceof Element && event.target.closest('textarea, input, select'))) return;
       const { clientX: x, clientY: y } = event.touches[0];
-      if (sheet.scrollTop > 0 && y - sheet.getBoundingClientRect().top >= 44) return;
+      if (scrollArea.scrollTop > 0 && y - sheet.getBoundingClientRect().top >= 44) return;
       drag = { x, y, startTime: event.timeStamp, distance: 0 };
     };
     const move = (event: TouchEvent) => {

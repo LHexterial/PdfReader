@@ -69,6 +69,7 @@ export function Popover({ label, trigger, children, className = '', align = 'end
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const id = useId();
   const [open, setOpen] = useState(false);
   function dismiss() {
@@ -83,7 +84,8 @@ export function Popover({ label, trigger, children, className = '', align = 'end
   useLayoutEffect(() => {
     const trigger = button.current;
     const panel = panelRef.current;
-    if (!open || !trigger || !panel) return;
+    const content = contentRef.current;
+    if (!open || !trigger || !panel || !content) return;
     const viewport = window.visualViewport;
     const scroller = trigger.closest('.top-bar-scroll, .sidebar-content');
 
@@ -113,7 +115,7 @@ export function Popover({ label, trigger, children, className = '', align = 'end
       panel.style.setProperty('--popover-max-width', `${maxWidth}px`);
       const rect = panel.getBoundingClientRect();
       const panelWidth = Math.min(rect.width, maxWidth);
-      const panelHeight = Math.max(rect.height, panel.scrollHeight + panel.offsetHeight - panel.clientHeight);
+      const panelHeight = Math.max(rect.height, content.scrollHeight);
       const below = Math.max(minY, Math.min(maxY, anchor.bottom + 7));
       const above = Math.max(minY, Math.min(maxY, anchor.top - 7));
       const roomBelow = maxY - below;
@@ -187,7 +189,9 @@ export function Popover({ label, trigger, children, className = '', align = 'end
             // Continue the browser's tab order from the trigger's original position.
             dismiss();
           }
-        }}>{children(dismiss, () => button.current)}</div>
+        }}>
+        <div className="float-scroll" ref={contentRef}>{children(dismiss, () => button.current)}</div>
+      </div>
     </PresenceFrame>,
       root.current?.closest('.app-shell') ?? document.body,
     )}

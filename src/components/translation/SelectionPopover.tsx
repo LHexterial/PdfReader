@@ -239,12 +239,14 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
   const visible = documentId !== undefined && Boolean(activeSelection) && popoverOpen;
   return <Presence show={visible}>{visible && activeSelection && <section className="selection-popover" ref={root} data-sheet={compactTouchUi || undefined}
     aria-label={t(compactTouchUi ? 'mobile.selectionAria' : 'translate.selectedAria')}>
-    <TranslationActions key={query} query={query} result={result} pending={pending}
-      close={() => closeSelection.current()} closeLabel={compactTouchUi ? t('mobile.closeSelection') : undefined}
-      pin={onPin && (() => { closeSelection.current(); onPin(); })}
-      leading={documentMeta && <SelectionAnnotationActions selection={activeSelection} document={documentMeta}
-        result={result} pending={pending} dismiss={() => closeSelection.current()} canOpenInspector={Boolean(onPin)} />} />
-    <TranslationCard query={activeSelection.cleanedText} result={result} pending={pending} error={error}
-      streamPreview={streamPreview} streamStopped={streamStopped} compact />
+    <div className="float-scroll">
+      <TranslationActions key={query} query={query} result={result} pending={pending}
+        close={() => closeSelection.current()} closeLabel={compactTouchUi ? t('mobile.closeSelection') : undefined}
+        pin={onPin && (() => { closeSelection.current(); onPin(); })}
+        leading={documentMeta && <SelectionAnnotationActions selection={activeSelection} document={documentMeta}
+          result={result} pending={pending} dismiss={() => closeSelection.current()} canOpenInspector={Boolean(onPin)} />} />
+      <TranslationCard query={activeSelection.cleanedText} result={result} pending={pending} error={error}
+        streamPreview={streamPreview} streamStopped={streamStopped} compact />
+    </div>
   </section>}</Presence>;
 }

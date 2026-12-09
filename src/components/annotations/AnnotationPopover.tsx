@@ -130,37 +130,39 @@ function AnnotationCard({ note, popover, focusMode }: {
 
   return <section className="annotation-popover" ref={root} aria-label={t('annot.popoverAria')}
     data-sheet={compactTouchUi || undefined} data-color={note.color}>
-    <div className="annotation-popover-tools">
-      <div className="annotation-popover-colors" role="group" aria-label={t('notes.colorSelectAria', labels)}>
-        {annotationColorOptions.map((color) => <ColorDot key={color} color={color} aria-pressed={note.color === color}
-          onClick={() => void actions.update(note, { color })} />)}
-      </div>
-      <div className="annotation-popover-actions">
-        {hasQuote && <IconButton label={t('annot.copyQuote')} onClick={async () => {
-          setCopyStatus();
-          const copied = await copyToClipboard(note.quote);
-          if (copied) confirmCopy();
-          setCopyStatus(copied ? 'app.copied' : 'app.clipboardUnavailable', copied);
-        }}><CopyStateIcon copied={copyConfirmed} /></IconButton>}
-        {!focusMode && note.kind === 'area' && note.rects.length > 0 &&
-          <IconButton label={t('phase7.recognizeArea')} onClick={() => {
+    <div className="float-scroll">
+      <div className="annotation-popover-tools">
+        <div className="annotation-popover-colors" role="group" aria-label={t('notes.colorSelectAria', labels)}>
+          {annotationColorOptions.map((color) => <ColorDot key={color} color={color} aria-pressed={note.color === color}
+            onClick={() => void actions.update(note, { color })} />)}
+        </div>
+        <div className="annotation-popover-actions">
+          {hasQuote && <IconButton label={t('annot.copyQuote')} onClick={async () => {
+            setCopyStatus();
+            const copied = await copyToClipboard(note.quote);
+            if (copied) confirmCopy();
+            setCopyStatus(copied ? 'app.copied' : 'app.clipboardUnavailable', copied);
+          }}><CopyStateIcon copied={copyConfirmed} /></IconButton>}
+          {!focusMode && note.kind === 'area' && note.rects.length > 0 &&
+            <IconButton label={t('phase7.recognizeArea')} onClick={() => {
+              actions.closePopover();
+              recognizeArea(note);
+            }}><RegionRecognize /></IconButton>}
+          {!focusMode && <IconButton label={t('annot.openInNotes')} onClick={() => {
             actions.closePopover();
-            recognizeArea(note);
-          }}><RegionRecognize /></IconButton>}
-        {!focusMode && <IconButton label={t('annot.openInNotes')} onClick={() => {
-          actions.closePopover();
-          openEditor(note);
-        }}><ArrowUpRight /></IconButton>}
-        <IconButton label={t('notes.deleteAria', labels)} onClick={() => {
-          actions.closePopover();
-          void actions.remove(note);
-        }}><Trash2 /></IconButton>
-        <IconButton label={t('annot.closePopover')} onClick={actions.closePopover}><X /></IconButton>
+            openEditor(note);
+          }}><ArrowUpRight /></IconButton>}
+          <IconButton label={t('notes.deleteAria', labels)} onClick={() => {
+            actions.closePopover();
+            void actions.remove(note);
+          }}><Trash2 /></IconButton>
+          <IconButton label={t('annot.closePopover')} onClick={actions.closePopover}><X /></IconButton>
+        </div>
       </div>
+      {hasQuote && <blockquote>{note.quote}</blockquote>}
+      <NoteCommentField note={note} inputRef={comment} label={t('notes.commentAria', labels)}
+        placeholder={t('notes.commentPlaceholder')} />
+      {hasQuote && <span className="annotation-popover-status" role="status">{copyStatus && t(copyStatus)}</span>}
     </div>
-    {hasQuote && <blockquote>{note.quote}</blockquote>}
-    <NoteCommentField note={note} inputRef={comment} label={t('notes.commentAria', labels)}
-      placeholder={t('notes.commentPlaceholder')} />
-    {hasQuote && <span className="annotation-popover-status" role="status">{copyStatus && t(copyStatus)}</span>}
   </section>;
 }

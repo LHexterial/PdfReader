@@ -52,7 +52,7 @@ html[data-motion="reduced"] *::backdrop {
   border: var(--rule);
   border-radius: var(--radius-full);
   background: var(--raised);
-  box-shadow: var(--float-shadow);
+  box-shadow: var(--elev-3), var(--edge-light);
   color: var(--ink);
   font-size: var(--text-sm);
   font-weight: 500;
@@ -90,14 +90,15 @@ html[data-motion="reduced"] *::backdrop {
   gap: 10px;
   max-width: min(520px, calc(100% - 48px));
   padding: 7px 16px;
-  border: var(--rule);
+  border: 0;
   border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--raised) 94%, transparent);
-  box-shadow: var(--float-shadow);
+  background: var(--float);
+  box-shadow: var(--elev-3), var(--edge-light);
   color: var(--ink);
   transform: translateX(-50%);
   animation: chapter-card-in var(--dur-3) var(--ease-enter) both;
-  backdrop-filter: blur(8px);
+  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--glass-filter);
 }
 .chapter-card[data-leaving] { animation: chapter-card-out var(--dur-3) var(--ease-exit) both; }
 .chapter-card-title {
@@ -144,8 +145,7 @@ html[data-motion="reduced"] *::backdrop {
 }
 @keyframes resume-marker {
   0% { opacity: 0; transform: scaleX(.6); }
-  12% { opacity: 1; transform: scaleX(1); box-shadow: 0 0 0 0 color-mix(in srgb, var(--page-mark-accent) 45%, transparent); }
-  40% { box-shadow: 0 0 0 6px transparent; }
+  12% { opacity: 1; transform: scaleX(1); }
   75% { opacity: 1; }
   100% { opacity: 0; }
 }
@@ -213,7 +213,7 @@ html[data-motion="reduced"] .bookmark-ribbon[data-state="leaving"] { display: no
   border: var(--rule);
   border-radius: var(--radius-md);
   background: var(--raised);
-  box-shadow: var(--float-shadow);
+  box-shadow: var(--elev-3), var(--edge-light);
   color: var(--ink);
 }
 .bookmark-ribbon-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
@@ -285,7 +285,7 @@ html[data-motion="reduced"] .bookmark-ribbon[data-state="leaving"] { display: no
   padding: 3px 10px;
   border-radius: var(--radius-full);
   background: var(--accent);
-  box-shadow: var(--float-shadow);
+  box-shadow: var(--elev-3), var(--edge-light);
   color: var(--primary-text);
   font-size: var(--text-md);
   font-weight: 560;
@@ -375,16 +375,14 @@ html[data-view-transition="theme"]::view-transition-new(root) {
   inset: 0;
   /* 18px outer radius leaves the feathered hole with soft ~6px corners; the 24px outer spread fills only the 4 corners. */
   border-radius: 18px;
-  box-shadow: 0 0 0 24px rgb(var(--lamp-shade) / var(--lamp-dim)),
-    inset 0 0 24px 12px rgb(var(--lamp-shade) / var(--lamp-dim));
-  transition: box-shadow var(--dur-3) ease;
+  box-shadow: var(--lamp-hole-shadow);
 }
 .reading-lamp[data-band] .reading-lamp-hole { inset: -24px 0; }
 .reading-lamp[data-band] .reading-lamp-left { right: 100%; }
 .reading-lamp[data-band] .reading-lamp-right { left: 100%; }
 .reading-lamp[data-band] .reading-lamp-feather {
   border-radius: 0;
-  box-shadow: inset 0 0 24px 12px rgb(var(--lamp-shade) / var(--lamp-dim));
+  box-shadow: var(--lamp-feather-shadow);
 }
 /* With a split workspace only the active window is lit; the others step back at half the shade. */
 /* z-index 10 sits above every pane overlay (glosses 2, markers 3, ribbons and chapter cards 4, lamp 5, ruler 6),
@@ -433,7 +431,7 @@ html[data-view-transition="theme"]::view-transition-new(root) {
   border: var(--rule);
   border-radius: var(--radius-full);
   background: var(--raised);
-  box-shadow: var(--float-shadow);
+  box-shadow: var(--elev-3), var(--edge-light);
   transform: translateY(-50%);
   pointer-events: auto;
   touch-action: none;
@@ -478,12 +476,6 @@ html[data-view-transition="theme"]::view-transition-new(root) {
   opacity: .035;
 }
 .app-shell[data-paper-texture] .reader-scroll[data-paper="sepia"] .pdf-page::after { opacity: .05; }
-.app-shell[data-paper-texture] .reader-scroll:is([data-paper="light"], [data-paper="sepia"]) .pdf-page {
-  transition: box-shadow var(--dur-4) var(--ease-enter);
-}
-.app-shell[data-paper-texture] .reader-scroll:is([data-paper="light"], [data-paper="sepia"]) .pdf-page[data-reading-page] {
-  box-shadow: var(--page-shadow), var(--shadow-reading-page);
-}
 
 /* Fading gloss */
 .gloss-chip { opacity: var(--gloss-opacity, 1); transition: opacity var(--dur-4) ease; }

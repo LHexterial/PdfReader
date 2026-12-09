@@ -8,6 +8,7 @@ import { shortcutsDialogId } from '../../utils/shortcuts';
 import { IconButton, onDialogBackdropClick } from './controls';
 import { settingsCategories } from './shellActions';
 import type { SettingsCategory } from './shellActions';
+import './settings.css';
 
 /* Each pane keeps its own chunk, so opening one category never loads the others' code. */
 const PreferencesContent = lazy(() => import('./AmbienceSettingsPanel')

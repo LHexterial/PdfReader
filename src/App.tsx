@@ -171,7 +171,8 @@ function Workspace() {
   const readerOpen = hasWorkspace && !deskOpen;
   const mobile = useSyncExternalStore(subscribeRuntimeViewport, isMobileViewport);
   const narrow = useSyncExternalStore(subscribeRuntimeViewport, isNarrowReaderViewport);
-  const { compactTouchUi } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
+  const renderBudget = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
+  const { compactTouchUi } = renderBudget;
   const mobileReader = mobile && readerOpen;
   const [immersiveChrome, setImmersiveChrome] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
@@ -525,6 +526,7 @@ function Workspace() {
   return (<ShellCommandsProvider value={shellCommands}>
     <div className="app-shell" ref={shell} style={{ '--lamp-pane-dim': lamp.dim * INACTIVE_PANE_DIM_FACTOR } as CSSProperties} data-theme={preferences.theme} data-tabs={showTabs}
       data-focus-mode={focused || undefined}
+      data-reduced-glass={renderBudget.maxActivePdfRuntimes <= 1 || undefined}
       data-lamp={readerOpen && lampMode !== 'off' ? lampMode : undefined}
       data-warmth={warmthSchedule !== 'off' || undefined}
       data-paper-texture={paperTexture && !compactTouchUi || undefined}

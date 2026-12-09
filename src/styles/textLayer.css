@@ -60,7 +60,7 @@
 
 .textLayer .pdf-match.active {
   background: var(--pdf-match-active);
-  box-shadow: 0 0 0 1px var(--pdf-match-edge);
+  box-shadow: var(--match-edge-shadow);
 }
 
 .textLayer .end-of-content {

@@ -49,7 +49,7 @@
   height: 4px;
   margin: -2px 0 0 -2px;
   background: rgb(var(--annotation-rgb, 240 184 71));
-  box-shadow: 0 0 0 1px color-mix(in srgb, rgb(var(--annotation-rgb, 240 184 71)) 45%, var(--ink) 25%);
+  box-shadow: var(--margin-mark-shadow);
 }
 .margin-mark[data-kind="annotation"][data-count] { width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; }
 .margin-mark[data-kind="bookmark"] {
@@ -89,8 +89,8 @@
 .journey-trail, .journey-origin, .journey-dot { position: absolute; top: 0; left: 0; }
 .journey-trail { width: 3px; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--accent) 35%, transparent); }
 .journey-origin, .journey-dot { left: -2.5px; width: 8px; height: 8px; margin-top: -4px; border-radius: var(--radius-full); }
-.journey-origin { background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--accent); }
-.journey-dot { background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.journey-origin { background: var(--raised); box-shadow: var(--journey-origin-shadow); }
+.journey-dot { background: var(--accent); box-shadow: var(--journey-dot-shadow); }
 @keyframes journey-fade { to { opacity: 0; } }
 
 /* Return capsule at the bottom-left of the visible pane. */
@@ -103,16 +103,12 @@
   gap: 4px;
   height: 22px;
   padding: 0 9px 0 7px;
-  border: 1px solid color-mix(in srgb, var(--page-mark-accent) 40%, transparent);
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--raised) 95%, transparent);
   color: var(--page-mark-accent);
   font: 500 var(--text-xs)/1 var(--sans, inherit);
   opacity: .92;
   cursor: pointer;
   pointer-events: auto;
-  backdrop-filter: blur(8px);
-  box-shadow: var(--float-shadow);
   animation: jump-origin-in var(--dur-3) var(--ease-enter) both;
   transition: opacity var(--dur-2);
 }

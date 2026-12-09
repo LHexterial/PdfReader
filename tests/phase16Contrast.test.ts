@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 /*
  * Phase 16 §2.2.4 contrast matrix: three themes, their `prefers-contrast: more` variants, and the four paper modes.
- * Ported from design/phase16/tools/contrast.mjs; it reads the live src/styles/tokens.css.
+ * The Phase 17 depth matrix also covers the three base themes. Both matrices read the live tokens.css.
  */
 const source = readFileSync(resolve(__dirname, '../src/styles/tokens.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
@@ -138,6 +138,45 @@ const MORE_PAIRS: Pair[] = ['--desk', '--surface', '--raised'].flatMap((bg): Pai
   ['--strong-line', bg, 3, 'input borders, more contrast'],
 ]);
 
+// Ported from design/phase17/tools/contrast-depth.mjs, including its large-label threshold for the top accent stop.
+const DEPTH_PAIRS: Pair[] = [
+  ['--ink', '--frame', 4.5, 'body text on the frame'],
+  ['--muted', '--frame', 4.5, 'secondary text on the frame'],
+  ['--frame-ink-soft', '--frame', 4.5, 'tab labels on the frame'],
+  ['--frame-ink-soft', '--well', 4.5, 'tab labels in a recessed well'],
+  ['--ink', '--desk', 4.5, 'text on the desk'],
+  ['--muted', '--sheet', 4.5, 'secondary text on sheets'],
+  ['--muted', '--float-solid', 4.5, 'secondary text on floats'],
+  ['--muted', '--well', 4.5, 'secondary text in wells'],
+  ['--ink', '--well', 4.5, 'text in wells'],
+  ['--pressed-ink', '--pressed-fill', 4.5, 'pressed toggle icon and label'],
+  ['--pressed-bar', '--pressed-fill', 3, 'pressed toggle indicator'],
+  ['--pressed-bar', '--sheet', 3, 'pressed toggle indicator against the pill'],
+  ['--pressed-bar', '--desk', 3, 'active-tab underline'],
+  ['--primary-text', 'accent-bottom', 4.5, 'label on the bottom accent stop'],
+  ['--primary-text', 'accent-top', 3, 'large label on the top accent stop'],
+];
+
+const depthRows = ['light', 'sepia', 'dark'].flatMap((theme) => {
+  const vars = themes[theme];
+  const color = (name: string) => parseColor(resolveVar(vars, vars[name]));
+  const material = resolveVar(vars, vars['--accent-material']);
+  const stops = material.match(/^linear-gradient\(180deg,\s*(#[\da-f]+),\s*(#[\da-f]+)\)$/i);
+  if (!stops) throw new Error(`cannot extract accent stops for ${theme} from ${material}`);
+  const gradientColors = { 'accent-top': parseColor(stops[1]), 'accent-bottom': parseColor(stops[2]) };
+  return DEPTH_PAIRS.map(([fg, bg, minimum, use]) => {
+    const background = bg === 'accent-top' || bg === 'accent-bottom' ? gradientColors[bg] : color(bg);
+    const backgrounds = bg === '--float-solid'
+      ? [background, over(color('--float'), color('--frame')), over(color('--float'), color('--desk'))]
+      : [background];
+    return {
+      label: `${theme}: ${fg} on ${bg} (${use})`,
+      ratio: Math.min(...backgrounds.map((surface) => contrast(over(color(fg), surface), surface))),
+      minimum,
+    };
+  });
+});
+
 const rows = Object.entries(themes).flatMap(([theme, vars]) => {
   const desk = parseColor(resolveVar(vars, vars['--desk']));
   const surface = parseColor(resolveVar(vars, vars['--surface']));
@@ -152,14 +191,16 @@ const paperRows = Object.entries(paperMarks).flatMap(([paper, vars]) => ['--page
   label: `paper ${paper}: ${name}`, ratio: contrast(parseColor(vars[name]), parseColor(papers[paper])), minimum: 4.3,
 })));
 
-describe('Phase 16 contrast matrix', () => {
-  it('covers three themes with their high-contrast variants and four paper modes', () => {
+describe('Phase 16 and 17 contrast matrix', () => {
+  it('covers the three themes, their high-contrast variants, the paper modes and the depth materials', () => {
     expect(Object.keys(themes)).toHaveLength(6);
     expect(Object.keys(paperMarks).sort()).toEqual(['dim', 'night', 'sepia', 'white']);
     expect(rows.length + paperRows.length).toBe(215);
+    expect(depthRows).toHaveLength(45);
+    expect(rows.length + paperRows.length + depthRows.length).toBe(260);
   });
 
-  it.each([...rows, ...paperRows])('$label reaches $minimum:1', ({ ratio, minimum }) => {
+  it.each([...rows, ...paperRows, ...depthRows])('$label reaches $minimum:1', ({ ratio, minimum }) => {
     expect(ratio).toBeGreaterThanOrEqual(minimum);
   });
 

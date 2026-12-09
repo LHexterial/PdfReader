@@ -284,8 +284,9 @@ describe('Batch 3 mobile sheet drag dismissal', () => {
 
   it('leaves a scrolled sheet alone below the handle and still allows a handle pull', async () => {
     const { sheet } = await openMobileSheet('selection');
-    sheet.scrollTop = 16;
-    const contentDrag = pull(sheet);
+    const content = sheet.querySelector<HTMLElement>('.float-scroll')!;
+    content.scrollTop = 16;
+    const contentDrag = pull(content);
     expect(contentDrag.move.defaultPrevented).toBe(false);
     expect(sheet).not.toHaveAttribute('data-dragging');
     contentDrag.end();

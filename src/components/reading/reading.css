@@ -9,10 +9,11 @@
   border: var(--rule);
   border-radius: var(--radius-lg);
   color: var(--ink);
-  background: var(--raised);
-  box-shadow: var(--float-shadow);
+  background: var(--modal);
+  box-shadow: var(--elev-4), var(--edge-light);
   transform: translateX(-50%);
   animation: rhythm-card-in var(--dur-4) var(--ease-enter) both;
+  --focus-gap: var(--modal);
 }
 @keyframes rhythm-card-in {
   from { opacity: 0; transform: translate(-50%, 10px); }
@@ -102,14 +103,15 @@
   align-items: center;
   gap: 6px;
   padding: 5px;
-  border: var(--rule);
+  border: 0;
   border-radius: var(--radius-full);
   color: var(--ink);
-  background: color-mix(in srgb, var(--raised) 94%, transparent);
-  box-shadow: var(--float-shadow);
-  backdrop-filter: blur(10px);
+  background: var(--float);
+  box-shadow: var(--elev-3), var(--edge-light);
+  backdrop-filter: var(--glass-filter);
   transition: opacity var(--dur-3) ease;
   animation: rhythm-capsule-in var(--dur-3) var(--ease-enter) both;
+  -webkit-backdrop-filter: var(--glass-filter);
 }
 @keyframes rhythm-capsule-in {
   from { transform: scale(.92); }
