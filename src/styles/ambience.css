@@ -255,21 +255,7 @@ html[data-motion="reduced"] .bookmark-ribbon[data-state="leaving"] { display: no
 .bookmark-ribbon-actions .button svg { width: 14px; height: 14px; flex: none; }
 
 /* Vocabulary count badge on the inspector tab & mobile bottom bar */
-.vocab-count-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  margin-left: 2px;
-  border-radius: var(--radius-full);
-  background: var(--accent-fill);
-  color: var(--accent-ink);
-  font-size: var(--text-xs);
-  font-weight: 560;
-  line-height: 1;
-}
+.vocab-count-badge { margin-left: 2px; }
 .mobile-bottom-bar button { position: relative; }
 .mobile-bottom-bar .vocab-count-badge {
   position: absolute;
@@ -490,7 +476,6 @@ html[data-view-transition="theme"]::view-transition-new(root) {
   padding-top: 11px;
   border-top: var(--rule);
 }
-.ambience-group h3 { font-size: var(--text-sm); font-weight: 560; color: var(--accent-ink); }
 .ambience-group .ambience-row { padding-inline: 0; }
 .ambience-dialog button.ambience-toggle {
   display: flex;

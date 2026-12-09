@@ -176,7 +176,7 @@
 }
 
 .top-annotation-tools, .wide-annotation-tools, .toolbar-history-actions { display: flex; align-items: center; gap: 4px; }
-.toolbar-divider { width: var(--hairline); height: 16px; background: var(--strong-line); flex: none; }
+.toolbar-divider { width: 1px; height: 16px; background: var(--engrave-dark); box-shadow: var(--engrave-rule-v); flex: none; }
 .compact-annotation-tools { display: none; }
 .compact-annotation-tools svg[data-active="true"] { color: var(--accent-ink); }
 .compact-annotation-tools-panel button:disabled { opacity: .38; }
@@ -514,24 +514,6 @@ button.vocab-source { color: var(--accent-ink); }
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   box-shadow: var(--link-underline-shadow);
 }
-.bookmarks-panel { display: flex; flex-direction: column; min-height: 100%; }
-.bookmarks-toolbar { padding: 10px 10px 4px; }
-.bookmarks-add-btn { width: 100%; justify-content: center; gap: 6px; min-height: 30px; font-size: var(--text-sm); }
-.bookmark-row .icon-button { opacity: 0.72; }
-.bookmark-row:hover .icon-button, .bookmark-row:focus-within .icon-button { opacity: 1; }
-.bookmark-edit-form { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
-.bookmark-edit-form input {
-  flex: 1;
-  min-width: 0;
-  height: 26px;
-  padding: 0 6px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-xs);
-  background: var(--raised);
-  color: var(--ink);
-  font-size: var(--text-sm);
-}
-
 .document-tabs {
   position: relative;
   z-index: 3;
@@ -818,10 +800,13 @@ button.vocab-source { color: var(--accent-ink); }
 .history-toast-host {
   position: fixed;
   z-index: 21;
-  left: calc(16px + var(--safe-left));
-  bottom: calc(16px + var(--visual-viewport-bottom, 0px) + max(var(--safe-bottom), var(--bottom-chrome-height)));
+  left: 50%;
+  translate: -50% 0;
+  bottom: calc(var(--space-4) + var(--toast-toolbar-clearance, 0px) + var(--visual-viewport-bottom, 0px)
+    + max(var(--safe-bottom), var(--bottom-chrome-height)));
   max-width: calc(100% - var(--safe-left) - var(--safe-right) - 32px);
 }
+.app-shell:has(.annotation-pill) .history-toast-host { --toast-toolbar-clearance: var(--space-9); }
 .history-toast-host[data-visible="true"] {
   display: flex;
   align-items: center;
@@ -833,6 +818,30 @@ button.vocab-source { color: var(--accent-ink); }
   animation: appear var(--dur-2) var(--ease-standard) both;
 }
 .history-toast-host > button { flex: none; }
+.toast-status-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-full);
+  background: var(--pressed-fill);
+  color: var(--pressed-ink);
+}
+.toast-status-icon svg { width: var(--icon-sm); height: var(--icon-sm); }
+.toast-undo { min-height: 28px; padding-inline: var(--space-1); }
+.toast-timer {
+  position: absolute;
+  inset: auto var(--space-3) 0;
+  height: 2px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  transform-origin: left;
+  animation: toast-drain var(--dur-toast) linear forwards;
+}
+.history-toast-host:is(:hover, :focus-within) .toast-timer { animation-play-state: paused; }
+.history-toast-host[data-presence="closing"] .toast-timer { animation: none; visibility: hidden; }
+@keyframes toast-drain { to { transform: scaleX(0); } }
 
 @media (pointer: coarse), (max-width: 760px) {
   /* iOS zooms the visual viewport when a smaller editable field receives focus. */
@@ -843,9 +852,6 @@ button.vocab-source { color: var(--accent-ink); }
     max-width: 112px;
     min-height: 32px;
     padding: 2px 6px;
-  }
-  .bookmark-edit-form input {
-    height: 34px;
   }
 }
 

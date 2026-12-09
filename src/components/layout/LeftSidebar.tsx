@@ -16,8 +16,10 @@ import { useOutlineScanProgress } from '../../store/inferredOutline';
 import type { OpenDocument } from '../../store/readerState';
 import type { BookmarkRecord, OutlineItem } from '../../types';
 import { getActiveReader } from '../../utils/readerDom';
+import { EmptyBookmarksIllustration, EmptyOutlineIllustration, EmptySearchIllustration, EmptyState } from '../icons/EmptyIllustrations';
 import { Thumbnails } from '../viewer/Thumbnails';
 import { IconButton, SegmentedTabs } from './controls';
+import './LeftSidebar.css';
 
 export const LeftSidebar = memo(function LeftSidebar({ opened, hidden, resizeHandle }: {
   opened: OpenDocument; hidden?: boolean; resizeHandle?: ReactNode;
@@ -59,14 +61,14 @@ export const LeftSidebar = memo(function LeftSidebar({ opened, hidden, resizeHan
         {leftTab === 'outline' && (opened.outline.length > 0
           ? <OutlinePanel items={opened.outline} hidden={hidden} goToPage={jumpToPage}
               collapsed={collapsed} setCollapsed={setCollapsed} editable={inferred && detected} />
-          : <div className="panel-empty">
-              <span className="panel-icon"><Bookmark /></span>
-              <h3>{t('nav.noOutlineTitle')}</h3>
-              <p>{t('nav.noOutlineBody')}</p>
-              {inferredHidden && <button type="button" className="text-button"
-                onClick={() => editInferredOutline({ hidden: false })}>{t('nav.inferredShow')}</button>}
-              <button type="button" className="text-button" onClick={() => setLeftTab('thumbnails')}>{t('nav.browsePages')} <ChevronRight /></button>
-            </div>)}
+          : <EmptyState illustration={<EmptyOutlineIllustration />}
+              title={t('nav.noOutlineTitle')} body={t('nav.noOutlineBody')} actions={<>
+                {inferredHidden && <button type="button" className="button secondary"
+                  onClick={() => editInferredOutline({ hidden: false })}>{t('nav.inferredShow')}</button>}
+                <button type="button" className="button secondary" onClick={() => setLeftTab('thumbnails')}>
+                  {t('nav.browsePages')}
+                </button>
+              </>} />)}
         {leftTab === 'thumbnails' && <ThumbnailsPanel key={opened.instance} opened={opened} goToPage={jumpToPage} />}
         {leftTab === 'bookmarks' && <BookmarksPanel opened={opened} goToPage={jumpToPage} />}
         {leftTab === 'search' && <SearchPanel hidden={hidden} />}
@@ -113,6 +115,15 @@ function BookmarksPanel({ opened, goToPage }: { opened: OpenDocument; goToPage: 
   const [draft, setDraft] = useState('');
 
   const pageBookmarked = bookmarks.some((b) => b.pageNumber === currentPage);
+  const bookmarkButton = (
+    <button type="button" className="button secondary bookmarks-add-btn"
+      onClick={() => void actions.togglePage(
+        opened.docMeta.id, currentPage, t('bookmarks.defaultTitle', { page: currentPage }),
+      )}>
+      <BookmarkPlus aria-hidden="true" />
+      {pageBookmarked ? t('topbar.removeBookmark') : t('bookmarks.addCurrent', { page: currentPage })}
+    </button>
+  );
 
   function startEdit(record: BookmarkRecord) {
     setEditingId(record.id);
@@ -128,27 +139,11 @@ function BookmarksPanel({ opened, goToPage }: { opened: OpenDocument; goToPage: 
 
   return (
     <div className="bookmarks-panel">
-      <div className="bookmarks-toolbar">
-        <button
-          type="button"
-          className="button secondary bookmarks-add-btn"
-          onClick={() => void actions.togglePage(
-            opened.docMeta.id,
-            currentPage,
-            t('bookmarks.defaultTitle', { page: currentPage }),
-          )}
-        >
-          <BookmarkPlus />
-          {pageBookmarked ? t('topbar.removeBookmark') : t('bookmarks.addCurrent', { page: currentPage })}
-        </button>
-      </div>
+      {bookmarks.length > 0 && <div className="bookmarks-toolbar">{bookmarkButton}</div>}
       {error && <p className="panel-copy" role="alert">{formatLocalizedMessage(t, error)}</p>}
       {!bookmarks.length ? (
-        <div className="panel-empty">
-          <span className="panel-icon"><Bookmark /></span>
-          <h3>{t('bookmarks.emptyTitle')}</h3>
-          <p>{t('bookmarks.emptyBody')}</p>
-        </div>
+        <EmptyState illustration={<EmptyBookmarksIllustration />}
+          title={t('bookmarks.emptyTitle')} body={t('bookmarks.emptyBody')} actions={bookmarkButton} />
       ) : (
         <ul className="outline-tree bookmarks-list">
           {bookmarks.map((item) => {
@@ -366,6 +361,12 @@ function SearchPanel({ hidden: sidebarHidden }: { hidden?: boolean }) {
   const grouped = useMemo(() => groupMatches(searchMatches), [searchMatches]);
   const indices = useMemo(() => new Map(searchMatches.map(({ id }, index) => [id, index])), [searchMatches]);
   const panel = useRef<HTMLDivElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const noMatches = !isSearching && !searchError && !searchMatches.length && Boolean(searchQuery.trim());
+  function clearSearch() {
+    changeQuery('');
+    searchInput.current?.focus();
+  }
   useLayoutEffect(() => {
     if (!hidden && activeMatchIndex >= 0) {
       panel.current?.querySelector('button[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' });
@@ -374,7 +375,7 @@ function SearchPanel({ hidden: sidebarHidden }: { hidden?: boolean }) {
   return <div className="search-panel" ref={panel}>
     <form className="search-field" role="search" onSubmit={(event) => { event.preventDefault(); submitSearch(); }}>
       <Search aria-hidden="true" />
-      <input id="reader-search-query" type="search" value={searchQuery} placeholder={t('nav.searchPlaceholder')}
+      <input id="reader-search-query" ref={searchInput} type="search" value={searchQuery} placeholder={t('nav.searchPlaceholder')}
         aria-label={t('nav.searchAria')} autoComplete="off" onChange={(event) => changeQuery(event.target.value)}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
@@ -387,10 +388,7 @@ function SearchPanel({ hidden: sidebarHidden }: { hidden?: boolean }) {
             getActiveReader()?.focus({ preventScroll: true });
           }
         }} />
-      {searchQuery && <IconButton label={t('nav.clearSearch')} onClick={() => {
-        changeQuery('');
-        document.getElementById('reader-search-query')?.focus();
-      }}><X /></IconButton>}
+      {searchQuery && !noMatches && <IconButton label={t('nav.clearSearch')} onClick={clearSearch}><X /></IconButton>}
     </form>
     <div className="search-toolbar">
       <span aria-live="polite">
@@ -407,11 +405,12 @@ function SearchPanel({ hidden: sidebarHidden }: { hidden?: boolean }) {
       </div>
     </div>
     {searchError && <p className="panel-copy" role="alert">{formatLocalizedMessage(t, searchError)}</p>}
-    {!isSearching && !searchError && !searchMatches.length && <p className="panel-copy">
-      {searchQuery.trim() ? t('nav.noMatches') : t('nav.searchPrompt')}
-    </p>}
+    {noMatches ? <EmptyState illustration={<EmptySearchIllustration />}
+      title={t('nav.noMatchesTitle')} body={t('nav.noMatches')}
+      actions={<button type="button" className="button secondary" onClick={clearSearch}>{t('nav.clearSearch')}</button>} />
+      : !isSearching && !searchError && !searchMatches.length && <p className="panel-copy">{t('nav.searchPrompt')}</p>}
     {Array.from(grouped, ([page, matches]) => <Fragment key={page}>
-      <h3 className="search-page-label">{t('nav.pageLabel', { page })}</h3>
+      <h3 className="search-page-label sidebar-section-label">{t('nav.pageLabel', { page })}</h3>
       <ul className="search-results">
         {matches.map((match) => {
           const index = indices.get(match.id)!;

@@ -11,6 +11,7 @@ import { TranslatePanel } from '../translation/TranslatePanel';
 import { AnnotationsPanel } from '../annotations/AnnotationsPanel';
 import { VocabPanel } from '../vocab/VocabPanel';
 import { IconButton, SegmentedTabs } from './controls';
+import './RightInspector.css';
 
 export const RightInspector = memo(function RightInspector({ opened, hidden, resizeHandle }: {
   opened: OpenDocument; hidden?: boolean; resizeHandle?: ReactNode;
@@ -38,14 +39,14 @@ export const RightInspector = memo(function RightInspector({ opened, hidden, res
 
   return (
     <aside className="reader-sidebar right-inspector" id="reader-inspector" aria-label={t('inspector.aria')} hidden={hidden}>
-      <div className="sidebar-head">
-        <div className="sidebar-title"><h2>{t('inspector.title')}</h2>
-          <IconButton className="narrow-panel-close" label={t('inspector.close')}
-            onClick={() => setPreferences({ rightInspectorOpen: false })}><X /></IconButton>
-        </div>
-        <SegmentedTabs name="inspector" ariaLabel={t('inspector.title')} tabs={tabs} active={rightTab} setTab={setRightTab} />
-      </div>
       <div className="inspector-body sidebar-content">
+        <div className="sidebar-head">
+          <div className="sidebar-title"><h2>{t('inspector.title')}</h2>
+            <IconButton className="narrow-panel-close" label={t('inspector.close')}
+              onClick={() => setPreferences({ rightInspectorOpen: false })}><X /></IconButton>
+          </div>
+          <SegmentedTabs name="inspector" ariaLabel={t('inspector.title')} tabs={tabs} active={rightTab} setTab={setRightTab} />
+        </div>
         <div id="inspector-panel" role="tabpanel" aria-labelledby={`inspector-tab-${rightTab}`}
           className="inspector-translate" key={rightTab}>
           {rightTab === 'translate' && <TranslatePanel opened={opened} />}

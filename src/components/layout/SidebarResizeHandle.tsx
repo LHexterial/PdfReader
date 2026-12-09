@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../../i18n';
 import { clampSidebarWidth, SIDEBAR_WIDTHS } from '../../store/readerState';
+import { ResizeHandle } from '../icons/phase17';
 
 export function SidebarResizeHandle({ side, width, onResize }: {
   side: keyof typeof SIDEBAR_WIDTHS;
@@ -54,5 +55,7 @@ export function SidebarResizeHandle({ side, width, onResize }: {
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
       event.preventDefault();
       onResize(clampSidebarWidth(side, width + direction * (event.key === 'ArrowRight' ? 16 : -16)));
-    }} />;
+    }}>
+    <ResizeHandle className="resize-grip" aria-hidden="true" />
+  </div>;
 }

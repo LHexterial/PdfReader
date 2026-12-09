@@ -1,0 +1,15 @@
+.illustrated-empty {
+  --illus-paper: var(--sheet);
+  --illus-accent: var(--accent);
+  --illus-shadow: var(--line);
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-2);
+  text-align: center;
+}
+.empty-illustration { color: var(--muted); max-width: 100%; stroke-width: 1.5; }
+.illustrated-empty h3 { color: var(--ink); font-size: var(--text-sm); font-weight: 560; line-height: var(--leading-sm); }
+.illustrated-empty p { max-width: 22ch; color: var(--panel-quiet, var(--quiet)); font-size: var(--text-xs); }
+.illustrated-empty-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: var(--space-2); }
+.illustrated-empty-actions .button { min-height: 28px; padding-inline: var(--space-3); font-size: var(--text-xs); }

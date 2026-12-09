@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent, PointerEvent as ReactPointerEvent, RefObject } from 'react';
+import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import { ArrowUpRight, ExternalLink, Pin, X } from 'lucide-react';
 import type { DestinationTarget } from '../../core/pdf/outline';
 import { flattenSections, sectionAt } from '../../core/pdf/outlineSections';
@@ -16,6 +16,7 @@ import {
 import type { HoverPeek, PeekSubject, PinnedPeek } from '../../store/usePeekStore';
 import type { AnchorRect } from '../../types';
 import { usePresenceClosing, PresenceList } from '../../utils/presence';
+import '../layout/PopoverTail.css';
 import './peek.css';
 
 const HEADER_HEIGHT = 40;
@@ -35,11 +36,18 @@ export function placeHoverCard(anchor: AnchorRect, card: { width: number; height
   const left = Math.max(VIEWPORT_MARGIN, Math.min(anchor.left + anchor.width / 2 - width / 2, viewport.width - VIEWPORT_MARGIN - width));
   const below = anchor.bottom + ANCHOR_GAP;
   const above = anchor.top - ANCHOR_GAP - height;
-  const fitsBelow = below + height <= viewport.height - VIEWPORT_MARGIN;
-  const top = fitsBelow || above < VIEWPORT_MARGIN
+  const placement = below + height <= viewport.height - VIEWPORT_MARGIN || above < VIEWPORT_MARGIN ? 'below' : 'above';
+  const top = placement === 'below'
     ? Math.min(below, viewport.height - VIEWPORT_MARGIN - height)
     : above;
-  return { left, top: Math.max(VIEWPORT_MARGIN, top), width, placement: fitsBelow ? 'below' as const : 'above' as const };
+  return { left, top: Math.max(VIEWPORT_MARGIN, top), width, placement };
+}
+
+function hoverPosition(anchor: AnchorRect, place: ReturnType<typeof placeHoverCard>): CSSProperties {
+  return {
+    left: place.left, top: place.top, width: place.width,
+    '--popover-tail-x': `${anchor.left + anchor.width / 2 - place.left}px`,
+  } as CSSProperties;
 }
 
 function viewportSize() {
@@ -207,9 +215,10 @@ function ExternalCard({ url, anchor, narrow, width, windowId, cardRef, onPointer
     if (actual && Math.abs(actual - (measured ?? 0)) > 1) setMeasured(actual);
   });
   return <div ref={cardRef} id={closing ? undefined : peekCardDomId(windowId)} className="peek-card peek-external" role="tooltip"
-    data-narrow={narrow || undefined}
-    style={narrow ? { width } : { left: place.left, top: place.top, width: place.width }}
+    data-narrow={narrow || undefined} data-placement={place.placement}
+    style={narrow ? { width } : hoverPosition(anchor, place)}
     onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
+    {!narrow && <span className="popover-tail" aria-hidden="true" />}
     <div className="peek-external-head"><ExternalLink aria-hidden="true" /><span>{t('peek.externalTitle')}</span></div>
     <strong className="peek-host">{host}</strong>
     <p className="peek-url">{url}</p>
@@ -263,8 +272,9 @@ function InternalHoverCard({ hover, subject, opened, windowId, paper, narrow, wi
   const label = subject.label ? `${subject.label} · ${t('peek.page', { page })}` : t('peek.page', { page });
   return <div ref={cardRef} id={closing ? undefined : peekCardDomId(windowId)} className="peek-card" role="dialog" aria-labelledby={titleId}
     data-paper={paper} data-narrow={narrow || undefined} data-placement={place.placement} tabIndex={-1}
-    style={narrow ? { width } : { left: place.left, top: place.top, width }}
+    style={narrow ? { width } : hoverPosition(hover.anchor, place)}
     onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
+    {!narrow && <span className="popover-tail" aria-hidden="true" />}
     <header className="peek-head">
       <div className="peek-title" id={titleId}>
         <strong>{label}</strong>

@@ -5,6 +5,7 @@ import { useI18n } from '../../i18n';
 import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
 import { listLeaves } from '../../store/windowTree';
 import { middleEllipsis } from '../../utils/middleEllipsis';
+import { EmptyBuffersIllustration, EmptyState } from '../icons/EmptyIllustrations';
 import { IconButton } from './controls';
 import './BufferListPopover.css';
 
@@ -12,7 +13,9 @@ function visibleAnchor(anchor: HTMLElement | null) {
   return anchor?.isConnected && !anchor.closest('[hidden], [inert]') && anchor.checkVisibility?.() !== false ? anchor : null;
 }
 
-export default function BufferListPopover({ anchor, onClose }: { anchor: HTMLElement | null; onClose: () => void }) {
+export default function BufferListPopover({ anchor, onClose, openPicker }: {
+  anchor: HTMLElement | null; onClose: () => void; openPicker: () => void;
+}) {
   const { t } = useI18n();
   const { switchTab, closeTab } = useReaderActions();
   const { tabs, activeTabId, deskOpen } = useReaderSelector(({ state }) => ({
@@ -110,6 +113,7 @@ export default function BufferListPopover({ anchor, onClose }: { anchor: HTMLEle
   }
 
   function remove(tabId: string, index: number) {
+    if (matches.length === 1) input.current?.focus({ preventScroll: true });
     closeTab(tabId);
     setSelectedIndex(Math.max(0, current - Number(index < current || current === matches.length - 1)));
   }
@@ -141,7 +145,7 @@ export default function BufferListPopover({ anchor, onClose }: { anchor: HTMLEle
           setSelectedIndex(0);
         }} />
     </div>
-    <div className="float-scroll" ref={list} role="listbox" id={listId} tabIndex={0} aria-label={t('tabs.barLabel')}
+    <div className="float-scroll" hidden={!matches.length} ref={list} role="listbox" id={listId} tabIndex={0} aria-label={t('tabs.barLabel')}
       aria-activedescendant={selected ? optionId(current) : undefined}>
       {matches.map(({ tabId, docMeta, currentPage }, index) => {
         const active = !deskOpen && tabId === activeTabId;
@@ -166,6 +170,20 @@ export default function BufferListPopover({ anchor, onClose }: { anchor: HTMLEle
         </div>;
       })}
     </div>
-    {matches.length === 0 && <p className="buffer-empty" role="status">{t(tabs.length ? 'buffers.noMatches' : 'buffers.empty')}</p>}
+    {matches.length === 0 && <div className="float-scroll buffer-empty">
+      <EmptyState illustration={<EmptyBuffersIllustration />}
+        title={t(tabs.length ? 'buffers.noMatchesTitle' : 'buffers.emptyTitle')}
+        body={<span role="status">{t(tabs.length ? 'buffers.noMatches' : 'buffers.empty')}</span>}
+        actions={<button type="button" className="button secondary" onClick={() => {
+          if (tabs.length) {
+            setQuery('');
+            setSelectedIndex(0);
+            input.current?.focus();
+          } else {
+            dismiss();
+            openPicker();
+          }
+        }}>{t(tabs.length ? 'buffers.clearFilter' : 'welcome.openPdf')}</button>} />
+    </div>}
   </div>;
 }

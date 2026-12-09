@@ -337,7 +337,7 @@ function PageNumber({ current, count, go }: { current: number; count: number; go
   }}>
     <input id="reader-page-number" aria-label={t('topbar.pageNumber')} aria-keyshortcuts="Control+G Meta+G"
       type="text" inputMode="numeric" autoComplete="off"
-      style={{ width: `${Math.max(2, String(count).length)}ch` }} value={draft ?? current}
+      style={{ width: `calc(${Math.max(2, String(count).length)}ch + 2 * var(--space-1))` }} value={draft ?? current}
       onFocus={(event) => event.currentTarget.select()}
       onChange={(event) => setDraft(event.target.value.replace(/[^0-9]/g, ''))}
       onBlur={() => setDraft(null)}

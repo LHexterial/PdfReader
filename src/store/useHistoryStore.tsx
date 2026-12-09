@@ -59,6 +59,8 @@ export function createHistoryStore() {
   let workspaceRevision = 0;
   let nextId = 0;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  let toastDeadline = 0;
+  let toastRemaining = 0;
   let toastDocumentId: string | undefined;
 
   function getStacks(documentId: string) {
@@ -79,16 +81,35 @@ export function createHistoryStore() {
 
   function dismissToast() {
     clearTimeout(toastTimer);
+    toastTimer = undefined;
+    toastRemaining = 0;
     toastDocumentId = undefined;
     if (getSnapshot().toast) patch({ toast: undefined });
+  }
+
+  function startToastTimer() {
+    toastDeadline = Date.now() + toastRemaining;
+    toastTimer = setTimeout(dismissToast, toastRemaining);
+  }
+
+  function pauseToast() {
+    if (toastTimer === undefined) return;
+    toastRemaining = Math.max(0, toastDeadline - Date.now());
+    clearTimeout(toastTimer);
+    toastTimer = undefined;
+  }
+
+  function resumeToast() {
+    if (toastTimer === undefined && getSnapshot().toast) startToastTimer();
   }
 
   function showToast(message: ToastMessage, documentId?: string) {
     clearTimeout(toastTimer);
     const id = ++nextId;
     toastDocumentId = message.action ? documentId : undefined;
+    toastRemaining = TOAST_DURATION;
+    startToastTimer();
     patch({ toast: { ...message, id } });
-    toastTimer = setTimeout(dismissToast, TOAST_DURATION);
   }
 
   function replay(direction: 'undo' | 'redo', documentId = getSnapshot().activeDocumentId,
@@ -218,6 +239,8 @@ export function createHistoryStore() {
     },
     showToast,
     dismissToast,
+    pauseToast,
+    resumeToast,
     dispose() {
       workspaceRevision++;
       documents.clear();

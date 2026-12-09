@@ -45,6 +45,7 @@ describe('Phase 6 PWA registration & File Handling API', () => {
         'pdf.worker', 'pdf.renderer', 'pdfInteropWorker', 'exportPdf', 'importPdfAnnotations', 'katex', 'syncEngine',
         'samplePdf', 'WorkspaceBackupModal', 'TranslationSettingsModal', 'ShortcutsModal',
         'coreLexicon', 'LeftSidebar', 'RightInspector', 'SelectionPopover', 'AnnotationPopover', 'FocusSearchBar', 'BufferListPopover-',
+        'EmptyIllustrations-',
         'SessionEndCard-', 'sessionImage-', 'EyeRestCard-', 'AutoScrollControl-', 'reading-',
       ]) {
         expect(assets.some((asset) => asset.startsWith(prefix))).toBe(true);
@@ -53,6 +54,8 @@ describe('Phase 6 PWA registration & File Handling API', () => {
       expect(assets).toEqual(expect.arrayContaining([
         expect.stringMatching(/^BufferListPopover-.*\.js$/),
         expect.stringMatching(/^BufferListPopover-.*\.css$/),
+        expect.stringMatching(/^EmptyIllustrations-.*\.js$/),
+        expect.stringMatching(/^EmptyIllustrations-.*\.css$/),
       ]));
       expect(pdfAssets.toSorted()).toEqual(['cmaps', 'iccs', 'standard_fonts', 'wasm']);
       expect(coreAssets.some((asset) => /^\.\/(?:pdf-assets\/|assets\/KaTeX_)/.test(asset))).toBe(false);

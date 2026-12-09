@@ -14,6 +14,7 @@ import { useSheetDragDismiss } from '../../utils/useSheetDragDismiss';
 import { TranslationActions, TranslationCard } from './TranslationCard';
 import { SelectionAnnotationActions } from './SelectionAnnotationActions';
 import { haptic } from '../../utils/haptics';
+import '../layout/PopoverTail.css';
 
 export function SelectionPopover({ documentId, documentMeta, windowId, layout, onPin }: {
   documentId?: number;
@@ -216,6 +217,7 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
       const { top, left, placement } = positionPopover(anchor, card.getBoundingClientRect(), view);
       card.style.left = `${left}px`;
       card.style.top = `${top}px`;
+      card.style.setProperty('--popover-tail-x', `${anchor.left + anchor.width / 2 - left}px`);
       card.dataset.placement = placement;
       card.style.visibility = 'visible';
     };
@@ -227,7 +229,7 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
     return () => {
       // A closing popover keeps its place while it fades out; it only resets to re-anchor while still open.
       if (store.getSnapshot().popoverOpen) {
-        for (const property of ['left', 'top', 'max-width', 'max-height', 'visibility']) card.style.removeProperty(property);
+        for (const property of ['left', 'top', 'max-width', 'max-height', 'visibility', '--popover-tail-x']) card.style.removeProperty(property);
         delete card.dataset.placement;
       }
       observer?.disconnect();
@@ -239,6 +241,7 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
   const visible = documentId !== undefined && Boolean(activeSelection) && popoverOpen;
   return <Presence show={visible}>{visible && activeSelection && <section className="selection-popover" ref={root} data-sheet={compactTouchUi || undefined}
     aria-label={t(compactTouchUi ? 'mobile.selectionAria' : 'translate.selectedAria')}>
+    {!compactTouchUi && <span className="popover-tail" aria-hidden="true" />}
     <div className="float-scroll">
       <TranslationActions key={query} query={query} result={result} pending={pending}
         close={() => closeSelection.current()} closeLabel={compactTouchUi ? t('mobile.closeSelection') : undefined}

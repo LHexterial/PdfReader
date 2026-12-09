@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Check, Copy, Download, FileDown, FileText, Search, Trash2, X } from 'lucide-react';
 import { RegionRecognize } from '../icons';
+import { EmptyNotesIllustration, EmptyState } from '../icons/EmptyIllustrations';
 import { annotationColorOptions, annotationLabels } from '../../core/pdf/annotationStyles';
 import { exportAnnotationsMarkdown } from '../../core/storage/exporters';
 import type { MarkdownExportPreset } from '../../core/storage/exporters';
@@ -194,9 +195,13 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
       )}
     </div>
     {status && <p className="study-status" role="status">{formatLocalizedMessage(t, status)}</p>}
-    {ready && !filtered.length && <p className="study-status">
-      {annotations.length ? t('notes.emptyFiltered') : t('notes.emptyInitial')}
-    </p>}
+    {ready && !annotations.length && <EmptyState illustration={<EmptyNotesIllustration />}
+      title={t('notes.emptyTitle')} body={t('notes.emptyInitial')}
+      actions={<button type="button" className="button secondary" onClick={() => {
+        actions.setTool('note');
+        if (isNarrowReaderViewport()) setPreferences({ rightInspectorOpen: false });
+      }}>{t('notes.newStickyNote')}</button>} />}
+    {ready && annotations.length > 0 && !filtered.length && <p className="study-status">{t('notes.emptyFiltered')}</p>}
     {Array.from(pages.entries()).sort(([a], [b]) => a - b).map(([pageNumber, notes]) => <section key={pageNumber}
       className="study-page-group" aria-label={t('notes.pageGroupAria', { page: pageNumber })}>
       <h3>{t('nav.pageLabel', { page: pageNumber })}</h3>

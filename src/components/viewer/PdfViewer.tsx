@@ -265,6 +265,7 @@ export const PdfViewer = memo(function PdfViewer({
   const pageGap = compactTouchUi ? PAGE_GAP_COMPACT : PAGE_GAP;
   const coverPage = viewMode === 'double' && Boolean(doublePageCover);
   const root = useRef<HTMLDivElement>(null);
+  const folioTimer = useRef<number>(undefined);
   const stack = useRef<HTMLDivElement>(null);
   useCleanCopy({ root, doc: opened.pdfDoc, docInstance: opened.instance, enabled: cleanCopy });
   const slots = useRef<HTMLElement[]>([]);
@@ -1273,6 +1274,11 @@ export const PdfViewer = memo(function PdfViewer({
       cancelIdle();
     }
     function onScroll() {
+      if (!node.dataset.folioVisible) node.dataset.folioVisible = 'true';
+      window.clearTimeout(folioTimer.current);
+      folioTimer.current = window.setTimeout(() => {
+        delete node.dataset.folioVisible;
+      }, 1200);
       if (programmaticScroll.current !== 'instant') markScrolling();
       schedule('scroll');
     }
@@ -1301,6 +1307,8 @@ export const PdfViewer = memo(function PdfViewer({
       scheduleTracking.current = undefined;
       markScrollActivity.current = undefined;
       node.removeEventListener('scroll', onScroll);
+      window.clearTimeout(folioTimer.current);
+      delete node.dataset.folioVisible;
       node.removeEventListener('scrollend', onScrollEnd);
       node.removeEventListener('pointerdown', releaseTracking, true);
       node.removeEventListener('keydown', onKeyDown);
@@ -1389,27 +1397,31 @@ export const PdfViewer = memo(function PdfViewer({
 
   const pageRows = useMemo(() => rows.map((row) => (
     <div className="page-row" style={{ gap: pageGap }} key={row[0].number}>
-      {row.map(({ number, geometry }) => {
-        return <PdfPage
-          key={number} doc={opened.pdfDoc} docInstance={opened.instance} documentId={opened.docMeta.id}
-          geometry={geometry} number={number}
-          scale={scale} rotation={rotation} dpr={dpr} t={t}
-          active={hasViewport && !pending && canvasPages.has(number)}
-          isVisible={hasViewport && !pending && (visiblePages.has(number) || activeMatch?.pageNumber === number)}
-          paneScrollKey={paneScrollKey} getRenderPriority={getRenderPriority}
-          suppressMarkupAnnotations={Boolean(opened.docMeta.pdfAnnotationsSuppressed)}
-          matches={matches.get(number)}
-          activeMatch={activeMatch?.pageNumber === number ? activeMatch.id : null}
-          onMatchReady={onMatchReady}
-          pulseRect={navigation.pulsePage === number ? navigation.rect : undefined}
-          pulseSequence={navigation.pulsePage === number ? navigation.sequence : undefined}
-          resumeMarkerY={resumeMarker?.page === number ? resumeMarker.y : undefined}
-          resumeMarkerKey={resumeMarker?.page === number ? resumeMarker.key : undefined}
-          fadingGloss={fadingGloss}
-          textReferences={textReferences}
-          figureColors={paper === 'night' ? keepFigureColors : 'off'}
-        />;
-      })}
+      {row.map(({ number, geometry }, index) => (
+        <div className="pdf-page-slot" key={number}
+          data-spread-side={row.length === 2 ? (index === 0 ? 'left' : 'right') : undefined}>
+          <PdfPage
+            doc={opened.pdfDoc} docInstance={opened.instance} documentId={opened.docMeta.id}
+            geometry={geometry} number={number}
+            scale={scale} rotation={rotation} dpr={dpr} t={t}
+            active={hasViewport && !pending && canvasPages.has(number)}
+            isVisible={hasViewport && !pending && (visiblePages.has(number) || activeMatch?.pageNumber === number)}
+            paneScrollKey={paneScrollKey} getRenderPriority={getRenderPriority}
+            suppressMarkupAnnotations={Boolean(opened.docMeta.pdfAnnotationsSuppressed)}
+            matches={matches.get(number)}
+            activeMatch={activeMatch?.pageNumber === number ? activeMatch.id : null}
+            onMatchReady={onMatchReady}
+            pulseRect={navigation.pulsePage === number ? navigation.rect : undefined}
+            pulseSequence={navigation.pulsePage === number ? navigation.sequence : undefined}
+            resumeMarkerY={resumeMarker?.page === number ? resumeMarker.y : undefined}
+            resumeMarkerKey={resumeMarker?.page === number ? resumeMarker.key : undefined}
+            fadingGloss={fadingGloss}
+            textReferences={textReferences}
+            figureColors={paper === 'night' ? keepFigureColors : 'off'}
+          />
+          <span className="page-folio" aria-hidden="true">{number}</span>
+        </div>
+      ))}
     </div>
   )), [rows, opened.pdfDoc, opened.instance, opened.docMeta.id, opened.docMeta.pdfAnnotationsSuppressed, scale, rotation, dpr,
     hasViewport, pending, canvasPages, visiblePages, t, paneScrollKey, getRenderPriority, matches, activeMatch,

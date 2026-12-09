@@ -667,7 +667,7 @@ function Workspace() {
         <CommandPalette onClose={closeCommandPalette} />
       </Suspense></Presence>
       {bufferList && <Suspense fallback={null}>
-        <BufferListPopover anchor={bufferList.anchor} onClose={closeBufferList} />
+        <BufferListPopover anchor={bufferList.anchor} onClose={closeBufferList} openPicker={openPicker} />
       </Suspense>}
       {dragging && readerOpen && <div className="drop-overlay" aria-hidden="true">
         <span><Upload /> {t('app.dropToOpen')}</span>

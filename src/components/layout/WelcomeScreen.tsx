@@ -56,6 +56,12 @@ function useMinuteClock(paused: boolean) {
   return now;
 }
 
+function RecentThumb({ sheets }: { sheets: 2 | 3 }) {
+  return <span className="recent-thumb" data-sheets={sheets} aria-hidden="true">
+    <span className="recent-thumb-front"><i /><i /><i /></span>
+  </span>;
+}
+
 export function WelcomeScreen({ openPicker, openBackup, dragging }: {
   openPicker: () => void; openBackup?: () => void; dragging: boolean;
 }) {
@@ -140,7 +146,7 @@ export function WelcomeScreen({ openPicker, openBackup, dragging }: {
           {recents.length === 0 ? <ul className="recent-list">
             <li className="recent-row sample-row">
               <button type="button" className="recent-open" onClick={() => void openSample()}>
-                <span className="recent-thumb" aria-hidden="true"><i /><i /><i /></span>
+                <RecentThumb sheets={2} />
                 <span className="recent-text">
                   <strong>{t('welcome.sampleRow')}</strong>
                   <small>{t('welcome.sampleMeta')}</small>
@@ -158,7 +164,7 @@ export function WelcomeScreen({ openPicker, openBackup, dragging }: {
               return <li key={meta.id} className="recent-row">
                 <button type="button" className="recent-open" onClick={() => open(meta)}
                   aria-label={t('welcome.resumeAria', { name: meta.name, page: meta.lastPage })}>
-                  <span className="recent-thumb" aria-hidden="true"><i /><i /><i /></span>
+                  <RecentThumb sheets={meta.numPages > 40 ? 3 : 2} />
                   <span className="recent-text">
                     <strong title={meta.name}>{middleEllipsis(meta.name, 64)}</strong>
                     <small>{t('welcome.pageOf', { page: meta.lastPage, total: meta.numPages })}

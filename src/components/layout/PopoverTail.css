@@ -1,0 +1,13 @@
+.selection-popover:not([data-sheet]), .peek-card[data-placement]:not([data-narrow]) { overflow: visible; }
+.selection-popover:not([data-sheet]) > .float-scroll { border-radius: inherit; }
+.popover-tail {
+  position: absolute;
+  left: clamp(var(--space-3), var(--popover-tail-x, 50%), calc(100% - var(--space-3)));
+  width: 9px;
+  height: 9px;
+  background: var(--float-solid);
+  box-shadow: var(--popover-tail-shadow);
+  pointer-events: none;
+}
+[data-placement="above"] > .popover-tail { top: 100%; transform: translate(-50%, -50%) rotate(45deg); }
+[data-placement="below"] > .popover-tail { bottom: 100%; transform: translate(-50%, 50%) rotate(225deg); }

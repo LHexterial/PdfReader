@@ -138,7 +138,7 @@ const MORE_PAIRS: Pair[] = ['--desk', '--surface', '--raised'].flatMap((bg): Pai
   ['--strong-line', bg, 3, 'input borders, more contrast'],
 ]);
 
-// Ported from design/phase17/tools/contrast-depth.mjs, including its large-label threshold for the top accent stop.
+// Ported from design/phase17/tools/contrast-depth.mjs. Both accent stops carry small labels.
 const DEPTH_PAIRS: Pair[] = [
   ['--ink', '--frame', 4.5, 'body text on the frame'],
   ['--muted', '--frame', 4.5, 'secondary text on the frame'],
@@ -154,7 +154,7 @@ const DEPTH_PAIRS: Pair[] = [
   ['--pressed-bar', '--sheet', 3, 'pressed toggle indicator against the pill'],
   ['--pressed-bar', '--desk', 3, 'active-tab underline'],
   ['--primary-text', 'accent-bottom', 4.5, 'label on the bottom accent stop'],
-  ['--primary-text', 'accent-top', 3, 'large label on the top accent stop'],
+  ['--primary-text', 'accent-top', 4.5, 'label on the top accent stop'],
 ];
 
 const depthRows = ['light', 'sepia', 'dark'].flatMap((theme) => {

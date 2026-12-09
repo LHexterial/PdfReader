@@ -11,6 +11,7 @@
   /* Attention pulses and indicators that are deliberately slower than interface motion. */
   --dur-pulse: 650ms;
   --dur-spin: 800ms;
+  --dur-toast: 5s;
   /* Delay between staggered children (ink strokes, list items). */
   --stagger: 40ms;
 
