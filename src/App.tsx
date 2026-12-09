@@ -403,7 +403,7 @@ function Workspace() {
   }, []);
   const openBufferList = useCallback((anchor: HTMLElement | null = null) => {
     translations.dismissPopover();
-    setBufferList({ anchor });
+    setBufferList((current) => anchor && current?.anchor === anchor ? null : { anchor });
   }, [translations]);
   const closeBufferList = useCallback(() => setBufferList(null), []);
   const setTheme = useCallback((next: ReadingTheme, origin?: HTMLElement | null) => {
@@ -583,7 +583,7 @@ function Workspace() {
         data-left={!focused && panels.leftSidebarOpen} data-right={!focused && panels.rightInspectorOpen}
         data-inspector-overlay={inspectorOverlay || undefined} data-rail={showRail || undefined}>
         {showRail && <SidebarRail openPicker={openPicker} openSearch={openSearch}
-          tabCount={tabs.length} onOpenBuffers={openBufferList} />}
+          tabCount={tabs.length} buffersOpen={Boolean(bufferList)} onOpenBuffers={openBufferList} />}
         {focusSearchOpen && <Suspense fallback={null}>
           <FocusSearchBar onClose={closeFocusSearch} />
           <FocusPanelInput request={focusSearch} />

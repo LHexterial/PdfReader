@@ -58,6 +58,7 @@ export interface ShellAction {
   /** Display form, platform-neutral ("Ctrl / ⌘ + O"); rendered with platformShortcut(). */
   shortcut?: string;
   keys?: string;
+  stateKind?: 'toggle' | 'radio';
   pressed?: boolean;
   /** Needs an open document; stays listed but explains why it is disabled (details §3.6). */
   needsDocument?: boolean;
@@ -128,44 +129,44 @@ export function useShellActions(): ShellAction[] {
       needsDocument: true, disabled: docOnly || !state.canGoForward, run: () => reader.goForward() });
 
     add({ id: 'sidebar', group: 'view', label: t(state.leftSidebarOpen ? 'topbar.hideNav' : 'topbar.showNav'), Icon: PanelLeft,
-      shortcut: 'Ctrl / ⌘ + \\', needsDocument: true, disabled: docOnly, pressed: state.leftSidebarOpen,
+      shortcut: 'Ctrl / ⌘ + \\', needsDocument: true, disabled: docOnly, stateKind: 'toggle', pressed: state.leftSidebarOpen,
       run: () => reader.setPreferences({ leftSidebarOpen: !state.leftSidebarOpen }) });
     add({ id: 'inspector', group: 'view', label: t(state.rightInspectorOpen ? 'topbar.hideInspector' : 'topbar.showInspector'),
-      Icon: PanelRight, shortcut: 'Ctrl / ⌘ + Shift + \\', needsDocument: true, disabled: docOnly, pressed: state.rightInspectorOpen,
+      Icon: PanelRight, shortcut: 'Ctrl / ⌘ + Shift + \\', needsDocument: true, disabled: docOnly, stateKind: 'toggle', pressed: state.rightInspectorOpen,
       run: () => reader.setPreferences({ rightInspectorOpen: !state.rightInspectorOpen }) });
     add({ id: 'fit-width', group: 'view', label: t('topbar.fitWidth'), Icon: MoveHorizontal, shortcut: 'W', keys: 'W',
-      needsDocument: true, disabled: docOnly, pressed: state.fitMode === 'fit-width',
+      needsDocument: true, disabled: docOnly, stateKind: 'radio', pressed: state.fitMode === 'fit-width',
       run: () => reader.setPreferences({ fitMode: 'fit-width' }) });
     add({ id: 'fit-page', group: 'view', label: t('topbar.fitPage'), Icon: Scan, shortcut: 'F', keys: 'F',
-      needsDocument: true, disabled: docOnly, pressed: state.fitMode === 'fit-page',
+      needsDocument: true, disabled: docOnly, stateKind: 'radio', pressed: state.fitMode === 'fit-page',
       run: () => reader.setPreferences({ fitMode: 'fit-page' }) });
     add({ id: 'fit-column', group: 'view', label: t('topbar.fitColumn'), Icon: FitColumn, shortcut: 'Shift + W', keys: 'Shift+W',
       needsDocument: true, disabled: docOnly, run: () => requestFitColumn() });
     add({ id: 'trim-margins', group: 'view', label: t('topbar.trimMargins'), Icon: TrimMargins,
-      needsDocument: true, disabled: docOnly, pressed: state.trimMargins,
+      needsDocument: true, disabled: docOnly, stateKind: 'toggle', pressed: state.trimMargins,
       run: () => reader.setPreferences({ trimMargins: !state.trimMargins }) });
     add({ id: 'two-page', group: 'view', label: t('topbar.twoPage'), Icon: BookOpenText, needsDocument: true, disabled: docOnly,
-      pressed: state.viewMode === 'double',
+      stateKind: 'toggle', pressed: state.viewMode === 'double',
       run: () => reader.setPreferences({ viewMode: state.viewMode === 'single' ? 'double' : 'single' }) });
     if (state.viewMode === 'double') add({ id: 'cover', group: 'view', label: t('topbar.separateCover'), Icon: BookImage,
-      needsDocument: true, disabled: docOnly, pressed: state.coverPage,
+      needsDocument: true, disabled: docOnly, stateKind: 'toggle', pressed: state.coverPage,
       run: () => reader.setPreferences({ doublePageCover: !state.coverPage }) });
     add({ id: 'rotate', group: 'view', label: t('topbar.rotateCw'), Icon: RotateCw, shortcut: 'R', keys: 'R',
       needsDocument: true, disabled: docOnly,
       run: () => reader.setPreferences({ rotation: normalizeRotation(state.rotation + 90) as Rotation }) });
 
     add({ id: 'lamp', group: 'reading', label: t('cmd.readingLamp'), Icon: ReadingLamp, shortcut: 'L', keys: 'L',
-      needsDocument: true, disabled: docOnly, pressed: lampOn, run: () => commands?.toggleLamp() });
+      needsDocument: true, disabled: docOnly, stateKind: 'toggle', pressed: lampOn, run: () => commands?.toggleLamp() });
     add({ id: 'ruler', group: 'reading', label: t('cmd.readingRuler'), Icon: ReadingRuler, shortcut: 'Shift + L', keys: 'Shift+L',
-      needsDocument: true, disabled: docOnly, pressed: state.ruler, run: () => commands?.toggleRuler() });
+      needsDocument: true, disabled: docOnly, stateKind: 'toggle', pressed: state.ruler, run: () => commands?.toggleRuler() });
     add({ id: 'auto-scroll', group: 'reading', label: t('autoScroll.label'), Icon: AutoScroll, shortcut: 'Shift + A',
-      keys: 'Shift+A', needsDocument: true, disabled: docOnly, pressed: autoScrollActive, run: () => toggleAutoScroll() });
+      keys: 'Shift+A', needsDocument: true, disabled: docOnly, stateKind: 'toggle', pressed: autoScrollActive, run: () => toggleAutoScroll() });
     add({ id: 'gloss', group: 'reading', label: t('annot.inlineGloss'), Icon: InlineGloss, shortcut: 'G', keys: 'G',
-      pressed: showInlineGloss, run: () => vocab.setInlineGloss(!showInlineGloss) });
+      stateKind: 'toggle', pressed: showInlineGloss, run: () => vocab.setInlineGloss(!showInlineGloss) });
     add({ id: 'focus', group: 'reading', label: t('topbar.focusMode'), Icon: FocusMode, shortcut: 'Shift + F', keys: 'Shift+F',
       needsDocument: true, disabled: docOnly, run: () => commands?.toggleFocusMode() });
     add({ id: 'bookmark', group: 'reading', label: t(state.pageBookmarked ? 'topbar.removeBookmark' : 'topbar.bookmarkPage'),
-      Icon: Bookmark, shortcut: 'B', keys: 'B', needsDocument: true, disabled: docOnly, pressed: state.pageBookmarked,
+      Icon: Bookmark, shortcut: 'B', keys: 'B', needsDocument: true, disabled: docOnly, stateKind: 'toggle', pressed: state.pageBookmarked,
       run: () => {
         const { opened, deskOpen, currentPage } = reader.getReaderState();
         if (opened && !deskOpen) {
@@ -189,13 +190,13 @@ export function useShellActions(): ShellAction[] {
     add({ id: 'backup', group: 'app', label: t('topbar.backupRestore'), Icon: DatabaseBackup, dialog: true, run: settings('backup') });
     add({ id: 'shortcuts', group: 'app', label: t('topbar.shortcuts'), Icon: Keyboard, shortcut: '?', keys: '?', dialog: true,
       run: settings('shortcuts') });
-    if (state.hasDocument) add({ id: 'desk', group: 'app', label: t('tabs.home'), Icon: House, pressed: state.deskOpen,
+    if (state.hasDocument) add({ id: 'desk', group: 'app', label: t('tabs.home'), Icon: House, stateKind: 'toggle', pressed: state.deskOpen,
       run: () => (state.deskOpen ? reader.closeDesk() : reader.openDesk()) });
     add({ id: 'close', group: 'app', label: t('topbar.closeDoc'), Icon: X, needsDocument: true, disabled: docOnly,
       run: () => reader.closeDocument() });
 
     for (const { id, key, Icon } of themeOptions) {
-      add({ id: `theme-${id}`, group: 'theme', label: t('cmd.theme', { theme: t(key) }), Icon, pressed: state.theme === id,
+      add({ id: `theme-${id}`, group: 'theme', label: t('cmd.theme', { theme: t(key) }), Icon, stateKind: 'radio', pressed: state.theme === id,
         run: (origin) => commands?.setTheme(id, origin) });
     }
     return list;

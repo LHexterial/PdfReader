@@ -11,7 +11,7 @@ import type { OpenDocument } from '../../store/readerState';
 import type { AnnotationTool } from '../../types';
 import { platformShortcut } from '../../utils/platformKeys';
 import { InlineGloss, RegionRecognize } from '../icons';
-import { IconButton, Popover } from '../layout/controls';
+import { IconButton, MenuCheckSlot, MenuSwitch, Popover } from '../layout/controls';
 import { ColorDot } from './ColorDot';
 
 export const annotationToolLabels = {
@@ -95,11 +95,13 @@ export function AnnotationTools({ opened, focused = false }: { opened: OpenDocum
               dismiss();
             }}>
             <Icon />{t(annotationToolLabels[id])}
+            <span className="action-end"><MenuCheckSlot selected={activeTool === id} /></span>
           </button>;
         })}
         <div className="toolbar-colors" role="group" aria-label={colorLabel}>{colors()}</div>
         <button type="button" aria-pressed={showInlineGloss} onClick={() => { toggleGloss(); dismiss(); }}>
           <InlineGloss /> {t('annot.inlineGloss')}
+          <span className="action-end"><MenuSwitch on={showInlineGloss} /></span>
         </button>
         <button type="button" disabled={!ready || exporting} onClick={() => { exportPdf(); dismiss(); }}>
           <ExportIcon /> {t('annot.exportPdf')}

@@ -13,7 +13,7 @@ import type { DarkPaperMode, KeepFigureColors } from '../../types';
 import { resolveDarkPaperMode } from '../../utils/darkPaperMode';
 import { middleEllipsis } from '../../utils/middleEllipsis';
 import { platformShortcut } from '../../utils/platformKeys';
-import { IconButton, Popover } from './controls';
+import { IconButton, MenuCheckSlot, MenuSwitch, Popover } from './controls';
 import { AnnotationTools } from '../annotations/AnnotationTools';
 import { getLiveZoomScale, subscribeLiveZoom } from '../viewer/scrollActivity';
 import { requestFitColumn } from '../viewer/columnView';
@@ -46,8 +46,12 @@ export function ActionRow({ action, hint }: { action: ShellAction; hint?: string
   return <>
     <Icon aria-hidden="true" />
     <span className="action-label">{action.label}{hint && <small className="action-hint">{hint}</small>}</span>
-    {action.shortcut && <kbd className="action-kbd">{platformShortcut(action.shortcut)}</kbd>}
-    {Boolean(action.badge) && <span className="menu-badge" aria-hidden="true">{action.badge}</span>}
+    <span className="action-end">
+      {Boolean(action.badge) && <span className="menu-badge" aria-hidden="true">{action.badge}</span>}
+      {action.shortcut && <kbd className="action-kbd">{platformShortcut(action.shortcut)}</kbd>}
+      {action.stateKind === 'toggle' && <MenuSwitch on={action.pressed} />}
+      {action.stateKind === 'radio' && <MenuCheckSlot selected={action.pressed} />}
+    </span>
   </>;
 }
 
@@ -87,7 +91,7 @@ function ThemeMenu() {
         {themeOptions.map(({ id, key }) => <button key={id} type="button" aria-pressed={theme === id}
           onClick={(event) => commands?.setTheme(id, getTrigger() ?? event.currentTarget)}>
           <span className={`theme-swatch ${id}`} aria-hidden="true" />{t(key)}
-          {theme === id && <Check className="theme-check" />}
+          {theme === id && <Check className="theme-check" aria-hidden="true" />}
         </button>)}
       </div>
       {theme === 'dark' && <div className="paper-setting">
@@ -130,7 +134,7 @@ export const TopBar = memo(function TopBar({ syncing }: { syncing?: boolean }) {
         {reader && <IconButton className="mobile-reader-redundant sidebar-toggle"
           label={leftSidebarOpen ? t('topbar.hideNav') : t('topbar.showNav')}
           shortcutHint={platformShortcut('Ctrl / ⌘ + \\')} aria-keyshortcuts="Control+\ Meta+\"
-          aria-controls="navigation-sidebar" aria-expanded={leftSidebarOpen}
+          aria-controls="navigation-sidebar" aria-expanded={leftSidebarOpen} aria-pressed={leftSidebarOpen}
           onClick={() => setPreferences({ leftSidebarOpen: !leftSidebarOpen })}><SidebarToggleMorph open={leftSidebarOpen} /></IconButton>}
         {opened || deskOpen
           ? <button className="wordmark" type="button" aria-label={t('app.name')} aria-pressed={deskOpen}
@@ -157,7 +161,7 @@ export const TopBar = memo(function TopBar({ syncing }: { syncing?: boolean }) {
         {reader && <IconButton className="mobile-reader-redundant"
           label={rightInspectorOpen ? t('topbar.hideInspector') : t('topbar.showInspector')}
           shortcutHint={platformShortcut('Ctrl / ⌘ + Shift + \\')} aria-keyshortcuts="Control+Shift+\ Meta+Shift+\"
-          aria-controls="reader-inspector" aria-expanded={rightInspectorOpen}
+          aria-controls="reader-inspector" aria-expanded={rightInspectorOpen} aria-pressed={rightInspectorOpen}
           onClick={() => setPreferences({ rightInspectorOpen: !rightInspectorOpen })}>
           <SidebarToggleMorph open={rightInspectorOpen} side="right" />
         </IconButton>}
@@ -251,17 +255,26 @@ const ZoomMenu = memo(function ZoomMenu() {
         <div className="zoom-fit-actions">
           <button type="button" aria-pressed={fitMode === 'fit-width'} aria-keyshortcuts="W" onClick={() => {
             setPreferences({ fitMode: 'fit-width' }); dismiss();
-          }}><MoveHorizontal /> {t('topbar.fitWidth')} <kbd aria-hidden="true">W</kbd></button>
+          }}><MoveHorizontal /> {t('topbar.fitWidth')}
+            <span className="action-end"><kbd aria-hidden="true">W</kbd><MenuCheckSlot selected={fitMode === 'fit-width'} /></span>
+          </button>
           <button type="button" aria-pressed={fitMode === 'fit-page'} aria-keyshortcuts="F" onClick={() => {
             setPreferences({ fitMode: 'fit-page' }); dismiss();
-          }}><Scan /> {t('topbar.fitPage')} <kbd aria-hidden="true">F</kbd></button>
+          }}><Scan /> {t('topbar.fitPage')}
+            <span className="action-end"><kbd aria-hidden="true">F</kbd><MenuCheckSlot selected={fitMode === 'fit-page'} /></span>
+          </button>
           <button type="button" aria-keyshortcuts="Shift+W" onClick={() => {
             dismiss(); requestFitColumn();
           }}><FitColumn /> {t('topbar.fitColumn')} <kbd aria-hidden="true">{platformShortcut('Shift + W')}</kbd></button>
           <button type="button" aria-pressed={trimMargins} title={t('topbar.trimMarginsHint')}
-            onClick={() => setPreferences({ trimMargins: !trimMargins })}><TrimMargins /> {t('topbar.trimMargins')}</button>
+            onClick={() => setPreferences({ trimMargins: !trimMargins })}>
+            <TrimMargins /> {t('topbar.trimMargins')} <span className="action-end"><MenuSwitch on={trimMargins} /></span>
+          </button>
           <button type="button" aria-pressed={actualSize} aria-keyshortcuts="Control+0 Meta+0 0" onClick={() => setScale(1)}>
-            <Square /> {t('topbar.actualSize')} <kbd aria-hidden="true">{platformShortcut('Ctrl / ⌘ 0')}</kbd>
+            <Square /> {t('topbar.actualSize')}
+            <span className="action-end">
+              <kbd aria-hidden="true">{platformShortcut('Ctrl / ⌘ 0')}</kbd><MenuCheckSlot selected={actualSize} />
+            </span>
           </button>
         </div>
         <div className="zoom-presets" role="group" aria-label={t('topbar.zoomPresets')}>

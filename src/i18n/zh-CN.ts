@@ -824,6 +824,8 @@ export const zhCNMessages: Record<MessageKey, string> = {
   'palette.groupRecents': '最近文档',
   'palette.groupSettings': '设置',
   'palette.recentTag': '最近使用',
+  'palette.stateOn': '已开',
+  'palette.stateOff': '已关',
   'palette.empty': '没有匹配的结果',
   'palette.hintSelect': '选择',
   'palette.hintRun': '执行',

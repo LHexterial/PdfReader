@@ -79,8 +79,10 @@ export default function BufferListPopover({ anchor, onClose }: { anchor: HTMLEle
   }, [anchor]);
 
   useLayoutEffect(() => {
+    // The rail and overflow buttons toggle the list. The More trigger only anchors it.
+    const trigger = anchor?.getAttribute('aria-haspopup') === 'dialog' ? anchor : null;
     function outside(event: MouseEvent) {
-      if (event.target instanceof Node && !panel.current?.contains(event.target)) dismiss();
+      if (event.target instanceof Node && !panel.current?.contains(event.target) && !trigger?.contains(event.target)) dismiss();
     }
     function escape(event: globalThis.KeyboardEvent) {
       if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented || document.querySelector('dialog[open]')) return;
@@ -96,7 +98,7 @@ export default function BufferListPopover({ anchor, onClose }: { anchor: HTMLEle
       document.removeEventListener('pointerdown', outside, true);
       window.removeEventListener('keydown', escape, true);
     };
-  }, [dismiss]);
+  }, [anchor, dismiss]);
 
   useLayoutEffect(() => {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });

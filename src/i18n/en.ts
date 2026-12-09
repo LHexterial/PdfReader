@@ -822,6 +822,8 @@ export const enMessages = {
   'palette.groupRecents': 'Recent documents',
   'palette.groupSettings': 'Settings',
   'palette.recentTag': 'Recent',
+  'palette.stateOn': 'On',
+  'palette.stateOff': 'Off',
   'palette.empty': 'No matches',
   'palette.hintSelect': 'Select',
   'palette.hintRun': 'Run',

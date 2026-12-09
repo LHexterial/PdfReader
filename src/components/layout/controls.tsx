@@ -13,6 +13,16 @@ export function IconButton({
     {...props}>{children}</button>;
 }
 
+export function MenuSwitch({ on }: { on?: boolean }) {
+  return <span className="menu-switch" data-on={on || undefined} aria-hidden="true" />;
+}
+
+export function MenuCheckSlot({ selected }: { selected?: boolean }) {
+  return <span className="menu-check-slot" aria-hidden="true">
+    {selected && <Check className="menu-check" />}
+  </span>;
+}
+
 /** How long a copy button shows its check mark after a successful copy. */
 export const COPY_CONFIRM_MS = 1200;
 

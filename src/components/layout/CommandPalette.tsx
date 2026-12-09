@@ -11,6 +11,8 @@ import { useModalDialog } from '../../utils/presence';
 import { MiniPage, MiniPageActive } from '../icons/phase17';
 import { onDialogBackdropClick } from './controls';
 import { settingsCategories, useShellActions, useShellCommands } from './shellActions';
+import type { ShellAction } from './shellActions';
+import './CommandPalette.css';
 
 const RECENT_KEY = 'lexipdf-palette-recent';
 const MAX_RECENT = 5;
@@ -36,6 +38,8 @@ interface Item {
   hint?: string;
   recent?: boolean;
   current?: boolean;
+  stateKind?: ShellAction['stateKind'];
+  pressed?: boolean;
   dialog?: boolean;
   indices?: number[];
   score?: number;
@@ -124,6 +128,7 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
       all.push({
         id: `action:${action.id}`, group: 'actions', label: action.label, icon: <action.Icon aria-hidden="true" />,
         shortcut: action.shortcut, dialog: action.dialog, disabled,
+        stateKind: action.stateKind, pressed: action.pressed,
         hint: action.needsDocument && !reader ? t('palette.needsDocument') : undefined,
         recent: recentIds.includes(`action:${action.id}`),
         run: () => action.run(),
@@ -247,6 +252,10 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
             {item.recent && item.group === 'actions' && <span className="palette-tag">{t('palette.recentTag')}</span>}
             {item.detail && <span className="palette-detail">{item.detail}</span>}
             {item.current && <span className="palette-tag">{t('buffers.current')}</span>}
+            {item.stateKind === 'toggle' && <span className="palette-state" data-on={item.pressed || undefined}>
+              {t(item.pressed ? 'palette.stateOn' : 'palette.stateOff')}
+            </span>}
+            {item.stateKind === 'radio' && item.pressed && <span className="palette-state" data-on="true">{t('buffers.current')}</span>}
             {item.shortcut && <kbd>{platformShortcut(item.shortcut)}</kbd>}
           </div>;
         })}
