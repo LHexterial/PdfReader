@@ -11,7 +11,7 @@ import { pdfStem, shareOrDownloadFile } from '../../utils/download';
 import { pronounce } from '../../utils/speech';
 import { nextDue, sessionQueue } from '../../core/vocab/fsrs';
 import { formatWait } from './formatWait';
-import { openReviewDeck } from './reviewDeck';
+import { openReviewDeck } from './reviewDeckState';
 import { useTransientState } from '../../utils/useTransientState';
 import { IconButton, Popover } from '../layout/controls';
 import spotVocabulary from '../ornaments/art/spot-vocabulary.svg?raw';

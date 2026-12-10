@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WelcomeScreen } from '../src/components/layout/WelcomeScreen';
-import { FIRST_STEPS_KEY, finishFirstSteps, getFirstSteps, replayFirstSteps } from '../src/components/layout/firstSteps';
+import { FIRST_STEPS_KEY, finishFirstSteps, getFirstSteps, replayFirstSteps } from '../src/components/layout/firstStepsState';
 import { getDatabase } from '../src/core/storage/db';
 import { enMessages } from '../src/i18n/en';
 import { zhCNMessages } from '../src/i18n/zh-CN';

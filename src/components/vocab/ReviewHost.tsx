@@ -1,6 +1,6 @@
 import { lazy, Suspense, useSyncExternalStore } from 'react';
 import { Presence } from '../../utils/presence';
-import { closeReviewDeck, getReviewDeckOpen, subscribeReviewDeck } from './reviewDeck';
+import { closeReviewDeck, getReviewDeckOpen, subscribeReviewDeck } from './reviewDeckState';
 
 const ReviewDeck = lazy(() => import('./ReviewDeck'));
 

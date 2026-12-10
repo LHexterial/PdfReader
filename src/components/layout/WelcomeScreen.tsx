@@ -12,7 +12,7 @@ import { MiddleEllipsisText } from './MiddleEllipsisText';
 import { platformShortcut } from '../../utils/platformKeys';
 import { IconButton } from './controls';
 import { useShellCommands } from './shellActions';
-import { getFirstSteps, subscribeFirstSteps } from './firstSteps';
+import { getFirstSteps, subscribeFirstSteps } from './firstStepsState';
 
 /* Phase 18 ornaments load with their own chunk and motif tiles; the wrappers below reserve their space. */
 const welcomeOrnaments = () => import('../ornaments/WelcomeOrnaments');

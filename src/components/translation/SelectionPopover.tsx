@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncEx
 import { useI18n } from '../../i18n';
 import { peekPageLayout } from '../../core/pdf/paragraphCache';
 import { useOptionalReaderActions } from '../../store/useReaderStore';
-import { selectionHintPending, spendSelectionHint } from '../layout/firstSteps';
+import { selectionHintPending, spendSelectionHint } from '../layout/firstStepsState';
 import { Presence } from '../../utils/presence';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';

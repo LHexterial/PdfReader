@@ -21,9 +21,9 @@ import { toggleAutoScroll, useAutoScrollActive } from '../viewer/autoScrollState
 import { requestFitColumn } from '../viewer/columnView';
 import { AutoScroll, FitColumn, FocusMode, InlineGloss, ReadingLamp, ReadingRuler, TrimMargins } from '../icons';
 import { Buffers, ToolbarCustomize } from '../icons/phase17';
-import { replayFirstSteps } from './firstSteps';
+import { replayFirstSteps } from './firstStepsState';
 import { sessionQueue } from '../../core/vocab/fsrs';
-import { openReviewDeck } from '../vocab/reviewDeck';
+import { openReviewDeck } from '../vocab/reviewDeckState';
 
 export type SettingsCategory = 'general' | 'reading' | 'ambience' | 'papers' | 'translation' | 'backup' | 'shortcuts';
 export const settingsCategories = [

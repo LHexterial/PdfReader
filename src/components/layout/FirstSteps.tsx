@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, FolderOpen } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
 import { platformShortcut } from '../../utils/platformKeys';
-import { finishFirstSteps } from './firstSteps';
+import { finishFirstSteps } from './firstStepsState';
 import './FirstSteps.css';
 
 const FirstStepsArt = lazy(() => import('../ornaments/FirstStepsArt'));
