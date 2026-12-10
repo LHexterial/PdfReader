@@ -11,7 +11,7 @@ import type { OpenDocument } from '../src/store/readerState';
 import { ReaderProvider, useReaderStore } from '../src/store/useReaderStore';
 import { sha256 } from '../src/utils/sha256';
 import { getReaderShortcut } from '../src/utils/shortcuts';
-import { deskHeading, runMenuAction } from './shellHelpers';
+import { deskHeading, runMenuAction, runPaletteAction } from './shellHelpers';
 
 const { loadPdf } = vi.hoisted(() => ({
   loadPdf: vi.fn((_bytes: Uint8Array) => ({
@@ -130,7 +130,7 @@ describe('Batch 1 reader navigation', () => {
     expect(document.title).toBe('LexiPDF');
     fireEvent.click(screen.getByRole('button', { name: 'Resume current document' }));
     expect(document.title).toBe('Alpha.pdf — LexiPDF');
-    runMenuAction('Close document');
+    await runPaletteAction('Close document');
     expect(document.title).toBe('LexiPDF');
     await openPdf('Beta.pdf', 2);
     app.unmount();
@@ -166,13 +166,13 @@ describe('Batch 1 reader navigation', () => {
     expect(inspector()).toHaveAttribute('aria-expanded', 'false');
     fireEvent.keyDown(document, { key: 'Unidentified', code: 'Backslash', metaKey: true, shiftKey: true });
     expect(inspector()).toHaveAttribute('aria-expanded', 'true');
-    runMenuAction('Enter focus mode');
+    runMenuAction('Focus mode');
     fireEvent.keyDown(document, { key: '|', ctrlKey: true, shiftKey: true });
     expect(app.container.querySelector('.app-shell')).toHaveAttribute('data-focus-mode', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Exit focus mode' }));
     expect(inspector()).toHaveAttribute('aria-expanded', 'true');
 
-    runMenuAction('Keyboard shortcuts');
+    await runPaletteAction('Keyboard shortcuts');
     // The dialog's name comes from the lazily loaded pane's heading, so this waits for the pane too.
     const dialog = within(await screen.findByRole('dialog', { name: 'Keyboard shortcuts' }));
     const keysFor = (label: string) => Array.from(dialog.getByText(label).parentElement!.querySelectorAll('kbd'),
@@ -188,7 +188,7 @@ describe('Batch 1 reader navigation', () => {
     selected('Alpha.pdf');
     fireEvent.keyDown(document, { key: '[', altKey: true });
     selected('Gamma.pdf');
-    runMenuAction('Reading desk');
+    await runPaletteAction('Reading desk');
     expect(screen.getByRole('heading', { name: deskHeading })).toBeVisible();
     fireEvent.keyDown(document, { key: '“', code: 'BracketLeft', altKey: true });
     selected('Beta.pdf');
@@ -200,7 +200,7 @@ describe('Batch 1 reader navigation', () => {
     const annotationCss = readFileSync('src/styles/annotations.css', 'utf8');
     expect(appCss).toContain('--top-bar-height: 52px');
     expect(appCss.split('.top-bar {')[1].split('}')[0]).toContain('grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr)');
-    expect(appCss).toMatch(/\.top-bar \.icon-button\s*\{\s*width: 32px;\s*height: 32px;/);
+    expect(appCss).toMatch(/\.top-bar \.icon-button\s*\{\s*width: var\(--control-md\);\s*height: var\(--control-md\);/);
     const bar = annotationCss.split('.mobile-bottom-bar {')[1].split('}')[0];
     expect(bar).toContain('border-radius: var(--radius-full)');
     expect(bar).toContain('backdrop-filter: blur(16px) saturate(135%);');
@@ -253,7 +253,7 @@ describe('Batch 1 reader navigation', () => {
       expect(scrollIntoView.mock.contexts.at(-1)).toBe(screen.getByRole('tab', { name }).closest('.document-tab'));
     }
     scrollIntoView.mockClear();
-    runMenuAction('Reading desk');
+    await runPaletteAction('Reading desk');
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
 });
@@ -432,7 +432,7 @@ describe('Batch 1 search workflow', () => {
   it('searches in Focus mode, refocuses on re-trigger, and closes from Escape or its close button', async () => {
     const app = render(<App />);
     await openPdf('Alpha.pdf', 1);
-    runMenuAction('Enter focus mode');
+    runMenuAction('Focus mode');
     const staysFocused = () => expect(app.container.querySelector('.app-shell')).toHaveAttribute('data-focus-mode', 'true');
     selectPdfText('signal');
     fireEvent.keyDown(document, { key: 'f', ctrlKey: true });
@@ -489,7 +489,7 @@ describe('Batch 1 search workflow', () => {
     render(<App />);
     await openPdf('Alpha.pdf', 1);
     await openPdf('Beta.pdf', 2);
-    runMenuAction('Enter focus mode');
+    runMenuAction('Focus mode');
     const openSearch = () => fireEvent.keyDown(document, { key: 'f', ctrlKey: true });
     const searchBar = () => screen.queryByRole('search', { name: 'Find in document' });
     openSearch();
@@ -504,7 +504,7 @@ describe('Batch 1 search workflow', () => {
     expect(searchBar()).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Exit focus mode' }));
     expect(searchBar()).not.toBeInTheDocument();
-    runMenuAction('Enter focus mode');
+    runMenuAction('Focus mode');
     expect(searchBar()).not.toBeInTheDocument();
     openSearch();
     fireEvent.click(screen.getByRole('button', { name: 'Close Beta.pdf' }));

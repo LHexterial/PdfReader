@@ -1,0 +1,107 @@
+/*
+ * First steps (welcome-desk onboarding). Built only from the house materials: the card is an L2 sheet on the desk,
+ * like a selected row or a page; sizes come from --control-*, gaps from --space-*, timing from motion.css.
+ * Loaded with the component, so readers who finished the steps never download it.
+ */
+.first-steps-card {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-6);
+  min-height: 164px;
+  padding: var(--space-5) var(--space-6);
+  border-radius: var(--radius-md);
+  background: var(--sheet);
+  box-shadow: var(--elev-2), var(--edge-light);
+  --first-steps-shift: 12px;
+}
+.first-steps-card[data-direction="back"] { --first-steps-shift: -12px; }
+.first-steps-art { display: grid; place-items: center; height: 99px; color: var(--muted); }
+.first-steps-art .ornament { width: 132px; }
+.first-steps-copy { min-width: 0; }
+.first-steps-count {
+  color: var(--quiet);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--tracking-label);
+}
+.first-steps-copy h3 {
+  margin: var(--space-1) 0 var(--space-2);
+  font: var(--weight-serif) var(--text-xl)/var(--leading-xl) var(--serif);
+  letter-spacing: var(--tracking-title);
+  outline: none;
+}
+.first-steps-body { max-width: 46ch; color: var(--muted); font-size: var(--text-md); line-height: 1.55; text-wrap: pretty; }
+.first-steps :is(.first-steps-art, .first-steps-copy) { animation: first-steps-in var(--dur-3) var(--ease-enter) both; }
+.first-steps .first-steps-copy { animation-delay: var(--stagger); }
+@keyframes first-steps-in { from { opacity: 0; transform: translateX(var(--first-steps-shift)); } }
+html[data-motion="reduced"] .first-steps { --first-steps-shift: 0px; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .first-steps { --first-steps-shift: 0px; }
+}
+
+/* The last step's drawing: the palette shortcut as keycaps, the same material as every keycap in the app. */
+.first-steps-keys { display: flex; align-items: center; gap: var(--space-2); }
+.first-steps-keys kbd {
+  display: grid;
+  place-items: center;
+  min-width: var(--control-lg);
+  height: var(--control-lg);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--keycap);
+  box-shadow: var(--keycap-edge), var(--elev-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-lg);
+  font-weight: 560;
+  line-height: 1;
+}
+
+.first-steps-skip {
+  min-height: var(--control-xs);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-xs);
+  color: var(--quiet);
+  font-size: var(--text-xs);
+}
+.first-steps-skip:hover { color: var(--ink); }
+
+.first-steps-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding-inline: var(--space-2);
+}
+.first-steps-dots { display: flex; list-style: none; }
+.first-steps-dots button {
+  display: grid;
+  place-items: center;
+  width: var(--control-xs);
+  height: var(--control-xs);
+  border-radius: var(--radius-full);
+}
+.first-steps-dots button::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--strong-line);
+  transition: width var(--dur-2) var(--ease-standard), background-color var(--dur-2) var(--ease-standard);
+}
+.first-steps-dots button:hover::before { background: var(--quiet); }
+.first-steps-dots button[aria-current="step"]::before { width: 18px; background: var(--accent); }
+@media (forced-colors: active) {
+  .first-steps-dots button::before { background: ButtonText; }
+  .first-steps-dots button[aria-current="step"]::before { background: Highlight; }
+}
+.first-steps-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); }
+.first-steps-actions .chip-button svg { width: var(--icon-sm); height: var(--icon-sm); }
+
+@media (max-width: 640px) {
+  .first-steps-card { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--space-3); padding: var(--space-4); text-align: center; }
+  .first-steps-body { margin-inline: auto; }
+  .first-steps-nav { flex-direction: column; }
+}

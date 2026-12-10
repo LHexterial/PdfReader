@@ -844,7 +844,7 @@ describe('reader rendering and scrolling', () => {
     const reader = setupReader('single', true);
     await reader.open();
     const pageField = within(reader.container).getByRole('textbox', { name: 'Page number' });
-    const progress = within(reader.container).getByRole('progressbar', { name: 'Reading progress' });
+    const progress = within(reader.container).getByText('Page 1 of 6 · 17%');
     const scroll = reader.scroll();
     let current = 1;
     for (const [tab, panel] of [['translate', translate], ['annotations', annotations], ['vocab', vocab]] as const) {
@@ -861,7 +861,7 @@ describe('reader rendering and scrolling', () => {
       await advance(20);
 
       expect(pageField).toHaveValue(String(current));
-      expect(progress).toHaveValue(current);
+      expect(progress).toHaveTextContent(`Page ${current} of 6 · ${Math.round(current / 6 * 100)}%`);
       expect(buttons.mock.calls.map(([props]) => props.label)).toEqual(['Previous page', 'Next page', 'Bookmark this page']);
       expect(popovers).not.toHaveBeenCalled();
       expect(tools).not.toHaveBeenCalled();

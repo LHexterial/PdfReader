@@ -196,7 +196,7 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
     </div>
     {status && <p className="study-status" role="status">{formatLocalizedMessage(t, status)}</p>}
     {ready && !annotations.length && <EmptyState illustration={<EmptyNotesIllustration />}
-      title={t('notes.emptyTitle')} body={t('notes.emptyInitial')}
+      body={t('notes.emptyInitial')}
       actions={<button type="button" className="button secondary" onClick={() => {
         actions.setTool('note');
         if (isNarrowReaderViewport()) setPreferences({ rightInspectorOpen: false });

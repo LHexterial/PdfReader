@@ -3,7 +3,7 @@
 .goal-ring-host { position: relative; display: inline-flex; }
 .goal-ring {
   position: absolute;
-  inset: -3px;
+  inset: -3px; /* optical */
   width: calc(100% + 6px);
   height: calc(100% + 6px);
   overflow: visible;
@@ -38,12 +38,12 @@
 }
 :root[data-motion="reduced"] .goal-ring-glow { animation-duration: 1ms; }
 :root[data-motion="reduced"] .goal-ring-progress { transition: none; }
-.mobile-bottom-bar .goal-ring { inset: 5px 4px; width: calc(100% - 8px); height: calc(100% - 10px); }
+.mobile-bottom-bar .goal-ring { inset: 5px var(--space-1); /* optical */ width: calc(100% - 8px); height: calc(100% - 10px); }
 
 /* The edge-swipe dimmer: an in-app veil, not the system brightness. */
 .touch-dimmer {
   position: fixed;
-  z-index: 6;
+  z-index: calc(var(--z-desk-chrome) + 1);
   inset: 0;
   background: var(--dimmer-veil);
   pointer-events: none;
@@ -51,13 +51,13 @@
 }
 .touch-dimmer-hud {
   position: fixed;
-  z-index: 22;
+  z-index: var(--z-float);
   top: 50%;
   left: 50%;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 16px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-full);
   color: var(--hud-ink);
   background: var(--hud-bg);

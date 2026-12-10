@@ -29,7 +29,7 @@ export function MathFormula({ latex, displayMode = false }: { latex: string; dis
     } catch { /* Leave the source visible. */ }
   }, [latex, displayMode, render]);
   const Container = displayMode ? 'div' : 'span';
-  const className = displayMode ? 'math-block' : 'math-inline';
+  const className = displayMode ? 'math-block scroll-area' : 'math-inline';
   // Only KaTeX's generated markup reaches this sink, with trusted commands disabled above.
   return markup ? <Container className={className} dangerouslySetInnerHTML={{ __html: markup }} />
     : <Container className={className}><code>{latex}</code></Container>;

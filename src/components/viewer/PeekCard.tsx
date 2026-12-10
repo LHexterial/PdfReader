@@ -107,7 +107,7 @@ function PeekPreview({ opened, crop, cssWidth, height, contentHeight, scrollTo, 
     scrolled.current = true;
     node.scrollTop = Math.max(0, scrollTo * contentHeight);
   }, [scrollTo, contentHeight]);
-  return <div className="peek-body" ref={body} style={{ height }} data-scrolls={contentHeight !== undefined || undefined}
+  return <div className="peek-body scroll-area" ref={body} style={{ height }} data-scrolls={contentHeight !== undefined || undefined}
     role="img" aria-label={label} aria-busy={!rendered || undefined}>
     <div className="peek-page" ref={holder} style={contentHeight !== undefined ? { height: contentHeight } : undefined}>
       {!rendered && <div className="peek-skeleton" />}
@@ -357,7 +357,7 @@ function PinnedCard({ pinned, opened, paper, onJump }: {
       <button type="button" className="peek-action" onClick={() => onJump(pinned.subject.target)}>
         <ArrowUpRight aria-hidden="true" />{t('peek.jump')}
       </button>
-      <button type="button" className="peek-icon" aria-label={t('peek.close')} title={t('peek.close')}
+      <button type="button" className="peek-icon hit" aria-label={t('peek.close')} title={t('peek.close')}
         onClick={() => unpinPeek(pinned.id)}><X aria-hidden="true" /></button>
     </header>
     <PeekPreview opened={opened} crop={crop} cssWidth={renderWidth} height={bodyHeight}

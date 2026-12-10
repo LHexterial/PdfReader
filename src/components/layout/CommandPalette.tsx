@@ -93,7 +93,7 @@ function Highlighted({ text, indices }: { text: string; indices?: number[] }) {
  * outline (auto outline included), bookmarks, recent documents and settings categories. Loaded on demand.
  */
 export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: boolean) => void }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const listId = useId();
   const [query, setQuery] = useState('');
@@ -127,7 +127,6 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
       });
     }
     for (const action of actions) {
-      if (action.id === 'palette') continue;
       const disabled = action.disabled || (action.needsDocument && !reader);
       all.push({
         id: `action:${action.id}`, group: 'actions', label: action.label, icon: <action.Icon aria-hidden="true" />,
@@ -174,6 +173,7 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
     const searching = query.trim().length > 0;
     const byGroup = new Map<Group, Item[]>();
     for (const item of items) {
+      if (!searching && item.id === 'action:palette') continue;
       let entry: Item = item;
       if (searching) {
         const match = fuzzyMatch(item.label, query);
@@ -202,6 +202,12 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
 
   const run = (item: Item | undefined) => {
     if (!item || item.disabled) return;
+    if (item.id === 'action:palette') {
+      setQuery('');
+      setActive(0);
+      input.current?.focus();
+      return;
+    }
     if (item.group === 'actions') rememberCommand(item.id);
     if (item.id === 'action:open') {
       // The native file picker needs the original click or keydown gesture.
@@ -221,7 +227,7 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
   };
 
   let index = -1;
-  return <dialog ref={dialog} className="command-palette" aria-label={t('palette.title')}
+  return <dialog ref={dialog} className="command-palette scroll-area" aria-label={t('palette.title')}
     onClick={(event) => onDialogBackdropClick(event, onClose)}
     onCancel={(event) => { event.preventDefault(); onClose(); }}>
     <div className="palette-input">
@@ -243,7 +249,7 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
         }} />
       <kbd>Esc</kbd>
     </div>
-    <div className="palette-results indicator-track" ref={results} role="listbox" id={listId} aria-label={t('palette.results')}>
+    <div className="palette-results indicator-track scroll-area" ref={results} role="listbox" id={listId} aria-label={t('palette.results')}>
       <span className="sliding-indicator palette-cursor" ref={cursor} data-target={flat.length ? optionId(current) : undefined} aria-hidden="true" />
       {groups.length === 0 && <p className="palette-empty" role="status">{t('palette.empty')}</p>}
       {groups.map(({ group, items }) => <div role="group" key={group} aria-labelledby={`${listId}-${group}`}>
@@ -274,7 +280,7 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
       <span><kbd>↑</kbd><kbd>↓</kbd> {t('palette.hintSelect')}</span>
       <span><kbd>↵</kbd> {t('palette.hintRun')}</span>
       <span><kbd>Esc</kbd> {t('palette.hintClose')}</span>
-      <span className="palette-pinyin">{t('palette.pinyinHint')}</span>
+      {locale === 'zh-CN' && <span className="palette-pinyin">{t('palette.pinyinHint')}</span>}
     </footer>
   </dialog>;
 }

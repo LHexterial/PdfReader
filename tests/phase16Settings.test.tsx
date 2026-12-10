@@ -38,9 +38,12 @@ describe('Phase 16 unified settings', () => {
     const focus = vi.spyOn(HTMLElement.prototype, 'focus');
     render(<App />);
     const dialog = await openSettings();
+    const general = within(dialog).getByRole('tab', { name: 'General', selected: true });
+    expect(general).toHaveFocus();
+    expect(general).toHaveAttribute('id', 'settings-nav-general');
     const close = within(dialog).getByRole('button', { name: 'Close settings' });
-    expect(close).toHaveFocus();
-    const focusCall = focus.mock.contexts.indexOf(close);
+    expect(close.compareDocumentPosition(general) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const focusCall = focus.mock.contexts.indexOf(general);
     expect(focus.mock.calls[focusCall]).toEqual([{ preventScroll: true }]);
     expect(dialog).toHaveAttribute('id', 'reader-settings');
     expect(dialog).toHaveAttribute('data-view', 'detail');
@@ -48,7 +51,7 @@ describe('Phase 16 unified settings', () => {
     expect(list).toHaveAttribute('aria-orientation', 'vertical');
     const tabs = within(list).getAllByRole('tab');
     expect(tabs.map((tab) => tab.textContent)).toEqual(categories);
-    expect(within(list).getByRole('tab', { name: 'General', selected: true })).toHaveAttribute('tabindex', '0');
+    expect(general).toHaveAttribute('tabindex', '0');
     expect(await within(dialog).findByRole('heading', { level: 2, name: 'General' })).toBeVisible();
 
     fireEvent.keyDown(tabs[0], { key: 'ArrowDown' });
@@ -127,20 +130,29 @@ describe('Phase 16 unified settings', () => {
     fireEvent.keyDown(document, { key: '?', shiftKey: true });
     const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
     expect(dialog).toHaveAttribute('id', 'reader-shortcuts');
-    expect(within(dialog).getByRole('tab', { name: 'Shortcuts' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(dialog).getByRole('tab', { name: 'Shortcuts', selected: true })).toHaveFocus();
     expect(within(dialog).getByText('Open the command palette')).toBeVisible();
   });
 
   it('shows one pane at a time on phones, with Back to the category list', async () => {
     mobile = true;
-    render(<App />);
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    render(<>
+      <style>{'.settings-dialog[data-view="detail"] .settings-nav { display: none; }'}</style>
+      <App />
+    </>);
     const dialog = await openSettings();
     expect(dialog).toHaveAttribute('data-view', 'detail');
+    const pane = within(dialog).getByRole('tabpanel');
+    expect(pane).toHaveFocus();
+    expect(focus.mock.calls[focus.mock.contexts.indexOf(pane)]).toEqual([{ preventScroll: true }]);
     fireEvent.click(within(dialog).getByRole('button', { name: 'All settings' }));
     expect(dialog).toHaveAttribute('data-view', 'list');
     expect(dialog).toHaveAttribute('aria-labelledby', 'settings-dialog-title');
+    expect(within(dialog).getByRole('tab', { name: 'General', selected: true })).toHaveFocus();
     fireEvent.click(within(dialog).getByRole('tab', { name: 'Papers' }));
     expect(dialog).toHaveAttribute('data-view', 'detail');
     expect(await within(dialog).findByRole('heading', { level: 2, name: 'Reading papers' })).toBeVisible();
+    expect(pane).toHaveFocus();
   });
 });

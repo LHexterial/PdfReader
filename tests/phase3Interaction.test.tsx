@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
 import { resetScrollActivity } from '../src/components/viewer/scrollActivity';
 import pageRenderCache from '../src/core/pdf/pageRenderCache';
-import { createSamplePdf } from '../src/core/pdf/samplePdf';
+import { createSamplePdf } from './fixtures/samplePdf';
 import { annotationStorage, bookmarkStorage, getDatabase, readerStorage, translationStorage, vocabStorage } from '../src/core/storage/db';
 import { defaultTranslationSettings } from '../src/core/translation/settings';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
@@ -14,7 +14,7 @@ import { createAnnotationStore } from '../src/store/useAnnotationStore';
 import type { AnnotationRecord } from '../src/types';
 import { normalizeSelectionRect } from '../src/utils/selection';
 import { sha256 } from '../src/utils/sha256';
-import { runMenuAction, switchLanguage } from './shellHelpers';
+import { runMenuAction, switchLanguage, openFixtureDocument } from './shellHelpers';
 
 const mocks = vi.hoisted(() => ({
   rasterize: vi.fn(() => ({ promise: Promise.resolve(), cancel: vi.fn() })),
@@ -108,7 +108,7 @@ afterEach(() => {
 
 async function openEdition() {
   const { container } = render(<App />);
-  fireEvent.click(screen.getByRole('button', { name: 'Open sample' }));
+  await openFixtureDocument();
   const viewer = await screen.findByRole('main', { name: 'PDF pages' });
   const pages = Array.from(container.querySelectorAll<HTMLElement>('.pdf-page'));
   act(() => PageObserver.instance.show(...pages));
@@ -154,7 +154,8 @@ describe('Phase 3 reading workflow', () => {
     vi.spyOn(vocabStorage, 'list').mockRejectedValueOnce(new Error('Vocabulary store unavailable'));
     mocks.getTextContent.mockRejectedValue(new Error('Text extraction failed'));
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: '体验示例文档' }));
+    await screen.findByRole('heading', { level: 2, name: '初次使用' });
+    await openFixtureDocument();
     const viewer = await screen.findByRole('main', { name: 'PDF 页面' });
     expect(within(viewer).getByLabelText('第 1 页')).toBeInTheDocument();
 

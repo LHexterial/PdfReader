@@ -1,7 +1,7 @@
 /* Phase 13 link previews. Loaded with the PeekCard chunk on the first preview. */
 .peek-card {
   position: fixed;
-  z-index: 60;
+  z-index: var(--z-float);
   display: flex;
   flex-direction: column;
   overflow: clip;
@@ -31,9 +31,9 @@
 .peek-head {
   display: flex;
   align-items: center;
-  gap: 4px;
-  min-height: 40px;
-  padding: 4px 6px 4px 12px;
+  gap: var(--space-1);
+  min-height: var(--control-lg);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
   border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent);
 }
 .peek-pinned .peek-head { cursor: grab; touch-action: none; }
@@ -50,9 +50,9 @@
 .peek-action, .peek-icon {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 8px;
+  gap: var(--space-1);
+  min-height: var(--control-sm);
+  padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -61,7 +61,7 @@
   font-size: var(--text-sm);
   cursor: pointer;
 }
-.peek-icon { width: 28px; justify-content: center; padding: 0; }
+.peek-icon { width: var(--control-xs); min-height: var(--control-xs); justify-content: center; padding: 0; }
 .peek-action svg, .peek-icon svg { width: 15px; height: 15px; }
 .peek-action:hover, .peek-icon:hover { background: color-mix(in srgb, currentColor 9%, transparent); }
 .peek-action:focus-visible, .peek-icon:focus-visible { outline: 2px solid var(--accent); }
@@ -77,10 +77,10 @@
     repeating-linear-gradient(transparent 0 14px, var(--skeleton-line) 14px 22px) 18px 18px / calc(100% - 36px) 100% no-repeat,
     var(--skeleton-paper);
 }
-.peek-failed { margin: 0; padding: 16px; opacity: .7; }
+.peek-failed { margin: 0; padding: var(--space-4); opacity: .7; }
 .peek-hint {
   margin: 0;
-  padding: 5px 12px 6px;
+  padding: var(--space-1) var(--space-3) var(--space-1);
   border-top: 1px solid color-mix(in srgb, currentColor 8%, transparent);
   font-size: var(--text-xs);
   opacity: .6;
@@ -89,15 +89,18 @@
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 16px;
-  height: 16px;
+  width: var(--control-sm);
+  height: var(--control-sm);
   cursor: nwse-resize;
   touch-action: none;
   background: linear-gradient(135deg, transparent 50%, color-mix(in srgb, currentColor 30%, transparent) 50% 58%, transparent 58% 70%, color-mix(in srgb, currentColor 30%, transparent) 70% 78%, transparent 78%);
+  background-size: var(--icon-md) var(--icon-md);
+  background-position: right bottom;
+  background-repeat: no-repeat;
 }
 
-.peek-external { padding: 10px 12px 12px; gap: 4px; }
-.peek-external-head { display: flex; align-items: center; gap: 6px; font-size: var(--text-xs); opacity: .7; }
+.peek-external { padding: var(--space-2) var(--space-3) var(--space-3); gap: var(--space-1); }
+.peek-external-head { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-xs); opacity: .7; }
 .peek-external-head svg { width: 13px; height: 13px; }
 .peek-host { font-size: var(--text-md); overflow-wrap: anywhere; }
 .peek-url { margin: 0; font-size: var(--text-sm); opacity: .72; overflow-wrap: anywhere; }

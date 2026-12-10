@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
 import { getDatabase, readerStorage } from '../src/core/storage/db';
-import { deskHeading, runMenuAction } from './shellHelpers';
+import { deskHeading, runMenuAction, runPaletteAction, openFixtureDocument } from './shellHelpers';
 
 const seen = vi.hoisted(() => ({ destroy: vi.fn(async () => undefined) }));
 
@@ -70,17 +70,17 @@ function jumpFromToolbar(number: string) {
 }
 
 describe('reader workbench', () => {
-  it('loads the sample with its fallback outline, supports jumping, and resumes saved history', async () => {
+  it('opens a PDF, supports jumping, and resumes saved history', async () => {
     render(<App />);
     expect(screen.getByRole('heading', { name: deskHeading })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Open sample' }));
+    await openFixtureDocument();
     await screen.findByRole('main', { name: 'PDF pages' });
-    expect(await screen.findByRole('heading', { name: 'Document details' })).toBeVisible();
-    fireEvent.click(await screen.findByRole('button', { name: /Retrieval and context/ }));
+    expect(await screen.findByRole('region', { name: 'Document details' })).toBeVisible();
+    jumpFromToolbar('3');
     const page = screen.getByRole('textbox', { name: 'Page number' });
     expect(page).toHaveValue('3');
 
-    runMenuAction('Close document');
+    await runPaletteAction('Close document');
     const recent = await screen.findByRole('button', { name: /Resume .*page 3/ });
     fireEvent.click(recent);
     await screen.findByRole('main', { name: 'PDF pages' });
@@ -92,7 +92,7 @@ describe('reader workbench', () => {
 
   it('searches the document, reports the result, and jumps on Enter', async () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Open sample' }));
+    await openFixtureDocument();
     await screen.findByRole('main', { name: 'PDF pages' });
     runMenuAction('Find in document');
     const query = screen.getByRole('searchbox');

@@ -1,10 +1,9 @@
 import { degrees, PDFDocument, PDFHexString, rgb, StandardFonts } from 'pdf-lib';
 import type { PDFFont, PDFPage } from 'pdf-lib';
-import type { OutlineItem } from '../../types';
+/** Test fixture: a four-page illustrated essay with an embedded outline, generated with pdf-lib. */
+export const SAMPLE_TITLE = 'The Architecture of Modern Document Intelligence';
 
-import { SAMPLE_TITLE } from './sampleTitle';
-
-export { SAMPLE_TITLE };
+interface OutlineItem { id: string; title: string; pageNumber: number; items: OutlineItem[] }
 
 const chapters = [
   {

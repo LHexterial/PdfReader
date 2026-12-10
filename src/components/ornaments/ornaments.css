@@ -85,6 +85,7 @@ html[data-motion="reduced"] .m-loop-write { animation: none; opacity: .5; }
   mask-composite: intersect;
   pointer-events: none;
 }
+.welcome-mark .ornament { display: block; color: var(--accent-ink); }
 
 /* O4 · a file over the window: printer's crop marks close in on a hatched field. */
 :is(.drop-overlay, .welcome-drop):has(.drop-hatch) { isolation: isolate; }
@@ -193,11 +194,6 @@ html[data-motion="reduced"] .m-loop-write { animation: none; opacity: .5; }
 
 /* O12 · the syncing loop beside the sync status, only while syncing. */
 .sync-loop { display: block; width: 64px; margin-bottom: var(--space-1); color: var(--muted); }
-
-/* O14 · an empty vocabulary book. */
-.vocab-empty { display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-4) var(--space-2) var(--space-2); text-align: center; }
-.vocab-empty .ornament { width: 120px; color: var(--muted); }
-.vocab-empty .study-status { max-width: 28ch; }
 
 @media (forced-colors: active) {
   .welcome-endpaper, .drop-hatch, .outline-leader, .session-deckle, .session-end-goal[data-reached]::after { display: none; }

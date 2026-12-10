@@ -7,7 +7,7 @@ export const TOOLBAR_CATEGORIES = {
   annotate: ['undo', 'redo', 'select', 'area', 'area-ai', 'note', 'color', 'export'],
   read: ['lamp', 'ruler', 'auto-scroll', 'gloss', 'focus', 'fit-width', 'fit-page', 'fit-column', 'two-page', 'rotate',
     'trim-margins', 'bookmark', 'find', 'history-back', 'history-forward'],
-  tools: ['palette', 'translation-settings', 'inspector', 'split-vertical', 'buffers', 'divider'],
+  tools: ['palette', 'translation-settings', 'sidebar', 'inspector', 'split-vertical', 'buffers', 'divider'],
 } as const;
 
 export type ToolbarCategory = keyof typeof TOOLBAR_CATEGORIES;

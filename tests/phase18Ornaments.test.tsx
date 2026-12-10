@@ -19,6 +19,7 @@ const app = read('styles/app.css');
 const annotations = read('styles/annotations.css');
 const sidebar = read('components/layout/LeftSidebar.css');
 const settings = read('components/layout/settings.css');
+const inspector = read('components/layout/RightInspector.css');
 const ornaments = read('components/ornaments/ornaments.css');
 const motifs = read('components/ornaments/motifs.css');
 const artDir = join(src, 'components/ornaments/art');
@@ -49,32 +50,38 @@ describe('Phase 18 hit targets (style guide §4.4)', () => {
 
   it('applies the P1 fixes from the audit', () => {
     // 1 · tab close: 24 visual, never clickable while invisible.
-    expect(annotations).toMatch(/\.document-tab-close\s*\{\s*width:\s*var\(--close-min\);\s*height:\s*var\(--close-min\)/);
+    expect(annotations).toMatch(/\.document-tab-close\s*\{\s*width:\s*var\(--control-xs\);\s*height:\s*var\(--control-xs\)/);
     expect(annotations).toMatch(/\.document-tab\[data-active="false"\]:not\(:hover, :focus-within\) \.document-tab-close\s*\{[^}]*opacity:\s*0;[^}]*pointer-events:\s*none/);
     // 2 · tab-bar actions, 3 · selection popover tools.
-    expect(annotations).toMatch(/\.document-tabs-actions \.icon-button\s*\{\s*width:\s*28px;\s*height:\s*28px/);
-    expect(annotations).toMatch(/\.selection-note-tools \.icon-button\s*\{\s*width:\s*28px;\s*height:\s*28px/);
-    expect(annotations).toMatch(/\.translation-action-group \.icon-button\s*\{\s*width:\s*28px;\s*height:\s*28px/);
+    expect(annotations).toMatch(/\.document-tabs-actions \.icon-button\s*\{\s*width:\s*var\(--control-sm\);\s*height:\s*var\(--control-sm\)/);
+    expect(annotations).toMatch(/\.selection-note-tools \.icon-button\s*\{\s*width:\s*var\(--control-sm\);\s*height:\s*var\(--control-sm\)/);
+    expect(annotations).toMatch(/\.translation-action-group \.icon-button\s*\{\s*width:\s*var\(--control-sm\);\s*height:\s*var\(--control-sm\)/);
     // 4 · settings segments, 5 · checkboxes with the whole label as the target.
-    expect(settings).toMatch(/\.settings-dialog :is\(\.locale-segments, \.paper-segments, \.zoom-step-presets\) button\s*\{\s*min-height:\s*var\(--control-min\)/);
+    expect(settings).toMatch(/\.settings-dialog :is\(\.locale-segments, \.paper-segments, \.zoom-step-presets\) button\s*\{\s*min-height:\s*var\(--control-md\)/);
     expect(settings).toMatch(/\.settings-dialog input:is\(\[type="checkbox"\], \[type="radio"\]\)\s*\{\s*width:\s*var\(--icon-md\);\s*height:\s*var\(--icon-md\)/);
-    expect(settings).toMatch(/label:has\(> input:is\(\[type="checkbox"\], \[type="radio"\]\)\)\s*\{\s*min-height:\s*var\(--control-min\)/);
+    expect(settings).toMatch(/label:has\(> input:is\(\[type="checkbox"\], \[type="radio"\]\)\)\s*\{\s*min-height:\s*var\(--control-md\)/);
   });
 
   it('brings the P2 and P3 controls to 32 tall', () => {
-    expect(sidebar).toMatch(/\.outline-row \.icon-button\s*\{\s*width:\s*28px;\s*height:\s*28px/);
-    expect(sidebar).toMatch(/\.outline-toolbar \.search-field\s*\{\s*min-height:\s*var\(--control-min\)/);
+    expect(sidebar).toMatch(/\.outline-row \.icon-button\s*\{\s*width:\s*var\(--control-sm\);\s*height:\s*var\(--control-sm\)/);
+    expect(sidebar).toMatch(/\.outline-toolbar \.search-field\s*\{\s*min-height:\s*var\(--control-md\)/);
     expect(settings).toMatch(/\.settings-close\s*\{\s*width:\s*var\(--hit-min\);\s*height:\s*var\(--hit-min\)/);
-    for (const selector of ['.translation-setting-actions .button', '.tool-mode-banner .button', '.translation-history-head .button']) {
-      expect(app, selector).toMatch(new RegExp(`${selector.replace(/[.[\]]/g, '\\$&')}\\s*\\{\\s*min-height:\\s*var\\(--control-min\\)`));
+    for (const [stylesheet, selector] of [
+      [settings, '.translation-setting-actions .button'],
+      [app, '.tool-mode-banner .button'],
+      [inspector, '.translation-history-head .button'],
+    ]) {
+      expect(stylesheet, selector).toMatch(new RegExp(`${selector.replace(/[.[\]]/g, '\\$&')}\\s*\\{\\s*min-height:\\s*var\\(--control-md\\)`));
     }
     for (const selector of ['.native-import-banner .button', '.pwa-update-toast .button', '.toast-undo']) {
-      expect(annotations, selector).toMatch(new RegExp(`${selector.replace(/[.[\]]/g, '\\$&')}\\s*\\{\\s*min-height:\\s*var\\(--control-min\\)`));
+      expect(annotations, selector).toMatch(new RegExp(`${selector.replace(/[.[\]]/g, '\\$&')}\\s*\\{\\s*min-height:\\s*var\\(--control-md\\)`));
     }
     expect(annotations).toMatch(/\.toolbar-colors \.annotation-color-button\s*\{[^}]*width:\s*var\(--hit-min\);\s*min-height:\s*var\(--hit-min\)/);
-    expect(app).toMatch(/\.segments button\s*\{[^}]*min-height:\s*var\(--control-min\)/);
-    expect(app).toMatch(/\.popover-panel button\s*\{[^}]*min-height:\s*var\(--control-min\)/);
-    expect(app).toMatch(/\.wordmark\s*\{[^}]*min-height:\s*var\(--control-min\)/);
+    expect(app).toMatch(/\.paper-segments button,[^{]*\{[^}]*min-height:\s*var\(--control-md\)/);
+    expect(app).toMatch(/\.index-tab\s*\{[^}]*min-height:\s*var\(--control-md\)/);
+    expect(inspector).toMatch(/\.text-switcher button\s*\{[^}]*min-height:\s*var\(--control-md\)/);
+    expect(app).toMatch(/\.popover-panel button\s*\{[^}]*min-height:\s*var\(--control-md\)/);
+    expect(app).toMatch(/\.wordmark\s*\{[^}]*min-height:\s*var\(--control-md\)/);
   });
 });
 

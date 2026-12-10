@@ -11,7 +11,7 @@ import { useAnnotationActions } from '../src/store/useAnnotationStore';
 import { createBookmarkStore } from '../src/store/useBookmarkStore';
 import { createHistoryStore } from '../src/store/useHistoryStore';
 import { createVocabStore } from '../src/store/useVocabStore';
-import { runMenuAction } from './shellHelpers';
+import { closeSettings, openSettings, runPaletteAction } from './shellHelpers';
 
 vi.mock('../src/core/pdf/loadPdf', () => ({
   loadPdf: () => ({
@@ -112,13 +112,17 @@ it('undoes annotation creation, color and one debounced edit, then restores a de
 
   fireEvent.change(editor(), { target: { value: 'Final text saved before deletion' } });
   fireEvent.click(screen.getByRole('button', { name: 'Delete highlight' }));
-  const message = await screen.findByText('Annotation deleted.');
-  const toast = message.closest('.history-toast-host') as HTMLElement;
+  await screen.findByText('Annotation deleted.');
   const db = await getDatabase();
   const deletedAt = pruneTombstones(await db.get('settings', 'tombstones')).annotations[record.id];
   expect(deletedAt).toBeGreaterThan(record.updatedAt);
   expect(await annotationStorage.get(record.id)).toBeUndefined();
+  const settings = await openSettings();
+  const toast = settings.querySelector<HTMLElement>('.modal-toast-layer .history-toast-host')!;
+  expect(toast).toBeInTheDocument();
   fireEvent.click(within(toast).getByRole('button', { name: 'Undo' }));
+  expect(settings).toHaveAttribute('open');
+  closeSettings();
   await waitFor(() => expect(editor()).toHaveValue('Final text saved before deletion'));
   expect(await annotationStorage.get(record.id)).toMatchObject({ id: record.id, color: 'mint' });
   expect((await annotationStorage.get(record.id))!.updatedAt).toBeGreaterThanOrEqual(deletedAt);
@@ -219,7 +223,7 @@ it('clears both history stacks after restoring a workspace backup', async () => 
   fireEvent.click(toolbarButton('Undo'));
   await waitFor(() => expect(toolbarButton('Redo')).toBeEnabled());
   expect(toolbarButton('Undo')).toBeEnabled();
-  runMenuAction('Backup & sync');
+  await runPaletteAction('Backup & sync');
   const dialog = await screen.findByRole('dialog', { name: 'Workspace backup & sync' });
   fireEvent.click(within(dialog).getByRole('tab', { name: 'Local Backup' }));
   const json = JSON.stringify({

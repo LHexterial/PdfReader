@@ -648,7 +648,13 @@ describe('phase 12 overlay CSS', () => {
     expect(blocks, selector).not.toHaveLength(0);
     return blocks.join('\n');
   };
-  const zIndex = (selector: string) => Number(/z-index:\s*(\d+)/.exec(rule(selector))?.[1]);
+  const tokens = readFileSync(resolve(process.cwd(), 'src/styles/tokens.css'), 'utf8');
+  const zIndex = (selector: string) => {
+    const match = /z-index:\s*(?:calc\()?var\((--z-[\w-]+)\)(?:\s*\+\s*(\d+))?/.exec(rule(selector));
+    expect(match, selector).not.toBeNull();
+    const base = tokens.match(new RegExp(`${match![1]}:\\s*(\\d+);`));
+    return Number(base?.[1]) + Number(match![2] ?? 0);
+  };
 
   it('paints paper grain with a static 64px RGBA PNG tile', () => {
     const paper = rule('.app-shell[data-paper-texture] .reader-scroll:is([data-paper="light"], [data-paper="sepia"]) .pdf-page::after');
@@ -670,7 +676,7 @@ describe('phase 12 overlay CSS', () => {
     for (const declaration of [/position:\s*absolute/, /inset:\s*0/, /overflow:\s*clip/, /pointer-events:\s*none/]) {
       expect(clip).toMatch(declaration);
     }
-    expect(rule('.reading-lamp-feather')).toMatch(/border-radius:\s*18px/);
+    expect(rule('.reading-lamp-feather')).toMatch(/border-radius:\s*var\(--radius-lg\)/);
     expect(rule('.reading-lamp-feather')).not.toMatch(/200vmax/);
     expect(rule('.reading-lamp-shade')).toMatch(/background:\s*rgb\(var\(--lamp-shade\)/);
     expect(rule('.reading-lamp')).toMatch(/contain:\s*layout style/);

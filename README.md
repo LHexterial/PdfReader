@@ -1,6 +1,13 @@
 # LexiPDF
 
-LexiPDF is a browser-based PDF reading desk for close reading and vocabulary study, with full **English and Simplified Chinese (简体中文)** UI support and offline PWA installation. Open a local PDF, drop one onto the desk, or try the built-in four-page sample.
+LexiPDF is a browser-based PDF reading desk for close reading and vocabulary study, with full **English and Simplified Chinese (简体中文)** UI support and offline PWA installation. Open a local PDF or drop one onto the desk. On a first visit, four short **First steps** cover the essentials (you can bring them back from the command palette with *Show first steps again*); the rest is yours to find.
+
+## New in v0.10 — one desk, one grammar
+
+- **More room for the page.** Fit page leaves space for the floating toolbar, so you can still see running footers and page numbers. The page pill follows the centre of the reading column. Scrollbars match across the reader and Settings, and a faint rim brings out the edge of the page in Dark.
+- **Panels that read like an index.** The sidebar and inspector use index tabs, with a smaller text switcher for **Lookup** and **Page Bilingual**. The inspector shows what to do before your first lookup, and **Document details** tucks into a footer. Document tabs grow with their titles, and the reading progress line lives under the active tab.
+- **One family of panels, and First steps instead of a sample.** Navigation and the inspector are matching cards on either side of the desk. New readers get a four-step introduction on the welcome desk in place of the built-in sample document.
+- **A shorter More menu and clearer Settings.** The three fit actions share a row, and **Reading aids** and **Windows** open to the left. Switches name what they control, so **Navigation panel** reads naturally when it is on. Settings puts slider values beside their labels and keeps dependent controls in place with a hint for turning them on.
 
 ## New in v0.9 — small things, drawn with care
 

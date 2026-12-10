@@ -251,7 +251,7 @@ export default function ToolbarCustomizeTray({ opened, focused, items, onDone }:
           </span>
           <span className="toolbar-editor-accessible">{t('toolbar.count', { count: items.length, max: MAX_TOOLBAR_VISIBLE })}</span>
         </header>
-        <div className="toolbar-tray-catalog float-scroll">
+        <div className="toolbar-tray-catalog float-scroll scroll-area">
           {categories.map((category) => <section key={category}>
             <h3>{t(`toolbar.${category}`)}</h3>
             <div className="toolbar-tray-cells">
@@ -280,7 +280,7 @@ export default function ToolbarCustomizeTray({ opened, focused, items, onDone }:
         </footer>
       </section>
       <AnnotationPill opened={opened} focused={focused} quiet={false} items={items} editing>
-        <div className="top-annotation-tools" role="group" aria-label={t('annot.toolsGroup')} aria-describedby={keyboardHintId}
+        <div className="top-annotation-tools scroll-area" role="group" aria-label={t('annot.toolsGroup')} aria-describedby={keyboardHintId}
           data-customized={customized || undefined} ref={list}>
           {items.map((id, index) => <div key={toolbarItemKey(id, index)} className="toolbar-editor-cell">
             {preview?.destination === index && <span className="drag-slot" aria-hidden="true" />}
@@ -304,9 +304,9 @@ export default function ToolbarCustomizeTray({ opened, focused, items, onDone }:
       <div className="toolbar-editor-accessible" aria-live="polite" aria-atomic="true">
         <span key={announcement.revision}>{announcement.message}</span>
       </div>
-      {preview && <div className="drag-ghost" ref={ghost} aria-hidden="true">
-        {actions[preview.drag.source.id].icon}{labelFor(preview.drag.source.id)}
-      </div>}
     </div>
+    {preview && <div className="drag-ghost" ref={ghost} aria-hidden="true">
+      {actions[preview.drag.source.id].icon}{labelFor(preview.drag.source.id)}
+    </div>}
   </>;
 }

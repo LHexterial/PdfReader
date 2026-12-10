@@ -10,7 +10,6 @@ import type { loadPdf } from '../core/pdf/loadPdf';
 import { readOutline } from '../core/pdf/outline';
 import { clearDocumentParagraphCache } from '../core/pdf/paragraphCache';
 import pageRenderCache from '../core/pdf/pageRenderCache';
-import { SAMPLE_TITLE } from '../core/pdf/sampleTitle';
 import { nextMatchIndex, searchDocument } from '../core/pdf/search';
 import type { LocalizedMessage } from '../i18n';
 import { getRenderBudget, isMobileViewport, isNarrowReaderViewport, subscribeRuntimeViewport } from '../platform/runtime';
@@ -683,15 +682,6 @@ function useReaderController() {
     if (fileBatch.current === batch) fileBatch.current = null;
   }, [cancel, startOpen]);
 
-  const openSample = useCallback(() => {
-    const sample = import('../core/pdf/samplePdf');
-    return startOpen(
-      SAMPLE_TITLE,
-      async () => (await sample).createSamplePdf(),
-      { readFallback: async () => (await sample).SAMPLE_OUTLINE },
-    );
-  }, [startOpen]);
-
   const forgetCachedId = useCallback((id: string) => {
     setCachedRecentIds((ids) => {
       if (!ids.has(id)) return ids;
@@ -1073,7 +1063,7 @@ function useReaderController() {
   }, [flushProgress]);
 
   const actions = useMemo(() => ({
-    openFiles, openSample, openRecent, removeRecent, cancel, setPreferences, goToPage, goBack, goForward,
+    openFiles, openRecent, removeRecent, cancel, setPreferences, goToPage, goBack, goForward,
     switchTab, hydrateTab, closeTab, reorderTab, closeAllDocuments, openDesk, closeDesk,
     splitWindow, closeWindow, onlyWindow, focusWindow, focusWindowDirection, cycleWindow, resizeSplit, equalizeSplits,
     setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
@@ -1108,7 +1098,7 @@ function useReaderController() {
       prompt.submit(value);
     },
   }), [
-    openFiles, openSample, openRecent, removeRecent, cancel, setPreferences, goToPage, goBack, goForward,
+    openFiles, openRecent, removeRecent, cancel, setPreferences, goToPage, goBack, goForward,
     switchTab, hydrateTab, closeTab, reorderTab, closeAllDocuments, openDesk, closeDesk,
     splitWindow, closeWindow, onlyWindow, focusWindow, focusWindowDirection, cycleWindow, resizeSplit, equalizeSplits,
     setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,

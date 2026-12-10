@@ -10,7 +10,7 @@ import { annotationStorage, getDatabase, readerStorage, translationStorage, voca
 import { defaultTranslationSettings } from '../src/core/translation/settings';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
 import { sha256 } from '../src/utils/sha256';
-import { runMenuAction, menuAction } from './shellHelpers';
+import { findPaletteAction, runPaletteAction } from './shellHelpers';
 
 const loadMath = vi.hoisted(() => vi.fn());
 vi.mock('katex', async (importOriginal) => {
@@ -270,7 +270,7 @@ describe('Phase B reading and study controls', () => {
 
   it('previews, clamps, and persists both sidebar widths with pointer and keyboard controls', async () => {
     const viewer = await openReader();
-    const workspace = viewer.closest<HTMLElement>('.workspace')!;
+    const shell = viewer.closest<HTMLElement>('.app-shell')!;
     const left = screen.getByRole('separator', { name: 'Resize navigation sidebar' });
     const right = screen.getByRole('separator', { name: 'Resize reader inspector' });
     const capture = vi.fn();
@@ -281,10 +281,10 @@ describe('Phase B reading and study controls', () => {
     expect(left).toHaveAttribute('aria-valuenow', '260');
     fireEvent.pointerMove(left, { pointerId: 4, clientX: 310 });
     expect(left).toHaveAttribute('aria-valuenow', '310');
-    expect(workspace.style.getPropertyValue('--left-resize-width')).toBe('310px');
+    expect(shell.style.getPropertyValue('--left-resize-width')).toBe('310px');
     expect(await readerStorage.readPreferences()).toMatchObject({ leftSidebarWidth: 260 });
     fireEvent.pointerUp(left, { pointerId: 4, clientX: 310 });
-    expect(workspace.style.getPropertyValue('--left-width')).toBe('310px');
+    expect(shell.style.getPropertyValue('--left-width')).toBe('310px');
     await waitFor(async () => expect(await readerStorage.readPreferences()).toMatchObject({ leftSidebarWidth: 310 }));
 
     fireEvent.keyDown(right, { key: 'ArrowLeft' });
@@ -312,7 +312,7 @@ describe('Phase B reading and study controls', () => {
   it('closes the three native dialogs on backdrop clicks and keeps secret labels and values intact', async () => {
     render(<App />);
     const open = async (button: string, title: string) => {
-      runMenuAction(button);
+      await runPaletteAction(button);
       const dialog = await screen.findByRole('dialog', { name: title });
       vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(new DOMRect(50, 50, 300, 250));
       fireEvent.click(dialog, { clientX: 100, clientY: 100 });
@@ -365,8 +365,8 @@ describe('Phase B reading and study controls', () => {
     expect(viewer).toHaveAttribute('data-page', '1');
     expect(back).not.toBeInTheDocument();
 
-    expect(menuAction('Jump back')).toBeDisabled();
-    runMenuAction('Jump forward');
+    expect(await findPaletteAction('Jump back')).toHaveAttribute('aria-disabled', 'true');
+    await runPaletteAction('Jump forward');
     expect(viewer).toHaveAttribute('data-page', '2');
     expect(screen.getByRole('button', { name: 'Back' })).toBeVisible();
   });

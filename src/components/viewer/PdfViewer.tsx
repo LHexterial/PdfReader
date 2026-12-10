@@ -1,12 +1,13 @@
 import '../../styles/navigation.css';
 import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { CSSProperties } from 'react';
 import { DURATION, EASING } from '../../utils/motionTokens';
 import { openOverlay } from '../../utils/presence';
 import { groupMatches } from '../../core/pdf/search';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
 import {
   clampScale, DEFAULT_ZOOM_STEP_PERCENT, fitScale, PAGE_GAP, PAGE_GAP_COMPACT,
-  STAGE_INSET, STAGE_INSET_COMPACT, stepScale,
+  PILL_RESERVE, STAGE_INSET, STAGE_INSET_COMPACT, stepScale,
 } from '../../core/pdf/zoom';
 import { useI18n } from '../../i18n';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
@@ -131,6 +132,7 @@ interface PdfViewerProps {
   windowCount?: number;
   immersive?: boolean;
   onImmersiveTap?: () => void;
+  pillShown?: boolean;
   windowId?: string;
   tabId?: string;
   isActiveWindow?: boolean;
@@ -152,7 +154,7 @@ const pageLandingRect = { x: 0.08, y: 0.08, width: 0.84, height: 0.04 };
 
 export const PdfViewer = memo(function PdfViewer({
   opened, openTabCount = 1, windowCount = 1, immersive, onImmersiveTap, windowId, tabId: viewerTabId, isActiveWindow, windowState,
-  onFocusWindow, onVisiblePage, onEffectiveScale, onPreferencesPatch, onReportViewport,
+  onFocusWindow, onVisiblePage, onEffectiveScale, onPreferencesPatch, onReportViewport, pillShown: showPill,
 }: PdfViewerProps) {
   const {
     setVisiblePage, setEffectiveScale, setPreferences, reportViewport, getWindowViewport, registerViewportReader,
@@ -263,6 +265,7 @@ export const PdfViewer = memo(function PdfViewer({
   const annotations = useAnnotationActions();
   const translations = useOptionalTranslationActions();
   const { compactTouchUi, maxDpr, preloadMarginPx } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
+  const pillShown = showPill ?? !compactTouchUi;
   const paneScrollKey = id ?? `viewer-${opened.instance}`;
   const keepAliveLimit = canvasKeepAliveLimit(windowCount, compactTouchUi);
   const pageCount = opened.pages.length;
@@ -274,7 +277,7 @@ export const PdfViewer = memo(function PdfViewer({
   const stack = useRef<HTMLDivElement>(null);
   useCleanCopy({ root, doc: opened.pdfDoc, docInstance: opened.instance, enabled: cleanCopy });
   const slots = useRef<HTMLElement[]>([]);
-  const [view, setView] = useState({ width: 0, height: 0, topInset: 0, dpr: window.devicePixelRatio || 1 });
+  const [view, setView] = useState({ width: 0, height: 0, topInset: 0, dpr: window.devicePixelRatio || 1, pillReserve: PILL_RESERVE });
   const [canvasPages, setCanvasPages] = useState(() => new Set([currentPage]));
   const [visiblePages, setVisiblePages] = useState(() => new Set<number>());
   const keepAliveOrder = useRef<number[]>([currentPage]);
@@ -347,13 +350,16 @@ export const PdfViewer = memo(function PdfViewer({
   }, [trimMargins, opened.pdfDoc, opened.instance]);
   const fitBox = trimMargins && fitMode !== 'manual' && contentBox?.doc === opened.pdfDoc ? contentBox.boxes?.all : undefined;
   const previousFitBox = useRef(fitBox);
-  const scale = useMemo(() => fitMode === 'manual'
-    ? preferredScale
-    : fitScale(opened.pages, {
+  const scale = useMemo(() => {
+    if (fitMode === 'manual') return preferredScale;
+    const bottomInset = fitMode === 'fit-page' && pillShown ? Math.max(stageInset, view.pillReserve) : stageInset;
+    return fitScale(opened.pages, {
       width: view.width - stageInset * 2,
-      height: view.height - stageInset * 2,
-    }, fitMode, viewMode, rotation, pageGap, coverPage, fitBox), [
-    fitMode, preferredScale, opened.pages, view.width, view.height, viewMode, rotation, coverPage, stageInset, pageGap, fitBox,
+      height: view.height - stageInset - bottomInset,
+    }, fitMode, viewMode, rotation, pageGap, coverPage, fitBox);
+  }, [
+    fitMode, preferredScale, opened.pages, view.width, view.height, view.pillReserve, pillShown,
+    viewMode, rotation, coverPage, stageInset, pageGap, fitBox,
   ]);
   const baseLayout = useMemo(() => buildBaseLayout(rows, rotation), [rows, rotation]);
 
@@ -590,13 +596,17 @@ export const PdfViewer = memo(function PdfViewer({
         return;
       }
       measureDeferred = false;
+      const style = getComputedStyle(node);
+      const rawReserve = Number.parseFloat(style.getPropertyValue('--pill-reserve'));
+      const pillReserve = Number.isFinite(rawReserve) && rawReserve > 0 ? rawReserve : PILL_RESERVE;
       const next = {
-        width: node.clientWidth, height: node.clientHeight, dpr: window.devicePixelRatio || 1,
-        topInset: immersive ? Number.parseFloat(getComputedStyle(node).paddingTop) || 0 : 0,
+        width: node.clientWidth, height: node.clientHeight, dpr: window.devicePixelRatio || 1, pillReserve,
+        topInset: immersive ? Number.parseFloat(style.paddingTop) || 0 : 0,
       };
       if (!next.width || !next.height) return;
       setView((previous) => previous.width === next.width && previous.height === next.height
-        && previous.topInset === next.topInset && previous.dpr === next.dpr ? previous : next);
+        && previous.topInset === next.topInset && previous.dpr === next.dpr && previous.pillReserve === next.pillReserve
+        ? previous : next);
     };
     let density: MediaQueryList;
     function trackDensity() {
@@ -1402,8 +1412,10 @@ export const PdfViewer = memo(function PdfViewer({
   }, [goToPage, selectMatch, id]);
   const finishJourney = useCallback(() => setJourney(null), []);
 
-  const pageRows = useMemo(() => rows.map((row) => (
-    <div className="page-row" style={{ gap: pageGap }} key={row[0].number}>
+  // Give the folio a place on the sheet when the desk has no room beside it.
+  const pageRows = useMemo(() => rows.map((row, index) => (
+    <div className="page-row" style={{ gap: pageGap }} key={row[0].number}
+      data-inset-folio={(Math.max(view.width, metrics.minWidth) - metrics.rowMetrics[index].width) / 2 < 48 || undefined}>
       {row.map(({ number, geometry }, index) => (
         <div className="pdf-page-slot" key={number}
           data-spread-side={row.length === 2 ? (index === 0 ? 'left' : 'right') : undefined}>
@@ -1430,7 +1442,7 @@ export const PdfViewer = memo(function PdfViewer({
         </div>
       ))}
     </div>
-  )), [rows, opened.pdfDoc, opened.instance, opened.docMeta.id, opened.docMeta.pdfAnnotationsSuppressed, scale, rotation, dpr,
+  )), [rows, metrics, view.width, opened.pdfDoc, opened.instance, opened.docMeta.id, opened.docMeta.pdfAnnotationsSuppressed, scale, rotation, dpr,
     hasViewport, pending, canvasPages, visiblePages, t, paneScrollKey, getRenderPriority, matches, activeMatch,
     onMatchReady, navigation, pageGap, resumeMarker, fadingGloss, textReferences, paper, keepFigureColors]);
 
@@ -1439,7 +1451,7 @@ export const PdfViewer = memo(function PdfViewer({
 
   return (
     <main
-      className="reader-scroll"
+      className="reader-scroll scroll-area"
       ref={root}
       tabIndex={0}
       onFocus={focusPane}
@@ -1462,7 +1474,7 @@ export const PdfViewer = memo(function PdfViewer({
         {marginMapEnabled && <MarginMap opened={opened} offsets={offsets} railHeight={view.height} topInset={view.topInset}
           root={root} matches={visibleMatches} rotation={rotation} touch={compactTouchUi} paneScrollKey={paneScrollKey} onNavigate={jumpToMark} />}
         {journey && <JourneyRail key={`journey-${journey.key}`} journey={journey} height={view.height} onDone={finishJourney} />}
-        {!compactTouchUi && jumpOrigin && <button type="button" className="jump-origin-marker" key={`origin-${jumpOrigin.key}`}
+        {!compactTouchUi && jumpOrigin && <button type="button" className="jump-origin-marker hit" key={`origin-${jumpOrigin.key}`}
           style={{ bottom: 12 + view.topInset - view.height }} onClick={returnToOrigin}
           title={t('journey.backAria', { page: jumpOrigin.page })} aria-label={t('journey.backAria', { page: jumpOrigin.page })}>
           <span aria-hidden="true">↩</span>{t('journey.back', { page: jumpOrigin.page })}
@@ -1477,7 +1489,7 @@ export const PdfViewer = memo(function PdfViewer({
         className="page-stack"
         ref={stack}
         inert={blocking}
-        style={{ padding: stageInset, gap: pageGap, visibility: view.width && !blocking ? undefined : 'hidden' }}
+        style={{ '--stage-inset': `${stageInset}px`, gap: pageGap, visibility: view.width && !blocking ? undefined : 'hidden' } as CSSProperties}
       >
         {pageRows}
         {focusLayers && lampMode !== 'off' && <ReadingLampLayer root={root} stack={stack} locator={pageLocator}

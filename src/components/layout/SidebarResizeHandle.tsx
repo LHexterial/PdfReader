@@ -12,13 +12,13 @@ export function SidebarResizeHandle({ side, width, onResize }: {
   const { min, max, defaultWidth } = SIDEBAR_WIDTHS[side];
   const property = `--${side}-resize-width`;
   const direction = side === 'left' ? 1 : -1;
-  const drag = useRef<{ pointerId: number; x: number; width: number; workspace: HTMLElement }>(undefined);
+  const drag = useRef<{ pointerId: number; x: number; width: number; shell: HTMLElement }>(undefined);
   const [preview, setPreview] = useState<number>();
 
-  useEffect(() => () => { drag.current?.workspace.style.removeProperty(property); }, [property]);
+  useEffect(() => () => { drag.current?.shell.style.removeProperty(property); }, [property]);
 
   function clearDrag() {
-    drag.current?.workspace.style.removeProperty(property);
+    drag.current?.shell.style.removeProperty(property);
     drag.current = undefined;
     setPreview(undefined);
   }
@@ -29,16 +29,16 @@ export function SidebarResizeHandle({ side, width, onResize }: {
     aria-label={t(side === 'left' ? 'nav.resize' : 'inspector.resize')}
     onPointerDown={(event) => {
       if (event.button !== 0 || drag.current) return;
-      const workspace = event.currentTarget.closest<HTMLElement>('.workspace');
-      if (!workspace) return;
+      const shell = event.currentTarget.closest<HTMLElement>('.app-shell');
+      if (!shell) return;
       event.currentTarget.focus({ preventScroll: true });
       event.currentTarget.setPointerCapture?.(event.pointerId);
-      drag.current = { pointerId: event.pointerId, x: event.clientX, width, workspace };
+      drag.current = { pointerId: event.pointerId, x: event.clientX, width, shell };
     }} onPointerMove={(event) => {
       const start = drag.current;
       if (!start || start.pointerId !== event.pointerId) return;
       const next = clampSidebarWidth(side, start.width + direction * (event.clientX - start.x));
-      start.workspace.style.setProperty(property, `${next}px`);
+      start.shell.style.setProperty(property, `${next}px`);
       setPreview(next);
     }} onPointerUp={(event) => {
       const start = drag.current;

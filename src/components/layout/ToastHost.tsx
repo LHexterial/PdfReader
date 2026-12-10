@@ -1,16 +1,24 @@
 import { useLayoutEffect, useRef } from 'react';
+import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { useHistoryStore, useOptionalHistoryActions } from '../../store/useHistoryStore';
-import { usePresence } from '../../utils/presence';
+import { useModalToastLayer, usePresence } from '../../utils/presence';
 import { IconButton } from './controls';
 import drawnCheck from '../ornaments/art/check.svg?raw';
 import { Ornament } from '../ornaments/Ornament';
+
+export function ToastPortal({ children, host }: { children: ReactNode; host?: Element }) {
+  const target = useModalToastLayer() ?? host;
+  return target ? createPortal(children, target) : children;
+}
 
 export function ToastHost() {
   const history = useOptionalHistoryActions();
   const { toast: current, busy } = useHistoryStore();
   const { t } = useI18n();
+  const modalLayer = useModalToastLayer();
   // The host stays mounted as the live region; only its content plays the exit animation.
   const presence = usePresence<HTMLDivElement>(Boolean(current));
   const last = useRef(current);
@@ -22,8 +30,18 @@ export function ToastHost() {
     if (current && (hovered.current || presence.ref.current?.contains(document.activeElement))) history?.pauseToast();
   }, [current, history, presence.ref, toast]);
 
+  const visible = Boolean(toast);
+  useLayoutEffect(() => {
+    const node = presence.ref.current;
+    if (!node || !visible) return;
+    return () => {
+      if (hovered.current || node.contains(document.activeElement)) history?.resumeToast();
+      hovered.current = false;
+    };
+  }, [history, modalLayer, presence.ref, visible]);
+
   const description = toast?.actionDescription;
-  return <div className={toast ? "history-toast-host float-rise" : "history-toast-host"} ref={presence.ref} data-visible={!!toast}
+  const host = <div className={toast ? "history-toast-host float-rise" : "history-toast-host"} ref={presence.ref} data-visible={visible}
     data-presence={presence.closing ? 'closing' : undefined} inert={presence.closing || undefined}
     onMouseEnter={() => {
       hovered.current = true;
@@ -53,4 +71,5 @@ export function ToastHost() {
       <IconButton label={t('app.dismissMessage')} onClick={history?.dismissToast}><X /></IconButton>
     </>}
   </div>;
+  return modalLayer ? createPortal(host, modalLayer) : host;
 }

@@ -69,6 +69,7 @@
   --tracking-label: 0.02em;
 
   /* Layout constants (§2.5). */
+  --pill-reserve: 64px;
   --rail-width: 52px;
   --inspector-gap: 8px;
   --welcome-width: 720px;
@@ -90,6 +91,19 @@
   --hit-min-coarse: 44px;
   --control-min: 32px;
   --close-min: 24px;
+
+  --control-xs: 24px;
+  --control-sm: 28px;
+  --control-md: 32px;
+  --control-lg: 40px;
+
+  --z-page-overlay: 10;
+  --z-desk-chrome: 20;
+  --z-panel: 30;
+  --z-float: 40;
+  --z-modal: 50;
+  --z-toast: 60;
+  --z-drag: 70;
 
   --paper-white: #fff;
   --paper-sepia: #f9f2df;
@@ -115,7 +129,13 @@
   :root { --hairline: .5px; }
 }
 @media (pointer: coarse) {
-  :root { --hit-min: var(--hit-min-coarse); }
+  :root {
+    --hit-min: var(--hit-min-coarse);
+    --control-xs: 32px;
+    --control-sm: 44px;
+    --control-md: 44px;
+    --control-lg: 48px;
+  }
 }
 
 @media (max-width: 640px) {
@@ -134,6 +154,7 @@
   --raised: var(--warm-0);
   --toolbar: rgb(246 244 238 / .94);
   --paper: #fff;
+  --page-rim: transparent;
   --line: rgb(70 55 35 / .12);
   /* The one-hairline divider, declared where --line is so every theme's --line resolves in it. */
   --rule: var(--hairline) solid var(--line);
@@ -224,6 +245,8 @@
   --tab-foot-size: 10px;
   --tab-foot-left: radial-gradient(circle at 0 0, transparent 9.2px, var(--line) 9.6px, var(--desk-top) 10.4px);
   --tab-foot-right: radial-gradient(circle at 100% 0, transparent 9.2px, var(--line) 9.6px, var(--desk-top) 10.4px);
+  --index-tab-foot-left: radial-gradient(circle at 0 0, transparent 9.2px, var(--sheet) var(--tab-foot-size));
+  --index-tab-foot-right: radial-gradient(circle at 100% 0, transparent 9.2px, var(--sheet) var(--tab-foot-size));
 
   /* Elevation: contact + key + ambient, warm-tinted, negative spread keeps them tight to the object. */
   --elev-1: 0 0 0 var(--hairline) rgb(70 55 35 / .10), 0 1px 2px rgb(60 42 20 / .05), 0 6px 16px -6px rgb(60 42 20 / .10);
@@ -271,6 +294,7 @@
 /* ── 3. Semantic tokens · sepia (eye-care paper, re-tuned to sit with ivory) ────────────────────────────── */
 .app-shell[data-theme="sepia"] {
   --desk: #ece4d3;
+  --page-rim: transparent;
   --sidebar: #e5dcc8;
   --surface: #f4eddf;
   --raised: #faf5ea;
@@ -339,6 +363,7 @@
 .app-shell[data-theme="dark"] {
   color-scheme: dark;
   --desk: var(--warm-90);
+  --page-rim: rgb(255 245 230 / .12);
   --sidebar: #1a1917;
   --surface: #262523;
   --raised: var(--warm-80);
@@ -374,7 +399,7 @@
   --lamp-pane-shade: 0 0 0;
   --sample-front-bg: #e4ded3;
 
-  --frame: #151413;
+  --frame: #121110;
   --frame-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.72' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .95 0 0 0 0 .86 0 0 0 .07 -.018'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --frame-ink-soft: #a29d94;
   --desk-top: color-mix(in srgb, var(--desk), #fff0dc 5%);
@@ -460,6 +485,7 @@
   .app-shell[data-theme="dark"] {
     --line: rgb(255 245 230 / .28);
     --strong-line: rgb(255 245 230 / .45);
+    --page-rim: var(--strong-line);
     --muted: #d6d1c8;
     --quiet: #d6d1c8;
   }

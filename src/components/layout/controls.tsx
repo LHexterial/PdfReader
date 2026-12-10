@@ -1,10 +1,9 @@
 import { panelSize } from '../../utils/positioning';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { ComponentPropsWithRef, InputHTMLAttributes, KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import type { ComponentPropsWithRef, InputHTMLAttributes, KeyboardEvent, MouseEvent, ReactNode, RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy, Eye, EyeOff } from 'lucide-react';
 import { useI18n } from '../../i18n';
-import { useSlidingIndicator } from '../../utils/slidingIndicator';
 import { PresenceFrame, usePresence } from '../../utils/presence';
 
 export function IconButton({
@@ -77,10 +76,40 @@ export function dismissPopovers(exceptId?: string) {
   window.dispatchEvent(new CustomEvent(DISMISS_POPOVERS_EVENT, { detail: { exceptId } }));
 }
 
+export function useBottomScrollShade(ref: RefObject<HTMLElement | null>, mounted: boolean) {
+  useLayoutEffect(() => {
+    const content = ref.current;
+    if (!mounted || !content) return;
+    const update = () => {
+      const { scrollTop, scrollHeight, clientHeight } = content;
+      const overflow = scrollHeight - clientHeight;
+      content.toggleAttribute('data-overflow-bottom', overflow > 0 && (scrollTop <= 0 || overflow - scrollTop > 1));
+    };
+    const resize = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(update);
+    const observe = () => {
+      resize?.disconnect();
+      resize?.observe(content);
+      for (const child of content.children) resize?.observe(child);
+      update();
+    };
+    const children = new MutationObserver(observe);
+    children.observe(content, { childList: true });
+    observe();
+    content.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    return () => {
+      resize?.disconnect();
+      children.disconnect();
+      content.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, [mounted, ref]);
+}
+
 export function Popover({ label, trigger, children, className = '', align = 'end' }: {
   label: string;
   trigger: ReactNode;
-  children: (dismiss: () => void, getTrigger: () => HTMLButtonElement | null) => ReactNode;
+  children: (dismiss: () => void, getTrigger: () => HTMLButtonElement | null, context: { id: string; open: boolean }) => ReactNode;
   className?: string;
   align?: 'start' | 'end';
 }) {
@@ -105,8 +134,12 @@ export function Popover({ label, trigger, children, className = '', align = 'end
     button.current?.focus({ preventScroll: true });
   }
 
+  function owns(target: EventTarget | null) {
+    return target instanceof Element && target.closest<HTMLElement>('[data-popover-owner]')?.dataset.popoverOwner === id;
+  }
+
   function contains(target: EventTarget | null) {
-    return target instanceof Node && (root.current?.contains(target) || panelRef.current?.contains(target));
+    return target instanceof Node && (root.current?.contains(target) || panelRef.current?.contains(target) || owns(target));
   }
 
   useLayoutEffect(() => {
@@ -170,7 +203,7 @@ export function Popover({ label, trigger, children, className = '', align = 'end
       if (event.target instanceof Node && !contains(event.target)) setOpen(false);
     };
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) {
+      if (event.key === 'Escape' && !owns(event.target) && !document.querySelector('dialog[open]')) {
         event.preventDefault();
         dismiss();
       }
@@ -190,6 +223,7 @@ export function Popover({ label, trigger, children, className = '', align = 'end
 
   const panelClasses = className.split(/\s+/).filter(Boolean).map((name) => `${name}-panel`);
   const presence = usePresence<HTMLDivElement>(open);
+  useBottomScrollShade(contentRef, presence.mounted);
   return <div className={`popover ${className}`} ref={root} onBlur={(event) => {
     if (!contains(event.relatedTarget)) setOpen(false);
   }}>
@@ -218,7 +252,8 @@ export function Popover({ label, trigger, children, className = '', align = 'end
             dismiss();
           }
         }}>
-        <div className="float-scroll" ref={contentRef}>{children(dismiss, () => button.current)}</div>
+        <div className="float-scroll scroll-area" ref={contentRef}>{children(dismiss, () => button.current, { id, open })}</div>
+        <span className="popover-bottom-shade" aria-hidden="true" />
       </div>
     </PresenceFrame>,
       root.current?.closest('.app-shell') ?? document.body,
@@ -226,38 +261,56 @@ export function Popover({ label, trigger, children, className = '', align = 'end
   </div>;
 }
 
-export function SegmentedTabs<T extends string>({ name, ariaLabel, tabs, active, setTab }: {
+function selectWithArrowKeys(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const buttons = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(':scope > button');
+  if (!buttons?.length) return;
+  let next: number;
+  switch (event.key) {
+    case 'ArrowLeft': next = (index - 1 + buttons.length) % buttons.length; break;
+    case 'ArrowRight': next = (index + 1) % buttons.length; break;
+    case 'Home': next = 0; break;
+    case 'End': next = buttons.length - 1; break;
+    default: return;
+  }
+  event.preventDefault();
+  buttons[next].focus();
+  buttons[next].click();
+}
+
+export function IndexTabs<T extends string>({ name, ariaLabel, tabs, active, setTab }: {
   name: string;
-  ariaLabel?: string;
-  tabs: readonly { id: T; label: string; icon: ReactNode; badge?: ReactNode }[];
+  ariaLabel: string;
+  tabs: readonly { id: T; label: string; icon?: ReactNode; iconFallback?: boolean; badge?: ReactNode }[];
   active: T;
   setTab: (id: T) => void;
 }) {
-  const track = useRef<HTMLDivElement>(null);
-  const indicator = useSlidingIndicator(track, '[aria-selected="true"]', active);
-  const selectFromKeyboard = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    let next: number;
-    switch (event.key) {
-      case 'ArrowLeft': next = (index - 1 + tabs.length) % tabs.length; break;
-      case 'ArrowRight': next = (index + 1) % tabs.length; break;
-      case 'Home': next = 0; break;
-      case 'End': next = tabs.length - 1; break;
-      default: return;
-    }
-    event.preventDefault();
-    const id = tabs[next].id;
-    setTab(id);
-    document.getElementById(`${name}-tab-${id}`)?.focus();
-  };
-  return <div className="segments indicator-track" ref={track} role="tablist" aria-label={ariaLabel ?? (name === 'navigation' ? 'Navigation' : 'Inspector')}>
-    <span className="sliding-indicator" ref={indicator} data-target={active} aria-hidden="true" />
-    {tabs.map(({ id, label, icon, badge }, index) => (
-      <button key={id} type="button" role="tab" id={`${name}-tab-${id}`}
+  return <div className="index-tabs" role="tablist" aria-label={ariaLabel}>
+    {tabs.map(({ id, label, icon, iconFallback, badge }, index) => (
+      <button key={id} type="button" className="index-tab" role="tab" id={`${name}-tab-${id}`}
+        data-icon-fallback={iconFallback || undefined} title={iconFallback ? label : undefined}
+        aria-label={iconFallback ? label : undefined}
         aria-selected={id === active} aria-controls={id === active ? `${name}-panel` : undefined}
         tabIndex={id === active ? 0 : -1} onClick={() => setTab(id)}
-        onKeyDown={(event) => selectFromKeyboard(event, index)}>
-        {icon}{label}{badge}
+        onKeyDown={(event) => selectWithArrowKeys(event, index)}>
+        {icon}<span className="index-tab-label">{label}</span>{badge}
       </button>
+    ))}
+  </div>;
+}
+
+export function TextSwitcher<T extends string>({ name, ariaLabel, options, active, setMode }: {
+  name: string;
+  ariaLabel: string;
+  options: readonly { id: T; label: string }[];
+  active: T;
+  setMode: (id: T) => void;
+}) {
+  return <div className="text-switcher" role="radiogroup" aria-label={ariaLabel}>
+    {options.map(({ id, label }, index) => (
+      <button key={id} type="button" role="radio" id={`${name}-${id}`} aria-checked={id === active}
+        tabIndex={id === active ? 0 : -1} onClick={() => setMode(id)}
+        onKeyDown={(event) => selectWithArrowKeys(event, index)}>{label}</button>
     ))}
   </div>;
 }

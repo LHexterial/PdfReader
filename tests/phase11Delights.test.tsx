@@ -26,7 +26,7 @@ import {
   clearPendingVocabBump, consumePendingVocabBump, flyToVocab, hasPendingVocabBump, resetVocabFlyStateForTests,
 } from '../src/utils/flyTo';
 import { setMotionPreference } from '../src/utils/motion';
-import { openSettings, runMenuAction } from './shellHelpers';
+import { openSettings, runMenuAction, runPaletteAction } from './shellHelpers';
 
 const pageRender = vi.hoisted(() => vi.fn(() => ({ promise: Promise.resolve(), cancel() {} })));
 const mockOutline = vi.hoisted(() => ({ current: null as null | Array<{ title: string; dest: number[]; items: [] }> }));
@@ -56,6 +56,8 @@ vi.mock('../src/core/pdf/loadPdf', () => ({
 
 vi.mock('pdfjs-dist', () => ({
   TextLayer: class {
+    textDivs: HTMLElement[] = [];
+    textContentItemsStr: string[] = [];
     async render() {}
     cancel() {}
   },
@@ -597,6 +599,9 @@ describe('reading desk integration', () => {
   });
 
   it('exercises chapter card, B-key ribbon, fresh note ink, vocab fly-to, theme transition, and all ambience controls with zero extra Canvas redraws', async () => {
+    await readerStorage.writePreferences({
+      ...DEFAULT_PREFERENCES, locale: 'en', fitMode: 'manual', leftSidebarOpen: false, rightInspectorOpen: false, bufferBar: 'never',
+    });
     mockOutline.current = [
       { title: 'Preface', dest: [0], items: [] },
       { title: 'Methods', dest: [1], items: [] },
@@ -727,7 +732,7 @@ describe('reading desk integration', () => {
 
     // Scrolling DOM directly from page 3 to page 1 and immediately closing before rAF still saves [1, page 1] atomically.
     paneA.scrollTop = 300;
-    runMenuAction('Close document');
+    await runPaletteAction('Close document');
     await waitFor(async () => {
       const [saved] = await readerStorage.listDocuments();
       expect(saved.lastPage).toBe(1);
@@ -760,7 +765,7 @@ describe('reading desk integration', () => {
     fireEvent.change(input, { target: { value: '4' } });
     fireEvent.submit(input.closest('form')!);
     expect(scrollCalls.at(-1)?.behavior).toBe('instant');
-    runMenuAction('Close document');
+    await runPaletteAction('Close document');
     await waitFor(async () => {
       const saved = (await readerStorage.listDocuments()).find((d) => d.name === 'JumpInstant.pdf');
       expect(saved?.lastPage).toBe(4);
@@ -786,7 +791,7 @@ describe('reading desk integration', () => {
     fireEvent.submit(smoothInput.closest('form')!);
     expect(scrollCalls.at(-1)?.behavior).toBe('smooth');
     expect(activeReader().scrollTop).toBe(0);
-    runMenuAction('Close document');
+    await runPaletteAction('Close document');
     await waitFor(async () => {
       const saved = (await readerStorage.listDocuments()).find((d) => d.name === 'JumpSmooth.pdf');
       expect(saved?.lastPage).toBe(4);
@@ -803,7 +808,7 @@ describe('reading desk integration', () => {
     await waitFor(() => expect(screen.getByLabelText('Page number')).toHaveValue('4'));
     fireEvent.wheel(reader, { deltaY: -120, ctrlKey: true, clientX: 250, clientY: 250 });
     const zoomedScrollTop = reader.scrollTop;
-    runMenuAction('Close document');
+    await runPaletteAction('Close document');
     await waitFor(async () => {
       const saved = (await readerStorage.listDocuments()).find((d) => d.name === 'LiveZoom.pdf');
       expect(saved?.scale).toBeGreaterThan(1);
@@ -827,7 +832,7 @@ describe('reading desk integration', () => {
     scrollCalls.length = 0;
     fireEvent.click(matchButton);
     expect(scrollCalls.at(-1)?.behavior).toBe('smooth');
-    runMenuAction('Close document');
+    await runPaletteAction('Close document');
     await waitFor(async () => {
       const saved = (await readerStorage.listDocuments()).find((d) => d.name === 'SearchJump.pdf');
       expect(saved?.lastPage).toBe(4);

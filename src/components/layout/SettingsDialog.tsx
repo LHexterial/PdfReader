@@ -4,7 +4,7 @@ import { ChevronLeft, DatabaseBackup, FileText, Keyboard, Languages, Settings, S
 import { useSlidingIndicator } from '../../utils/slidingIndicator';
 import { useI18n } from '../../i18n';
 import type { SyncResult, SyncSettings } from '../../types';
-import { useModalDialog } from '../../utils/presence';
+import { useModalDialog, usePresenceClosing } from '../../utils/presence';
 import { shortcutsDialogId } from '../../utils/shortcuts';
 import { IconButton, onDialogBackdropClick } from './controls';
 import { settingsCategories } from './shellActions';
@@ -56,9 +56,17 @@ export default function SettingsDialog({ category, detail, onCategory, onBack, o
   const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   useModalDialog(dialog);
+  const closing = usePresenceClosing();
   const track = useRef<HTMLDivElement>(null);
   const indicator = useSlidingIndicator(track, '[aria-selected="true"]', category);
-  useLayoutEffect(() => dialog.current?.querySelector<HTMLButtonElement>('.settings-close')?.focus({ preventScroll: true }), []);
+  useLayoutEffect(() => {
+    const nav = dialog.current?.querySelector<HTMLElement>('.settings-nav');
+    if (closing || !nav) return;
+    const target = detail && getComputedStyle(nav).display === 'none'
+      ? dialog.current?.querySelector<HTMLElement>('.settings-content')
+      : nav.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]');
+    target?.focus({ preventScroll: true });
+  }, [closing, detail]);
   const select = (next: SettingsCategory) => {
     onCategory(next);
     requestAnimationFrame(() => dialog.current?.querySelector<HTMLElement>('.settings-content')?.focus({ preventScroll: true }));
@@ -74,11 +82,15 @@ export default function SettingsDialog({ category, detail, onCategory, onBack, o
   };
 
   return <dialog ref={dialog} id={category === 'shortcuts' ? shortcutsDialogId : 'reader-settings'}
-    className="settings-dialog" data-view={detail ? 'detail' : 'list'}
+    className="settings-dialog scroll-area" data-view={detail ? 'detail' : 'list'}
     aria-labelledby={detail ? settingsTitleIds[category] : 'settings-dialog-title'}
     onClick={(event) => onDialogBackdropClick(event, onClose)}
     onCancel={(event) => { event.preventDefault(); onClose(); }}>
-    <nav className="settings-nav" aria-labelledby="settings-dialog-title">
+    <div className="settings-content-bar">
+      <button type="button" className="settings-back" onClick={onBack}><ChevronLeft aria-hidden="true" />{t('prefs.back')}</button>
+      <IconButton className="settings-close" label={t('prefs.close')} onClick={onClose}><X /></IconButton>
+    </div>
+    <nav className="settings-nav scroll-area" aria-labelledby="settings-dialog-title">
       <h2 id="settings-dialog-title">{t('prefs.title')}</h2>
       <div className="indicator-track" ref={track} role="tablist" aria-orientation="vertical" aria-label={t('prefs.categories')}>
         <span className="sliding-indicator" ref={indicator} data-target={category} aria-hidden="true" />
@@ -92,12 +104,8 @@ export default function SettingsDialog({ category, detail, onCategory, onBack, o
         })}
       </div>
     </nav>
-    <div className="settings-content" id="settings-content" role="tabpanel" tabIndex={-1}
+    <div className="settings-content scroll-area" id="settings-content" role="tabpanel" tabIndex={-1}
       aria-labelledby={settingsTitleIds[category]}>
-      <div className="settings-content-bar">
-        <button type="button" className="settings-back" onClick={onBack}><ChevronLeft aria-hidden="true" />{t('prefs.back')}</button>
-        <IconButton className="settings-close" label={t('prefs.close')} onClick={onClose}><X /></IconButton>
-      </div>
       <Suspense fallback={<div className="settings-pane-loading" aria-hidden="true" />}>
         {(category === 'general' || category === 'reading' || category === 'ambience' || category === 'papers')
           && <PreferencesContent category={category} onClose={onClose} />}

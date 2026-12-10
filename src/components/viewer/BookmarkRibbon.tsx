@@ -205,7 +205,7 @@ export const BookmarkRibbon = memo(function BookmarkRibbon({ documentId, pageNum
     {open && createPortal(
       <div
         ref={popoverRef}
-        className="bookmark-ribbon-popover"
+        className="bookmark-ribbon-popover scroll-area"
         role="group"
         aria-label={t('bookmarks.ribbonAria', { page: pageNumber })}
         onPointerDown={(event) => event.stopPropagation()}

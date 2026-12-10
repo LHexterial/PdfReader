@@ -183,7 +183,7 @@ describe('Phase 17 open documents list', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hide navigation' }));
     const rail = within(screen.getByRole('navigation', { name: 'Navigation rail' }));
     const trigger = rail.getByRole('button', { name: 'Open documents' });
-    expect(trigger.querySelector('.rail-badge')).toHaveTextContent('3');
+    expect(trigger.querySelector('.rail-badge')).not.toBeInTheDocument();
     expect(rail.getAllByRole('button').map((button) => button.getAttribute('aria-label')))
       .toEqual(['Open documents', 'Outline', 'Pages', 'Bookmarks', 'Search', 'Open local PDF']);
 
@@ -210,6 +210,13 @@ describe('Phase 17 open documents list', () => {
     expect(panel).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
     expect(within(tablist()).getByRole('tab', { name: 'Alpha.pdf', selected: true })).toBeVisible();
+
+    await openSettings();
+    fireEvent.click(screen.getByRole('tab', { name: 'Reading' }));
+    const modes = within(await screen.findByRole('group', { name: 'Open documents bar' }));
+    fireEvent.click(modes.getByRole('button', { name: 'Never' }));
+    closeSettings();
+    expect(trigger.querySelector('.rail-badge')).toHaveTextContent(/^3$/);
 
     fireEvent.click(trigger);
     panel = await popover();
@@ -260,14 +267,17 @@ describe('Phase 17 open documents list', () => {
   });
 
   it('opens from More with a count and an anchor that restores focus, even from the desk', async () => {
+    await readerStorage.writePreferences({ ...DEFAULT_PREFERENCES, locale: 'en', bufferBar: 'never' });
     render(<App />);
     expect(menuAction('Switch open document…')).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
     await openPdf('Alpha.pdf');
     await openPdf('Beta.pdf');
+    expect(menuAction('Switch open document…').querySelector('.menu-badge')).toHaveTextContent(/^2$/);
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
     fireEvent.click(screen.getByRole('button', { name: 'LexiPDF' }));
     const item = menuAction('Switch open document…');
-    expect(item.querySelector('.menu-badge')).toHaveTextContent('2');
+    expect(item.querySelector('.menu-badge')).not.toBeInTheDocument();
     expect(item).not.toHaveAttribute('aria-keyshortcuts');
     fireEvent.click(item);
     const panel = await popover();
@@ -276,7 +286,7 @@ describe('Phase 17 open documents list', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(panel).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'More' })).toHaveFocus();
-    expect(within(tablist()).getByRole('tab', { name: 'Alpha.pdf', selected: true })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Alpha.pdf', level: 1 })).toBeVisible();
   });
 
   it('clamps the open documents list to a small viewport', async () => {

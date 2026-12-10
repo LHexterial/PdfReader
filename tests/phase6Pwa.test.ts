@@ -43,7 +43,7 @@ describe('Phase 6 PWA registration & File Handling API', () => {
       expect(shell.querySelectorAll('link[rel=modulepreload]').length).toBeGreaterThan(0);
       for (const prefix of [
         'pdf.worker', 'pdf.renderer', 'pdfInteropWorker', 'exportPdf', 'importPdfAnnotations', 'katex', 'syncEngine',
-        'samplePdf', 'WorkspaceBackupModal', 'TranslationSettingsModal', 'ShortcutsModal',
+        'WorkspaceBackupModal', 'TranslationSettingsModal', 'ShortcutsModal',
         'coreLexicon', 'LeftSidebar', 'RightInspector', 'SelectionPopover', 'AnnotationPopover', 'FocusSearchBar', 'BufferListPopover-',
         'EmptyIllustrations-', 'ToolbarCustomizeTray-',
         'SessionEndCard-', 'sessionImage-', 'EyeRestCard-', 'AutoScrollControl-', 'reading-',

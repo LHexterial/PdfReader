@@ -13,10 +13,11 @@ const railTabs = [
 ] as const satisfies readonly { id: string; key: MessageKey; Icon: unknown }[];
 
 /** The collapsed navigation sidebar (§2.5.2): a 52px column of icons that opens the panel on the chosen tab. */
-export function SidebarRail({ openPicker, openSearch, tabCount, buffersOpen = false, onOpenBuffers }: {
+export function SidebarRail({ openPicker, openSearch, tabCount, tabsVisible, buffersOpen = false, onOpenBuffers }: {
   openPicker: () => void;
   openSearch: () => void;
   tabCount: number;
+  tabsVisible: boolean;
   buffersOpen?: boolean;
   onOpenBuffers: (anchor: HTMLElement) => void;
 }) {
@@ -27,7 +28,7 @@ export function SidebarRail({ openPicker, openSearch, tabCount, buffersOpen = fa
       aria-pressed={buffersOpen} aria-expanded={buffersOpen}
       onClick={(event) => onOpenBuffers(event.currentTarget)}>
       <Buffers aria-hidden="true" />
-      {tabCount > 0 && <span className="rail-badge" aria-hidden="true">{tabCount}</span>}
+      {!tabsVisible && tabCount > 0 && <span className="rail-badge" aria-hidden="true">{tabCount}</span>}
     </IconButton>
     {railTabs.map(({ id, key, Icon }) => <IconButton key={id} label={t(key)}
       aria-controls="navigation-sidebar" aria-expanded={false} onClick={() => setLeftTab(id)}><Icon /></IconButton>)}

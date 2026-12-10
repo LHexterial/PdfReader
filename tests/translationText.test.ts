@@ -97,7 +97,7 @@ describe('English lemmatization and the built-in lexicon', () => {
       expect(entry.en).toBeTruthy();
       expect(entry.pos).toBeTruthy();
     }
-    const sample = readFileSync(new URL('../src/core/pdf/samplePdf.ts', import.meta.url), 'utf8');
+    const sample = readFileSync(new URL('./fixtures/samplePdf.ts', import.meta.url), 'utf8');
     for (const form of [
       'architecture', 'typography', 'marginal', 'interpretation', 'glyphs', 'inference', 'raster',
       'geometry', 'semantics', 'optical', 'recognition', 'whitespace', 'gutter', 'provisional', 'pipeline',

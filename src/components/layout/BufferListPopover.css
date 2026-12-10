@@ -1,6 +1,6 @@
 .buffer-list-popover {
   position: fixed;
-  z-index: 13;
+  z-index: var(--z-float);
   display: flex;
   flex-direction: column;
   width: 340px;
@@ -20,7 +20,7 @@
   flex: 0 0 auto;
   align-items: center;
   gap: var(--space-2);
-  min-height: 32px;
+  min-height: var(--control-md);
   margin-bottom: var(--space-1);
   padding-inline: var(--space-2);
   border-radius: var(--radius-sm);
@@ -49,6 +49,7 @@
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
+  min-height: var(--control-md);
   padding: var(--space-2);
   cursor: pointer;
 }
@@ -88,6 +89,7 @@
   background: var(--line);
 }
 .buffer-progress i { display: block; height: 100%; background: var(--accent); transform-origin: left; }
+.buffer-close { width: var(--control-xs); height: var(--control-xs); }
 .buffer-close svg { width: var(--icon-sm); height: var(--icon-sm); }
 
 @media (forced-colors: active) {

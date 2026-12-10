@@ -13,7 +13,7 @@ import { createWorkspaceBackup, parseWorkspaceBackup, restoreWorkspaceBackup } f
 import { getDatabase, readerStorage } from '../src/core/storage/db';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
 import type { ReaderPreferences } from '../src/types';
-import { closeSettings, openSettings, runMenuAction } from './shellHelpers';
+import { closeSettings, openSettings, runMenuAction, runPaletteAction } from './shellHelpers';
 
 vi.mock('../src/core/pdf/loadPdf', () => ({
   loadPdf: () => ({
@@ -118,8 +118,8 @@ describe('Phase 17 customizable toolbar', () => {
     const css = readFileSync(resolve(__dirname, '../src/components/annotations/ToolbarCustomizeTray.css'), 'utf8');
     const editorCell = css.match(/\.toolbar-editor-cell\s*\{([^}]*)\}/)?.[1];
     const emptyEndSlot = css.match(/\.toolbar-editor-cell:last-child:empty\s*\{([^}]*)\}/)?.[1];
-    expect(editorCell).toMatch(/(?:^|\s)(?:width|inline-size):\s*34px;/);
-    expect(editorCell).toMatch(/(?:^|\s)min-(?:width|inline-size):\s*34px;/);
+    expect(editorCell).toMatch(/(?:^|\s)(?:width|inline-size):\s*var\(--control-md\);/);
+    expect(editorCell).toMatch(/(?:^|\s)min-(?:width|inline-size):\s*var\(--control-md\);/);
     expect(emptyEndSlot).toMatch(/(?:^|\s)flex:\s*0 0 0px;/);
     expect(emptyEndSlot).toMatch(/(?:^|\s)(?:width|inline-size):\s*0;/);
     expect(emptyEndSlot).toMatch(/(?:^|\s)min-(?:width|inline-size):\s*0;/);
@@ -183,7 +183,7 @@ describe('Phase 17 customizable toolbar', () => {
     closeSettings();
     fireEvent.click(screen.getByRole('tab', { name: 'Toolbar.pdf' }));
     await editFromContextMenu();
-    runMenuAction('Close document');
+    await runPaletteAction('Close document');
     expect(document.querySelector('.toolbar-edit-scrim')).toBeNull();
     expect(pill()).toBeNull();
   });
@@ -381,8 +381,8 @@ describe('Phase 17 customizable toolbar', () => {
     expect(live()).toHaveTextContent('Default toolbar restored.');
     expect(screen.getByText('Default toolbar restored.', { selector: '.history-toast-status span' })).toBeInTheDocument();
 
-    const toast = within(document.querySelector<HTMLElement>('.history-toast-host')!);
-    fireEvent.click(toast.getByRole('button', { name: 'Undo' }));
+    const toast = () => within(document.querySelector<HTMLElement>('.history-toast-host')!);
+    fireEvent.click(toast().getByRole('button', { name: 'Undo' }));
     expect(ids()).toEqual(custom);
     expect(live()).toHaveTextContent('Custom toolbar restored.');
     expect(pill()).toHaveAttribute('data-customized', 'true');
@@ -394,11 +394,11 @@ describe('Phase 17 customizable toolbar', () => {
     expect(await screen.findByText('Default toolbar restored.', { selector: '.history-toast-status span' })).toBeInTheDocument();
     await waitFor(async () => expect(await readerStorage.readPreferences()).not.toHaveProperty('toolbar'));
 
-    fireEvent.click(toast.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(toast().getByRole('button', { name: 'Undo' }));
     fireEvent.click((await readingSettings()).getByRole('button', { name: 'Restore default' }));
     expect(document.querySelector('.settings-dialog[open]')).toBeNull();
     expect(pill().querySelector('.toolbar-history-actions')).toBeInTheDocument();
-    fireEvent.click(toast.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(toast().getByRole('button', { name: 'Undo' }));
     expect(pill()).toHaveAttribute('data-customized', 'true');
   });
 });

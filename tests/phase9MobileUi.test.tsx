@@ -238,7 +238,7 @@ describe('Phase 9 mobile reading workspace', () => {
     fireEvent.click(within(bar).getByRole('button', { name: 'Notes' }));
     const inspector = await screen.findByRole('complementary', { name: 'Reader inspector' });
 
-    runMenuAction('Enter focus mode');
+    runMenuAction('Focus mode');
     expect(shell).toHaveAttribute('data-focus-mode', 'true');
     expect(bar).not.toBeInTheDocument();
     expect(inspector).not.toBeVisible();
@@ -492,11 +492,11 @@ describe('Phase 9 mobile reading workspace', () => {
 
     fireEvent.click(bar.getByRole('button', { name: 'Vocabulary' }));
     const vocabInspector = screen.getByRole('complementary', { name: 'Reader inspector' });
-    fireEvent.click(await within(vocabInspector).findByRole('button', { name: /Page 1/i }));
+    fireEvent.click(await within(vocabInspector).findByRole('button', { name: 'Page 1' }));
     expect(screen.queryByRole('complementary', { name: 'Reader inspector' })).toBeNull();
 
     fireEvent.click(bar.getByRole('button', { name: 'Translate' }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Page Bilingual' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Page Bilingual' }));
     const paragraphButton = await screen.findByRole('button', { name: /The architecture is robust\./i });
     fireEvent.click(paragraphButton);
     expect(screen.queryByRole('complementary', { name: 'Reader inspector' })).toBeNull();
@@ -510,6 +510,7 @@ describe('Phase 9 mobile reading workspace', () => {
     const { page, shell } = await openReader();
     expect(menuAction('Fit width')).toHaveAttribute('aria-pressed', 'true');
     expect(menuAction('Close document')).toBeVisible();
+    expect(within(screen.getByRole('group', { name: 'More' })).queryByRole('button', { name: 'Windows' })).toBeNull();
     fireEvent.keyDown(document, { key: 'Escape' });
 
     expect(screen.getByRole('navigation', { name: 'Mobile reading controls' })).toBeVisible();

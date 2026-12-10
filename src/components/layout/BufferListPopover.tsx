@@ -155,7 +155,7 @@ export default function BufferListPopover({ anchor, onClose, openPicker }: {
           setSelectedIndex(0);
         }} />
     </div>
-    <div className="float-scroll" hidden={!matches.length} ref={list} role="listbox" id={listId} tabIndex={0} aria-label={t('tabs.barLabel')}
+    <div className="float-scroll scroll-area" hidden={!matches.length} ref={list} role="listbox" id={listId} tabIndex={0} aria-label={t('tabs.barLabel')}
       aria-activedescendant={selected ? optionId(current) : undefined}>
       {matches.map(({ tabId, docMeta, currentPage }, index) => {
         const active = !deskOpen && tabId === activeTabId;
@@ -180,7 +180,7 @@ export default function BufferListPopover({ anchor, onClose, openPicker }: {
         </div>;
       })}
     </div>
-    {matches.length === 0 && <div className="float-scroll buffer-empty">
+    {matches.length === 0 && <div className="float-scroll buffer-empty scroll-area">
       <EmptyState illustration={<EmptyBuffersIllustration />}
         title={t(tabs.length ? 'buffers.noMatchesTitle' : 'buffers.emptyTitle')}
         body={<span role="status">{t(tabs.length ? 'buffers.noMatches' : 'buffers.empty')}</span>}

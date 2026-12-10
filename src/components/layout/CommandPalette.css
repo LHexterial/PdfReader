@@ -15,11 +15,11 @@
   border-bottom: 1px solid var(--engrave-dark); box-shadow: var(--engrave-rule-h);
 }
 .palette-input > svg { width: var(--icon-md); height: var(--icon-md); flex: none; color: var(--muted); }
-.palette-input input { flex: 1; min-width: 0; outline: none; color: var(--ink); background: none; font-size: var(--text-lg); line-height: var(--leading-lg); }
+.palette-input input { flex: 1; min-width: 0; min-height: var(--control-lg); outline: none; color: var(--ink); background: none; font-size: var(--text-lg); line-height: var(--leading-lg); }
 .palette-input input::placeholder { color: var(--quiet); }
 .palette-results { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--space-2); }
 .palette-group { padding: var(--space-3) var(--space-3) var(--space-1); }
-.palette-option { display: flex; align-items: center; gap: var(--space-3); min-height: 36px; padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm); cursor: pointer; }
+.palette-option { display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-md); padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm); cursor: pointer; }
 .palette-option[aria-selected="true"] { background: var(--hover); }
 .palette-option[aria-disabled="true"] { opacity: .5; cursor: default; }
 .palette-option > svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
@@ -36,8 +36,8 @@
   content: ""; position: absolute; inset: 0 0 auto; height: 1px;
   background: var(--engrave-dark); box-shadow: var(--engrave-rule-h); pointer-events: none;
 }
-.palette-footer span { display: inline-flex; align-items: center; gap: 3px; }
+.palette-footer span { display: inline-flex; align-items: center; gap: var(--space-1); }
 .palette-pinyin { margin-inline-start: auto; }
-@media (max-width: 640px) { .palette-footer { display: none; } .command-palette { margin-top: calc(var(--safe-top) + 12px); } }
+@media (max-width: 640px) { .palette-footer { display: none; } .command-palette { margin-top: calc(var(--safe-top) + var(--space-3)); } }
 .palette-cursor { --indicator-fill: var(--hover); --indicator-shadow: none; }
 .palette-results:has(> .palette-cursor[data-ready]) .palette-option[aria-selected="true"] { background: transparent; }

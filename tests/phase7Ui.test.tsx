@@ -4,7 +4,7 @@ import 'fake-indexeddb/auto';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
-import { createSamplePdf } from '../src/core/pdf/samplePdf';
+import { createSamplePdf } from './fixtures/samplePdf';
 import { createWorkspaceBackup, parseWorkspaceBackup, restoreWorkspaceBackup } from '../src/core/storage/backup';
 import { annotationStorage, getDatabase, readerStorage, translationStorage } from '../src/core/storage/db';
 import { defaultTranslationSettings } from '../src/core/translation/settings';
@@ -241,8 +241,8 @@ describe('Phase 7 in the reading workspace', () => {
       .mockResolvedValueOnce(complete('第一段的完整译文。')).mockResolvedValueOnce(next.response);
     vi.stubGlobal('fetch', fetcher);
     const { viewer } = await openWorkspace();
-    fireEvent.click(screen.getByRole('tab', { name: 'Page Bilingual' }));
-    const panel = screen.getByRole('tabpanel', { name: 'Page Bilingual' });
+    fireEvent.click(screen.getByRole('radio', { name: 'Page Bilingual' }));
+    const panel = screen.getByRole('region', { name: 'Page Bilingual' });
     expect(await within(panel).findByText('2 paragraphs')).toBeVisible();
     fireEvent.click(within(panel).getByRole('button', { name: 'Translate page' }));
     await waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
@@ -287,7 +287,7 @@ describe('Phase 7 in the reading workspace', () => {
     }));
     vi.stubGlobal('fetch', fetcher);
     await openWorkspace();
-    fireEvent.click(screen.getByRole('tab', { name: 'Page Bilingual' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Page Bilingual' }));
     const buttons = await screen.findAllByRole('button', { name: 'Translate paragraph' });
     fireEvent.click(buttons[0]);
     expect(await screen.findByText('来自在线翻译的段落')).toBeVisible();
@@ -360,7 +360,7 @@ describe('Phase 7 in the reading workspace', () => {
 
   it('localizes Phase 7 and saves, redacts, and restores streaming and vision model settings', async () => {
     const { viewer } = await openWorkspace();
-    const translation = screen.getByRole('tabpanel', { name: 'Lookup' });
+    const translation = screen.getByRole('region', { name: 'Lookup' });
     fireEvent.click(within(translation).getByRole('button', { name: 'Translation settings' }));
     const dialog = await screen.findByRole('dialog', { name: 'Translation settings' });
     const streaming = within(dialog).getByRole('checkbox', { name: 'Stream responses' });
@@ -372,7 +372,7 @@ describe('Phase 7 in the reading workspace', () => {
     expect(await translationStorage.readSettings()).toMatchObject({ ai: { streaming: false, visionModel: 'reader-vision' } });
 
     const backup = await createWorkspaceBackup();
-    expect(backup.appVersion).toBe('0.9.0');
+    expect(backup.appVersion).toBe('0.10.0');
     expect(backup.data.translationSettings?.ai).toMatchObject({
       apiKey: '', streaming: false, visionModel: 'reader-vision',
     });
@@ -383,12 +383,12 @@ describe('Phase 7 in the reading workspace', () => {
     });
 
     await switchLanguage('中文');
-    expect(screen.getByRole('tab', { name: '查词与追问' })).toBeVisible();
-    fireEvent.click(screen.getByRole('tab', { name: '本页双语' }));
+    expect(screen.getByRole('radio', { name: '查词与追问' })).toBeVisible();
+    fireEvent.click(screen.getByRole('radio', { name: '本页双语' }));
     expect(await screen.findByText('2 个段落')).toBeVisible();
     expect(screen.getByRole('button', { name: '翻译本页' })).toBeVisible();
-    fireEvent.click(screen.getByRole('tab', { name: '查词与追问' }));
-    const chineseLookup = screen.getByRole('tabpanel', { name: '查词与追问' });
+    fireEvent.click(screen.getByRole('radio', { name: '查词与追问' }));
+    const chineseLookup = screen.getByRole('region', { name: '查词与追问' });
     fireEvent.click(within(chineseLookup).getByRole('button', { name: '翻译设置' }));
     const chineseSettings = await screen.findByRole('dialog', { name: '翻译设置' });
     expect(within(chineseSettings).getByRole('checkbox', { name: '启用流式输出' })).not.toBeChecked();

@@ -8,7 +8,7 @@ import { getDatabase, readerStorage } from '../src/core/storage/db';
 import { createTranslator, resolveLocale } from '../src/i18n';
 import { enMessages } from '../src/i18n/en';
 import { zhCNMessages } from '../src/i18n/zh-CN';
-import { deskHeading, deskHeadingZh, runMenuAction, switchLanguage } from './shellHelpers';
+import { deskHeading, deskHeadingZh, runPaletteAction, switchLanguage } from './shellHelpers';
 
 beforeEach(async () => {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query }));
@@ -59,7 +59,7 @@ describe('bilingual i18n catalog & resolution', () => {
     expect(screen.getAllByRole('button', { name: '打开本地 PDF' }).length).toBeGreaterThanOrEqual(1);
     expect(document.documentElement.lang).toBe('zh-CN');
 
-    runMenuAction('快捷键');
+    await runPaletteAction('快捷键');
     expect(await screen.findByRole('dialog', { name: '键盘快捷键' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
 

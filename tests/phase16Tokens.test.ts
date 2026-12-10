@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { parse } from 'postcss';
 import { describe, expect, it } from 'vitest';
 
 /** Every stylesheet except the two token files, which are the only places literal scales may live. */
@@ -27,9 +28,6 @@ function declarations(property: RegExp) {
   return found;
 }
 
-// Geometry, not interface radius: the lamp hole's 18px outer radius sets its ~6px feathered corners.
-const radiusWhitelist = new Set(['styles/ambience.css 18px']);
-
 describe('Phase 16 tokens', () => {
   const tokens = readFileSync('src/styles/tokens.css', 'utf8');
 
@@ -45,8 +43,12 @@ describe('Phase 16 tokens', () => {
   });
 
   it('uses radius tokens for every pixel radius outside the token files', () => {
-    const literal = declarations(/border-radius:\s*([^;]+);/)
-      .filter(({ where, value }) => /\d+px/.test(value.replace(/var\([^)]*\)/g, '')) && !radiusWhitelist.has(`${where.split(':')[0]} ${value}`));
+    const literal: string[] = [];
+    for (const file of [...componentStylesheets(), 'src/styles/motion.css']) {
+      parse(readFileSync(file, 'utf8'), { from: file }).walkDecls(/^border(?:-[\w-]+)?-radius$/i, ({ value, source }) => {
+        if (/\dpx\b/i.test(value)) literal.push(`${file}:${source?.start?.line} ${value}`);
+      });
+    }
     expect(literal).toEqual([]);
   });
 

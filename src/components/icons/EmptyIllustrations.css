@@ -12,4 +12,4 @@
 .illustrated-empty h3 { color: var(--ink); font-size: var(--text-sm); font-weight: 560; line-height: var(--leading-sm); }
 .illustrated-empty p { max-width: 22ch; color: var(--panel-quiet, var(--quiet)); font-size: var(--text-xs); }
 .illustrated-empty-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: var(--space-2); }
-.illustrated-empty-actions .button { min-height: var(--control-min); padding-inline: var(--space-3); font-size: var(--text-xs); }
+.illustrated-empty-actions .button { min-height: var(--control-md); padding-inline: var(--space-3); font-size: var(--text-xs); }

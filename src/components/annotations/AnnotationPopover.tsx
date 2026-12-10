@@ -130,7 +130,7 @@ function AnnotationCard({ note, popover, focusMode }: {
 
   return <section className={compactTouchUi ? "annotation-popover" : "annotation-popover float-rise"} ref={root} aria-label={t('annot.popoverAria')}
     data-sheet={compactTouchUi || undefined} data-color={note.color}>
-    <div className="float-scroll">
+    <div className="float-scroll scroll-area">
       <div className="annotation-popover-tools">
         <div className="annotation-popover-colors" role="group" aria-label={t('notes.colorSelectAria', labels)}>
           {annotationColorOptions.map((color) => <ColorDot key={color} color={color} aria-pressed={note.color === color}

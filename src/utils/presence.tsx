@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { prefersReducedMotion } from './motion';
 
@@ -116,23 +116,43 @@ export function PresenceList<T>({ items, getKey, children }: {
   }}>{children(item)}</Presence>)}</>;
 }
 
-/**
- * Opens a <dialog> as a modal while mounted. Inside a closing <Presence> it closes at the start of the exit, so the
- * browser restores focus right away and `dialog[open]` checks see it as closed; CSS fades it out from there.
- */
+const modalToastLayers = new Set<HTMLDivElement>();
+const modalListeners = new Set<() => void>();
+
+function subscribeToModals(listener: () => void) {
+  modalListeners.add(listener);
+  return () => { modalListeners.delete(listener); };
+}
+
+function activeModalToastLayer() {
+  return Array.from(modalToastLayers).at(-1);
+}
+
+export function useModalToastLayer() {
+  return useSyncExternalStore(subscribeToModals, activeModalToastLayer);
+}
+
+/** Closes a native modal at the start of its exit so the browser can restore focus immediately. */
 export function useModalDialog(dialog: RefObject<HTMLDialogElement | null>) {
   const closing = usePresenceClosing();
   useLayoutEffect(() => {
     const node = dialog.current;
+    if (!node || closing) return;
+    if (!node.open) node.showModal();
+    // A modal makes its siblings inert. A child popover keeps notifications interactive and clears the dialog's clip.
+    const toastLayer = document.createElement('div');
+    toastLayer.className = 'modal-toast-layer';
+    if (typeof toastLayer.showPopover === 'function') toastLayer.popover = 'manual';
+    node.append(toastLayer);
+    toastLayer.showPopover?.();
+    modalToastLayers.add(toastLayer);
+    modalListeners.forEach((listener) => listener());
     return () => {
-      if (node?.open) node.close();
+      toastLayer.remove();
+      if (node.open) node.close();
+      modalToastLayers.delete(toastLayer);
+      modalListeners.forEach((listener) => listener());
     };
-  }, [dialog]);
-  useLayoutEffect(() => {
-    const node = dialog.current;
-    if (!node) return;
-    if (closing && node.open) node.close();
-    else if (!closing && !node.open) node.showModal();
   }, [closing, dialog]);
 }
 

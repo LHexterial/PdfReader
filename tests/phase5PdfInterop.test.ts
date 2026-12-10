@@ -7,7 +7,7 @@ import {
 import { nearestAnnotationColor } from '../src/core/pdf/annotationStyles';
 import { exportAnnotatedPdf } from '../src/core/pdf/exportPdf';
 import { extractNativeAnnotations, scanNativeAnnotations } from '../src/core/pdf/importPdfAnnotations';
-import { createSamplePdf } from '../src/core/pdf/samplePdf';
+import { createSamplePdf } from './fixtures/samplePdf';
 import type { AnnotationRecord } from '../src/types';
 
 describe('Phase 5 PDF coordinate inversion & color mapping', () => {

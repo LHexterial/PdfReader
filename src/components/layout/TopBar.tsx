@@ -1,5 +1,7 @@
-import { memo, useId, useRef, useState, useSyncExternalStore } from 'react';
-import { Check, ChevronLeft, ChevronRight, Ellipsis, Minus, MoveHorizontal, Plus, Scan, Square } from 'lucide-react';
+import { memo, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { KeyboardEvent, MouseEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { BookOpen, Check, ChevronLeft, ChevronRight, Columns2, Ellipsis, Minus, MoveHorizontal, Plus, Scan, Square } from 'lucide-react';
 import { FitColumn, TrimMargins } from '../icons';
 import {
   clampScale, clampZoomStepPercent, MAX_SCALE, MAX_ZOOM_STEP_PERCENT, MIN_SCALE, MIN_ZOOM_STEP_PERCENT,
@@ -14,7 +16,9 @@ import { resolveDarkPaperMode } from '../../utils/darkPaperMode';
 import { MiddleEllipsisText } from './MiddleEllipsisText';
 import { platformShortcut } from '../../utils/platformKeys';
 import { useSlidingIndicator } from '../../utils/slidingIndicator';
-import { IconButton, MenuCheckSlot, MenuSwitch, Popover } from './controls';
+import { panelSize } from '../../utils/positioning';
+import { getActiveReader } from '../../utils/readerDom';
+import { IconButton, MenuCheckSlot, MenuSwitch, Popover, useBottomScrollShade } from './controls';
 import { RollingDigits } from './RollingDigits';
 import { AnnotationTools } from '../annotations/AnnotationTools';
 import { getLiveZoomScale, subscribeLiveZoom } from '../viewer/scrollActivity';
@@ -22,13 +26,24 @@ import { requestFitColumn } from '../viewer/columnView';
 import { GoalRing } from '../reading/GoalRing';
 import { BookmarkMorph, SidebarToggleMorph, ThemeMorph } from '../icons/morph';
 import { themeOptions, useShellActions, useShellCommands } from './shellActions';
-import type { ShellAction, ShellActionGroup } from './shellActions';
+import type { ShellAction } from './shellActions';
 
 const menuZoomPresets = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4] as const;
 const darkPaperModes = ['invert', 'dim', 'white'] as const satisfies readonly DarkPaperMode[];
 const figureColorModes = ['off', 'images', 'images-and-charts'] as const satisfies readonly KeepFigureColors[];
-/** Groups shown in the "⋯" menu, in order; theme lives in its own popover. */
-const menuGroups: readonly ShellActionGroup[] = ['file', 'history', 'view', 'reading', 'windows', 'annotations', 'app'];
+const fitModes = ['fit-width', 'fit-page', 'fit-column'] as const;
+const submenus = {
+  'reading-aids': { label: 'menu.readingAids', Icon: BookOpen, items: ['lamp', 'ruler', 'auto-scroll', 'gloss', 'focus', 'bookmark'] },
+  windows: { label: 'menu.windows', Icon: Columns2, items: ['split-vertical', 'split-horizontal'] },
+} as const;
+type SubmenuId = keyof typeof submenus;
+const menuLayout = {
+  document: ['open', 'buffers', 'export'],
+  find: ['find', 'palette'],
+  view: ['sidebar', 'inspector', 'two-page', 'cover', 'trim-margins', 'rotate'],
+  submenus: ['reading-aids', 'windows'],
+  app: ['customize-toolbar', 'settings'],
+} as const;
 
 export function BrandMark() {
   return <span className="brand-mark" aria-hidden="true">
@@ -57,25 +72,191 @@ export function ActionRow({ action, hint }: { action: ShellAction; hint?: string
   </>;
 }
 
-function MoreMenu() {
+function MoreMenu({ compactTouchUi }: { compactTouchUi: boolean }) {
   const { t } = useI18n();
   const actions = useShellActions();
   const reader = useReaderSelector(({ state }) => Boolean(state.opened && !state.deskOpen));
-  const visible = actions.filter(({ group, needsDocument }) => menuGroups.includes(group) && (reader || !needsDocument));
+  const available = new Map(actions.filter(({ needsDocument }) => reader || !needsDocument).map((action) => [action.id, action]));
   return <Popover className="more-menu" label={t('topbar.more')} trigger={<Ellipsis />}>
-    {(dismiss, getTrigger) => menuGroups.map((group) => {
-      const items = visible.filter((action) => action.group === group);
-      return items.length > 0 && <div className="menu-group" role="group" key={group}>
-        {items.map((action) => <button key={action.id} type="button" disabled={action.disabled} aria-label={action.label}
-          aria-pressed={action.pressed} aria-keyshortcuts={action.keys} aria-haspopup={action.dialog ? 'dialog' : undefined}
-          onClick={(event) => {
-            const origin = action.id === 'buffers' ? getTrigger() : event.currentTarget;
-            dismiss();
-            action.run(origin);
-          }}><ActionRow action={action} /></button>)}
-      </div>;
-    })}
+    {(dismiss, getTrigger, { id, open }) => <MoreMenuRows actions={available} owner={id} open={open} reader={reader}
+      compactTouchUi={compactTouchUi} dismiss={dismiss} getTrigger={getTrigger} />}
   </Popover>;
+}
+
+function MoreMenuRows({ actions, owner, open, reader, compactTouchUi, dismiss, getTrigger }: {
+  actions: Map<string, ShellAction>; owner: string; open: boolean; reader: boolean; compactTouchUi: boolean;
+  dismiss: () => void; getTrigger: () => HTMLButtonElement | null;
+}) {
+  const { t } = useI18n();
+  const [submenu, setSubmenu] = useState<{ id: SubmenuId; trigger: HTMLButtonElement; focus: boolean } | null>(null);
+  const [columnView, setColumnView] = useState(false);
+  if (!open && submenu) setSubmenu(null);
+
+  useLayoutEffect(() => {
+    if (!open || !reader) return;
+    const workspace = getActiveReader()?.closest('.workspace');
+    const update = () => setColumnView(getActiveReader()?.dataset.columnView === 'on');
+    update();
+    if (!workspace) return;
+    const observer = new MutationObserver(update);
+    observer.observe(workspace, { subtree: true, attributes: true, attributeFilter: ['data-column-view', 'data-active-window'] });
+    return () => observer.disconnect();
+  }, [open, reader]);
+
+  const closeSubmenu = () => setSubmenu(null);
+  function run(action: ShellAction, event: MouseEvent<HTMLButtonElement>) {
+    const origin = action.id === 'buffers' ? getTrigger() : event.currentTarget;
+    dismiss();
+    action.run(origin);
+  }
+  function rows(ids: readonly string[]) {
+    return ids.flatMap((id) => {
+      const action = actions.get(id);
+      return action ? [<button key={id} type="button" disabled={action.disabled} aria-label={action.label}
+        aria-pressed={action.pressed} aria-keyshortcuts={action.keys} aria-haspopup={action.dialog ? 'dialog' : undefined}
+        onPointerEnter={closeSubmenu} onKeyDown={navigateMoreMenu} onClick={(event) => run(action, event)}>
+        <ActionRow action={action} />
+      </button>] : [];
+    });
+  }
+
+  return <>
+    <div className="menu-group" role="group">
+      {rows(compactTouchUi ? [...menuLayout.document, 'close'] : menuLayout.document)}
+    </div>
+    <div className="menu-group" role="group">{rows(menuLayout.find)}</div>
+    {reader && <>
+      <div className="menu-group" role="group">
+        <div className="menu-fit-row" role="group" aria-label={t('menu.fitGroup')} onPointerEnter={closeSubmenu}>
+          {fitModes.map((id) => {
+            const action = actions.get(id);
+            if (!action) return null;
+            return <IconButton key={id} label={action.label} shortcutHint={action.shortcut && platformShortcut(action.shortcut)}
+              disabled={action.disabled} aria-pressed={id === 'fit-column' ? columnView : !columnView && action.pressed}
+              aria-keyshortcuts={action.keys} onKeyDown={navigateMoreMenu} onClick={(event) => run(action, event)}>
+              <action.Icon aria-hidden="true" />
+            </IconButton>;
+          })}
+        </div>
+        {rows(menuLayout.view)}
+      </div>
+      <div className="menu-group" role="group">
+        {menuLayout.submenus.filter((id) => submenus[id].items.some((item) => actions.has(item))).map((id) => {
+          const { label, Icon } = submenus[id];
+          const expanded = submenu?.id === id;
+          const submenuId = `${owner}-${id}`;
+          const show = (trigger: HTMLButtonElement, focus: boolean) => setSubmenu({ id, trigger, focus });
+          return <button key={id} type="button" aria-expanded={expanded} aria-controls={expanded ? submenuId : undefined}
+            onPointerEnter={(event) => { if (event.pointerType !== 'touch') show(event.currentTarget, false); }}
+            onClick={(event) => show(event.currentTarget, false)}
+            onKeyDown={(event) => {
+              if (event.altKey || event.ctrlKey || event.metaKey) return;
+              if (['ArrowLeft', 'ArrowRight', 'Enter', ' '].includes(event.key)) {
+                event.preventDefault();
+                show(event.currentTarget, true);
+              } else {
+                navigateMoreMenu(event);
+              }
+            }}>
+            <Icon aria-hidden="true" /><span className="action-label">{t(label)}</span><ChevronLeft aria-hidden="true" />
+          </button>;
+        })}
+      </div>
+    </>}
+    <div className="menu-group" role="group">{rows(menuLayout.app)}</div>
+    {open && reader && submenu && <MoreSubmenu key={submenu.id} id={`${owner}-${submenu.id}`} owner={owner}
+      label={t(submenus[submenu.id].label)} trigger={submenu.trigger} focus={submenu.focus} close={closeSubmenu}
+      actions={submenus[submenu.id].items.flatMap((id) => actions.get(id) ?? [])} run={run} />}
+  </>;
+}
+
+function navigateMoreMenu(event: KeyboardEvent<HTMLButtonElement>) {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const button = event.currentTarget;
+  const fitRow = button.closest('.menu-fit-row');
+  const sideways = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
+  const vertical = event.key === 'ArrowUp' || event.key === 'ArrowDown';
+  if (!vertical && !(sideways && fitRow)) return;
+  const scope = sideways ? fitRow : button.closest('.float-scroll');
+  const selector = sideways ? 'button:not(:disabled)' : '.menu-group > button:not(:disabled), .menu-group > .menu-fit-row';
+  const rows = Array.from(scope?.querySelectorAll<HTMLElement>(selector) ?? []);
+  const index = rows.findIndex((row) => row === (vertical && fitRow ? fitRow : button));
+  if (index < 0) return;
+  const step = event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 1;
+  const next = rows[(index + step + rows.length) % rows.length];
+  event.preventDefault();
+  (next.querySelector<HTMLElement>('button[aria-pressed="true"]:not(:disabled)')
+    ?? next.querySelector<HTMLElement>('button:not(:disabled)') ?? next).focus();
+}
+
+function MoreSubmenu({ id, owner, label, trigger, focus, close, actions, run }: {
+  id: string; owner: string; label: string; trigger: HTMLButtonElement; focus: boolean; close: () => void;
+  actions: ShellAction[]; run: (action: ShellAction, event: MouseEvent<HTMLButtonElement>) => void;
+}) {
+  const panel = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  useBottomScrollShade(content, true);
+  useLayoutEffect(() => {
+    const element = panel.current;
+    const parent = trigger.closest('.more-menu-panel');
+    const scroller = trigger.closest('.float-scroll');
+    if (!element || !parent || !scroller) return;
+    const viewport = window.visualViewport;
+    const position = () => {
+      const minX = (viewport?.offsetLeft ?? 0) + 8;
+      const minY = (viewport?.offsetTop ?? 0) + 8;
+      const width = Math.max(0, (viewport?.width ?? window.innerWidth) - 16);
+      const height = Math.max(0, (viewport?.height ?? window.innerHeight) - 16);
+      element.style.setProperty('--popover-max-width', `${width}px`);
+      element.style.maxHeight = `${height}px`;
+      const size = panelSize(element);
+      const anchor = parent.getBoundingClientRect();
+      const left = anchor.left - size.width;
+      const right = anchor.right;
+      const preferred = left >= minX || right + size.width > minX + width ? left : right;
+      element.style.left = `${Math.max(minX, Math.min(preferred, minX + width - size.width))}px`;
+      element.style.top = `${Math.max(minY, Math.min(trigger.getBoundingClientRect().top, minY + height - size.height))}px`;
+    };
+    position();
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(position);
+    observer?.observe(parent);
+    observer?.observe(element);
+    window.addEventListener('resize', position);
+    viewport?.addEventListener('resize', position);
+    viewport?.addEventListener('scroll', position);
+    parent.addEventListener('animationend', position);
+    scroller.addEventListener('scroll', position);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', position);
+      viewport?.removeEventListener('resize', position);
+      viewport?.removeEventListener('scroll', position);
+      parent.removeEventListener('animationend', position);
+      scroller.removeEventListener('scroll', position);
+    };
+  }, [trigger]);
+  useLayoutEffect(() => {
+    if (focus) content.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+  }, [focus]);
+
+  return createPortal(<div ref={panel} id={id} data-popover-owner={owner} role="group" aria-label={label}
+    className="popover-panel shell-menu float-rise more-submenu-panel"
+    onKeyDown={(event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key === 'ArrowRight' || event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        trigger.focus();
+        close();
+      }
+    }}>
+    <div className="float-scroll scroll-area" ref={content}>
+      <div className="menu-group">{actions.map((action) => <button key={action.id} type="button" disabled={action.disabled}
+        aria-label={action.label} aria-pressed={action.pressed} aria-keyshortcuts={action.keys}
+        onKeyDown={navigateMoreMenu} onClick={(event) => run(action, event)}><ActionRow action={action} /></button>)}</div>
+    </div>
+    <span className="popover-bottom-shade" aria-hidden="true" />
+  </div>, trigger.closest('.app-shell') ?? document.body);
 }
 
 function ThemeMenu() {
@@ -98,7 +279,7 @@ function ThemeMenu() {
         </div>
         {darkPaperMode === 'invert' && <>
           <div className="popover-heading" id="figure-colors-label">{t('topbar.figureColors')}</div>
-          <div className="paper-segments" role="group" aria-labelledby="figure-colors-label">
+          <div className="choice-buttons" role="group" aria-labelledby="figure-colors-label">
             {figureColorModes.map((id) => <button key={id} type="button" aria-pressed={keepFigureColors === id}
               onClick={() => setPreferences({ keepFigureColors: id })}>{t(`topbar.figureColors.${id}`)}</button>)}
           </div>
@@ -178,7 +359,7 @@ export const TopBar = memo(function TopBar({ syncing }: { syncing?: boolean }) {
           onClick={() => setPreferences({ rightInspectorOpen: !rightInspectorOpen })}>
           <SidebarToggleMorph open={rightInspectorOpen} side="right" />
         </IconButton>}
-        <MoreMenu />
+        <MoreMenu compactTouchUi={compactTouchUi} />
       </div>
     </header>
   );
@@ -316,7 +497,7 @@ function ZoomStepSetting({ zoomStep, onChange }: { zoomStep: number; onChange: (
 
   return <div className="zoom-step-setting" role="group" aria-labelledby={`${id}-heading`}>
     <div className="popover-heading" id={`${id}-heading`}>{t('topbar.zoomStep')}</div>
-    <div className="zoom-step-presets">
+    <div className="choice-buttons zoom-step-presets">
       {ZOOM_STEP_PRESETS.map((preset) => <button key={preset} type="button" aria-pressed={zoomStep === preset}
         onClick={() => selectStep(preset)}>{preset}%</button>)}
     </div>

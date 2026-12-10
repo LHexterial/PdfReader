@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
 import { exportAnnotatedPdf } from '../src/core/pdf/exportPdf';
-import { createSamplePdf } from '../src/core/pdf/samplePdf';
+import { createSamplePdf } from './fixtures/samplePdf';
 import { annotationStorage, getDatabase, readerStorage } from '../src/core/storage/db';
 import type { AnnotationRecord } from '../src/types';
 

@@ -35,7 +35,7 @@ let activePendingUpdate: ((inTransition: boolean) => void) | undefined;
 
 /**
  * Stops an in-flight view transition and invalidates any older queued update callbacks.
- * Pass `commitPending = true` when aborting due to reduced motion so the user's chosen theme is still applied
+ * Pass `commitPending = true` when aborting due to reduced motion or a resize so the user's chosen theme is still applied
  * (outside `flushSync` so calling from an effect never triggers a React lifecycle warning);
  * pass `commitPending = false` when a newer theme selection supersedes or cancels the pending one.
  */
@@ -123,16 +123,22 @@ export function runViewTransition(
     root.style.removeProperty('--vt-y');
   }
   const id = ++activeTransitionId;
-  root.dataset.viewTransition = options.kind ?? 'theme';
+  const kind = options.kind ?? 'theme';
+  root.dataset.viewTransition = kind;
+  let stopWatchingResize: (() => void) | undefined;
+  const cleanup = () => {
+    stopWatchingResize?.();
+    options.onFinished?.();
+  };
   const finish = () => {
     if (activeTransitionId !== id) return;
     activeTransition = undefined;
     activeCleanup = undefined;
     if (activePendingUpdate === runOnce) activePendingUpdate = undefined;
     delete root.dataset.viewTransition;
-    options.onFinished?.();
+    cleanup();
   };
-  activeCleanup = options.onFinished;
+  activeCleanup = cleanup;
   let ran = false;
   const runOnce = (inTransition: boolean) => {
     if (ran) return;
@@ -148,10 +154,26 @@ export function runViewTransition(
   };
   try {
     options.onStart?.();
+    if (activeTransitionId !== id) return;
     const transition = doc.startViewTransition(invoke);
-    activeTransition = transition;
     void transition.ready?.catch(() => undefined);
     void transition.finished.catch(() => undefined).finally(finish);
+    if (activeTransitionId !== id) {
+      transition.skipTransition?.();
+      return;
+    }
+    activeTransition = transition;
+    const view = doc.defaultView;
+    if (kind === 'theme' && view) {
+      const viewport = view.visualViewport;
+      const onResize = () => abortActiveViewTransition(true);
+      stopWatchingResize = () => {
+        view.removeEventListener('resize', onResize);
+        viewport?.removeEventListener('resize', onResize);
+      };
+      view.addEventListener('resize', onResize);
+      viewport?.addEventListener('resize', onResize);
+    }
   } catch {
     try {
       if (!ran && activeTransitionId === id) runOnce(false);

@@ -137,6 +137,10 @@ const MORE_PAIRS: Pair[] = ['--desk', '--surface', '--raised'].flatMap((bg): Pai
   ['--muted', bg, 7, 'secondary text, more contrast (AAA)'],
   ['--strong-line', bg, 3, 'input borders, more contrast'],
 ]);
+const DARK_PAIRS: Pair[] = [
+  ['--page-rim', '--desk', 1.4, 'page edge'],
+  ['--frame', '--desk', 1.13, 'decorative frame and desk separation'],
+];
 
 // Ported from design/phase17/tools/contrast-depth.mjs. Both accent stops carry small labels.
 const DEPTH_PAIRS: Pair[] = [
@@ -164,7 +168,9 @@ const depthRows = ['light', 'sepia', 'dark'].flatMap((theme) => {
   const stops = material.match(/^linear-gradient\(180deg,\s*(#[\da-f]+),\s*(#[\da-f]+)\)$/i);
   if (!stops) throw new Error(`cannot extract accent stops for ${theme} from ${material}`);
   const gradientColors = { 'accent-top': parseColor(stops[1]), 'accent-bottom': parseColor(stops[2]) };
-  return DEPTH_PAIRS.map(([fg, bg, minimum, use]) => {
+  // The base matrix already measures Dark ink on desk. Use that slot for the new frame/desk pair.
+  const pairs = theme === 'dark' ? DEPTH_PAIRS.filter(([fg, bg]) => fg !== '--ink' || bg !== '--desk') : DEPTH_PAIRS;
+  return pairs.map(([fg, bg, minimum, use]) => {
     const background = bg === 'accent-top' || bg === 'accent-bottom' ? gradientColors[bg] : color(bg);
     const backgrounds = bg === '--float-solid'
       ? [background, over(color('--float'), color('--frame')), over(color('--float'), color('--desk'))]
@@ -180,7 +186,8 @@ const depthRows = ['light', 'sepia', 'dark'].flatMap((theme) => {
 const rows = Object.entries(themes).flatMap(([theme, vars]) => {
   const desk = parseColor(resolveVar(vars, vars['--desk']));
   const surface = parseColor(resolveVar(vars, vars['--surface']));
-  return (theme.endsWith('+more') ? [...PAIRS, ...MORE_PAIRS] : PAIRS).map(([fg, bg, minimum, use]) => {
+  const pairs = [...PAIRS, ...(theme.endsWith('+more') ? MORE_PAIRS : []), ...(theme === 'dark' ? DARK_PAIRS : [])];
+  return pairs.map(([fg, bg, minimum, use]) => {
     const background = over(parseColor(resolveVar(vars, vars[bg])), bg === '--selection' ? surface : desk);
     const foreground = over(parseColor(resolveVar(vars, vars[fg])), background);
     return { label: `${theme}: ${fg} on ${bg} (${use})`, ratio: contrast(foreground, background), minimum };
@@ -195,9 +202,9 @@ describe('Phase 16 and 17 contrast matrix', () => {
   it('covers the three themes, their high-contrast variants, the paper modes and the depth materials', () => {
     expect(Object.keys(themes)).toHaveLength(6);
     expect(Object.keys(paperMarks).sort()).toEqual(['dim', 'night', 'sepia', 'white']);
-    expect(rows.length + paperRows.length).toBe(215);
-    expect(depthRows).toHaveLength(45);
-    expect(rows.length + paperRows.length + depthRows.length).toBe(260);
+    expect(rows.length + paperRows.length).toBe(217);
+    expect(depthRows).toHaveLength(44);
+    expect(rows.length + paperRows.length + depthRows.length).toBe(261);
   });
 
   it.each([...rows, ...paperRows, ...depthRows])('$label reaches $minimum:1', ({ ratio, minimum }) => {
@@ -208,5 +215,11 @@ describe('Phase 16 and 17 contrast matrix', () => {
     expect(themes.light['--paper']).toBe('#fff');
     expect(root['--paper-sepia']).toBe('#f9f2df');
     expect(root['--paper-night']).toBe('#1a1a1a');
+  });
+
+  it('uses a transparent page rim in Light and Sepia and the stronger rim in high-contrast Dark', () => {
+    expect(base['--page-rim']).toBe('transparent');
+    expect(sepia['--page-rim']).toBe('transparent');
+    expect(themes['dark+more']['--page-rim']).toBe('var(--strong-line)');
   });
 });

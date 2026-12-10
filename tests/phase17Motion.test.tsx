@@ -4,10 +4,8 @@ import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
-import { SegmentedTabs } from '../src/components/layout/controls';
 import { RollingDigits } from '../src/components/layout/RollingDigits';
 import { getDatabase, readerStorage } from '../src/core/storage/db';
 import { sha256 } from '../src/utils/sha256';
@@ -57,10 +55,10 @@ function mockOptionGeometry() {
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(32);
   const index = (node: HTMLElement) => [...(node.parentElement?.children ?? [])].indexOf(node);
   vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
-    return this.closest('.segments') || this.matches('.document-tab') ? index(this) * 80 : 0;
+    return this.matches('.document-tab') ? index(this) * 80 : 0;
   });
   vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
-    return this.matches('[role="tab"], [role="option"]') && !this.closest('.segments') ? index(this) * 32 : 0;
+    return this.matches('[role="tab"], [role="option"], .theme-options button') ? index(this) * 32 : 0;
   });
 }
 
@@ -109,31 +107,29 @@ describe('Phase 17 motion', () => {
     expect(container.querySelector('[data-direction]')).toBeNull();
   });
 
-  it('moves one segmented thumb and skips movement for the system preference', () => {
+  it('moves one theme picker indicator and skips movement for the system preference', async () => {
     mockOptionGeometry();
     let systemReduced = false;
     vi.stubGlobal('matchMedia', (media: string) => ({
       matches: systemReduced && media === '(prefers-reduced-motion: reduce)', media, addEventListener() {}, removeEventListener() {},
     }));
-    const tabs = [{ id: 'first', label: 'First', icon: null }, { id: 'second', label: 'Second', icon: null }] as const;
-    function Example() {
-      const [active, select] = useState<'first' | 'second'>('first');
-      return <SegmentedTabs name="navigation" tabs={tabs} active={active} setTab={select} />;
-    }
-    const { container } = render(<Example />);
-    const indicator = container.querySelector('.sliding-indicator');
-    expect(indicator).toHaveAttribute('data-target', 'first');
-    fireEvent.keyDown(screen.getByRole('tab', { name: 'First' }), { key: 'ArrowRight' });
-    expect(indicator).toHaveAttribute('data-target', 'second');
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Reading theme' }));
+    const indicators = document.querySelectorAll('.theme-options .sliding-indicator');
+    expect(indicators).toHaveLength(1);
+    const [indicator] = indicators;
+    expect(indicator).toHaveAttribute('data-target', 'light');
+    fireEvent.click(screen.getByRole('button', { name: 'Sepia' }));
+    expect(indicator).toHaveAttribute('data-target', 'sepia');
     expect(animate.mock.contexts).toEqual([indicator]);
     expect(animate).toHaveBeenLastCalledWith(
-      [{ transform: 'translate3d(-80px, 0px, 0) scaleX(1) scaleY(1)' }, { transform: 'none' }],
+      [{ transform: 'translate3d(0px, -32px, 0) scaleX(1) scaleY(1)' }, { transform: 'none' }],
       { duration: DURATION[2], easing: EASING.standard },
     );
 
     systemReduced = true;
-    fireEvent.click(screen.getByRole('tab', { name: 'First' }));
-    expect(indicator).toHaveAttribute('data-target', 'first');
+    fireEvent.click(screen.getByRole('button', { name: 'Paper' }));
+    expect(indicator).toHaveAttribute('data-target', 'light');
     expect(animate).toHaveBeenCalledTimes(1);
   });
 

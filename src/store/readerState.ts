@@ -36,7 +36,7 @@ export interface OpenDocument {
 }
 
 export const SIDEBAR_WIDTHS = {
-  left: { min: 200, max: 420, defaultWidth: 260 },
+  left: { min: 240, max: 420, defaultWidth: 260 },
   right: { min: 280, max: 600, defaultWidth: 320 },
 } as const;
 

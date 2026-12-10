@@ -2,7 +2,7 @@ import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import {
   Bookmark, BookmarkPlus, Check, ChevronDown, ChevronRight, ChevronUp, ChevronsDownUp, ChevronsUpDown, FileText,
-  Grid2X2, ListTree, Pencil, Search, Trash2, X,
+  Pencil, Search, Trash2, X,
 } from 'lucide-react';
 import { INFER_OUTLINE_ALGORITHM } from '../../core/pdf/inferOutline';
 import { resolveAmbience } from '../../store/readerState';
@@ -18,7 +18,7 @@ import type { BookmarkRecord, OutlineItem } from '../../types';
 import { getActiveReader } from '../../utils/readerDom';
 import { EmptyBookmarksIllustration, EmptyOutlineIllustration, EmptySearchIllustration, EmptyState } from '../icons/EmptyIllustrations';
 import { Thumbnails } from '../viewer/Thumbnails';
-import { IconButton, SegmentedTabs } from './controls';
+import { IconButton, IndexTabs } from './controls';
 import '../ornaments/ornaments.css';
 import './LeftSidebar.css';
 
@@ -34,10 +34,10 @@ export const LeftSidebar = memo(function LeftSidebar({ opened, hidden, resizeHan
   const { t } = useI18n();
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const tabs = [
-    { id: 'outline', label: t('nav.tabOutline'), icon: <ListTree /> },
-    { id: 'thumbnails', label: t('nav.tabPages'), icon: <Grid2X2 /> },
-    { id: 'bookmarks', label: t('nav.tabBookmarks'), icon: <Bookmark /> },
-    { id: 'search', label: t('nav.tabSearch'), icon: <Search /> },
+    { id: 'outline', label: t('nav.tabOutline') },
+    { id: 'thumbnails', label: t('nav.tabPages') },
+    { id: 'bookmarks', label: t('nav.tabBookmarks') },
+    { id: 'search', label: t('nav.tabSearch'), icon: <Search aria-hidden="true" />, iconFallback: true },
   ] as const;
 
   function jumpToPage(page: number, top?: number, pulse = true) {
@@ -53,9 +53,9 @@ export const LeftSidebar = memo(function LeftSidebar({ opened, hidden, resizeHan
           <IconButton className="narrow-panel-close" label={t('nav.close')}
             onClick={() => setPreferences({ leftSidebarOpen: false })}><X /></IconButton>
         </div>
-        <SegmentedTabs name="navigation" ariaLabel={t('nav.title')} tabs={tabs} active={leftTab} setTab={setLeftTab} />
+        <IndexTabs name="navigation" ariaLabel={t('nav.title')} tabs={tabs} active={leftTab} setTab={setLeftTab} />
       </div>
-      <div className="sidebar-content" role="tabpanel" id="navigation-panel"
+      <div className="sidebar-content scroll-area" role="tabpanel" id="navigation-panel"
         aria-labelledby={`navigation-tab-${leftTab}`} key={leftTab}>
         {leftTab === 'outline' && !hidden && inferOutline && <OutlineScanStatus key={opened.docMeta.id}
           documentId={opened.docMeta.id} inferred={inferred} detected={detected} />}

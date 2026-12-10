@@ -172,8 +172,6 @@ describe('Phase 17 panel details', () => {
       <WelcomeScreen openPicker={vi.fn()} dragging={false} />
     </ReaderProvider>);
     expect(screen.getByRole('separator').querySelector('svg.resize-grip')).toHaveAttribute('aria-hidden', 'true');
-    expect(screen.getByRole('button', { name: /A short tour of LexiPDF/ }).querySelector('.recent-thumb'))
-      .toHaveAttribute('data-sheets', '2');
     sample.unmount();
 
     const db = await getDatabase();
@@ -382,9 +380,8 @@ it('emits the illustration geometry and styles only in lazy chunks, within the e
     const entryCss = coreAssets.find((name) => /^\.\/assets\/index-.*\.css$/.test(name));
     expect(entryCss).toBeDefined();
     const mainCss = await readFile(join(outDir, entryCss!));
-    // Ratchet below the plan's D10 budget (136.7 kB). Raised from 133 kB in Phase 18 for the hit-target tokens and rule
-    // (§4.4), the motif inks per theme and the ornament base styles; motion vocabulary and tiles stay in a lazy chunk.
-    expect(mainCss.byteLength).toBeLessThanOrEqual(135_200);
+    // Phase 19 D10 restores the 132.96 kB entry budget after Settings and Inspector styles move to lazy chunks.
+    expect(mainCss.byteLength).toBeLessThanOrEqual(132_960);
   } finally {
     await rm(outDir, { recursive: true, force: true });
   }

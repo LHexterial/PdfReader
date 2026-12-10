@@ -122,7 +122,9 @@ describe('Phase 16 command palette', () => {
     await nextFrame();
     const shortcuts = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
     await nextFrame();
-    expect(within(shortcuts).getByRole('button', { name: 'Close settings' })).toHaveFocus();
+    const activeTab = within(shortcuts).getByRole('tab', { name: 'Shortcuts', selected: true });
+    expect(activeTab).toHaveAttribute('id', 'settings-nav-shortcuts');
+    expect(activeTab).toHaveFocus();
     expect(readRecentCommands()).toEqual(['action:shortcuts']);
     fireEvent.click(screen.getByRole('button', { name: 'Close settings' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -140,16 +142,17 @@ describe('Phase 16 command palette', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Command palette' })).toBeNull());
   });
 
-  it('excludes its own command even when it was used recently', async () => {
-    localStorage.setItem('lexipdf-palette-recent', JSON.stringify(['action:palette']));
+  it('returns to the palette start when its own command is selected', async () => {
     render(<App />);
     await screen.findByRole('searchbox', { name: 'Search recent documents' });
     fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
     const palette = await screen.findByRole('dialog', { name: 'Command palette' });
     const input = within(palette).getByRole('combobox');
-    expect(within(palette).queryByRole('option', { name: /Command palette/ })).toBeNull();
     fireEvent.change(input, { target: { value: 'command palette' } });
-    expect(within(palette).queryByRole('option', { name: /Command palette/ })).toBeNull();
+    fireEvent.click(within(palette).getByRole('option', { name: /Command palette/ }));
+    expect(palette).toBeVisible();
+    expect(input).toHaveValue('');
+    expect(input).toHaveFocus();
   });
 
   it.each(['click', 'Enter'])('opens the native file picker synchronously on %s', async (gesture) => {

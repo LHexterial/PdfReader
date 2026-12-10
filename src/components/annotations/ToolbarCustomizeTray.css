@@ -5,11 +5,11 @@
   inset: 0;
 }
 .toolbar-edit-scrim {
-  z-index: 4;
+  z-index: var(--z-float);
   background: color-mix(in srgb, var(--scrim-drawer) 60%, transparent);
 }
 .toolbar-edit-controls {
-  z-index: 5;
+  z-index: calc(var(--z-float) + 1);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -45,7 +45,7 @@
   margin: 0;
   font: 500 var(--text-lg) / var(--leading-lg) var(--serif);
 }
-.toolbar-tray h2 svg, .toolbar-tray-cell svg, .toolbar-edit-controls .drag-ghost svg {
+.toolbar-tray h2 svg, .toolbar-tray-cell svg, .drag-ghost svg {
   width: 18px;
   height: 18px;
 }
@@ -77,6 +77,7 @@
 }
 .toolbar-tray-cell {
   display: grid;
+  min-height: var(--control-md);
   align-content: start;
   justify-items: center;
   gap: var(--space-1);
@@ -121,11 +122,11 @@
   color: var(--muted);
   font-size: var(--text-xs);
 }
-.toolbar-tray footer .button { min-height: var(--space-7); padding: var(--space-1) var(--space-3); }
+.toolbar-tray footer .button { min-height: var(--control-md); padding: var(--space-1) var(--space-3); }
 .toolbar-edit-controls .annotation-pill[data-editing] {
   align-self: center;
   position: relative;
-  z-index: 6;
+  z-index: 1;
   flex: none;
   width: max-content;
   max-width: calc(min(100%, 100vw) - 2 * var(--space-4));
@@ -144,11 +145,11 @@
 }
 .toolbar-editor-cell {
   position: relative;
-  flex: 0 0 34px;
+  flex: 0 0 var(--control-md);
   /* Firefox uses the explicit width when sizing the scrollable list to max-content. */
-  width: 34px;
-  min-width: 34px;
-  height: 34px;
+  width: var(--control-md);
+  min-width: var(--control-md);
+  height: var(--control-md);
 }
 .toolbar-editor-cell:last-child:empty {
   /* Keep the flex gap so the drag layout can still measure the end position. */
@@ -179,10 +180,10 @@
   height: var(--space-3);
 }
 .toolbar-editor-cell .drag-slot { position: absolute; inset: 0; }
-.toolbar-edit-controls .drag-ghost {
+.drag-ghost {
   position: fixed;
   inset: 0 auto auto 0;
-  z-index: 7;
+  z-index: var(--z-drag);
   display: grid;
   justify-items: center;
   gap: var(--space-1);
@@ -193,7 +194,7 @@
   font-size: var(--text-xs);
   text-align: center;
 }
-.toolbar-edit-controls .drag-ghost svg { color: var(--accent-ink); }
+.drag-ghost svg { color: var(--accent-ink); }
 .toolbar-editor-accessible {
   position: absolute;
   width: 1px;

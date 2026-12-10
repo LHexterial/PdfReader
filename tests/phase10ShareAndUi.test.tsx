@@ -4,7 +4,7 @@ import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
-import { createSamplePdf } from '../src/core/pdf/samplePdf';
+import { createSamplePdf } from './fixtures/samplePdf';
 import { annotationStorage, defaultSyncSettings, getDatabase, readerStorage,
   syncStorage, translationStorage, vocabStorage } from '../src/core/storage/db';
 import { defaultTranslationSettings } from '../src/core/translation/settings';
@@ -14,7 +14,7 @@ import { DEFAULT_PREFERENCES } from '../src/store/readerState';
 import type { WorkspaceBackupV1 } from '../src/types';
 import { shareOrDownloadFile } from '../src/utils/download';
 import { sha256 } from '../src/utils/sha256';
-import { runMenuAction, switchLanguage } from './shellHelpers';
+import { runPaletteAction, switchLanguage } from './shellHelpers';
 
 const renderPdf = vi.hoisted(() => vi.fn(() => ({ promise: Promise.resolve(), cancel: vi.fn() })));
 vi.mock('pdfjs-dist', () => ({
@@ -236,7 +236,7 @@ describe('workspace backup and cloud sync', () => {
     const canvas = viewer.querySelector('canvas');
     expect(canvas).toBeTruthy();
 
-    runMenuAction('Backup & sync');
+    await runPaletteAction('Backup & sync');
     const dialog = within(await screen.findByRole('dialog', { name: 'Workspace backup & sync' }));
     const provider = await dialog.findByLabelText('Sync provider');
     expect(provider).toHaveValue('none');
@@ -275,7 +275,7 @@ describe('workspace backup and cloud sync', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'Bookmarks' }));
     expect(await screen.findByRole('button', { name: /Synced bookmark/ })).toBeVisible();
 
-    runMenuAction('Translation settings');
+    await runPaletteAction('Translation settings');
     const translation = within(await screen.findByRole('dialog', { name: 'Translation settings' }));
     expect(translation.getByLabelText('Target language')).toHaveValue('fr');
     expect((await translationStorage.readSettings())?.ai.apiKey).toBe('local-key');
@@ -293,7 +293,7 @@ describe('workspace backup and cloud sync', () => {
     expect(Object.keys(zhCNMessages).sort()).toEqual(Object.keys(enMessages).sort());
 
     await switchLanguage('中文');
-    runMenuAction('备份与云同步');
+    await runPaletteAction('备份与云同步');
     const dialog = within(await screen.findByRole('dialog', { name: '工作区备份与云同步' }));
     expect(dialog.getByRole('tab', { name: '云端同步' })).toHaveAttribute('aria-selected', 'true');
     expect(dialog.getByRole('tab', { name: '本地快照' })).toBeVisible();
@@ -325,7 +325,7 @@ describe('workspace backup and cloud sync', () => {
     const { share } = installShare();
     share.mockRejectedValueOnce(new DOMException('Cancelled', 'AbortError'));
     render(<App />);
-    runMenuAction('Backup & sync');
+    await runPaletteAction('Backup & sync');
     const dialog = within(await screen.findByRole('dialog', { name: 'Workspace backup & sync' }));
     fireEvent.keyDown(dialog.getByRole('tab', { name: 'Cloud Sync' }), { key: 'ArrowRight' });
     expect(dialog.getByRole('tab', { name: 'Local Backup' })).toHaveAttribute('aria-selected', 'true');

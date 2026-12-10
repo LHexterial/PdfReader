@@ -618,6 +618,8 @@ describe('viewer bitmap warm-up', () => {
   });
 
   it('reuses cached bitmaps and links after switching to another tab and back through the desk', async () => {
+    // Leave room for the fit-page reserve and keep page 2 within the nearby text and link layers.
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200);
     const pdf = mockDocument(2);
     const other = mockDocument(2, 2);
     const viewer = openViewer(pdf.opened, 1, { fitMode: 'fit-page', openTabCount: 2 });

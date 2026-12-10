@@ -16,7 +16,8 @@ import { PresenceFrame, usePresence } from '../../utils/presence';
 import { panelSize, positionPopover } from '../../utils/positioning';
 import { InlineGloss, RegionRecognize } from '../icons';
 import { ToolbarAdd, ToolbarCustomize } from '../icons/phase17';
-import { DISMISS_POPOVERS_EVENT, dismissPopovers, IconButton, MenuCheckSlot, MenuSwitch, Popover } from '../layout/controls';
+import { DISMISS_POPOVERS_EVENT, dismissPopovers, IconButton, MenuCheckSlot, MenuSwitch, Popover, useBottomScrollShade } from '../layout/controls';
+import { ToastPortal } from '../layout/ToastHost';
 import { useShellActions, useShellCommands } from '../layout/shellActions';
 import { ColorDot } from './ColorDot';
 import { useRestoreToolbar } from './useRestoreToolbar';
@@ -224,7 +225,9 @@ export function AnnotationTools({ opened, focused = false, items = DEFAULT_TOOLB
     data-customized={customized || undefined} inert={inert}>
     {customized ? <>{thumb}<CustomTools items={items} toolbar={toolbar} /></>
       : <DefaultTools toolbar={toolbar} indicator={thumb} />}
-    {status && statusHost && createPortal(<div className="annotation-export-status" role="status" key={status}>{status}</div>, statusHost)}
+    {status && statusHost && <ToastPortal host={statusHost}>
+      <div className="annotation-export-status" role="status" key={status}>{status}</div>
+    </ToastPortal>}
   </div>;
 }
 
@@ -236,7 +239,9 @@ function ToolbarContextMenu({ point, host, customized, close, customize, restore
 }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const presence = usePresence<HTMLDivElement>(Boolean(point));
+  useBottomScrollShade(content, presence.mounted);
   useLayoutEffect(() => {
     const menu = ref.current;
     if (!point || !menu) return;
@@ -277,12 +282,13 @@ function ToolbarContextMenu({ point, host, customized, close, customize, restore
     role="group" aria-label={t('toolbar.sectionTitle')} onBlur={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget)) close();
     }}>
-    <div className="float-scroll">
+    <div className="float-scroll scroll-area" ref={content}>
       <button type="button" onClick={customize}><ToolbarCustomize aria-hidden="true" />{t('toolbar.customizeAction')}</button>
       {customized && <button type="button" onClick={() => { close(true); restore(); }}>
         <Undo2 aria-hidden="true" />{t('toolbar.restore')}
       </button>}
     </div>
+    <span className="popover-bottom-shade" aria-hidden="true" />
   </div></PresenceFrame>, host);
 }
 

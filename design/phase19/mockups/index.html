@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en" class="app-shell" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phase 19 · LexiPDF design review</title>
+  <link rel="icon" href="../../../public/favicon.svg">
+  <link rel="stylesheet" href="../../../node_modules/@fontsource-variable/dm-sans/wght.css">
+  <link rel="stylesheet" href="../../../node_modules/@fontsource-variable/newsreader/wght.css">
+  <link rel="stylesheet" href="../../../src/styles/tokens.css">
+  <link rel="stylesheet" href="../../../src/styles/motion.css">
+  <link rel="stylesheet" href="board.css">
+  <script src="board.js" defer></script>
+</head>
+<body>
+  <header class="board-head">
+    <div class="head-inner">
+      <a class="brand" href="#top">LexiPDF <span>· Design review</span></a>
+      <nav aria-label="Sections">
+        <a href="#changes">Before &amp; after</a>
+        <a href="#grammar">Navigation</a>
+        <a href="#inspector">Inspector</a>
+        <a href="#more">More menu</a>
+        <a href="#settings">Settings</a>
+        <a href="#rim">Page rim</a>
+      </nav>
+      <fieldset class="segments theme-switch">
+        <legend class="visually-hidden">Review theme</legend>
+        <label><input type="radio" name="theme" value="light" checked><span>Paper</span></label>
+        <label><input type="radio" name="theme" value="sepia"><span>Sepia</span></label>
+        <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+      </fieldset>
+    </div>
+  </header>
+
+  <main id="top" class="board">
+    <header class="introduction">
+      <p class="section-label">Phase 19 · v0.10</p>
+      <h1>One desk, one grammar</h1>
+      <p>Compare the reader fixes and component patterns. Switch themes to inspect the same specimens in Paper, Sepia and Dark.</p>
+    </header>
+
+    <section id="changes" aria-labelledby="changes-title">
+      <h2 id="changes-title">Before &amp; after</h2>
+      <div class="change-grid">
+        <article class="card">
+          <h3><span>V1</span> Reader overflow</h3>
+          <div class="pair">
+            <figure><figcaption>Before · 854 / 852 px</figcaption>
+              <div class="spec desk miniature overflow-old" aria-label="Horizontal and vertical scrollbar tracks intersect at a light square" role="img">
+                <div class="mini-page lines"></div><i class="track horizontal"></i><i class="track vertical"></i><i class="corner"></i>
+              </div>
+            </figure>
+            <figure><figcaption>After · fits the gutter</figcaption>
+              <div class="spec desk miniature" aria-label="Only the vertical scrollbar track is visible" role="img">
+                <div class="mini-page lines"></div><i class="track vertical"></i>
+              </div>
+            </figure>
+          </div>
+          <p>Fit width and fit page account for the gutter. Scroll corners are transparent.</p>
+        </article>
+
+        <article class="card">
+          <h3><span>V2</span> Settings scrollbar</h3>
+          <div class="pair">
+            <figure><figcaption>Before · system scrollbar</figcaption>
+              <div class="spec miniature settings-mini native-scroll" role="img" aria-label="Settings with a system scrollbar">
+                <strong>Reading</strong><span>Toolbar</span><span>Links and navigation</span><i class="track vertical"></i>
+              </div>
+            </figure>
+            <figure><figcaption>After · shared scrollbar</figcaption>
+              <div class="spec miniature settings-mini" role="img" aria-label="Settings with a theme-colored scrollbar">
+                <strong>Reading</strong><span>Toolbar</span><span>Links and navigation</span><i class="track vertical"></i>
+              </div>
+            </figure>
+          </div>
+          <p>Settings uses the same <code>.scroll-area</code> thumb and transparent track as the reader.</p>
+        </article>
+
+        <article class="card">
+          <h3><span>V3</span> Toggle labels</h3>
+          <div class="pair">
+            <figure><figcaption>Before · action label</figcaption>
+              <div class="spec menu-row">Hide navigation <span class="switch on" aria-label="On" role="img"></span></div>
+            </figure>
+            <figure><figcaption>After · panel name</figcaption>
+              <div class="spec menu-row">Navigation panel <span class="switch on" aria-label="On" role="img"></span></div>
+            </figure>
+          </div>
+          <p>The switch reports whether the panel is visible. The top-bar button keeps “Hide navigation”.</p>
+        </article>
+
+        <article class="card">
+          <h3><span>V4</span> Space for the page footer</h3>
+          <div class="pair">
+            <figure><figcaption>Before · footer covered</figcaption>
+              <div class="spec desk miniature fit-demo fit-old">
+                <div class="mini-page lines"><small>01</small></div><div class="floating-tools" aria-label="Floating toolbar">↶ &nbsp; ↷ &nbsp; ◉ &nbsp; ⋯</div>
+              </div>
+            </figure>
+            <figure><figcaption>After · toolbar reserve</figcaption>
+              <div class="spec desk miniature fit-demo">
+                <div class="mini-page lines"><small>01</small></div><div class="floating-tools" aria-label="Floating toolbar">↶ &nbsp; ↷ &nbsp; ◉ &nbsp; ⋯</div>
+              </div>
+            </figure>
+          </div>
+          <p>Fit page reserves room beneath the sheet whenever the toolbar is visible.</p>
+        </article>
+
+        <article class="card">
+          <h3><span>V5</span> Page pill alignment</h3>
+          <div class="pair">
+            <figure><figcaption>Before · window centre</figcaption>
+              <div class="spec shell-mini pill-old">
+                <div class="pill-rail"><span class="page-pill">1 / 4 · 80%</span></div>
+                <div class="shell-tracks"><i></i><div class="desk"><div class="mini-page"></div></div><i></i></div>
+              </div>
+            </figure>
+            <figure><figcaption>After · desk centre</figcaption>
+              <div class="spec shell-mini">
+                <div class="pill-rail"><span class="page-pill">1 / 4 · 80%</span></div>
+                <div class="shell-tracks"><i></i><div class="desk"><div class="mini-page"></div></div><i></i></div>
+              </div>
+            </figure>
+          </div>
+          <p>The pill follows the reading column as either panel opens or resizes.</p>
+        </article>
+
+        <article class="card">
+          <h3><span>V6</span> More menu height</h3>
+          <div class="pair">
+            <figure><figcaption>Before · 28 rows</figcaption>
+              <div class="spec miniature clipped-menu"><span>Open local PDF…</span><span>Find in document</span><span>Fit width</span><span>Fit page</span><span>Fit column</span><span>⋮</span><span>Settings…</span></div>
+            </figure>
+            <figure><figcaption>After · up to 16 rows</figcaption>
+              <div class="spec miniature compact-menu"><span>Open local PDF…</span><span>‹ Reading aids</span><span>‹ Windows</span><span>Settings…</span></div>
+            </figure>
+          </div>
+          <p>Settings fits at 800 px. Scrolling floats show a bottom shade when more content follows.</p>
+        </article>
+
+        <article class="card">
+          <h3><span>V7</span> Document tab width</h3>
+          <div class="pair">
+            <figure><figcaption>Before · fixed ceiling</figcaption><div class="spec tab-demo"><span class="file-tab">The Architect… Intelligence</span></div></figure>
+            <figure><figcaption>After · grows with its title</figcaption><div class="spec tab-demo"><span class="file-tab">The Architecture of Modern Document Intelligence</span></div></figure>
+          </div>
+          <p>Tabs use up to 320 px or 40% of the row. Middle ellipsis returns when space runs out.</p>
+        </article>
+
+        <article class="card">
+          <h3><span>V8</span> Settings form</h3>
+          <div class="pair">
+            <figure><figcaption>Before · duplicated label</figcaption>
+              <div class="spec miniature form-mini"><strong>PDF page appearance</strong><span>PDF page appearance</span>
+                <span>Shade</span><i class="slider-track"></i><span>45%</span></div>
+            </figure>
+            <figure><figcaption>After · one label</figcaption>
+              <div class="spec miniature form-mini"><span>PDF page appearance</span>
+                <span class="slider-label">Shade <span>45%</span></span><i class="slider-track muted"></i>
+                <small>Turn on the lamp to adjust its shade</small></div>
+            </figure>
+          </div>
+          <p>Slider values share the label line. Dependent fields keep their place when disabled.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="grammar" aria-labelledby="grammar-title">
+      <h2 id="grammar-title">Views, modes and values</h2>
+      <div class="grammar-grid">
+        <article class="card">
+          <h3>Index tabs</h3>
+          <p>Panel views join the sheet under a clay edge. Search becomes an icon below 280 px.</p>
+          <div class="tab-sample">
+            <div class="index"><span class="selected">Outline</span><span>Pages</span><span>Bookmarks</span><span class="search-label" title="Search">Search</span></div>
+            <div class="index-body">The reading desk</div>
+          </div>
+          <div class="tab-sample narrow">
+            <div class="index"><span class="selected">Outline</span><span>Pages</span><span>Bookmarks</span><span class="search-label" title="Search">Search</span></div>
+            <div class="index-body">The reading desk</div>
+          </div>
+        </article>
+        <article class="card">
+          <h3>Text switcher</h3>
+          <p>Modes inside a view use smaller text and a short underline for the active option.</p>
+          <div class="spec switcher"><span class="selected">Lookup</span><span>Page Bilingual</span></div>
+        </article>
+        <article class="card">
+          <h3>Segmented control</h3>
+          <p>Values sit in a recessed well with a raised sheet under the current choice.</p>
+          <div class="spec"><div class="segments value-sample"><span>Off</span><span class="selected">Auto</span><span>Always</span></div></div>
+        </article>
+      </div>
+    </section>
+
+    <section id="inspector" aria-labelledby="inspector-title">
+      <h2 id="inspector-title">Inspector at rest</h2>
+      <div class="detail-layout">
+        <div class="spec desk inspector-stage">
+          <div class="inspector-mock">
+            <div class="panel-title">Inspector</div>
+            <div class="index"><span class="selected">Translate</span><span>Notes</span><span>Vocabulary</span></div>
+            <div class="panel-body">
+              <div class="switcher"><span class="selected">Lookup</span><span>Page Bilingual</span></div>
+              <p class="lookup-field">Type a word <span aria-hidden="true">→</span></p>
+              <div class="resting">
+                <svg viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <ellipse cx="80" cy="106" rx="58" ry="5" fill="var(--ornament-shadow)" stroke="none"/>
+                  <path d="M26 24h44v76H26z M90 24h44v76H90z" fill="var(--ornament-paper)"/>
+                  <path d="M34 40h28M34 52h24M34 64h28M34 76h20 M98 40h28M98 52h20M98 64h26M98 76h22" opacity=".55"/>
+                  <path d="M66 52c8 0 16 0 28 0" stroke-dasharray="1 4" opacity=".6"/>
+                  <path d="M66 64h28" stroke-dasharray="1 4" stroke="var(--ornament-accent)"/>
+                  <circle cx="80" cy="64" r="2" fill="var(--ornament-accent)" stroke="none"/>
+                </svg>
+                <p>Select text on the page, or type a word.</p>
+              </div>
+            </div>
+            <details class="details"><summary aria-label="Document details · 4 pages · 7.2 KB · Page 1 of 4">4 pages · 7.2 KB · Page 1 of 4</summary>
+              <p>Pages <b>4</b><br>File size <b>7.2 KB</b><br>Page 1 of 4 · 25%</p>
+            </details>
+          </div>
+        </div>
+        <div class="notes">
+          <h3>Lookup history</h3>
+          <p>The parallel-pages drawing and a line of help occupy the empty history area. Once there are lookups, the history scrolls between the input and the footer.</p>
+          <h3>Document details</h3>
+          <p>The footer starts collapsed. Expand it for file information and progress in text. The document title lives in the top bar and tab, and the progress line lives under the active tab.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="more" aria-labelledby="more-title">
+      <h2 id="more-title">A shorter More menu</h2>
+      <div class="detail-layout">
+        <div class="spec desk menu-stage">
+          <div class="menu-primary" aria-label="More menu specimen">
+            <div class="menu-group"><span>Open local PDF…</span><span>Switch open document…</span><span>Export annotated PDF…</span></div>
+            <div class="menu-group"><span>Find in document</span><span>Command palette</span></div>
+            <div class="menu-group">
+              <div class="fit-options"><span title="Fit width">↔</span><span title="Fit page" class="selected">▣</span><span title="Fit column">▮</span></div>
+              <span>Navigation panel <i class="switch on"></i></span>
+              <span>Inspector <i class="switch on"></i></span>
+              <span>Two-page view <i class="switch"></i></span>
+              <span>Trim margins <i class="switch"></i></span>
+              <span>Rotate clockwise</span>
+            </div>
+            <div class="menu-group">
+              <div class="submenu-anchor">
+                <button data-submenu aria-expanded="true" aria-controls="reading-aids"><span aria-hidden="true">‹</span> Reading aids</button>
+                <div class="submenu" id="reading-aids" aria-label="Reading aids specimen">
+                  <span>Reading lamp <kbd>L</kbd></span><span>Reading ruler <kbd>⇧ L</kbd></span><span>Auto-scroll <kbd>⇧ A</kbd></span>
+                  <span>Inline gloss <kbd>G</kbd></span><span>Focus mode <kbd>⇧ F</kbd></span><span>Page bookmark <kbd>B</kbd></span>
+                </div>
+              </div>
+              <div class="submenu-anchor">
+                <button data-submenu aria-expanded="false" aria-controls="windows"><span aria-hidden="true">‹</span> Windows</button>
+                <div class="submenu" id="windows" aria-label="Windows specimen" hidden>
+                  <span>Split vertically</span><span>Split horizontally</span>
+                </div>
+              </div>
+            </div>
+            <div class="menu-group"><span>Customize toolbar…</span><span>Settings…</span></div>
+          </div>
+        </div>
+        <div class="notes">
+          <h3>15 rows in single-page view</h3>
+          <p>The three fit actions share one row. Two-page view adds a Separate cover page switch, bringing the total to 16. On compact touch layouts, Close document takes the place of Windows.</p>
+          <h3>Submenus open to the left</h3>
+          <p>Choose Reading aids or Windows to inspect the flyout. Use ← to open it and → or Esc to close it. Jump back and forward stay in the command palette and keep their shortcuts.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="settings" aria-labelledby="settings-title">
+      <h2 id="settings-title">Settings label ladder</h2>
+      <div class="detail-layout">
+        <div class="spec settings-stage">
+          <div class="settings-pane">
+            <h3>Ambience</h3>
+            <section class="form-group">
+              <h4 class="section-label">Reading aids</h4>
+              <div class="lamp-row"><span>Reading lamp</span>
+                <fieldset class="segments" id="lamp-mode">
+                  <legend class="visually-hidden">Reading lamp</legend>
+                  <label><input type="radio" name="lamp" value="off" checked><span>Off</span></label>
+                  <label><input type="radio" name="lamp" value="line"><span>Follow reading line</span></label>
+                </fieldset>
+              </div>
+              <p class="hint">Softly dims everything except the paragraph you are reading.</p>
+              <div class="range" aria-disabled="true">
+                <label for="shade">Shade</label><output for="shade">45%</output>
+                <input id="shade" type="range" min="0" max="100" value="45" disabled aria-describedby="shade-hint">
+              </div>
+              <p id="shade-hint" class="hint">Turn on the reading lamp to adjust its shade</p>
+            </section>
+            <section class="form-group dark-paper-demo">
+              <p class="lamp-row">PDF page appearance <span class="segments value-sample"><span class="selected">Night invert</span><span>Dim</span><span>White</span></span></p>
+            </section>
+          </div>
+        </div>
+        <div class="notes">
+          <h3>Pane → group → control → help</h3>
+          <p>Serif pane titles, small uppercase group labels, control labels in ink and muted help. Switch to Dark to see PDF page appearance with a single label.</p>
+          <h3>Disabled and still in place</h3>
+          <p>Turn the lamp on to enable Shade. Its value sits on the label line and the hint keeps its space. Warmth uses the same treatment.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="rim" aria-labelledby="rim-title">
+      <h2 id="rim-title">Page rim</h2>
+      <div class="rim-grid">
+        <figure class="app-shell rim-sample" data-theme="light"><figcaption>Paper</figcaption><div class="spec desk rim-desk"><div class="rim-page"></div></div></figure>
+        <figure class="app-shell rim-sample" data-theme="sepia"><figcaption>Sepia</figcaption><div class="spec desk rim-desk"><div class="rim-page"></div></div></figure>
+        <figure class="app-shell rim-sample" data-theme="dark"><figcaption>Dark · 1.42:1 against the desk</figcaption><div class="spec desk rim-desk"><div class="rim-page"></div></div></figure>
+      </div>
+      <p>Dark uses a one-pixel <code>--page-rim</code> outline inside the page shadow. The token is transparent in Paper and Sepia.</p>
+    </section>
+  </main>
+</body>
+</html>

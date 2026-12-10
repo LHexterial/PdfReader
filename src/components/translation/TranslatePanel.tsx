@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { ArrowRight, Settings2, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { OpenDocument } from '../../store/readerState';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
-import { ParallelText } from '../icons';
-import { IconButton, SegmentedTabs } from '../layout/controls';
+import { IconButton, TextSwitcher } from '../layout/controls';
+import { Ornament } from '../ornaments/Ornament';
+import spotParallel from '../ornaments/art/spot-parallel.svg?raw';
 import { AreaVisionCard } from './AreaVisionCard';
 import { PageBilingualPanel } from './PageBilingualPanel';
 import { StudyThread } from './StudyThread';
@@ -16,16 +17,15 @@ export function TranslatePanel({ opened, pageNumber }: { opened?: OpenDocument; 
   const { history, query, result, pending, error, streamPreview, streamStopped, inspectorMode, visionResult } = useTranslationState();
   const [input, setInput] = useState('');
   const manualInput = useRef<HTMLTextAreaElement>(null);
+  const modeId = useId();
+  const idleLookup = (!opened || inspectorMode === 'lookup') && !query && !visionResult;
 
-  return <section className="translate-panel">
-    {opened && <div className="translation-modes">
-      <SegmentedTabs name="translation-mode" ariaLabel={t('phase7.modeLabel')} tabs={[
-        { id: 'lookup', label: t('phase7.lookupTab'), icon: null },
-        { id: 'bilingual', label: t('phase7.pageTab'), icon: <ParallelText /> },
-      ]} active={inspectorMode} setTab={store.setInspectorMode} />
-    </div>}
-    <div id="translation-mode-panel" role={opened ? 'tabpanel' : undefined}
-      aria-labelledby={opened ? `translation-mode-tab-${inspectorMode}` : undefined}>
+  return <section className="translate-panel" data-idle-lookup={idleLookup || undefined}>
+    {opened && <TextSwitcher name={modeId} ariaLabel={t('phase7.modeLabel')} options={[
+      { id: 'lookup', label: t('phase7.lookupTab') },
+      { id: 'bilingual', label: t('phase7.pageTab') },
+    ]} active={inspectorMode} setMode={store.setInspectorMode} />}
+    <section className="translate-mode" aria-labelledby={opened ? `${modeId}-${inspectorMode}` : undefined}>
       {opened && inspectorMode === 'bilingual' ? <PageBilingualPanel opened={opened} pageNumber={pageNumber} /> : <>
         {visionResult && <AreaVisionCard result={visionResult} />}
         <div className="translate-search-head">
@@ -58,12 +58,16 @@ export function TranslatePanel({ opened, pageNumber }: { opened?: OpenDocument; 
             streamPreview={streamPreview} streamStopped={streamStopped} />
           <StudyThread key={`study:${query}`} documentId={opened?.docMeta.id} pageNumber={pageNumber} />
         </div>}
+        {idleLookup && !history.length && <div className="translate-resting">
+          <Ornament svg={spotParallel} name="spot-parallel" className="translate-resting-art" still />
+          <p>{t('translate.restingHint')}</p>
+        </div>}
         {history.length > 0 && <section className="translation-history" aria-labelledby="translation-history-heading">
           <header className="translation-history-head">
             <h3 id="translation-history-heading">{t('translate.historyHeading')}</h3>
             <button className="button secondary" type="button" onClick={store.clearHistory}>{t('translate.clearHistory')}</button>
           </header>
-          <ol>{history.map((entry) => <li key={entry.id}>
+          <ol className="translation-history-list scroll-area">{history.map((entry) => <li key={entry.id}>
             <button className="translation-history-entry" type="button" aria-current={result === entry.result ? 'true' : undefined}
               onClick={() => store.showHistory(entry)}>
               <strong id={`translation-history-text-${entry.id}`}>{entry.result.cleanedText}</strong>
@@ -74,6 +78,6 @@ export function TranslatePanel({ opened, pageNumber }: { opened?: OpenDocument; 
           </li>)}</ol>
         </section>}
       </>}
-    </div>
+    </section>
   </section>;
 }

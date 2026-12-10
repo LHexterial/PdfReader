@@ -61,7 +61,7 @@ export function SessionEndCard({ session, theme, onOpenWord }: {
   const message = status === 'saving' ? t('session.savingImage') : status === 'saved' ? t('session.imageSaved')
     : status === 'shared' ? t('session.imageShared') : status === 'failed' ? t('session.imageFailed') : '';
 
-  return <section ref={card} className="session-end-card" aria-labelledby="session-end-title" data-theme-card={theme}>
+  return <section ref={card} className="session-end-card scroll-area" aria-labelledby="session-end-title" data-theme-card={theme}>
     {/* O7 · an occasion card framed like a bookplate, with a deckle bottom edge. */}
     {CORNERS.map((corner) => <Ornament key={corner} svg={bookplateCorner} name="corner-bookplate" className="bookplate-corner"
       data-c={corner} />)}

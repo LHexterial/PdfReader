@@ -1,14 +1,14 @@
 import { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import {
-  ArrowLeft, ArrowRight, Bookmark, BookImage, BookOpenText, Columns2, DatabaseBackup, Download, FolderOpen, House, Keyboard, Languages,
+  ArrowLeft, ArrowRight, Bookmark, BookImage, BookOpenText, Columns2, Compass, DatabaseBackup, Download, FolderOpen, House, Keyboard, Languages,
   Moon, MoveHorizontal, PanelLeft, PanelRight, RotateCw, Rows2, Scan, Search, Settings, Sun, BookOpen, Command, X,
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
 import { effectiveLampMode, useAmbienceRuntime } from '../../store/ambienceRuntime';
-import { resolveAmbience } from '../../store/readerState';
+import { resolveAmbience, resolveBufferBarMode, shouldShowBufferBar } from '../../store/readerState';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
 import { useBookmarkActions, useBookmarkStore } from '../../store/useBookmarkStore';
 import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
@@ -21,6 +21,7 @@ import { toggleAutoScroll, useAutoScrollActive } from '../viewer/autoScrollState
 import { requestFitColumn } from '../viewer/columnView';
 import { AutoScroll, FitColumn, FocusMode, InlineGloss, ReadingLamp, ReadingRuler, TrimMargins } from '../icons';
 import { Buffers, ToolbarCustomize } from '../icons/phase17';
+import { replayFirstSteps } from './firstSteps';
 
 export type SettingsCategory = 'general' | 'reading' | 'ambience' | 'papers' | 'translation' | 'backup' | 'shortcuts';
 export const settingsCategories = [
@@ -37,6 +38,7 @@ export interface ShellCommands {
   openToolbarEditor: () => void;
   toggleDesk?: () => void;
   switchDeskTab?: (tabId: string, documentId: string) => void;
+  focused: boolean;
   toggleFocusMode: () => void;
   toggleLamp: () => void;
   toggleRuler: () => void;
@@ -97,6 +99,7 @@ export function useShellActions(forToolbar = false): ShellAction[] {
   const state = useReaderSelector(({ state, canGoBack, canGoForward }) => {
     const { preferences, opened, deskOpen } = state;
     const ambience = resolveAmbience(preferences);
+    const windowCount = countLeaves(state.windowTree);
     return {
       opened: deskOpen ? null : opened, hasDocument: Boolean(opened), deskOpen, canGoBack, canGoForward,
       fitMode: preferences.fitMode, viewMode: preferences.viewMode, coverPage: Boolean(preferences.doublePageCover),
@@ -104,7 +107,8 @@ export function useShellActions(forToolbar = false): ShellAction[] {
       pageBookmarked: !deskOpen && documentBookmarks.some(({ pageNumber }) => pageNumber === state.currentPage),
       leftSidebarOpen: preferences.leftSidebarOpen, rightInspectorOpen: preferences.rightInspectorOpen,
       lampMode: ambience.lamp.mode, ruler: ambience.ruler.enabled,
-      splitDisabled: countLeaves(state.windowTree) >= MAX_WINDOWS,
+      splitDisabled: windowCount >= MAX_WINDOWS,
+      otherWindowCount: Math.max(0, windowCount - 1), bufferBarMode: resolveBufferBarMode(preferences),
       tabCount: state.tabs.length,
     };
   }, shallowEqual);
@@ -113,6 +117,10 @@ export function useShellActions(forToolbar = false): ShellAction[] {
   return useMemo(() => {
     const { opened } = state;
     const docOnly = !opened;
+    const tabsVisible = shouldShowBufferBar({
+      tabCount: state.tabCount, deskOpen: state.deskOpen, focusMode: Boolean(commands?.focused),
+      otherWindowCount: state.otherWindowCount, compactTouchUi, mode: state.bufferBarMode,
+    });
     const list: ShellAction[] = [];
     const add = (action: ShellAction) => list.push(action);
     const settings = (category: Parameters<ShellCommands['openSettings']>[0]) => () => commands?.openSettings(category);
@@ -124,17 +132,18 @@ export function useShellActions(forToolbar = false): ShellAction[] {
     add({ id: 'palette', group: 'file', label: t('topbar.commandPalette'), Icon: Command, shortcut: 'Ctrl / ⌘ + K',
       keys: 'Control+K Meta+K', dialog: true, run: () => commands?.openCommandPalette() });
     add({ id: 'buffers', group: 'file', label: t('buffers.switchAction'), Icon: Buffers, dialog: true,
-      disabled: state.tabCount === 0, badge: state.tabCount, run: (anchor) => commands?.openBufferList(anchor) });
+      disabled: state.tabCount === 0, badge: tabsVisible ? undefined : state.tabCount,
+      run: (anchor) => commands?.openBufferList(anchor) });
 
     add({ id: 'history-back', group: 'history', label: t('topbar.historyBack'), Icon: ArrowLeft, shortcut: 'Alt + ←',
       needsDocument: true, disabled: docOnly || !state.canGoBack, run: () => reader.goBack() });
     add({ id: 'history-forward', group: 'history', label: t('topbar.historyForward'), Icon: ArrowRight, shortcut: 'Alt + →',
       needsDocument: true, disabled: docOnly || !state.canGoForward, run: () => reader.goForward() });
 
-    add({ id: 'sidebar', group: 'view', label: t(state.leftSidebarOpen ? 'topbar.hideNav' : 'topbar.showNav'), Icon: PanelLeft,
+    add({ id: 'sidebar', group: 'view', label: t('shell.navPanel'), Icon: PanelLeft,
       shortcut: 'Ctrl / ⌘ + \\', needsDocument: true, disabled: docOnly, stateKind: 'toggle', pressed: state.leftSidebarOpen,
       run: () => reader.setPreferences({ leftSidebarOpen: !state.leftSidebarOpen }) });
-    add({ id: 'inspector', group: 'view', label: t(state.rightInspectorOpen ? 'topbar.hideInspector' : 'topbar.showInspector'),
+    add({ id: 'inspector', group: 'view', label: t('shell.inspectorPanel'),
       Icon: PanelRight, shortcut: 'Ctrl / ⌘ + Shift + \\', needsDocument: true, disabled: docOnly, stateKind: 'toggle', pressed: state.rightInspectorOpen,
       run: () => reader.setPreferences({ rightInspectorOpen: !state.rightInspectorOpen }) });
     add({ id: 'fit-width', group: 'view', label: t('topbar.fitWidth'), Icon: MoveHorizontal, shortcut: 'W', keys: 'W',
@@ -166,9 +175,10 @@ export function useShellActions(forToolbar = false): ShellAction[] {
       keys: 'Shift+A', needsDocument: true, disabled: docOnly, stateKind: 'toggle', pressed: autoScrollActive, run: () => toggleAutoScroll() });
     add({ id: 'gloss', group: 'reading', label: t('annot.inlineGloss'), Icon: InlineGloss, shortcut: 'G', keys: 'G',
       stateKind: 'toggle', pressed: showInlineGloss, run: () => vocab.setInlineGloss(!showInlineGloss) });
-    add({ id: 'focus', group: 'reading', label: t('topbar.focusMode'), Icon: FocusMode, shortcut: 'Shift + F', keys: 'Shift+F',
-      needsDocument: true, disabled: docOnly, run: () => commands?.toggleFocusMode() });
-    add({ id: 'bookmark', group: 'reading', label: t(state.pageBookmarked ? 'topbar.removeBookmark' : 'topbar.bookmarkPage'),
+    add({ id: 'focus', group: 'reading', label: t('shell.focusMode'), Icon: FocusMode, shortcut: 'Shift + F', keys: 'Shift+F',
+      needsDocument: true, disabled: docOnly, stateKind: 'toggle', pressed: Boolean(commands?.focused),
+      run: () => commands?.toggleFocusMode() });
+    add({ id: 'bookmark', group: 'reading', label: t('shell.pageBookmark'),
       Icon: Bookmark, shortcut: 'B', keys: 'B', needsDocument: true, disabled: docOnly, stateKind: 'toggle', pressed: state.pageBookmarked,
       run: () => {
         const { opened, deskOpen, currentPage } = reader.getReaderState();
@@ -197,6 +207,11 @@ export function useShellActions(forToolbar = false): ShellAction[] {
     add({ id: 'backup', group: 'app', label: t('topbar.backupRestore'), Icon: DatabaseBackup, dialog: true, run: settings('backup') });
     add({ id: 'shortcuts', group: 'app', label: t('topbar.shortcuts'), Icon: Keyboard, shortcut: '?', keys: '?', dialog: true,
       run: settings('shortcuts') });
+    add({ id: 'first-steps', group: 'app', label: t('onboarding.replay'), Icon: Compass,
+      run: () => {
+        replayFirstSteps();
+        if (state.hasDocument && !state.deskOpen) reader.openDesk();
+      } });
     if (state.hasDocument) add({ id: 'desk', group: 'app', label: t('tabs.home'), Icon: House, stateKind: 'toggle', pressed: state.deskOpen,
       run: commands?.toggleDesk ?? (state.deskOpen ? reader.closeDesk : reader.openDesk) });
     add({ id: 'close', group: 'app', label: t('topbar.closeDoc'), Icon: X, needsDocument: true, disabled: docOnly,

@@ -171,7 +171,7 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
         <Ornament svg={spotVocabulary} name="spot-vocabulary" />
         <p className="study-status">{t('vocab.emptyInitial')}</p>
       </div>)}
-    <ul className="study-cards">
+    {filtered.length > 0 && <ul className="study-cards">
       {filtered.map((entry) => <li key={entry.id} className="study-card vocab-card" data-focused={focusedEntryId === entry.id}
         ref={focusedEntryId === entry.id ? focusedCard : undefined}>
         <div className="study-card-head">
@@ -193,6 +193,6 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
         {entry.contextSentence && <blockquote className="study-quote">{entry.contextSentence}</blockquote>}
         {sourceBadge(entry)}
       </li>)}
-    </ul>
+    </ul>}
   </div>;
 }

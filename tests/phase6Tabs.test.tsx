@@ -10,7 +10,7 @@ import { getDatabase, readerStorage } from '../src/core/storage/db';
 import { initialState, readerReducer } from '../src/store/readerState';
 import type { OpenDocument } from '../src/store/readerState';
 import { useReaderStore } from '../src/store/useReaderStore';
-import { deskHeading, menuAction, queryMenuAction, runMenuAction } from './shellHelpers';
+import { deskHeading, findPaletteAction, menuAction, queryMenuAction, runMenuAction } from './shellHelpers';
 
 vi.mock('../src/core/pdf/loadPdf', () => ({
   loadPdf: () => ({
@@ -185,7 +185,7 @@ describe('Desk and focus reading', () => {
     expect(screen.getByRole('main', { name: 'PDF pages' })).toBe(reader);
     expect(screen.getByRole('textbox', { name: 'Page number' })).toHaveValue('4');
     expect(screen.getByRole('button', { name: 'Zoom menu' })).toHaveTextContent('102%');
-    expect(queryMenuAction('Enter focus mode')).not.toBeNull();
+    expect(queryMenuAction('Focus mode')).not.toBeNull();
 
     await openPdf('Beta.pdf', [2]);
     const home = screen.getByRole('button', { name: 'Reading desk' });
@@ -200,7 +200,7 @@ describe('Desk and focus reading', () => {
     fireEvent.click(home);
     fireEvent.click(screen.getByRole('tab', { name: 'Alpha.pdf' }));
     expect(screen.getByRole('textbox', { name: 'Page number' })).toHaveValue('4');
-    expect(queryMenuAction('Jump back')).toBeEnabled();
+    expect(await findPaletteAction('Jump back')).not.toHaveAttribute('aria-disabled');
   });
 
   it('keeps the buffer bar in focus mode and restores the prior panels without persisting focus layout', async () => {
@@ -226,7 +226,7 @@ describe('Desk and focus reading', () => {
       expect(screen.queryByRole('complementary', { name: 'Reader inspector' })).not.toBeInTheDocument();
     };
 
-    const enter = menuAction('Enter focus mode');
+    const enter = menuAction('Focus mode');
     expect(enter).toHaveAttribute('aria-keyshortcuts', 'Shift+F');
     fireEvent.click(enter);
     assertFocus();
@@ -375,7 +375,7 @@ describe('Phase 6 UI: smart document tabs, bookmarks shortcut, and history navig
   it('offers the cover toggle in both toolbar layouts only in two-page view', async () => {
     render(<App />);
     await openPdf('Alpha.pdf', [1]);
-    const label = 'Cover page in two-page view';
+    const label = 'Separate cover page';
     expect(queryMenuAction(label)).toBeNull();
     runMenuAction('Two-page view');
     expect(menuAction(label)).toHaveAttribute('aria-pressed', 'false');
@@ -404,7 +404,8 @@ describe('Phase 6 UI: smart document tabs, bookmarks shortcut, and history navig
 
     // Open Bookmarks tab in left sidebar and verify Page 4 bookmark is listed.
     fireEvent.click(screen.getByRole('tab', { name: 'Bookmarks' }));
-    expect(await screen.findByRole('button', { name: /Page 4/ })).toBeVisible();
+    expect(await within(screen.getByRole('tabpanel', { name: 'Bookmarks' }))
+      .findByRole('button', { name: /Page 4/ })).toBeVisible();
 
     // History back with Alt+ArrowLeft returns to Page 1.
     fireEvent.keyDown(document, { key: 'ArrowLeft', altKey: true });

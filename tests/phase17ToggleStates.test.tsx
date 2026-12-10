@@ -121,23 +121,19 @@ describe('Phase 17 physical toggle states', () => {
     expect(hoverRules).toEqual(['.popover-panel button:hover:not(:disabled), .popover-panel button:focus-visible']);
   });
 
-  it('renders More menu switches and places a check only on the selected fit choice', async () => {
+  it('renders More menu switches and presses only the selected fit choice', async () => {
     await openReader();
-    for (const label of ['Reading lamp', 'Reading ruler', 'Inline word gloss', 'Trim margins', 'Two-page view', 'Bookmark this page']) {
+    for (const label of ['Reading lamp', 'Reading ruler', 'Inline word gloss', 'Trim margins', 'Two-page view', 'Page bookmark']) {
       expectSwitch(menuAction(label), false);
     }
-    expect(menuAction('Fit width').querySelector('.menu-check')).toBeNull();
-    expect(menuAction('Fit page').querySelector('.menu-check')).toBeInTheDocument();
+    expect(menuAction('Fit width')).toHaveAttribute('aria-pressed', 'false');
+    expect(menuAction('Fit page')).toHaveAttribute('aria-pressed', 'true');
     runMenuAction('Fit width');
-    expect(menuAction('Fit width').querySelector('.menu-check')).toBeInTheDocument();
-    expect(menuAction('Fit page').querySelector('.menu-check')).toBeNull();
-    for (const [off, on] of [
-      ['Reading lamp', 'Reading lamp'], ['Reading ruler', 'Reading ruler'],
-      ['Inline word gloss', 'Inline word gloss'], ['Trim margins', 'Trim margins'],
-      ['Two-page view', 'Two-page view'], ['Bookmark this page', 'Remove page bookmark'],
-    ] as const) {
-      runMenuAction(off);
-      await waitFor(() => expectSwitch(menuAction(on), true));
+    expect(menuAction('Fit width')).toHaveAttribute('aria-pressed', 'true');
+    expect(menuAction('Fit page')).toHaveAttribute('aria-pressed', 'false');
+    for (const label of ['Reading lamp', 'Reading ruler', 'Inline word gloss', 'Trim margins', 'Two-page view', 'Page bookmark']) {
+      runMenuAction(label);
+      await waitFor(() => expectSwitch(menuAction(label), true));
     }
     const gloss = menuAction('Inline word gloss');
     fireEvent.keyDown(document, { key: 'g' });

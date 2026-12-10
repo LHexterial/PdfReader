@@ -1,0 +1,53 @@
+/* Phase 19 · W2 / S1 migration (old fine-pointer height → scale by control role)
+ * 20px → xs · window actions and page-note pins
+ * 22px → xs · clear buttons and return capsule
+ * 24px → xs · close buttons; sm · editable page number
+ * 25px → md · filter buttons
+ * 26px → sm · search actions; md · document tabs and bookmark fields; 26px · split-window bar
+ * 27px → md · export actions and text triggers
+ * 28px → xs · color dots and remove buttons; sm · compact icons and page field;
+ *        md · segmented options, preset rows and selector chips
+ * 29px → sm · panel and popover icons
+ * 30px → sm · compact icons; md · bookmark fields and secondary buttons;
+ *        lg · welcome chips
+ * 32px → md · top-bar controls, connected tabs, text fields and selects;
+ *        sm · popover icons
+ * 34px → md · search fields, outline links, Settings tabs and toolbar controls;
+ *        lg · primary actions; 36px · page pill (sm + one space step)
+ * 36px → sm · popover tools; md · bookmark ribbons, outline rows, palette options and backup tabs;
+ *        lg · welcome field and large mobile actions; 36px · document tab bar
+ * 39px → md · search toolbar; lg · primary buttons
+ * 42px → lg · multiline translation field
+ * 44px → coarse sm/md · touch controls; 44px · eye-rest countdown illustration
+ * The top bar keeps its 52px height. The tab strip gives coarse controls room to fit.
+ * Textareas use a scaled minimum and grow with their rows or user resizing.
+ */
+:root {
+  --control-xs: 24px;
+  --control-sm: 28px;
+  --control-md: 32px;
+  --control-lg: 40px;
+
+  --z-page-overlay: 10;
+  --z-desk-chrome: 20;
+  --z-panel: 30;
+  --z-float: 40;
+  --z-modal: 50;
+  --z-toast: 60;
+  --z-drag: 70;
+
+  /* PR C preview. */
+  --pill-reserve: 64px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --control-xs: 32px;
+    --control-sm: 44px;
+    --control-md: 44px;
+    --control-lg: 48px;
+  }
+}
+
+/* PR F preview. The inside page outline is 1px wide. */
+.app-shell[data-theme="dark"] { --page-rim: rgb(255 245 230 / .12); }

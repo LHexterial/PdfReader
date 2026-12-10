@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
-import { ArrowRight, BookOpen, Check, DatabaseBackup, FolderOpen, Search, X } from 'lucide-react';
+import { ArrowRight, Check, DatabaseBackup, FolderOpen, Search, X } from 'lucide-react';
 import { MAX_CACHED_PDF_SIZE } from '../../core/storage/db';
 import { isMobileViewport, subscribeRuntimeViewport } from '../../platform/runtime';
 import { translate, useI18n } from '../../i18n';
@@ -9,15 +9,20 @@ import type { MessageKey } from '../../i18n';
 import type { PdfDocumentMeta, ResolvedLocale } from '../../types';
 import { useReaderStore } from '../../store/useReaderStore';
 import { MiddleEllipsisText } from './MiddleEllipsisText';
-import { modifierLabel } from '../../utils/platformKeys';
+import { platformShortcut } from '../../utils/platformKeys';
 import { IconButton } from './controls';
+import { useShellCommands } from './shellActions';
+import { getFirstSteps, subscribeFirstSteps } from './firstSteps';
 
 /* Phase 18 ornaments load with their own chunk and motif tiles; the wrappers below reserve their space. */
 const welcomeOrnaments = () => import('../ornaments/WelcomeOrnaments');
 const WelcomeEndpaper = lazy(() => welcomeOrnaments().then(({ WelcomeEndpaper }) => ({ default: WelcomeEndpaper })));
+const WelcomePageMark = lazy(() => welcomeOrnaments().then(({ WelcomePageMark }) => ({ default: WelcomePageMark })));
 const WelcomeRule = lazy(() => welcomeOrnaments().then(({ WelcomeRule }) => ({ default: WelcomeRule })));
 const WelcomeFirstSheet = lazy(() => welcomeOrnaments().then(({ WelcomeFirstSheet }) => ({ default: WelcomeFirstSheet })));
 export const DropZoneArt = lazy(() => import('../ornaments/DropZoneArt'));
+/* First steps load only for readers who haven't finished them; the wrapper reserves their height. */
+const FirstSteps = lazy(() => import('./FirstSteps'));
 
 /** Hours [from, to) for each greeting (§2.5.1); night wraps past midnight. */
 export function greetingKey(hour: number): MessageKey {
@@ -74,8 +79,9 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
   onOpenRecent?: (meta: PdfDocumentMeta) => void;
   onResume?: () => void;
 }) {
-  const { state, recents, openRecent, openSample, removeRecent, closeDesk } = useReaderStore();
+  const { state, recents, openRecent, removeRecent, closeDesk } = useReaderStore();
   const { locale, t } = useI18n();
+  const commands = useShellCommands();
   const [query, setQuery] = useState('');
   const [originalFileId, setOriginalFileId] = useState<string>();
   const [hovering, setHovering] = useState(false);
@@ -88,6 +94,9 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
   const greeting = t(greetingKey(new Date().getHours()));
   // Phones have no Ctrl + O and too little room for the long hint.
   const phone = useSyncExternalStore(subscribeRuntimeViewport, isMobileViewport);
+  // New readers get the first steps in place of an empty list; anyone can bring them back from the palette.
+  const firstSteps = useSyncExternalStore(subscribeFirstSteps, getFirstSteps, () => 'done' as const);
+  const showFirstSteps = firstSteps === 'replay' || (firstSteps === 'auto' && recents.length === 0);
   const pickLocalFile = () => {
     setOriginalFileId(undefined);
     openPicker();
@@ -106,11 +115,11 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
   const stagger = (index: number) => ({ '--enter-index': index } as CSSProperties);
 
   return (
-    <main className="welcome-scroll" data-entrance={entrance || undefined}>
+    <main className="welcome-scroll scroll-area" data-entrance={entrance || undefined}>
       <Suspense fallback={null}><WelcomeEndpaper /></Suspense>
       <div className="welcome-shell">
         <h1 className="welcome-greeting" lang={locale} style={stagger(0)}>
-          <span className="welcome-mark" aria-hidden="true" />{greeting}
+          <span className="welcome-mark" aria-hidden="true"><Suspense fallback={null}><WelcomePageMark /></Suspense></span>{greeting}
         </h1>
 
         <form role="search" className="welcome-composer" data-dragging={dragging || undefined} style={stagger(1)}
@@ -123,7 +132,7 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
             <Search aria-hidden="true" />
             <input type="search" ref={recentSearch} aria-label={t('welcome.searchRecents')} autoComplete="off"
               placeholder={dragging ? t('welcome.input.drop') : phone ? t('welcome.searchRecents')
-                : t('welcome.input.placeholder', { shortcut: `${modifierLabel()} + O` })}
+                : t('welcome.input.placeholder', { shortcut: platformShortcut('Ctrl / ⌘ + O') })}
               value={query} onChange={(event) => setQuery(event.target.value)} />
             {query && <IconButton label={t('nav.clearSearch')} onClick={() => {
               setQuery('');
@@ -137,13 +146,13 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
             <button type="button" className="chip-button" aria-label={t('welcome.openLocal')} onClick={pickLocalFile}>
               <FolderOpen /> {t('welcome.openPdf')}
             </button>
-            <button type="button" className="chip-button" aria-label={t('welcome.openSample')} onClick={() => void openSample()}>
-              <BookOpen /> {t('welcome.sampleChip')}
-            </button>
             {openBackup && <button type="button" className="chip-button" aria-haspopup="dialog" onClick={openBackup}>
               <DatabaseBackup /> {t('prefs.category.backup')}
             </button>}
-            <kbd className="welcome-kbd" aria-hidden="true">{modifierLabel()} K</kbd>
+            {commands && !phone && <button type="button" className="chip-button welcome-palette" aria-haspopup="dialog"
+              aria-keyshortcuts="Control+K Meta+K" onClick={commands.openCommandPalette}>
+              {t('topbar.commandPalette')} <kbd className="welcome-kbd" aria-hidden="true">{platformShortcut('Ctrl / ⌘ + K')}</kbd>
+            </button>}
           </div>
           {dragging && <div className="welcome-drop" aria-hidden="true">
             <Suspense fallback={null}><DropZoneArt /></Suspense>{t('welcome.input.drop')}
@@ -154,27 +163,22 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
           <Suspense fallback={null}><WelcomeRule play={entrance} /></Suspense>
         </div>
 
-        <section className="recents" aria-labelledby="recents-title" style={stagger(3)}
+        {showFirstSteps && <div className="welcome-first-steps" style={stagger(3)}>
+          <Suspense fallback={null}><FirstSteps openPicker={pickLocalFile} play={entrance} /></Suspense>
+        </div>}
+
+        {(!showFirstSteps || recents.length > 0) && <section className="recents" aria-labelledby="recents-title" style={stagger(3)}
           onPointerEnter={() => setHovering(true)} onPointerLeave={() => setHovering(false)}>
           <div className="section-heading">
-            <h2 id="recents-title">{recents.length ? t('welcome.recentHeading') : t('welcome.startHere')}</h2>
+            <h2 id="recents-title">{t('welcome.recentHeading')}</h2>
             {recents.length > 0 && <span className="recent-count">{t('welcome.allRecents', { count: recents.length })}</span>}
           </div>
-          {recents.length === 0 && <div className="welcome-first-sheet" aria-hidden="true">
-            <Suspense fallback={null}><WelcomeFirstSheet play={entrance} /></Suspense>
-          </div>}
-          {recents.length === 0 ? <ul className="recent-list">
-            <li className="recent-row sample-row">
-              <button type="button" className="recent-open" onClick={() => void openSample()}>
-                <RecentThumb sheets={2} />
-                <span className="recent-text">
-                  <strong>{t('welcome.sampleRow')}</strong>
-                  <small>{t('welcome.sampleMeta')}</small>
-                </span>
-                <span className="recent-when"><ArrowRight aria-hidden="true" /></span>
-              </button>
-            </li>
-          </ul> : matchingRecents.length === 0 ? <p className="recent-empty recent-search-empty" role="status">
+          {recents.length === 0 ? <div className="welcome-empty">
+            <div className="welcome-first-sheet" aria-hidden="true">
+              <Suspense fallback={null}><WelcomeFirstSheet play={entrance} /></Suspense>
+            </div>
+            <p className="recent-empty">{t('welcome.recentsEmpty')}</p>
+          </div> : matchingRecents.length === 0 ? <p className="recent-empty recent-search-empty" role="status">
             {t('welcome.noMatchingRecents')}
           </p> : <ul className="recent-list">
             {matchingRecents.map((meta) => {
@@ -207,7 +211,7 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
             })}
           </ul>}
           <p className="welcome-local">{t('welcome.localOnly')}</p>
-        </section>
+        </section>}
       </div>
     </main>
   );

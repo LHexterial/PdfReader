@@ -65,22 +65,20 @@ describe('Phase 16 shell', () => {
     expect(screen.queryByRole('navigation', { name: 'Navigation rail' })).toBeNull();
   });
 
-  it('keeps every former top bar action reachable from the More menu with its shortcut', async () => {
+  it('keeps reader controls reachable from the More menu with their shortcuts', async () => {
     await openReader();
     const expected: Array<[string, string?]> = [
       ['Open local PDF', 'Control+O Meta+O'], ['Find in document'], ['Command palette'],
-      ['Jump back'], ['Jump forward'], ['Show navigation'], ['Show inspector'],
+      ['Navigation panel'], ['Inspector'],
       ['Fit width', 'W'], ['Fit page', 'F'], ['Fit column', 'Shift+W'], ['Trim margins'], ['Two-page view'], ['Rotate clockwise', 'R'],
-      ['Reading lamp', 'L'], ['Reading ruler', 'Shift+L'], ['Enter focus mode', 'Shift+F'], ['Bookmark this page', 'B'],
+      ['Reading lamp', 'L'], ['Reading ruler', 'Shift+L'], ['Focus mode', 'Shift+F'], ['Page bookmark', 'B'],
       ['Split vertically'], ['Split horizontally'], ['Export annotated PDF'],
-      ['Settings'], ['Translation settings'], ['Backup & sync'], ['Keyboard shortcuts', '?'],
-      ['Reading desk'], ['Close document'],
+      ['Settings'],
     ];
     for (const [label, keys] of expected) {
       const action = menuAction(label);
       if (keys) expect(action).toHaveAttribute('aria-keyshortcuts', expect.stringContaining(keys.split(' ')[0]));
     }
-    expect(menuAction('Keyboard shortcuts')).toHaveAttribute('aria-haspopup', 'dialog');
     const top = screen.getByRole('banner');
     for (const gone of ['Find in document', 'Close document', 'Split vertically']) {
       expect(top.querySelector(`[aria-label="${gone}"]:not(.more-menu-panel *)`)).toBeNull();
@@ -94,21 +92,21 @@ describe('Phase 16 shell', () => {
     expect(menuAction('Trim margins')).toHaveAttribute('aria-pressed', 'false');
     runMenuAction('Trim margins');
     expect(menuAction('Trim margins')).toHaveAttribute('aria-pressed', 'true');
-    runMenuAction('Bookmark this page');
+    runMenuAction('Page bookmark');
     expect(await within(pagePill).findByRole('button', { name: 'Remove page bookmark' })).toHaveAttribute('aria-pressed', 'true');
 
     const runPalette = async (name: string) => {
       fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
       const palette = await screen.findByRole('dialog', { name: 'Command palette' });
       fireEvent.change(within(palette).getByRole('combobox'), { target: { value: name } });
-      const option = within(palette).getByRole('option', { name: new RegExp(name, 'i') });
+      const option = within(palette).getByRole('option', { name: new RegExp(`^${name}`, 'i') });
       expect(option).not.toHaveAttribute('aria-disabled');
       fireEvent.click(option);
       await waitFor(() => expect(palette).not.toBeInTheDocument());
     };
     await runPalette('Trim margins');
     await waitFor(async () => expect((await readerStorage.readPreferences())?.trimMargins).toBe(false));
-    await runPalette('Remove page bookmark');
+    await runPalette('Page bookmark');
     expect(await within(pagePill).findByRole('button', { name: 'Bookmark this page' })).toHaveAttribute('aria-pressed', 'false');
   });
 
@@ -131,7 +129,7 @@ describe('Phase 16 shell', () => {
     const placementTools = ['Draw area annotation', 'Area AI', 'Place sticky note'];
     const wide = within(pill.querySelector<HTMLElement>('.wide-annotation-tools')!);
     await waitFor(() => expect(wide.getByRole('button', { name: placementTools[0] })).toBeEnabled());
-    runMenuAction('Enter focus mode');
+    runMenuAction('Focus mode');
     expect(pill).toHaveAttribute('data-quiet', 'true');
     const css = readFileSync('src/styles/app.css', 'utf8');
     const hiddenSelector = css.match(/(\.annotation-pill\[data-quiet\][^{]*)\{\s*opacity:\s*0\b/)?.[1].trim();

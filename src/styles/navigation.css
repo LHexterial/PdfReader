@@ -5,8 +5,10 @@
   position: sticky;
   top: 0;
   left: 0;
-  z-index: 7;
+  z-index: calc(var(--z-page-overlay) + 4);
   height: 0;
+  /* The marks' hit areas reach past the rail; clip sideways so the desk never gains a horizontal scrollbar (V1). */
+  overflow-x: clip;
   pointer-events: none;
 }
 
@@ -36,33 +38,33 @@
   left: 50%;
   width: 6px;
   height: 6px;
-  margin: -3px 0 0 -3px;
+  margin: -3px 0 0 -3px; /* optical */
   border-radius: var(--radius-full);
   background: var(--quiet);
   cursor: pointer;
   pointer-events: auto;
 }
-.margin-mark::after { content: ""; position: absolute; inset: -3px -4px; }
+.margin-mark::after { content: ""; position: absolute; inset: -3px calc(-1 * var(--space-1)); /* optical */ }
 .margin-mark:hover { scale: 1.6; }
 .margin-mark[data-kind="annotation"] {
   width: 4px;
   height: 4px;
-  margin: -2px 0 0 -2px;
+  margin: -2px 0 0 -2px; /* optical */
   background: rgb(var(--annotation-rgb, 240 184 71));
   box-shadow: var(--margin-mark-shadow);
 }
-.margin-mark[data-kind="annotation"][data-count] { width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; }
+.margin-mark[data-kind="annotation"][data-count] { width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; /* optical */ }
 .margin-mark[data-kind="bookmark"] {
   width: 8px;
   height: 2px;
-  margin: -1px 0 0 -4px;
+  margin: -1px 0 0 calc(-1 * var(--space-1)); /* optical */
   border-radius: var(--radius-xs);
   background: var(--ribbon-fill, var(--accent));
 }
 .margin-mark[data-kind="search"] {
   width: 8px;
   height: 1.5px;
-  margin: -.75px 0 0 -4px;
+  margin: -.75px 0 0 calc(-1 * var(--space-1)); /* optical */
   border-radius: 0;
   background: var(--search-mark);
 }
@@ -88,7 +90,7 @@
 }
 .journey-trail, .journey-origin, .journey-dot { position: absolute; top: 0; left: 0; }
 .journey-trail { width: 3px; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--accent) 35%, transparent); }
-.journey-origin, .journey-dot { left: -2.5px; width: 8px; height: 8px; margin-top: -4px; border-radius: var(--radius-full); }
+.journey-origin, .journey-dot { left: -2.5px; width: 8px; height: 8px; margin-top: calc(-1 * var(--space-1)); border-radius: var(--radius-full); }
 .journey-origin { background: var(--raised); box-shadow: var(--journey-origin-shadow); }
 .journey-dot { background: var(--accent); box-shadow: var(--journey-dot-shadow); }
 @keyframes journey-fade { to { opacity: 0; } }
@@ -97,12 +99,12 @@
 .jump-origin-marker {
   position: absolute;
   left: 12px;
-  z-index: 3;
+  z-index: var(--z-page-overlay);
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 22px;
-  padding: 0 9px 0 7px;
+  gap: var(--space-1);
+  height: var(--control-xs);
+  padding: 0 var(--space-2) 0 var(--space-2);
   border-radius: var(--radius-md);
   color: var(--page-mark-accent);
   font: 500 var(--text-xs)/1 var(--sans, inherit);

@@ -11,7 +11,7 @@ import type { SettingsCategory, ShellCommands } from './components/layout/shellA
 import { SidebarRail } from './components/layout/SidebarRail';
 import { SidebarResizeHandle } from './components/layout/SidebarResizeHandle';
 import { WhatsNewCard } from './components/layout/WhatsNewCard';
-import { ToastHost } from './components/layout/ToastHost';
+import { ToastHost, ToastPortal } from './components/layout/ToastHost';
 import { TopBar } from './components/layout/TopBar';
 import { DropZoneArt, WelcomeScreen } from './components/layout/WelcomeScreen';
 import { dismissPopovers, IconButton } from './components/layout/controls';
@@ -182,6 +182,7 @@ function Workspace() {
   const [focusMode, setFocusMode] = useState(false);
   const preFocusPanels = useRef<Pick<typeof preferences, 'leftSidebarOpen' | 'rightInspectorOpen'> | null>(null);
   const focused = readerOpen && focusMode;
+  const pillShown = readerOpen && Boolean(opened) && !compactTouchUi && !focused;
   const [toolbarEditorDocument, setToolbarEditorDocument] = useState<number>();
   const toolbarEditing = readerOpen && !!opened && toolbarEditorDocument === opened.instance;
   const toolbarItems = useMemo(() => resolveToolbarItems(preferences.toolbar), [preferences.toolbar]);
@@ -202,11 +203,20 @@ function Workspace() {
     onResize={(rightInspectorWidth) => setPreferences({ rightInspectorWidth })} />, [resizable, rightWidth, setPreferences]);
   // The collapsed sidebar becomes a 52px icon rail on wide screens (§2.5.2).
   const showRail = readerOpen && !focused && !narrow && !compactTouchUi && !panels.leftSidebarOpen && Boolean(opened);
-  const workspaceStyle = {
+  // The docked inspector's margins are inside its grid track.
+  const dockedInspector = resizable && panels.rightInspectorOpen && !inspectorOverlay;
+  const shellLayout = {
     ...(resizable && panels.leftSidebarOpen ? { '--left-width': `${leftWidth}px` } : {}),
     ...(showRail ? { '--left-width': 'var(--rail-width)' } : {}),
     ...(resizable && panels.rightInspectorOpen ? { '--right-width': `${rightWidth}px` } : {}),
-  } as CSSProperties;
+    '--desk-margin-left': panels.leftSidebarOpen || showRail ? '0px' : 'var(--space-2)',
+    '--desk-margin-right': dockedInspector ? '0px' : 'var(--space-2)',
+    ...(inspectorOverlay ? { '--right-track': '0px' } : {}),
+    ...(resizable ? {
+      '--desk-left': 'calc(var(--left-track) + var(--desk-margin-left))',
+      '--desk-right': 'calc(var(--right-track) + var(--desk-margin-right))',
+    } : {}),
+  };
   const showTabs = shouldShowBufferBar({
     tabCount: tabs.length, deskOpen, focusMode: focused, otherWindowCount: Math.max(0, windowCount - 1),
     compactTouchUi, mode: resolveBufferBarMode(preferences),
@@ -587,9 +597,9 @@ function Workspace() {
   }, [ambience, setPreferences]);
   const shellCommands = useMemo<ShellCommands>(() => ({
     openPicker, openSearch, openSettings, openCommandPalette, openBufferList, openToolbarEditor,
-    toggleFocusMode, toggleLamp, toggleRuler, setTheme, toggleDesk, switchDeskTab,
+    focused, toggleFocusMode, toggleLamp, toggleRuler, setTheme, toggleDesk, switchDeskTab,
   }), [openPicker, openSearch, openSettings, openCommandPalette, openBufferList, openToolbarEditor,
-    toggleFocusMode, toggleLamp, toggleRuler, setTheme, toggleDesk, switchDeskTab]);
+    focused, toggleFocusMode, toggleLamp, toggleRuler, setTheme, toggleDesk, switchDeskTab]);
 
   useEffect(() => registerServiceWorker((handle) => setPwaUpdate(handle)), []);
   useEffect(() => {
@@ -667,6 +677,7 @@ function Workspace() {
 
   return (<ShellCommandsProvider value={shellCommands}>
     <div className="app-shell" ref={shell} style={{
+      ...shellLayout,
       '--lamp-pane-dim': lamp.dim * INACTIVE_PANE_DIM_FACTOR, '--tabs-desk-offset': tabsDeskOffset,
     } as CSSProperties} data-theme={preferences.theme} data-tabs={showTabs}
       data-focus-mode={focused || undefined}
@@ -705,13 +716,13 @@ function Workspace() {
       <div className="reader-chrome" inert={immersive}>
         <Presence show={!focused}><TopBar syncing={syncCount > 0} /></Presence>
         <DocumentTabs openPicker={openPicker} focusMode={focused} onExitFocusMode={exitFocusMode} onOpenBuffers={openBufferList} />
-        {readerOpen && opened && <ChromeProgressBar />}
+        {readerOpen && opened && (!showTabs || focused) && <ChromeProgressBar />}
       </div>
-      {hasWorkspace && <div className="workspace" hidden={deskOpen} style={workspaceStyle}
+      {hasWorkspace && <div className="workspace" hidden={deskOpen}
         data-left={!focused && panels.leftSidebarOpen} data-right={!focused && panels.rightInspectorOpen}
         data-inspector-overlay={inspectorOverlay || undefined} data-rail={showRail || undefined}>
         {showRail && <SidebarRail openPicker={openPicker} openSearch={openSearch}
-          tabCount={tabs.length} buffersOpen={Boolean(bufferList)} onOpenBuffers={openBufferList} />}
+          tabCount={tabs.length} tabsVisible={showTabs} buffersOpen={Boolean(bufferList)} onOpenBuffers={openBufferList} />}
         {focusSearchOpen && <Suspense fallback={null}>
           <FocusSearchBar onClose={closeFocusSearch} />
           <FocusPanelInput request={focusSearch} />
@@ -732,7 +743,8 @@ function Workspace() {
           {readerOpen && !focused && panelFocus?.id === 'reader-search-query' && panelFocus.instance === opened.instance
             && <FocusPanelInput request={panelFocus} onHandled={clearPanelFocus} />}
         </Suspense>}
-        <SplitWorkspace immersive={immersive} onImmersiveTap={mobileReader && !focused ? toggleImmersive : undefined} />
+        <SplitWorkspace pillShown={pillShown} immersive={immersive}
+          onImmersiveTap={mobileReader && !focused ? toggleImmersive : undefined} />
         {readerOpen && opened && (toolbarEditing
           ? <Suspense fallback={<AnnotationPill opened={opened} focused={focused} items={toolbarItems} quiet={false} editing />}>
             <ToolbarCustomizeTray opened={opened} focused={focused} items={toolbarItems} onDone={closeToolbarEditor} />
@@ -811,12 +823,12 @@ function Workspace() {
         <span>{error ? formatLocalizedMessage(t, error) : t('app.storageUnavailable')}</span>
         <IconButton label={t('app.dismissMessage')} onClick={error ? dismissError : () => setDismissedStorage(true)}><X /></IconButton>
       </div>}
-      <Presence show={Boolean(pwaUpdate)}>{pwaUpdate && <div className="pwa-update-toast float-rise" role="status">
+      <ToastPortal><Presence show={Boolean(pwaUpdate)}>{pwaUpdate && <div className="pwa-update-toast float-rise" role="status">
         <RefreshCw aria-hidden="true" />
         <span>{t('pwa.updateReady')}</span>
         <button type="button" className="button primary" onClick={() => pwaUpdate.applyUpdate()}>{t('pwa.reload')}</button>
         <IconButton label={t('app.dismissMessage')} onClick={() => setPwaUpdate(null)}><X /></IconButton>
-      </div>}</Presence>
+      </div>}</Presence></ToastPortal>
       {loading && !passwordPrompt && <div className="loading-status" role="status">
         <LoaderCircle className="spinner" />
         <div><strong>{t('app.openingPdf')}</strong><span>{loading}</span></div>
@@ -863,7 +875,7 @@ function PasswordDialog({ name, incorrect, submit, cancel }: {
     event.preventDefault();
     submit(value);
   }
-  return <dialog ref={dialog} className="password-dialog" aria-labelledby="password-heading" onCancel={cancel}>
+  return <dialog ref={dialog} className="password-dialog scroll-area" aria-labelledby="password-heading" onCancel={cancel}>
     <form onSubmit={onSubmit}>
       <span className="panel-icon"><FileText /></span>
       <h2 id="password-heading">{t('password.title')}</h2>

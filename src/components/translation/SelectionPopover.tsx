@@ -242,7 +242,7 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
   return <Presence show={visible}>{visible && activeSelection && <section className={compactTouchUi ? "selection-popover" : "selection-popover float-rise"} ref={root} data-sheet={compactTouchUi || undefined}
     aria-label={t(compactTouchUi ? 'mobile.selectionAria' : 'translate.selectedAria')}>
     {!compactTouchUi && <span className="popover-tail" aria-hidden="true" />}
-    <div className="float-scroll">
+    <div className="float-scroll scroll-area">
       <TranslationActions key={query} query={query} result={result} pending={pending}
         close={() => closeSelection.current()} closeLabel={compactTouchUi ? t('mobile.closeSelection') : undefined}
         pin={onPin && (() => { closeSelection.current(); onPin(); })}

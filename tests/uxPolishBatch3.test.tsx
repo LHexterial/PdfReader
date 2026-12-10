@@ -162,6 +162,9 @@ describe('Batch 3 dark paper appearance', () => {
 
 describe('Batch 3 reading progress line', () => {
   it('tracks page changes in regular and Focus mode and leaves the reading desk clear', async () => {
+    await readerStorage.writePreferences({
+      ...DEFAULT_PREFERENCES, locale: 'en', leftSidebarOpen: false, rightInspectorOpen: false, bufferBar: 'never',
+    });
     const { container } = render(<App />);
     const progress = () => container.querySelector('.reader-chrome > .chrome-progress');
     expect(screen.getByRole('heading', { name: deskHeading })).toBeVisible();

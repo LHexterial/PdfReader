@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
 import { getReaderShortcut } from '../src/utils/shortcuts';
-import { menuAction } from './shellHelpers';
+import { runPaletteAction } from './shellHelpers';
 
 function key(key: string, modifiers: KeyboardEventInit = {}, target: EventTarget = document, windowPrefix = false) {
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers });
@@ -211,11 +211,9 @@ describe('Alt+W window chords', () => {
 });
 
 describe('Keyboard shortcuts dialog', () => {
-  it('opens from the top bar, lists the shortcuts and colors, and closes via button, question mark, or native cancel', async () => {
+  it('opens from the palette, lists the shortcuts and colors, and closes via button, question mark, or native cancel', async () => {
     render(<App />);
-    const trigger = menuAction('Keyboard shortcuts');
-    expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
-    fireEvent.click(trigger);
+    await runPaletteAction('Keyboard shortcuts');
     const findModal = () => screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
     const modal = await findModal();
     let dialog = within(modal);

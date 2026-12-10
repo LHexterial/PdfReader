@@ -5,12 +5,12 @@ import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { readPageGeometry } from '../src/core/pdf/document';
 import { readOutline } from '../src/core/pdf/outline';
-import { createSamplePdf, SAMPLE_OUTLINE, SAMPLE_TITLE } from '../src/core/pdf/samplePdf';
+import { createSamplePdf, SAMPLE_OUTLINE, SAMPLE_TITLE } from './fixtures/samplePdf';
 import { searchDocument } from '../src/core/pdf/search';
 
 const packageDirectory = dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'));
 
-describe('the built-in reader edition', () => {
+describe('the reader-edition test fixture', () => {
   it('generates a stable four-page document with its own metadata and embedded outline', async () => {
     const bytes = await createSamplePdf();
     expect(new TextDecoder().decode(bytes.subarray(0, 5))).toBe('%PDF-');

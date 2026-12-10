@@ -1,6 +1,6 @@
 # LexiPDF UI style guide and visual design specification
 
-**Version:** 1.2 · 2026-12-09 · matches app v0.9 (Phase 18 "ornament, drawn motion and hit targets")
+**Version** 1.3 · 2026-12-09 · matches app v0.10 (Phase 19 "coherence and craft — one desk, one grammar")
 **For:** designers, illustrators, front-end contributors and AI agents creating LexiPDF interfaces or visual assets.
 **Language:** English. All interface copy is bilingual (English and Simplified Chinese); §13 has the rules.
 **Shareable copy:** the "LexiPDF Design System" artifact (https://claude.ai/artifact/FPHvZCQMjBct8WLXHXb52T) holds this guide plus the tokens, fonts, logo, icons and illustrations in browsable form. It is private until you share it; keep it in step when this file changes.
@@ -239,19 +239,21 @@ Both are OFL fonts bundled locally (`@fontsource-variable`), so there are no web
 
 `--space-1` 4 · `--space-2` 8 · `--space-3` 12 · `--space-4` 16 · `--space-5` 20 · `--space-6` 24 · `--space-7` 32 · `--space-8` 40 · `--space-9` 48 · `--space-10` 64
 
-Rules: padding inside controls is 4–12; between related items 4–8; between groups 12–16; between sections 24–32; page-level margins 32–64.
+Use 4–12px inside controls, 4–8px between related items, 12–16px between groups, 24–32px between sections and 32–64px for page-level margins.
 
-### 4.2 Shell anatomy (desktop, v0.7)
+The spacing ratchet allows **at most 40** off-grid pixel values in padding, margin, gap and inset across app styles. Add `/* optical */` beside each off-grid declaration and use a `--space-*` step everywhere else. Run `node design/phase19/tools/spacing-audit.mjs` to locate the exceptions. Use the stacking bands in §6.3 for layers that cross component boundaries.
+
+### 4.2 Shell anatomy (desktop)
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ Top bar 52px:  [sidebar toggle] Document title (serif)   [‹ 3 / 12 ⌑ · 110% ›]   [theme][inspector][⋯] │
 ├──────────────────────────────────────────────────────────────────────────────┤
-│ Buffer tabs 32px (when 2+ documents are open)                                  │
+│ Buffer tabs 36px (when visible)                                  │
 ├────────┬───────────────────────────────────────────────────────┬────────────┤
 │Sidebar │                Reading area (desk)                      │ Inspector  │
 │260px   │                  ┌──────────┐                           │ 320px      │
-│(200–420│                  │ PDF page │                           │ (280–600)  │
+│(240–420│                  │ PDF page │                           │ (280–600)  │
 │) or    │                  │ (square) │                           │ floating   │
 │52px    │                  └──────────┘                           │ card, 8px  │
 │rail    │           ( annotation pill, bottom centre )             │ gap        │
@@ -261,9 +263,9 @@ Rules: padding inside controls is 4–12; between related items 4–8; between g
 | Constant | Value |
 | --- | --- |
 | Top bar height | 52px (`--top-bar-height`) |
-| Buffer tab bar | 32px when visible (`--tab-bar-height`) |
+| Buffer tab bar | 36px on the regular desktop shell (`--tab-bar-height`) |
 | Icon rail | 52px (`--rail-width`) |
-| Sidebar | 260px default, resizable 200–420 |
+| Sidebar | 260px default, resizable 240–420; on wide windows a card like the inspector, `--inspector-gap` 8px from the edges |
 | Inspector | 320px default, resizable 280–600, `--inspector-gap` 8px from the edges |
 | Welcome column | 720px (`--welcome-width`) |
 | Settings dialog | 880px wide (`--settings-width`), 660px tall at most |
@@ -285,18 +287,18 @@ Rules: padding inside controls is 4–12; between related items 4–8; between g
 
 ### 4.4 Density and alignment
 
-- Icon buttons are 32 × 32 in the top bar (20px glyph), 34 × 34 in the desktop annotation pill and 29 × 29 by default (16px glyph). Text buttons are at least 39px tall, outline rows are 36px, and menu rows are 32px.
-- **Hit targets (Phase 18).** Every control's hit area is at least **32 × 32 to a fine pointer** (`--hit-min`) and **44 × 44 to touch** (`--hit-min-coarse`); this clears WCAG 2.2 SC 2.5.8 with room to spare.
+Use the four height tokens in `tokens.css`. The app remaps them under `pointer: coarse`.
 
-  | | Fine pointer | Touch |
-  | --- | --- | --- |
-  | Icon buttons, visual | 28 minimum; 32 in bars | unchanged |
-  | Close and remove buttons, visual | `--close-min` 24 (glyph 14), never 18 | 32 |
-  | Text buttons, segments and fields in panels and dialogs | `--control-min` 32 tall; 39 for primary | 44 |
-  | Checkboxes and radios | 16 visual; the whole label is the target, ≥ 32 tall | 44 |
-  | Gap between neighbouring hit areas | may touch, never overlap | 8 |
+| Token | Fine | Coarse | Applied to |
+| --- | --- | --- | --- |
+| `--control-xs` | 24px | 32px | Close and remove buttons inside tabs and rows, colour dots |
+| `--control-sm` | 28px | 44px | Panel icon buttons, page-pill arrows, popover tools |
+| `--control-md` | 32px | 44px | Top-bar and toolbar buttons, menu rows, text buttons, segments, text fields, index tabs |
+| `--control-lg` | 40px | 48px | Primary actions, welcome composer actions, palette input |
 
-  Visual size and hit size are separate. Where density needs a smaller look (the page pill, a tab's close button), keep the look and extend the target invisibly with `.hit` (an absolutely positioned `::before`; `::after` belongs to the clay "on" bar). Where a control is simply cramped, make it bigger. A control that is invisible until hover takes no clicks while invisible (`pointer-events: none`) when a slip would be costly, such as an inactive tab's close. `design/phase18/tools/hit-audit.js` lists anything still under the target.
+The 52px top bar and the 36px desktop buffer bar are layout bars and are exempt from the control-height scale. Component bars and the page-pill container also have their own layout heights.
+
+- **Hit targets.** Extend small visual controls to at least **32 × 32px for a fine pointer** (`--hit-min`) and **44 × 44px for touch** (`--hit-min-coarse`). Use `.hit::before` for the invisible extension and leave `::after` for the clay on-state bar. Hit areas may touch and must never overlap. An inactive tab's close button only receives clicks when it is visible. The Phase 18 `design/phase18/tools/hit-audit.js` lists controls below the target.
 - Align text baselines and icon centers on the same row. Icons sit optically centered, not mathematically.
 - Concentric radii: **inner radius = outer radius − padding** (a 12px menu with 6px padding has 8px rows; a 16px inspector with 8px padding has 8px rows).
 
@@ -343,8 +345,8 @@ The app uses the depth tokens in `src/styles/tokens.css`. The reference board li
 
 | Layer | Contains | Light | Sepia | Dark |
 | --- | --- | --- | --- | --- |
-| L0 Frame | Top shelf, buffer tabs, rail, sidebar (one material, grain, no dividers) | `#ebe7dd` | `#e1d6bf` | `#151413` |
-| L1 Desk | Reading area and inspector: rounded 16px cards set into the frame, lightest along the top | `#f6f4ee` | `#ece4d3` | `#1f1e1c` |
+| L0 Frame | Top shelf, buffer tabs, rail, panel headers (one material, grain, no dividers) | `#ebe7dd` | `#e1d6bf` | `#121110` |
+| L1 Desk | Reading area, navigation and inspector: rounded 16px cards set into the frame with 8px gutters, lightest along the top | `#f6f4ee` | `#ece4d3` | `#1f1e1c` |
 | L2 Sheet | PDF pages, the active tab, selected rows, segment thumbs, keycaps | `#fdfcf9` | `#f7f1e4` | `#2a2926` |
 | L3 Float | Pill, menus, toasts: frosted glass (82–84% plus blur 18px) | `#fcfbf7` | `#f8f2e5` | `#2c2a27` |
 | L4 Modal | Settings, palette, drag ghosts | `#fdfcf9` | `#f9f4e8` | `#2c2a27` |
@@ -356,6 +358,20 @@ The app uses the depth tokens in `src/styles/tokens.css`. The reference board li
 - Never animate `box-shadow` or `backdrop-filter`. Glass is only for small floating elements and becomes solid with reduced transparency or a low rendering budget.
 
 ![Layered desk: five layers](phase17/assets/layers-diagram.svg)
+
+### 6.3 Stacking bands
+
+Use these shared tokens for `z-index` across component boundaries. Local stacking can use literal `0`, `1` and `2`.
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `--z-page-overlay` | 10 | Text and annotation layers, lamp, ruler, margin map |
+| `--z-desk-chrome` | 20 | Page pill, folio, floating toolbar, banners |
+| `--z-panel` | 30 | Overlay panels and split dividers |
+| `--z-float` | 40 | Menus, submenus, popovers, peek cards |
+| `--z-modal` | 50 | Settings, command palette, dialogs |
+| `--z-toast` | 60 | Toasts, including Undo above dialogs |
+| `--z-drag` | 70 | Drag ghosts |
 
 ---
 
@@ -524,43 +540,49 @@ LexiPDF borrows its ornament from the **book and print trade**: endpapers, laid 
 
 ## 10. Components
 
-These component specs describe the layered desk shipped in v0.8.
+These component specs describe the layered desk in v0.10.
 
 ### 10.1 Buttons
 
 | Variant | Spec | Use |
 | --- | --- | --- |
-| **Primary** | Fill `--primary`, text `--primary-text`, 560 weight, 14px, radius `--radius-sm`, min height 39, horizontal padding 12, a faint top inner highlight plus a soft clay shadow | The single main action of a view (Open PDF, Save) |
+| **Primary** | Fill `--primary`, text `--primary-text`, 560 weight, 14px, radius `--radius-sm`, min height `--control-lg`, horizontal padding 12, a faint top inner highlight plus a soft clay shadow | The single main action of a view (Open PDF, Save) |
 | **Secondary** | `--raised` fill or an L2 sheet, `--rule` border, `--ink` text | Other actions in dialogs and empty states |
 | **Ghost** | Transparent; `--hover` on hover | Toolbar and inline actions |
-| **Icon button** | 32 × 32 in the top bar (20px glyph), 34 × 34 in the desktop annotation pill, 29 × 29 by default (16px glyph), radius `--radius-sm`, `--muted` → `--ink` on hover | Toolbars, pill, panels |
+| **Icon button** | `--control-md` in the top bar and toolbar, `--control-sm` for panel tools, radius `--radius-sm`, `--muted` → `--ink` on hover | Toolbars, pill, panels |
 | **Danger** | `--danger` text (ghost) or fill only in an irreversible confirm dialog | Clear all data |
 
 Labels are verbs in sentence case ("Open PDF", "Restore default"). Commands that open a dialog end with `…`.
 
 ### 10.2 Inputs and the composer
 
-- Height 32–36, radius `--radius-sm` (the composer uses `--radius-lg`), `--strong-line` border, `--raised` or `--inset` fill.
+- Height `--control-md` for fields and `--control-lg` for the palette input, radius `--radius-sm` (the composer uses `--radius-lg`), `--strong-line` border, `--raised` or `--inset` fill.
 - **Focus: fields glow, buttons ring.** A focused field gets a clay-leaning border plus `--composer-glow` (4px at 10–14% clay). Don't put a thick ring around text fields.
 - The caret is clay (`--caret`). Placeholder text uses `--quiet`.
 
-### 10.3 Toggle switch and segmented control
+### 10.3 Navigation and choice
 
 - **Switch** uses a pill track and a round knob. The knob sits on the right of a clay track when on and on the left of a recessed neutral track when off. The ⋯ menu uses a 24–26 × 14–15 switch.
-- **Segmented control** uses a recessed track and a raised thumb that slides to the selection. Labels are 12px.
+- **Index tabs** switch panel views. The active tab joins the sheet with concave shoulders and a 2px clay edge at the top. Use a `--control-md` row and `--text-sm` labels, with weight 560 for the active label. At a sidebar width below 280px, Search becomes an icon with an accessible name and tooltip.
+- **Text switchers** select modes within a panel view, such as Lookup and Page Bilingual. Use `--text-xs`, a 2px underline and `--ink` for the active mode, and `--frame-ink-soft` for the other options.
+- **Segmented controls** select values in Settings and theme controls. Use a recessed track, a sliding raised thumb and `--control-md` options.
 
 ### 10.4 Menus and popovers
 
 - Frosted L3 surface with a `--radius-md` corner and 5–6px padding. The ⋯ menu's minimum width is 286px where space allows.
-- Rows: 32px, radius `--radius-sm`, icon (14) + label + right-aligned shortcut.
+- Rows use `--control-md`, radius `--radius-sm`, icon (14) + label + right-aligned shortcut.
 - Engraved double rules separate groups.
-- **Toggle rows show their state** with `aria-pressed` and a small switch for on/off items or a checkmark for one-of-several. Hover and on states have distinct treatments.
+- **Toggle rows show their state** with a noun label, `aria-pressed` or `aria-checked`, and a small switch or a checkmark. Hover and on states have distinct treatments.
+- The ⋯ menu has at most 16 rows at desktop widths and fits an 800px-tall viewport. The three fit actions share a row. Reading aids and Windows open on the left where there is space and support the arrow keys. The compact touch layout keeps Close document. The command palette also exposes the actions.
 - Disabled rows stay visible in `--quiet` and say why ("Parallel text (translate first)").
-- The panel scrolls within 72vh and contains its own scrolling (`overscroll-behavior: contain`).
+- Constrain floats to the available viewport, contain their scrolling with `overscroll-behavior: contain`, and show a bottom shade while content remains below.
 
 ### 10.5 Dialogs
 
 - **Settings**: 880 × ≤ 660, radius `--radius-lg`, left category nav (212px) plus content (≤ 620px measure); on phones a bottom sheet with list → detail.
+- **Settings label ladder.** Use a serif `--text-xl` pane title, uppercase `--text-xs` group labels in `--frame-ink-soft` with `--tracking-label`, `--text-sm` control labels in `--ink`, and `--text-xs` help in `--muted` at a measure of at most 62ch. A group with one control uses that control's label alone.
+- Place a slider's value at the right of its label in tabular numerals and put the full-width track below. Keep dependent controls mounted and visible when their parent is off. Disable input, expose `aria-disabled`, lower the dependent row to 40% opacity and associate a one-line hint with `aria-describedby`. Keep the hint's space as the setting changes.
+- Focus the selected Settings category on open. On narrow layouts that show only the pane, focus the pane.
 - **Small dialogs**: 390px wide, padding 20, radius `--radius-md`.
 - Backdrop: a warm scrim (`--scrim-dialog`: `rgb(31 29 26 / .32)`; dark `rgb(10 9 8 / .55)`) blurred 3px. Dialogs open with a fade and a 0.98 → 1 scale.
 - Prefer **undo over confirm**. Only irreversible actions (clear all data) get a confirmation dialog.
@@ -571,32 +593,41 @@ Labels are verbs in sentence case ("Open PDF", "Restore default"). Commands that
 
 ### 10.7 Top bar and page pill
 
-The 52px top bar is three columns: start (sidebar toggle, serif title with middle ellipsis), center (page pill), end (theme, inspector toggle, ⋯). The **page pill** is a full-radius group: ‹ page field / total · bookmark · zoom − % + ›; its arrows reveal on hover. Numbers are tabular.
+The 52px top bar is three columns: start (sidebar toggle, serif title with middle ellipsis), center (page pill), end (theme, inspector toggle, ⋯). The **page pill** is a full-radius group: ‹ page field / total · bookmark · zoom − % + ›; its arrows reveal on hover. Numbers are tabular. The centre track follows the reading column as panel widths change.
 
 ### 10.8 Buffer (document) tabs
 
 - The bar is always visible on desktop by default and configurable in **Settings → Reading**. The **active tab joins the desk** with a folder-tab shape, `--desk-top` color, concave 10px feet and a clay cap.
-- Inactive tabs are shallow wells that lift to sheets on hover, with a mini-page icon, middle-ellipsis name, a 1.5px progress line and a hover-only close button. **All N** opens the filterable buffer list, also available from the rail and ⋯ menu.
+- Inactive tabs are shallow wells that lift to sheets on hover, with a mini-page icon and a hover-only close button. Tabs grow to fit their title up to `min(320px, 40%)` of the row and use middle ellipsis when crowded. **All N** opens the filterable buffer list, also available from the rail and ⋯ menu.
 
 ### 10.9 Annotation pill (floating toolbar)
 
-Bottom center of the reading area, full radius, frosted L3, padding 4 × 8, 16px above the bottom. Small dividers separate history, modes and color, and toggles and actions. It fades (opacity 0, 4px down) while the lamp, focus mode or auto-scroll is on, and returns when the pointer nears the bottom 96px or focus enters. Edit the single-row pill with the customization tray by dragging tools or using the keyboard. The reader pill keeps up to 14 items visible and puts extras under ⋯.
+Bottom center of the reading area, full radius, frosted L3, padding 4 × 8, 16px above the bottom. Small dividers separate history, modes and color, and toggles and actions. It fades (opacity 0, 4px down) while the lamp, focus mode or auto-scroll is on, and returns when the pointer nears the bottom 96px or focus enters. Edit the single-row pill with the customization tray by dragging tools or using the keyboard. The reader pill keeps up to 14 items visible and puts extras under ⋯. Fit-page geometry subtracts `--pill-reserve` while the pill is visible so the PDF footer clears it.
 
 ### 10.10 Sidebar and inspector
 
-- The sidebar sits on the frame with a segmented control (Outline · Pages · Bookmarks · Search) and 36px outline rows. Nested rows have a 1px guide line. The current row is a raised sheet with a 2.5px clay rail.
-- The inspector is an L1 card with a `--radius-lg` corner and an 8px gap. Answers and translations sit directly on the panel in **serif 16/26, ≤ 62ch**.
+- The sidebar sits on the frame with Index tabs for Outline, Pages, Bookmarks and Search. Nested outline rows have a 1px guide line. The current row is a raised sheet with a clay rail.
+- The inspector is an L1 card with a `--radius-lg` corner and an 8px gap. Answers and translations sit directly on the panel in **serif 16/26, ≤ 62ch**. Lookup history has a resting illustration and help line, then scrolls inside the panel as entries arrive. Document details is a collapsible footer, closed by default.
 
 ### 10.11 Feedback: toasts, badges, progress, skeletons
 
 - **Toast** appears at bottom center above the pill on L3, with a `--radius-md` corner, a small round status icon, one line and an optional Undo in clay. Its 5s, 2px hairline timer pauses on hover or focus.
 - **Badge**: full-radius, clay, 16–18px tall, 12px tabular numeral.
-- **Progress** uses 1.5–2px hairline bars, clay for the current item and `--muted` at 50% otherwise. A finished document shows "✓ Finished". The reader bar runs along the top edge when the desktop tabs join the desk.
+- **Progress** uses 1.5–2px hairline bars, clay for the current item and `--muted` at 50% otherwise. A finished document shows "✓ Finished".
 - **Loading**: show nothing for 300ms; a skeleton then stays at least 450ms. Page skeletons are warm grey text bars on paper. Never flash a spinner.
 
 ### 10.12 Tooltips
 
 Use native `title` tooltips with the format `Label (Shortcut)`, for example `Hide navigation (Ctrl + \)`. Buttons with visible labels already name their action.
+
+### 10.13 Say it once
+
+| Fact | Home | Secondary use |
+| --- | --- | --- |
+| Document title | Top bar | Document tab. The details footer can expose the filename in its tooltip |
+| Reading progress | Line under the active document tab | The top-edge line takes over when the tab line is unavailable, including in Focus mode. Expanded Document details reports progress in text |
+| Page number | Page pill | Folio beside the page during scrolling |
+| Open documents count | Tab row | Rail badge and ⋯ switch-document row when the tab row is hidden |
 
 ---
 
@@ -680,7 +711,13 @@ Calm, plain, helpful, a little warm. We speak like a good librarian: brief, spec
 - Use `​` (zero-width space) at phrase boundaries in titles that may wrap.
 - Keep the Chinese natural. Don't translate word for word from English.
 
-### 13.4 Terminology (use exactly these)
+### 13.4 Control labels
+
+- Use nouns for switches and their palette or tray equivalents, such as “Navigation panel” and “Inspector”. On means the named feature is visible or active.
+- Use verbs for action buttons, tooltips and the accessible names of icon-only buttons, such as “Hide navigation” and “Open local PDF…”.
+- In Settings, name the value or feature at the control level, with short help below it. For a disabled dependency, name the action that enables it, such as “Turn on the reading lamp to adjust its shade”.
+
+### 13.5 Terminology (use exactly these)
 
 | English | 中文 | Notes |
 | --- | --- | --- |
@@ -723,6 +760,8 @@ Check contrast with `node design/phase16/tools/contrast.mjs` (v0.7 tokens) and `
 ## 15. Themes, paper modes and system preferences
 
 - **Three interface themes**: Paper (light ivory), Sepia (eye-care), Dark (warm charcoal). Every design is delivered in all three.
+- Use `.scroll-area` on scrolling containers, including the reader, Settings, palette results, buffer list, toolbar tray and peek cards. The shared rules use `--scrollbar-thumb`, a transparent track and a transparent corner where the tracks meet.
+- Dark uses a 1px `--page-rim` outline at the page edge inside its shadow, with at least **1.4:1** contrast against `--desk`. The rim is decorative, transparent in Paper and Sepia, and stronger under `prefers-contrast: more`. The CSS outline requires no PDF redraw.
 - **Paper modes** (how the PDF page itself is shown in dark reading): `white`, `sepia`, `dim`, `night`. Reading markers and ribbons are retuned per mode (≥ 4.3:1 on their paper), and figures can keep their color in night mode.
 - **`prefers-contrast: more`**: lines and secondary text step up, hairlines become 1px, grain turns off.
 - **`prefers-reduced-transparency`**: frosted bars and floats become solid.

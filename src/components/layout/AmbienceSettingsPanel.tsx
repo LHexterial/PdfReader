@@ -87,53 +87,68 @@ export function timeToMinutes(value: string): number | undefined {
   return hours < 24 && minutes < 60 ? hours * 60 + minutes : undefined;
 }
 
-function Segments<T extends string | number>({ label, options, value, disabled, onChange }: {
+type DependencyProps = { disabled?: boolean; 'aria-describedby'?: string };
+
+function Dependency({ disabled, hint, children }: {
+  disabled: boolean;
+  hint: string;
+  children: (props: DependencyProps) => ReactNode;
+}) {
+  const hintId = useId();
+  return <>
+    {children({ disabled, 'aria-describedby': disabled ? hintId : undefined })}
+    <p id={hintId} className="ambience-hint" aria-hidden={!disabled || undefined}>{hint}</p>
+  </>;
+}
+
+function Segments<T extends string | number>({ label, options, value, disabled, 'aria-describedby': description, onChange }: {
   label: string;
   options: readonly { id: T; text: string }[];
   value: T;
-  disabled?: boolean;
   onChange: (value: T) => void;
-}) {
+} & DependencyProps) {
   const id = useId();
-  return <div className="ambience-row" data-disabled={disabled || undefined}>
+  return <div className="ambience-row" role="group" aria-labelledby={id} aria-describedby={description}
+    aria-disabled={disabled || undefined} data-disabled={disabled || undefined}>
     <span id={id}>{label}</span>
-    <div className="locale-segments" role="group" aria-labelledby={id}>
+    <div className="locale-segments">
       {options.map((option) => <button key={option.id} type="button" disabled={disabled}
-        aria-pressed={value === option.id} onClick={() => onChange(option.id)}>{option.text}</button>)}
+        aria-disabled={disabled || undefined} aria-pressed={value === option.id}
+        onClick={() => onChange(option.id)}>{option.text}</button>)}
     </div>
   </div>;
 }
 
-function Toggle({ pressed, disabled, onClick, children }: {
-  pressed: boolean; disabled?: boolean; onClick: () => void; children: ReactNode;
-}) {
-  return <button type="button" className="ambience-toggle" aria-pressed={pressed} disabled={disabled} onClick={onClick}>
+function Toggle({ pressed, disabled, 'aria-describedby': description, onClick, children }: {
+  pressed: boolean; onClick: () => void; children: ReactNode;
+} & DependencyProps) {
+  return <button type="button" className="ambience-toggle" aria-pressed={pressed} disabled={disabled}
+    aria-disabled={disabled || undefined} data-disabled={disabled || undefined} aria-describedby={description} onClick={onClick}>
     <span className="ambience-switch" aria-hidden="true" />{children}
   </button>;
 }
 
-function Slider({ label, value, min, max, step, disabled, onChange }: {
-  label: string; value: number; min: number; max: number; step: number; disabled?: boolean;
+function Slider({ label, value, min, max, step, suffix = '%', disabled, 'aria-describedby': description, onChange }: {
+  label: string; value: number; min: number; max: number; step: number; suffix?: string;
   onChange: (value: number) => void;
-}) {
-  return <label className="ambience-slider" data-disabled={disabled || undefined}>
-    <span>{label}</span>
-    <input type="range" min={min} max={max} step={step} value={value} disabled={disabled}
+} & DependencyProps) {
+  const id = useId();
+  return <div className="ambience-slider" aria-disabled={disabled || undefined} data-disabled={disabled || undefined}>
+    <label htmlFor={id}>{label}</label>
+    <output htmlFor={id}>{value}{suffix}</output>
+    <input id={id} type="range" min={min} max={max} step={step} value={value} disabled={disabled}
+      aria-disabled={disabled || undefined} aria-describedby={description}
       onChange={(event) => onChange(Number(event.currentTarget.value))} />
-    <output>{value}%</output>
-  </label>;
+  </div>;
 }
 
 function GoalTarget({ goal }: { goal: ReadingGoal }) {
   const { t } = useI18n();
   if (goal.kind === 'off') return null;
   const limits = GOAL_LIMITS[goal.kind];
-  return <label className="ambience-slider">
-    <span>{t(goal.kind === 'minutes' ? 'goal.targetMinutes' : 'goal.targetPages')}</span>
-    <input type="range" min={limits.min} max={limits.max} step={goal.kind === 'minutes' ? 5 : 1} value={goal.target}
-      onChange={(event) => setReadingGoal({ ...goal, target: Number(event.currentTarget.value) })} />
-    <output>{goal.target}</output>
-  </label>;
+  return <Slider label={t(goal.kind === 'minutes' ? 'goal.targetMinutes' : 'goal.targetPages')}
+    min={limits.min} max={limits.max} step={goal.kind === 'minutes' ? 5 : 1} value={goal.target} suffix=""
+    onChange={(target) => setReadingGoal({ ...goal, target })} />;
 }
 
 /** Pane titles; the settings dialog is named after the pane it shows (aria-labelledby). */
@@ -178,7 +193,7 @@ export function PreferencesContent({ category, onClose }: {
     {category === 'general' && <>
       <section className="ambience-group">
         <h3>{t('prefs.general.theme')}</h3>
-        <div className="theme-cards" role="group" aria-label={t('prefs.general.theme')}>
+        <div className="theme-cards scroll-area" role="group" aria-label={t('prefs.general.theme')}>
           {themeOptions.map(({ id, key }) => <button key={id} type="button" className="theme-card" aria-pressed={theme === id}
             onClick={(event) => commands ? commands.setTheme(id, event.currentTarget) : setPreferences({ theme: id })}>
             <span className={`theme-card-preview ${id}`} aria-hidden="true"><i /><i /><i /></span>
@@ -193,9 +208,11 @@ export function PreferencesContent({ category, onClose }: {
         <Segments label={t('ambience.motion')} value={ambience.motion}
           options={motionOptions.map(({ id, key }) => ({ id, text: t(key) }))} onChange={(motion) => change({ motion })} />
         <Toggle pressed={ambience.delights} onClick={() => change({ delights: !ambience.delights })}>{t('ambience.delights')}</Toggle>
-        <Segments label={t('ambience.chapterCards')} value={ambience.chapterCardDepth} disabled={!ambience.delights}
-          options={chapterCardOptions.map(({ id, key }) => ({ id, text: t(key) }))}
-          onChange={(chapterCardDepth) => change({ chapterCardDepth })} />
+        <Dependency disabled={!ambience.delights} hint={t('prefs.dep.delights')}>
+          {(dependency) => <Segments {...dependency} label={t('ambience.chapterCards')} value={ambience.chapterCardDepth}
+            options={chapterCardOptions.map(({ id, key }) => ({ id, text: t(key) }))}
+            onChange={(chapterCardDepth) => change({ chapterCardDepth })} />}
+        </Dependency>
         <Toggle pressed={ambience.keepAwake} onClick={() => change({ keepAwake: !ambience.keepAwake })}>{t('ambience.keepAwake')}</Toggle>
         <Toggle pressed={ambience.sectionProgress} onClick={() => change({ sectionProgress: !ambience.sectionProgress })}>
           {t('ambience.sectionProgress')}
@@ -219,15 +236,19 @@ export function PreferencesContent({ category, onClose }: {
           onChange={(mode) => setPreferences({ bufferBar: mode })} />
       </section>
       <section className="ambience-group">
-        <h3>{t('topbar.paperAppearance')}</h3>
         {theme === 'dark' ? <>
           <Segments label={t('topbar.paperAppearance')} value={darkPaperMode}
             options={darkPaperModes.map((id) => ({ id, text: t(`topbar.darkPaper.${id}`) }))}
             onChange={(id) => setPreferences({ darkPaperMode: id })} />
-          <Segments label={t('topbar.figureColors')} value={keepFigureColors} disabled={darkPaperMode !== 'invert'}
-            options={figureColorModes.map((id) => ({ id, text: t(`topbar.figureColors.${id}`) }))}
-            onChange={(id) => setPreferences({ keepFigureColors: id })} />
-        </> : <p className="ambience-hint">{t('prefs.reading.paperHint')}</p>}
+          <Dependency disabled={darkPaperMode !== 'invert'} hint={t('prefs.dep.nightInvert')}>
+            {(dependency) => <Segments {...dependency} label={t('topbar.figureColors')} value={keepFigureColors}
+              options={figureColorModes.map((id) => ({ id, text: t(`topbar.figureColors.${id}`) }))}
+              onChange={(id) => setPreferences({ keepFigureColors: id })} />}
+          </Dependency>
+        </> : <>
+          <h3>{t('topbar.paperAppearance')}</h3>
+          <p className="ambience-hint">{t('prefs.reading.paperHint')}</p>
+        </>}
       </section>
       <section className="ambience-group">
         <h3>{t('ambience.groupGuides')}</h3>
@@ -237,30 +258,38 @@ export function PreferencesContent({ category, onClose }: {
             rememberLampMode(mode);
             change({ lamp: { ...lamp, mode } });
           }} />
-        <Slider label={t('ambience.lamp.dim')} value={Math.round(lamp.dim * 100)} step={5}
-          min={LAMP_DIM_RANGE.min * 100} max={LAMP_DIM_RANGE.max * 100}
-          onChange={(dim) => change({ lamp: { ...lamp, dim: dim / 100 } })} />
         <p className="ambience-hint">{t('ambience.lamp.hint')}</p>
+        <Dependency disabled={lamp.mode === 'off'} hint={t('prefs.dep.lamp')}>
+          {(dependency) => <Slider {...dependency} label={t('ambience.lamp.dim')} value={Math.round(lamp.dim * 100)} step={5}
+            min={LAMP_DIM_RANGE.min * 100} max={LAMP_DIM_RANGE.max * 100}
+            onChange={(dim) => change({ lamp: { ...lamp, dim: dim / 100 } })} />}
+        </Dependency>
         <Toggle pressed={ruler.enabled} onClick={() => change({ ruler: { ...ruler, enabled: !ruler.enabled } })}>
           {t('ambience.ruler.label')}
         </Toggle>
-        <Segments label={t('ambience.ruler.lines')} value={ruler.lines} disabled={!ruler.enabled}
-          options={([1, 2, 3] as const).map((id) => ({ id, text: String(id) }))}
-          onChange={(lines) => change({ ruler: { ...ruler, lines } })} />
-        <Segments label={t('ambience.ruler.tint')} value={ruler.tint} disabled={!ruler.enabled}
-          options={rulerTints.map(({ id, key }) => ({ id, text: t(key) }))}
-          onChange={(tint) => change({ ruler: { ...ruler, tint } })} />
+        <Dependency disabled={!ruler.enabled} hint={t('prefs.dep.ruler')}>
+          {(dependency) => <>
+            <Segments {...dependency} label={t('ambience.ruler.lines')} value={ruler.lines}
+              options={([1, 2, 3] as const).map((id) => ({ id, text: String(id) }))}
+              onChange={(lines) => change({ ruler: { ...ruler, lines } })} />
+            <Segments {...dependency} label={t('ambience.ruler.tint')} value={ruler.tint}
+              options={rulerTints.map(({ id, key }) => ({ id, text: t(key) }))}
+              onChange={(tint) => change({ ruler: { ...ruler, tint } })} />
+          </>}
+        </Dependency>
       </section>
       <section className="ambience-group">
         <h3>{t('ambience.groupNavigation')}</h3>
         <Toggle pressed={peek.enabled} onClick={() => change({ peek: { ...peek, enabled: !peek.enabled } })}>
           {t('ambience.peek.enabled')}
         </Toggle>
-        <Toggle pressed={peek.enabled && peek.textReferences} disabled={!peek.enabled}
-          onClick={() => change({ peek: { ...peek, textReferences: !peek.textReferences } })}>
-          {t('ambience.peek.textReferences')}
-        </Toggle>
         <p className="ambience-hint">{t('ambience.peek.hint')}</p>
+        <Dependency disabled={!peek.enabled} hint={t('prefs.dep.peek')}>
+          {(dependency) => <Toggle {...dependency} pressed={peek.enabled && peek.textReferences}
+            onClick={() => change({ peek: { ...peek, textReferences: !peek.textReferences } })}>
+            {t('ambience.peek.textReferences')}
+          </Toggle>}
+        </Dependency>
         <Toggle pressed={ambience.marginMap} onClick={() => change({ marginMap: !ambience.marginMap })}>
           {t('ambience.marginMap')}
         </Toggle>
@@ -274,21 +303,27 @@ export function PreferencesContent({ category, onClose }: {
         <Segments label={t('ambience.warmth.label')} value={warmth.schedule}
           options={warmthSchedules.map(({ id, key }) => ({ id, text: t(key) }))}
           onChange={(schedule) => change({ warmth: { ...warmth, schedule } })} />
-        <Slider label={t('ambience.warmth.strength')} value={Math.round(warmth.strength * 100)} min={0} max={100} step={5}
-          disabled={warmth.schedule === 'off'}
-          onChange={(strength) => change({ warmth: { ...warmth, strength: strength / 100 } })} />
-        {warmth.schedule === 'evening' && <div className="ambience-times">
-          <label><span>{t('ambience.warmth.start')}</span>
-            <input type="time" value={minutesToTime(warmth.startMinutes)} onChange={(event) => {
-              const startMinutes = timeToMinutes(event.currentTarget.value);
-              if (startMinutes !== undefined) change({ warmth: { ...warmth, startMinutes } });
-            }} /></label>
-          <label><span>{t('ambience.warmth.end')}</span>
-            <input type="time" value={minutesToTime(warmth.endMinutes)} onChange={(event) => {
-              const endMinutes = timeToMinutes(event.currentTarget.value);
-              if (endMinutes !== undefined) change({ warmth: { ...warmth, endMinutes } });
-            }} /></label>
-        </div>}
+        <Dependency disabled={warmth.schedule === 'off'} hint={t('prefs.dep.warmth')}>
+          {(dependency) => <Slider {...dependency} label={t('ambience.warmth.strength')}
+            value={Math.round(warmth.strength * 100)} min={0} max={100} step={5}
+            onChange={(strength) => change({ warmth: { ...warmth, strength: strength / 100 } })} />}
+        </Dependency>
+        <Dependency disabled={warmth.schedule !== 'evening'} hint={t('prefs.dep.warmthHours')}>
+          {(dependency) => <div className="ambience-times" data-disabled={dependency.disabled || undefined}>
+            <label><span>{t('ambience.warmth.start')}</span>
+              <input {...dependency} type="time" aria-disabled={dependency.disabled || undefined}
+                value={minutesToTime(warmth.startMinutes)} onChange={(event) => {
+                  const startMinutes = timeToMinutes(event.currentTarget.value);
+                  if (startMinutes !== undefined) change({ warmth: { ...warmth, startMinutes } });
+                }} /></label>
+            <label><span>{t('ambience.warmth.end')}</span>
+              <input {...dependency} type="time" aria-disabled={dependency.disabled || undefined}
+                value={minutesToTime(warmth.endMinutes)} onChange={(event) => {
+                  const endMinutes = timeToMinutes(event.currentTarget.value);
+                  if (endMinutes !== undefined) change({ warmth: { ...warmth, endMinutes } });
+                }} /></label>
+          </div>}
+        </Dependency>
         <p className="ambience-hint">{t('ambience.warmth.hint')}</p>
         <Toggle pressed={ambience.paperTexture} onClick={() => change({ paperTexture: !ambience.paperTexture })}>
           {t('ambience.paperTexture')}

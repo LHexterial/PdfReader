@@ -109,7 +109,7 @@ export const DocumentTabs = memo(function DocumentTabs({ openPicker, focusMode =
   return (
     <nav className="document-tabs" aria-label={t('tabs.barLabel')} data-focus-mode={focusMode || undefined}
       data-connected={connected || undefined}>
-      <div className="document-tabs-list" ref={list} role="tablist" aria-label={t('tabs.barLabel')}>
+      <div className="document-tabs-list scroll-area" ref={list} role="tablist" aria-label={t('tabs.barLabel')}>
         {tabs.map((tab) => {
           const active = !deskOpen && tab.tabId === activeTabId;
           const inOtherWindow = otherWindowTabs.includes(tab.tabId);
@@ -166,7 +166,9 @@ export const DocumentTabs = memo(function DocumentTabs({ openPicker, focusMode =
                 <MiddleEllipsisText name={tab.docMeta.name} />
               </button>
               {active && <i className="document-tab-cap" aria-hidden="true" />}
-              <span className="document-tab-progress" aria-hidden="true"><i style={{ transform: `scaleX(${progress})` }} /></span>
+              {(!focusMode || !active) && <span className="document-tab-progress" aria-hidden="true">
+                <i style={{ transform: `scaleX(${progress})` }} />
+              </span>}
               <IconButton
                 className="document-tab-close"
                 label={t('tabs.closeTab', { name: tab.docMeta.name })}

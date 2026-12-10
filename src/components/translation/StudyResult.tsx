@@ -86,7 +86,7 @@ function markdownBlocks(content: string): ReactNode[] {
       const closed = index < lines.length;
       if (closed && /^(latex|tex)$/i.test(openingFence[2])) {
         blocks.push(<MathFormula key={key} latex={source.trim()} displayMode />);
-      } else blocks.push(<pre key={key}><code>{source}</code></pre>);
+      } else blocks.push(<pre key={key} className="scroll-area"><code>{source}</code></pre>);
       if (closed) index++;
     } else if (title) {
       const Heading = (['h1', 'h2', 'h3'] as const)[title[1].length - 1];

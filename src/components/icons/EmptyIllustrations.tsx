@@ -14,11 +14,11 @@ function Illustration({ name, children }: { name: string; children: ReactNode })
 }
 
 export function EmptyState({ illustration, title, body, actions }: {
-  illustration: ReactNode; title: string; body: ReactNode; actions: ReactNode;
+  illustration: ReactNode; title?: string; body: ReactNode; actions: ReactNode;
 }) {
   return <div className="illustrated-empty">
     {illustration}
-    <h3>{title}</h3>
+    {title && <h3>{title}</h3>}
     <p>{body}</p>
     <div className="illustrated-empty-actions">{actions}</div>
   </div>;

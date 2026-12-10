@@ -10,6 +10,7 @@ export const ZOOM_STEP_PRESETS = [2, 5, 10, 25] as const;
 export const PAGE_GAP = 20;
 export const PAGE_GAP_COMPACT = 12;
 export const STAGE_INSET = 24;
+export const PILL_RESERVE = 64;
 export const STAGE_INSET_COMPACT = 8;
 
 export interface Dimensions {

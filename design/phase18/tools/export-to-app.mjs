@@ -32,6 +32,8 @@ const ART = [
   ['ornaments/corner-bookplate.svg', 'corner-bookplate'],
   ['ornaments/crop-marks.svg', 'crop-marks'],
   ['artwork/spot-vocabulary.svg', 'spot-vocabulary'],
+  ['artwork/spot-parallel.svg', 'spot-parallel'],
+  ['ornaments/page-mark.svg', 'page-mark'],
 ];
 
 /** Motif tiles the app paints, with the tile size each is drawn at. */

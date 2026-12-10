@@ -23,6 +23,7 @@ const LazyPdfViewer = lazy(async () => ({ default: await preloadPdfViewer() }));
 interface ViewerChrome {
   immersive?: boolean;
   onImmersiveTap?: () => void;
+  pillShown?: boolean;
 }
 
 function sameLayout(a: WindowNode | null, b: WindowNode | null): boolean {
@@ -33,7 +34,7 @@ function sameLayout(a: WindowNode | null, b: WindowNode | null): boolean {
     && sameLayout(a.first, b.first) && sameLayout(a.second, b.second);
 }
 
-export const SplitWorkspace = memo(function SplitWorkspace({ immersive, onImmersiveTap }: ViewerChrome) {
+export const SplitWorkspace = memo(function SplitWorkspace({ immersive, onImmersiveTap, pillShown }: ViewerChrome) {
   const { resizeSplit } = useReaderActions();
   const { compactTouchUi } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
   const windowTree = useReaderSelector(({ state }) => state.windowTree, sameLayout);
@@ -82,7 +83,7 @@ export const SplitWorkspace = memo(function SplitWorkspace({ immersive, onImmers
     return tab && <Pane key={node.id} leaf={node} runtime={tab.runtime} docName={tab.docMeta.name}
       numPages={tab.docMeta.numPages} isActive={node.id === activeWindowId}
       showWinbar={showWinbar} splitDisabled={leafCount >= MAX_WINDOWS} windowCount={leafCount} immersive={immersive}
-      onImmersiveTap={onImmersiveTap} />;
+      onImmersiveTap={onImmersiveTap} pillShown={pillShown} />;
   }
 
   if (compactTouchUi || leafCount <= 1) {
@@ -93,7 +94,7 @@ export const SplitWorkspace = memo(function SplitWorkspace({ immersive, onImmers
 });
 
 const Pane = memo(function Pane({
-  leaf, runtime, docName, numPages, isActive, showWinbar, splitDisabled, windowCount, immersive, onImmersiveTap,
+  leaf, runtime, docName, numPages, isActive, showWinbar, splitDisabled, windowCount, immersive, onImmersiveTap, pillShown,
 }: ViewerChrome & {
   leaf: WindowLeaf;
   runtime: OpenDocument | null;
@@ -146,7 +147,7 @@ const Pane = memo(function Pane({
       windowState={windowState}
       onFocusWindow={focus} onVisiblePage={visiblePage} onEffectiveScale={effectiveScaleChanged}
       onPreferencesPatch={patchPreferences} onReportViewport={publishViewport}
-      immersive={immersive} onImmersiveTap={onImmersiveTap} /> : wait}
+      immersive={immersive} onImmersiveTap={onImmersiveTap} pillShown={pillShown} /> : wait}
   </Suspense>;
 
   if (!showWinbar) return viewer;
