@@ -80,21 +80,23 @@ html[data-motion="reduced"] *::backdrop {
 .chapter-card {
   position: absolute;
   top: 14px;
-  left: 50%;
+  left: var(--space-4);
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  max-width: min(520px, calc(100% - 48px));
+  max-width: min(520px, calc(100% - 2 * var(--space-4)));
   padding: var(--space-2) var(--space-4);
   border: 0;
   border-radius: var(--radius-full);
   background: var(--float);
   box-shadow: var(--elev-3), var(--edge-light);
   color: var(--ink);
-  transform: translateX(-50%);
   animation: chapter-card-in var(--dur-3) var(--ease-enter) both;
   backdrop-filter: var(--glass-filter);
   -webkit-backdrop-filter: var(--glass-filter);
+}
+.workspace > .presence:has(> .tool-mode-chip) ~ .split-workspace .chapter-card {
+  top: calc(var(--control-md) + var(--space-6));
 }
 .chapter-card[data-leaving] { animation: chapter-card-out var(--dur-3) var(--ease-exit) both; }
 .chapter-card-title {
@@ -109,12 +111,12 @@ html[data-motion="reduced"] *::backdrop {
 }
 .chapter-card-rule { flex: none; width: 18px; height: 1px; background: var(--chapter-rule); }
 @keyframes chapter-card-in {
-  from { opacity: 0; transform: translate(-50%, -6px); }
-  to { opacity: 1; transform: translate(-50%, 0); }
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 @keyframes chapter-card-out {
   from { opacity: 1; }
-  to { opacity: 0; transform: translate(-50%, -4px); }
+  to { opacity: 0; transform: translateY(-4px); }
 }
 
 /* "You were here": a hairline under the reading line, pulsed once after resuming. */
@@ -293,11 +295,8 @@ html[data-view-transition="theme"]::view-transition-new(root) {
 /* The stack fills the pane so the lamp shade also covers the desk under short documents; rows stay top-aligned. */
 .page-stack { position: relative; min-height: 100%; align-content: start; }
 
-/* Reading lamp (Phase 20 · W2). `.reading-lamp` is an unpainted box marking the lit area. The painted shade is
-   `.reading-lamp-glass`: twelve flat pieces (four slabs, four stretched feather edges, four feather corners) that
-   lampGlide.ts moves with transforms only, so the light glides without layout, paint-heavy blurs or canvas redraws.
-   The pieces are opaque; the glass's opacity is the shade, so overlapping edges never darken. The clip box matches
-   the page stack so the slabs never grow the pane's scrollable area. */
+/* `.reading-lamp` marks the lit area. The SVG paints all twelve shade pieces together with crisp rect edges
+   so their joins stay closed at fractional zoom. lampGlide.ts moves the pieces with transforms only. */
 .reading-lamp-clip {
   position: absolute;
   inset: 0;
@@ -314,36 +313,24 @@ html[data-view-transition="theme"]::view-transition-new(root) {
 .reading-lamp-glass {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
   opacity: var(--lamp-dim);
   transition: opacity var(--dur-2) var(--ease-standard);
-}
-.reading-lamp-glass > * {
-  position: absolute;
-  top: 0;
-  left: 0;
-  transform-origin: 0 0;
   will-change: transform;
 }
-.reading-lamp-shade { background: rgb(var(--lamp-shade)); }
-.reading-lamp-glass > [data-piece="top"] { top: -400vh; height: 400vh; width: 100%; }
+.reading-lamp-glass rect { transform-origin: 0 0; }
+.reading-lamp-shade { fill: rgb(var(--lamp-shade)); }
+.reading-lamp-glass stop { stop-color: rgb(var(--lamp-shade)); }
+.reading-lamp-glass > [data-piece="top"] { y: -400vh; height: 400vh; width: 100%; }
 .reading-lamp-glass > [data-piece="bottom"] { height: 400vh; width: 100%; }
-.reading-lamp-glass > [data-piece="left"] { left: -240vw; width: 240vw; height: 1px; }
+.reading-lamp-glass > [data-piece="left"] { x: -240vw; width: 240vw; height: 1px; }
 .reading-lamp-glass > [data-piece="right"] { width: 240vw; height: 1px; }
-.reading-lamp-feather { --lamp-ink: rgb(var(--lamp-shade)); }
 .reading-lamp-glass > :is([data-piece="edge-top"], [data-piece="edge-bottom"]) { width: 1px; height: 24px; }
 .reading-lamp-glass > :is([data-piece="edge-left"], [data-piece="edge-right"]) { width: 24px; height: 1px; }
-.reading-lamp-glass > .reading-lamp-corner { width: 24px; height: 24px; }
-/* An eased ramp, so the light falls off softly instead of along a hard linear gradient. */
-.reading-lamp-glass > [data-piece="edge-top"] { background: linear-gradient(to top, transparent, rgb(var(--lamp-shade) / .5) 55%, var(--lamp-ink)); }
-.reading-lamp-glass > [data-piece="edge-bottom"] { background: linear-gradient(to bottom, transparent, rgb(var(--lamp-shade) / .5) 55%, var(--lamp-ink)); }
-.reading-lamp-glass > [data-piece="edge-left"] { background: linear-gradient(to left, transparent, rgb(var(--lamp-shade) / .5) 55%, var(--lamp-ink)); }
-.reading-lamp-glass > [data-piece="edge-right"] { background: linear-gradient(to right, transparent, rgb(var(--lamp-shade) / .5) 55%, var(--lamp-ink)); }
-.reading-lamp-glass > [data-piece="corner-tl"] { background: radial-gradient(circle at 100% 100%, transparent, rgb(var(--lamp-shade) / .5) 13px, var(--lamp-ink) 24px); }
-.reading-lamp-glass > [data-piece="corner-tr"] { background: radial-gradient(circle at 0 100%, transparent, rgb(var(--lamp-shade) / .5) 13px, var(--lamp-ink) 24px); }
-.reading-lamp-glass > [data-piece="corner-bl"] { background: radial-gradient(circle at 100% 0, transparent, rgb(var(--lamp-shade) / .5) 13px, var(--lamp-ink) 24px); }
-.reading-lamp-glass > [data-piece="corner-br"] { background: radial-gradient(circle at 0 0, transparent, rgb(var(--lamp-shade) / .5) 13px, var(--lamp-ink) 24px); }
+.reading-lamp-glass > [data-piece^="corner-"] { width: 24px; height: 24px; }
 /* Scanned pages get a full-width band: the side feather falls inside it and there are no corners. */
-.reading-lamp-glass[data-band] > .reading-lamp-corner { display: none; }
+.reading-lamp-glass[data-band] > [data-piece^="corner-"] { display: none; }
 html[data-motion="reduced"] .reading-lamp-clip { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion="full"]) .reading-lamp-clip { animation: none; }

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, RefObject } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
@@ -15,7 +15,7 @@ import {
   bandBox, LAMP_SETTLE_MS, lampBlocks, paragraphBox, pickLampParagraph, POPOVER_DIM_FACTOR, sameColumn,
 } from './lampTarget';
 import type { LampBox } from './lampTarget';
-import { easeEnter, LAMP_PIECES, lampTransforms, mixBox } from './lampGlide';
+import { easeEnter, LAMP_FEATHER, LAMP_PIECES, lampTransforms, mixBox } from './lampGlide';
 import { motionDuration } from '../../utils/motionTokens';
 
 export interface PageLocator {
@@ -67,7 +67,7 @@ export function locatePage(
 }
 
 /**
- * Reading lamp: one element whose 200vmax box-shadow shades everything except the paragraph or figure being read.
+ * Reading lamp: a shade with a feathered opening around the paragraph or figure being read.
  * It lives in the page stack, so it scrolls with the pages; follow-scroll re-targets only once scrolling has settled.
  * pointer-events: none keeps selection, annotation and links untouched. Never redraws a page canvas.
  */
@@ -297,7 +297,8 @@ export const ReadingLampLayer = memo(function ReadingLampLayer({
  * and band move it at once.
  */
 function LampGlass({ box, band }: { box: LampBox; band: boolean }) {
-  const glass = useRef<HTMLDivElement>(null);
+  const glass = useRef<SVGSVGElement>(null);
+  const gradientId = useId();
   const shown = useRef<{ box: LampBox; band: boolean }>(undefined);
   const glide = useRef<{ from: LampBox; to: LampBox; start: number; frame: number }>(undefined);
   const { left, top, width, height } = box;
@@ -305,7 +306,7 @@ function LampGlass({ box, band }: { box: LampBox; band: boolean }) {
   useLayoutEffect(() => {
     const node = glass.current;
     if (!node) return;
-    const pieces = new Map(LAMP_PIECES.map((piece) => [piece, node.querySelector<HTMLElement>(`[data-piece="${piece}"]`)]));
+    const pieces = new Map(LAMP_PIECES.map((piece) => [piece, node.querySelector<SVGRectElement>(`[data-piece="${piece}"]`)]));
     const paint = (current: LampBox) => {
       const transforms = lampTransforms(current, band);
       for (const [piece, element] of pieces) if (element) element.style.transform = transforms[piece];
@@ -339,8 +340,31 @@ function LampGlass({ box, band }: { box: LampBox; band: boolean }) {
     if (glide.current) cancelAnimationFrame(glide.current.frame);
   }, []);
 
-  return <div className="reading-lamp-glass" ref={glass} data-band={band || undefined}>
-    {LAMP_PIECES.map((piece) => <div key={piece} data-piece={piece}
-      className={piece.startsWith('edge') ? 'reading-lamp-feather' : piece.startsWith('corner') ? 'reading-lamp-feather reading-lamp-corner' : 'reading-lamp-shade'} />)}
-  </div>;
+  const gradient = (piece: string) => `${gradientId}-${piece}`;
+  return <svg className="reading-lamp-glass" ref={glass} data-band={band || undefined} shapeRendering="crispEdges">
+    {/* User-space gradients keep the ramp aligned with each rect at fractional zoom. */}
+    <defs>
+      <linearGradient id={gradient('edge-top')} gradientUnits="userSpaceOnUse" x1="0" y1={LAMP_FEATHER} x2="0" y2="0">
+        <stop offset="0" stopOpacity={0} />
+        <stop offset="55%" stopOpacity={0.5} />
+        <stop offset="100%" />
+      </linearGradient>
+      <linearGradient id={gradient('edge-bottom')} href={`#${gradient('edge-top')}`} y1="0" y2={LAMP_FEATHER} />
+      <linearGradient id={gradient('edge-left')} href={`#${gradient('edge-top')}`} x1={LAMP_FEATHER} y1="0" />
+      <linearGradient id={gradient('edge-right')} href={`#${gradient('edge-top')}`} y1="0" x2={LAMP_FEATHER} />
+      <radialGradient id={gradient('corner-tl')} gradientUnits="userSpaceOnUse" cx={LAMP_FEATHER} cy={LAMP_FEATHER} r={LAMP_FEATHER}>
+        <stop offset="0" stopOpacity={0} />
+        <stop offset="55%" stopOpacity={0.5} />
+        <stop offset="100%" />
+      </radialGradient>
+      <radialGradient id={gradient('corner-tr')} href={`#${gradient('corner-tl')}`} cx="0" />
+      <radialGradient id={gradient('corner-bl')} href={`#${gradient('corner-tl')}`} cy="0" />
+      <radialGradient id={gradient('corner-br')} href={`#${gradient('corner-tl')}`} cx="0" cy="0" />
+    </defs>
+    {LAMP_PIECES.map((piece) => {
+      const feather = piece.startsWith('edge') || piece.startsWith('corner');
+      return <rect key={piece} data-piece={piece} className={feather ? undefined : 'reading-lamp-shade'}
+        fill={feather ? `url(#${gradient(piece)})` : undefined} />;
+    })}
+  </svg>;
 }

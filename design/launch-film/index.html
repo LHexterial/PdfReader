@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LexiPDF 1.0 — launch film</title>
+<!--
+  LexiPDF 1.0 launch film (30 s, 1920 × 1080, scored at 96 BPM).
+  Every frame is a pure function of time: draw(t) sets all styles for second t (window.renderFrame(t) for the renderer).
+  Timings come from cues.js, which the score (score.py) also reads, so picture and sound stay in sync.
+  Open this file in a browser to watch it loop in real time; render.mjs captures it frame by frame.
+  Palette, type and logo follow design/STYLE_GUIDE.md (warm neutrals, one clay accent, Newsreader + DM Sans).
+-->
+<style>
+@font-face { font-family: "Newsreader"; src: url(fonts/newsreader-latin-opsz-normal.woff2) format("woff2"); font-weight: 200 800; font-style: normal; }
+@font-face { font-family: "Newsreader"; src: url(fonts/newsreader-latin-opsz-italic.woff2) format("woff2"); font-weight: 200 800; font-style: italic; }
+@font-face { font-family: "DM Sans"; src: url(fonts/dm-sans-latin-wght-normal.woff2) format("woff2"); font-weight: 100 1000; font-style: normal; }
+
+:root {
+  --serif: "Newsreader", "Noto Serif CJK SC", "Noto Serif CJK JP", Georgia, serif;
+  --sans: "DM Sans", "Noto Sans CJK SC", "Noto Sans CJK JP", sans-serif;
+  --zh: "Noto Serif CJK SC", "Noto Serif CJK JP", serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #0d0c0b; }
+body { display: grid; place-items: center; min-height: 100vh; overflow: hidden; }
+#viewport { width: 1920px; height: 1080px; transform-origin: 50% 50%; }
+#stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #141312;
+  font-optical-sizing: auto; -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; }
+.abs { position: absolute; }
+.full { position: absolute; inset: 0; }
+
+/* ---------- themed layers (paper, sepia, night) ---------- */
+.layer { position: absolute; inset: 0; overflow: hidden; }
+.layer.paper { --desk: #f6f4ee; --desk-top: rgb(255 255 255 / .55); --paper: #fffefb; --ink: #1f1d1a; --cap-ink: #1f1d1a; --muted: #5c5852; --quiet: #736e67; --accent: #c0603c; --accent-ink: #a24e2e; --line: rgb(70 55 35 / .12); --shadow: 40 30 20; --sh-a: 1; --hl: rgb(240 184 71 / .42); }
+.layer.sepia { --desk: #ece4d3; --desk-top: rgb(255 250 238 / .45); --paper: #f6efe1; --ink: #2f261c; --cap-ink: #2f261c; --muted: #5f5242; --quiet: #6e604e; --accent: #a8542f; --accent-ink: #8c4425; --line: rgb(90 60 25 / .14); --shadow: 60 40 20; --sh-a: 1.1; --hl: rgb(232 170 60 / .40); }
+.layer.night { --desk: #1f1e1c; --desk-top: rgb(255 240 220 / .045); --paper: #2b2927; --ink: #e2ddd4; --cap-ink: #ece9e2; --muted: #b5b0a7; --quiet: #97928a; --accent: #d9805c; --accent-ink: #e79a7a; --line: rgb(255 245 230 / .10); --shadow: 0 0 0; --sh-a: 2.6; --hl: rgb(240 184 71 / .26); }
+
+.desk { position: absolute; inset: 0; background:
+  radial-gradient(120% 75% at 50% -12%, var(--desk-top), transparent 62%), var(--desk); }
+.nightcover { position: absolute; inset: 0; }
+.worldwrap { position: absolute; inset: 0; }
+.world { position: absolute; left: 0; top: 0; width: 800px; height: 2200px; transform-origin: 0 0; }
+
+.sheet { position: absolute; left: 0; width: 800px; height: 1035px; background: var(--paper);
+  box-shadow: 0 1px 2px rgb(var(--shadow) / calc(.07 * var(--sh-a))), 0 10px 28px rgb(var(--shadow) / calc(.08 * var(--sh-a))), 0 36px 80px rgb(var(--shadow) / calc(.08 * var(--sh-a))); }
+.sheen { position: absolute; inset: 0; z-index: 4; pointer-events: none; mix-blend-mode: soft-light;
+  background: linear-gradient(105deg, transparent 35%, rgb(255 250 240 / .55) 48%, transparent 61%); background-size: 300% 100%; }
+.pg { position: absolute; inset: 0; padding: 84px 92px 0; color: var(--ink); font-family: var(--serif); font-size: 16px; line-height: 1.52; z-index: 2; }
+.rh { display: flex; justify-content: space-between; font-family: var(--sans); font-size: 11.5px; color: var(--quiet); letter-spacing: .02em; padding-bottom: 10px; border-bottom: 1px solid var(--line); margin-bottom: 34px; }
+.pg h1 { font-weight: 500; font-size: 31px; line-height: 1.15; margin: 0 0 12px; letter-spacing: -.005em; }
+.au { font-family: var(--sans); font-size: 13.5px; color: var(--muted); margin-bottom: 26px; }
+.absb { font-size: 14.5px; line-height: 1.5; color: var(--muted); font-style: italic; margin: 0 0 26px; padding: 0 22px; text-align: justify; hyphens: auto; }
+.absb b { font-style: normal; font-weight: 500; font-family: var(--sans); font-size: 12.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--ink); margin-right: 6px; }
+.pg h2 { font-weight: 500; font-size: 18px; margin: 22px 0 8px; }
+.pg p { margin: 0; text-align: justify; hyphens: auto; text-indent: 1.4em; }
+.pg h2 + p { text-indent: 0; }
+.nw { white-space: nowrap; }
+.folio { position: absolute; left: 0; right: 0; bottom: 48px; text-align: center; font-family: var(--sans); font-size: 12px; color: var(--quiet); }
+.refs { font-size: 13.5px; line-height: 1.45; }
+.refs div { padding-left: 2.2em; text-indent: -2.2em; margin-bottom: 6px; }
+
+.hlbar { position: absolute; background: var(--hl); border-radius: 2px; transform-origin: 0 50%; z-index: 1; }
+.selbar { position: absolute; background: rgb(192 96 60 / .24); border-radius: 3px; transform-origin: 0 50%; z-index: 1; }
+.locbar { position: absolute; width: 3px; border-radius: 2px; background: var(--accent); transform-origin: 50% 0; z-index: 3; }
+.mark { position: absolute; width: 5px; height: 22px; border-radius: 2.5px; background: var(--accent); z-index: 3; transform-origin: 50% 50%; }
+.ribbon { position: absolute; top: -2px; width: 22px; height: 66px; background: var(--accent); transform-origin: 50% 0;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%); z-index: 3; }
+.colophon { position: absolute; left: 0; width: 800px; text-align: center; color: var(--quiet); }
+.colophon svg { width: 520px; height: 52px; overflow: visible; color: var(--quiet); }
+.colophon .cap-end { font-family: var(--sans); font-size: 17px; margin-top: 8px; letter-spacing: .01em; }
+.colophon .grow { transform-box: fill-box; }
+
+.scrim { position: absolute; inset: 0; background: linear-gradient(90deg, var(--desk) 0%, var(--desk) 27%, color-mix(in srgb, var(--desk) 80%, transparent) 36%, transparent 50%); }
+
+/* ---------- captions ---------- */
+.cap { position: absolute; left: 150px; top: 0; bottom: 0; width: 600px; display: flex; flex-direction: column; justify-content: center; }
+.eyebrow { font-family: var(--sans); font-weight: 560; font-size: 21px; color: var(--accent-ink); margin-bottom: 20px; letter-spacing: .005em; display: flex; align-items: center; gap: 14px; }
+.eyebrow .tick { width: 28px; height: 2px; border-radius: 1px; background: var(--accent); transform-origin: 0 50%; }
+.hd { font-family: var(--serif); font-weight: 400; font-size: 86px; line-height: 1.02; letter-spacing: -.012em; color: var(--cap-ink); }
+.hd .line { display: block; white-space: nowrap; }
+.wd { display: inline-block; white-space: nowrap; }
+.ch { display: inline-block; }
+.sub { font-family: var(--sans); font-weight: 420; font-size: 25px; line-height: 1.42; color: var(--muted); margin-top: 30px; max-width: 470px; }
+
+/* ---------- the feature card: Lookup morphs into Page Bilingual (paper layer only) ---------- */
+#shell { position: absolute; overflow: hidden; background: #fffdf9; border-radius: 16px; border: 1px solid rgb(70 55 35 / .12); color: #1f1d1a;
+  box-shadow: 0 2px 6px rgb(40 30 20 / .06), 0 22px 50px rgb(40 30 20 / .13), 0 60px 110px rgb(40 30 20 / .10); transform-origin: 50% 50%; }
+.tabs { position: absolute; left: 0; right: 0; top: 0; height: 62px; font-family: var(--sans); font-size: 17px; font-weight: 560; border-bottom: 1px solid rgb(70 55 35 / .12); }
+.tab { position: absolute; bottom: 16px; color: #736e67; white-space: nowrap; }
+#tabbar { position: absolute; bottom: -1px; height: 2px; border-radius: 2px; background: #c0603c; }
+.vocab { position: absolute; right: 32px; bottom: 13px; display: flex; align-items: center; gap: 10px; font-weight: 420; color: #736e67; }
+.count { display: inline-block; height: 28px; overflow: hidden; border-radius: 999px; background: #f1eee7; box-shadow: inset 0 1px 2px rgb(40 30 20 / .08); padding: 0 11px; font-weight: 560; color: #1f1d1a; font-variant-numeric: tabular-nums; }
+.roll { display: flex; flex-direction: column; line-height: 28px; }
+.pane { position: absolute; top: 62px; left: 0; }
+#pane-lk { width: 620px; padding: 30px 36px 32px; }
+#pane-bi { width: 760px; padding-bottom: 30px; }
+.lk-word { font-family: var(--serif); font-weight: 500; font-size: 56px; line-height: 1; letter-spacing: -.01em; }
+.lk-meta { font-family: var(--sans); font-size: 18px; color: #736e67; margin: 12px 0 22px; }
+.lk-def { font-family: var(--serif); font-size: 25px; line-height: 1.38; }
+.lk-zh { font-family: var(--zh); font-size: 23px; color: #5c5852; margin-top: 12px; }
+.lk-ctx { font-family: var(--serif); font-style: italic; font-size: 19px; line-height: 1.45; color: #5c5852; margin-top: 22px; padding-left: 16px; border-left: 2px solid rgb(70 55 35 / .16); }
+.lk-actions { display: flex; gap: 12px; margin-top: 28px; }
+.btn { position: relative; height: 48px; border-radius: 12px; font-family: var(--sans); font-size: 18px; font-weight: 560; padding: 0 22px; display: inline-flex; align-items: center; gap: 10px; }
+.btn.primary { background: linear-gradient(#bc5e3f, #b0543a); color: #fff; box-shadow: inset 0 1px 0 rgb(255 255 255 / .18), 0 1px 2px rgb(124 58 33 / .3); min-width: 172px; justify-content: center; overflow: hidden; }
+.btn.ghost { color: #5c5852; border: 1px solid rgb(70 55 35 / .20); }
+.btn .st { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.btn .ripple { position: absolute; width: 40px; height: 40px; border-radius: 50%; background: rgb(255 255 255 / .35); left: 50%; top: 50%; margin: -20px 0 0 -20px; }
+#chip { font-family: var(--serif); font-size: 22px; background: #fffdf9; border: 1px solid rgb(70 55 35 / .16); border-radius: 999px; padding: 6px 16px; box-shadow: 0 8px 24px rgb(40 30 20 / .16); color: #1f1d1a; transform-origin: 50% 50%; white-space: nowrap; }
+.bi-meta { font-family: var(--sans); font-size: 16px; color: #736e67; padding: 20px 36px 0; display: flex; justify-content: space-between; }
+.bi-para { padding: 18px 36px 0; }
+.bi-num { font-family: var(--sans); font-size: 14px; font-weight: 560; color: #736e67; margin-bottom: 8px; }
+.bi-en { font-family: var(--serif); font-size: 19px; line-height: 1.5; color: #5c5852; }
+.bi-rule { height: 1px; background: rgb(70 55 35 / .12); margin: 16px 0; transform-origin: 0 50%; }
+.bi-zh { position: relative; font-family: var(--zh); font-size: 25px; line-height: 1.78; color: #1f1d1a; text-align: justify; }
+.bi-zh .zc { display: inline; }
+.caret { position: absolute; width: 2px; height: 28px; background: #c0603c; border-radius: 1px; }
+.ghostline { height: 12px; border-radius: 6px; background: rgb(70 55 35 / .07); margin: 14px 0; transform-origin: 0 50%; }
+
+#lamp { pointer-events: none; mask-image: linear-gradient(90deg, transparent 22%, #000 36%); }
+#lamp .hole { position: absolute; border-radius: 14px; filter: blur(22px);
+  box-shadow: 0 0 0 3000px rgb(30 22 14 / .5); background: radial-gradient(closest-side, rgb(255 214 150 / .12), transparent); }
+
+/* ---------- global overlays ---------- */
+#ring { pointer-events: none; }
+#glow { pointer-events: none; mix-blend-mode: soft-light; background: radial-gradient(70% 60% at 50% -5%, rgb(255 222 176 / .9), transparent 70%); }
+#s1 { color: #ece9e2; font-family: var(--serif); font-size: 136px; line-height: 1; }
+#s1 .ln { position: absolute; right: 662px; top: 612px; transform: translateY(-52%); white-space: nowrap; }
+#endlight { pointer-events: none; }
+#endglow { background: radial-gradient(110% 80% at 50% -10%, rgb(255 255 255 / .6), transparent 60%); }
+#endcard .center { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; transform-origin: 50% 46%; }
+#logo { width: 152px; height: 152px; overflow: visible; }
+#logoshadow { position: absolute; width: 152px; height: 152px; border-radius: 38px; box-shadow: 0 14px 30px rgb(40 30 20 / .13), 0 2px 5px rgb(40 30 20 / .07); }
+.logowrap { position: relative; width: 152px; height: 152px; }
+#wordmark { font-family: var(--serif); font-weight: 500; font-size: 128px; line-height: 1; color: #1f1d1a; margin-top: 46px; letter-spacing: -.01em; display: flex; align-items: baseline; gap: 30px; }
+#wordmark .ver { font-weight: 300; color: #736e67; }
+#tagline { font-family: var(--serif); font-style: italic; font-size: 38px; color: #5c5852; margin-top: 34px; }
+#foot { position: absolute; left: 0; right: 0; bottom: 92px; text-align: center; font-family: var(--sans); font-size: 19px; color: #736e67; letter-spacing: .01em; }
+#foot span { display: inline-block; margin: 0 14px; }
+#grain { opacity: .05; mix-blend-mode: multiply; pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .22 0 0 0 0 .14 0 0 0 1.6 -.3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+#vignette { pointer-events: none; background: radial-gradient(120% 95% at 50% 46%, transparent 58%, rgb(30 22 14 / .16) 100%); }
+#fade { background: #0d0c0b; pointer-events: none; }
+</style>
+<script src="cues.js"></script>
+</head>
+<body>
+<div id="viewport"><div id="stage">
+  <div id="layers"></div>
+  <div id="ring" class="full"></div>
+  <div id="glow" class="full"></div>
+  <div id="s1" class="full"><div class="ln" id="s1a"></div><div class="ln" id="s1b"></div></div>
+  <div id="endlight" class="full"></div>
+  <div id="endcard" class="full">
+    <div id="endglow" class="full"></div>
+    <div class="center">
+      <div class="logowrap">
+        <div id="logoshadow"></div>
+        <svg id="logo" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <clipPath id="tileclip"><rect x=".5" y=".5" width="39" height="39" rx="10"/></clipPath>
+            <linearGradient id="sheengrad" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+          </defs>
+          <rect class="lg-tile" x=".5" y=".5" width="39" height="39" rx="10" fill="#f6f4ee" stroke="#463723" stroke-opacity=".14"/>
+          <path class="lg-fill" d="M9.5 8.75a2.25 2.25 0 0 1 2.25-2.25H24.5l6 6v18.75a2.25 2.25 0 0 1-2.25 2.25h-16.5a2.25 2.25 0 0 1-2.25-2.25Z" fill="#fffdf9" stroke="none"/>
+          <path class="lg-page" pathLength="1" d="M9.5 8.75a2.25 2.25 0 0 1 2.25-2.25H24.5l6 6v18.75a2.25 2.25 0 0 1-2.25 2.25h-16.5a2.25 2.25 0 0 1-2.25-2.25Z" fill="none" stroke="#2a2723" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+          <path class="lg-fold" pathLength="1" d="M24.5 6.5v4a2 2 0 0 0 2 2h4" fill="none" stroke="#2a2723" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+          <path class="lg-line" pathLength="1" d="M14 17h8" stroke="#8a8378" stroke-width="1.75" stroke-linecap="round"/>
+          <path class="lg-line" pathLength="1" d="M14 21.5h8" stroke="#8a8378" stroke-width="1.75" stroke-linecap="round"/>
+          <path class="lg-line" pathLength="1" d="M14 26h5.5" stroke="#8a8378" stroke-width="1.75" stroke-linecap="round"/>
+          <rect class="lg-mark" x="25.5" y="16" width="2.5" height="11" rx="1.25" fill="#c0603c" style="transform-box: fill-box; transform-origin: 50% 0"/>
+          <g clip-path="url(#tileclip)"><rect class="lg-sheen" x="-20" y="-10" width="14" height="60" fill="url(#sheengrad)" transform="rotate(20 20 20)"/></g>
+        </svg>
+      </div>
+      <div id="wordmark"><span class="wm"></span><span class="wm ver"></span></div>
+      <div id="tagline"></div>
+    </div>
+    <div id="foot"><span>Local-first</span>·<span>Bilingual</span>·<span>Works offline</span></div>
+  </div>
+  <div id="vignette" class="full"></div>
+  <div id="grain" class="full"></div>
+  <div id="fade" class="full"></div>
+</div></div>
+
+<template id="tpl-world">
+  <div class="sheet s1" style="top:0">
+    <div class="pg">
+      <div class="rh"><span>Journal of Reading Studies · 12 (2026)</span><span>Alder, Okafor &amp; Chen</span></div>
+      <h1>Slow Reading in a Fast Medium</h1>
+      <div class="au">Mira Alder · Ronan Okafor · Lin Chen</div>
+      <div class="absb"><b>Abstract</b>We follow 214 readers of academic papers through texts in two languages, on a reading surface that asks for nothing. Readers who could look a word up in place, mark a passage and keep their position returned to difficult paragraphs more often, and finished more of each paper.</div>
+      <h2>1&#8195;Introduction</h2>
+      <p class="p1">Reading on a screen is often treated as a lesser act, a skim between notifications. Yet a page read closely behaves like a <span class="nw tw">palimpsest</span>: <span class="hlt">each pass leaves a trace</span>, and the reader returns to find earlier thoughts still legible beneath the new ones. This paper asks what a reading tool owes to that kind of attention, and argues that the answer is mostly restraint.</p>
+      <p class="p2">Prior work has measured comprehension against speed [12], but rarely the conditions that let a reader slow down: a quiet surface, a steady light, and a place to set a word aside for later. We study these conditions across a term of ordinary reading, in English and in Chinese.</p>
+      <p class="p3">Section 2 describes the reading desk built for the study. Section 3 reports how often readers looked words up, where they marked the text, and how long a single paragraph held them. Section 4 discusses what we chose to leave out.</p>
+      <h2>2&#8195;The reading desk</h2>
+      <p>The desk is deliberately plain. Its interface recedes so that the page remains the brightest object in view, and every control waits at the edge until it is needed. Colour is reserved for state: what is selected, what is current, and where the reader last stopped.</p>
+      <p>Words looked up during reading are kept with the sentence they came from. A reader can return to that sentence from the notebook weeks later, and find the page, the line and the mark they left beside it.</p>
+      <div class="folio">1</div>
+    </div>
+    <div class="ribbon" style="left:700px"></div>
+    <div class="locbar"></div>
+    <div class="sheen"></div>
+  </div>
+  <div class="sheet s2" style="top:1063px">
+    <div class="pg">
+      <div class="rh"><span>Slow Reading in a Fast Medium</span><span>Journal of Reading Studies</span></div>
+      <h2>5&#8195;Conclusion</h2>
+      <p>Across a term of ordinary reading, the readers in our study slowed down where the text asked them to. They looked up fewer words than we expected, but returned to those words more often, and they marked passages to come back to rather than to summarise.</p>
+      <p>What remains is a desk that stays out of the way. If a tool for reading is judged by what the reader remembers afterwards, it should be judged as much by what it declined to show.</p>
+      <h2>References</h2>
+      <div class="refs">
+        <div>[1] Abbot, C. (2019). The patient reader. <i>Studies in Attention</i>, 11, 4–22.</div>
+        <div>[2] Bramwell, J. &amp; Wu, H. (2020). Glosses at the margin. <i>Lexical Studies</i>, 6, 140–158.</div>
+        <div>[3] Corrin, S. (2020). <i>Paper and Screen</i>. Hollins House.</div>
+        <div>[4] Dacre, M. (2021). Rereading as a skill. <i>Reading Quarterly</i>, 43(1), 9–30.</div>
+        <div>[5] Ellery, N. (2021). Light, contrast and fatigue. <i>Display Studies</i>, 14, 55–71.</div>
+        <div>[6] Fenn, O. &amp; Li, Q. (2022). Vocabulary that sticks. <i>Language Learning Notes</i>, 9, 201–219.</div>
+        <div>[7] Garrow, L. (2022). Marks readers make. <i>Book History Today</i>, 5, 88–104.</div>
+        <div>[8] Gill, R. (2023). Interruptions in study. <i>Attention &amp; Mind</i>, 2, 17–35.</div>
+        <div>[9] Hale, T. (2021). Margins and memory. <i>Reading Quarterly</i>, 44(2), 101–118.</div>
+        <div>[10] Ivers, P. &amp; Sun, Y. (2022). Lookup in context. <i>Lexical Studies</i>, 8, 33–51.</div>
+        <div>[11] Kemp, A. (2023). <i>The Lit Page</i>. Northfield Press.</div>
+        <div>[12] Lorne, D. (2024). Speed and comprehension on screens. <i>Literacy Review</i>, 19(1), 1–24.</div>
+        <div>[13] Moreau, E. (2024). Bilingual reading at the paragraph. <i>Translation &amp; Text</i>, 6, 77–95.</div>
+        <div>[14] Quill, R. (2025). Quiet interfaces. <i>Design Notes</i>, 3, 12–29.</div>
+      </div>
+      <div class="folio">12</div>
+    </div>
+  </div>
+  <div class="mark"></div>
+  <div class="colophon" style="top:2150px">
+    <svg viewBox="0 0 160 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+      <defs>
+        <linearGradient id="lfl" gradientUnits="userSpaceOnUse" x1="20" x2="58" y1="0" y2="0"><stop offset="0" stop-color="currentColor" stop-opacity="0"/><stop offset="1" stop-color="currentColor"/></linearGradient>
+        <linearGradient id="lfr" gradientUnits="userSpaceOnUse" x1="102" x2="140" y1="0" y2="0"><stop offset="0" stop-color="currentColor"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient>
+      </defs>
+      <circle class="c-dot" cx="80" cy="9" r="1.75" stroke="none" style="fill: var(--accent)"/>
+      <g class="grow c-leafl" style="transform-origin: right center"><path d="M76 8.5C73 4 66 2 59.5 4 62 9.5 69 12 76 8.5Z"/><path d="M75 8.3C70 7.2 66 6 62.5 4.8" stroke-width=".75" opacity=".7"/></g>
+      <g class="grow c-leafr" style="transform-origin: left center"><path d="M84 8.5C87 4 94 2 100.5 4 98 9.5 91 12 84 8.5Z"/><path d="M85 8.3C90 7.2 94 6 97.5 4.8" stroke-width=".75" opacity=".7"/></g>
+      <path class="grow c-linel" style="transform-origin: right center" d="M20 8H58" stroke="url(#lfl)"/>
+      <path class="grow c-liner" style="transform-origin: left center" d="M102 8H140" stroke="url(#lfr)"/>
+    </svg>
+    <div class="cap-end">End of document · 12 pages</div>
+  </div>
+</template>
+
+<template id="tpl-fx">
+  <div id="lamp" class="full"><div class="hole"></div></div>
+  <div id="shell">
+    <div class="tabs">
+      <span class="tab" id="tab-lk" style="left:32px">Lookup</span><span class="tab" id="tab-bi" style="left:120px">Page Bilingual</span>
+      <span id="tabbar"></span>
+      <span class="vocab">Vocabulary <span class="count"><span class="roll"><span>128</span><span>129</span></span></span></span>
+    </div>
+    <div class="pane" id="pane-lk">
+      <div class="lk-word"></div>
+      <div class="lk-meta">pal·imp·sest · noun</div>
+      <div class="lk-def">A manuscript written over again, on which traces of the earlier writing can still be read.</div>
+      <div class="lk-zh">重写本；旧字迹仍可辨认的手稿</div>
+      <div class="lk-ctx">“…a page read closely behaves like a palimpsest: each pass leaves a trace…”</div>
+      <div class="lk-actions">
+        <span class="btn primary" id="savebtn">
+          <span class="ripple"></span>
+          <span class="st st-a"><svg viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4Z"/></svg>Save word</span>
+          <span class="st st-b"><svg viewBox="0 0 24 24"><path class="chk" pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg>Saved</span>
+        </span>
+        <span class="btn ghost">Explain</span>
+      </div>
+    </div>
+    <div class="pane" id="pane-bi">
+      <div class="bi-meta"><span>Page 1 · English → 简体中文</span><span>Paragraph 1 of 5</span></div>
+      <div class="bi-para">
+        <div class="bi-num">¶ 1</div>
+        <div class="bi-en">Reading on a screen is often treated as a lesser act, a skim between notifications. Yet a page read closely behaves like a palimpsest: each pass leaves a trace, and the reader returns to find earlier thoughts still legible beneath the new ones.</div>
+        <div class="bi-rule"></div>
+        <div class="bi-zh"><span class="caret"></span></div>
+      </div>
+      <div class="bi-para bi-next">
+        <div class="bi-num">¶ 2</div>
+        <div class="bi-en">Prior work has measured comprehension against speed [12], but rarely the conditions that let a reader slow down…</div>
+        <div class="ghostline" style="width:92%"></div><div class="ghostline" style="width:64%"></div>
+      </div>
+    </div>
+  </div>
+  <div class="abs" id="chip">palimpsest</div>
+</template>
+
+<script>
+"use strict";
+const C = window.CUES;
+const FPS = 60, DUR = C.duration, BEAT = 60 / C.bpm;
+const ZH = "屏幕阅读常被看作一种次等的行为，不过是通知之间的匆匆一瞥。然而，一页被细读的文字就像一份重写本：每读一遍都会留下痕迹，读者回来时会发现，旧的思考仍在新的思考之下清晰可辨。";
+
+/* ---------- math ---------- */
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const P = (t, a, b) => clamp((t - a) / (b - a));
+const bump = (t, a, b, c, d) => P(t, a, b) * (1 - P(t, c, d));
+function bezier(x1, y1, x2, y2) {
+  const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+  const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+  const sx = u => ((ax * u + bx) * u + cx) * u, sy = u => ((ay * u + by) * u + cy) * u;
+  return x => {
+    if (x <= 0) return 0; if (x >= 1) return 1;
+    let lo = 0, hi = 1, u = x;
+    for (let i = 0; i < 40; i++) { const v = sx(u); if (Math.abs(v - x) < 1e-7) break; if (v < x) lo = u; else hi = u; u = (lo + hi) / 2; }
+    return sy(u);
+  };
+}
+const E = {
+  lin: x => x,
+  enter: bezier(.05, .7, .1, 1),          // LexiPDF --ease-enter
+  std: bezier(.2, 0, 0, 1),               // LexiPDF --ease-standard
+  outCubic: x => 1 - Math.pow(1 - x, 3),
+  outQuart: x => 1 - Math.pow(1 - x, 4),
+  inOutSine: x => -(Math.cos(Math.PI * x) - 1) / 2,
+  inOutCubic: x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2,
+  inOutQuint: x => x < .5 ? 16 * x ** 5 : 1 - Math.pow(-2 * x + 2, 5) / 2,
+  cine: bezier(.6, 0, .15, 1),            // slow-in, long settle: camera moves
+  // damped spring, settles with a single small overshoot
+  spring: x => x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.exp(-7 * x) * Math.cos(9 * x) * (1 - x * .2),
+};
+const rgbLerp = (a, b, t) => `rgb(${a.map((v, i) => Math.round(lerp(v, b[i], t))).join(" ")})`;
+const css = (el, o, y = 0, blur = 0, sc = 1, x = 0, rot = 0) => {
+  el.style.opacity = o.toFixed(4);
+  el.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0) scale(${sc.toFixed(4)})${rot ? ` rotate(${rot.toFixed(3)}deg)` : ""}`;
+  el.style.filter = blur > .05 ? `blur(${blur.toFixed(2)}px)` : "none";
+};
+
+/* ---------- build ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const stage = $("#stage");
+const THEMES = ["paper", "sepia", "night"];
+const layers = [];
+
+const CAPTIONS = [
+  { id: "c2", t0: C.cap2, t1: C.cap2Out, eyebrow: "Introducing LexiPDF 1.0", lines: ["A desk for", "close reading."], sub: "Highlights go on like ink. A ribbon keeps your place." },
+  { id: "c3", t0: C.select + .25, t1: C.morph - .2, eyebrow: "Lookup and vocabulary", lines: ["Every word,", "within reach."], sub: "Look a word up in its sentence. Keep it for later." },
+  { id: "c4", t0: C.morph + .7, t1: C.collapse - .2, eyebrow: "Page Bilingual", lines: ["Two languages.", "One page."], sub: "Translate paragraph by paragraph, side by side." },
+  { id: "c5", t0: C.lampOn + .05, t1: C.lampFlood - .05, eyebrow: "Reading lamp", lines: ["A lamp for the", "paragraph you’re on."], sub: "It follows your reading. The rest of the page dims." },
+  { id: "c6", t0: C.cap6, t1: C.swoop + .3, eyebrow: "Three themes", lines: [["Paper.", C.cap6], ["Sepia.", C.sepia + .35], ["Night.", C.night + .33]], sub: "Tuned for morning, evening and late at night." },
+  { id: "c7", t0: C.swoop + .75, t1: C.endReveal + .1, eyebrow: "Local-first", lines: ["Yours, and", "only yours."], sub: "Your PDFs, notes and words stay on this device. It works offline." },
+];
+const words = text => text.split(" ").map(w => `<span class="wd">${w}</span>`).join(" ");
+const chars = text => text.split(" ").map(w => `<span class="wd">${[...w].map(c => `<span class="ch">${c}</span>`).join("")}</span>`).join(" ");
+
+for (const theme of THEMES) {
+  const L = document.createElement("div");
+  L.className = `layer ${theme}`;
+  L.innerHTML = `<div class="desk"></div><div class="worldwrap"><div class="world"></div></div><div class="scrim"></div><div class="fx"></div><div class="caps"></div>`;
+  $(".world", L).append($("#tpl-world").content.cloneNode(true));
+  if (theme === "paper") $(".fx", L).append($("#tpl-fx").content.cloneNode(true));
+  const caps = $(".caps", L);
+  for (const c of CAPTIONS) {
+    const lines = c.lines.map(l => Array.isArray(l) ? l : [l, null]);
+    caps.insertAdjacentHTML("beforeend", `<div class="cap" data-id="${c.id}"><div class="eyebrow"><span class="tick"></span><span class="ebt">${c.eyebrow}</span></div><div class="hd">${lines.map(([l]) => `<span class="line">${words(l)}</span>`).join("")}</div><div class="sub">${c.sub}</div></div>`);
+  }
+  $("#layers").append(L);
+  const capEl = id => $(`.cap[data-id="${id}"]`, L);
+  layers.push({ theme, el: L, desk: $(".desk", L), wrap: $(".worldwrap", L), world: $(".world", L), scrim: $(".scrim", L),
+    caps: CAPTIONS.map(c => ({ c, el: capEl(c.id), tick: $(".tick", capEl(c.id)), ebt: $(".ebt", capEl(c.id)),
+      lines: $$(".line", capEl(c.id)).map(l => $$(".wd", l)), sub: $(".sub", capEl(c.id)) })) });
+}
+layers[0].desk.insertAdjacentHTML("afterend", '<div class="nightcover"></div>');
+$("#s1a").innerHTML = chars("Read slowly.");
+$("#s1b").innerHTML = chars("Read well.");
+$(".lk-word").innerHTML = chars("palimpsest");
+$("#wordmark .wm").innerHTML = chars("LexiPDF");
+$("#wordmark .ver").innerHTML = chars("1.0");
+$("#tagline").innerHTML = words("Read slowly. Read well.");
+$(".bi-zh").insertAdjacentHTML("afterbegin", [...ZH].map(c => `<span class="zc">${c}</span>`).join(""));
+
+/* ---------- measure (world coordinates, camera at identity) ---------- */
+const G = {};
+function rel(el, base) { const a = el.getBoundingClientRect(), b = base.getBoundingClientRect(); return { x: a.left - b.left, y: a.top - b.top, w: a.width, h: a.height }; }
+function measure() {
+  $("#viewport").style.transform = "none";
+  for (const L of layers) L.world.style.transform = "none";
+  const w0 = layers[0].world;
+  G.p1 = rel($(".p1", w0), w0); G.p2 = rel($(".p2", w0), w0); G.p3 = rel($(".p3", w0), w0);
+  G.word = rel($(".tw", w0), w0);
+  const wb = w0.getBoundingClientRect();
+  G.hl = [...$(".hlt", w0).getClientRects()].map(r => ({ x: r.left - wb.left, y: r.top - wb.top, w: r.width, h: r.height }));
+  G.mark = { x: 752, y: G.p1.y + 3 }; G.mark.cx = G.mark.x + 2.5; G.mark.cy = G.mark.y + 11;
+  for (const L of layers) {
+    const s = $(".s1", L.world);
+    const mk = $(".mark", L.world); mk.style.left = G.mark.x + "px"; mk.style.top = G.mark.y + "px";
+    const lb = $(".locbar", s); lb.style.left = "64px"; lb.style.top = G.p1.y + "px"; lb.style.height = G.p1.h + "px";
+    for (const r of G.hl) s.insertAdjacentHTML("beforeend", `<div class="hlbar" style="left:${r.x - 2}px;top:${r.y + 2}px;width:${r.w + 4}px;height:${r.h - 2}px"></div>`);
+    s.insertAdjacentHTML("beforeend", `<div class="selbar" style="left:${G.word.x - 3}px;top:${G.word.y + 1}px;width:${G.word.w + 6}px;height:${G.word.h}px"></div>`);
+  }
+  // the feature card: two resting rectangles, and the tab underline positions
+  const tl = $("#tab-lk"), tb = $("#tab-bi");
+  tb.style.left = (tl.offsetLeft + tl.offsetWidth + 26) + "px";
+  G.tabLk = { x: tl.offsetLeft, w: tl.offsetWidth }; G.tabBi = { x: tb.offsetLeft, w: tb.offsetWidth };
+  G.rLk = { x: 1060, y: 430, w: 620, h: 62 + $("#pane-lk").offsetHeight };
+  G.rBi = { x: 1000, y: 0, w: 760, h: 62 + $("#pane-bi").offsetHeight };
+  G.rBi.y = Math.round((1080 - G.rBi.h) / 2);
+  setShell(G.rLk);
+  const sh = $("#shell"); sh.style.transform = "none";
+  const st = stage.getBoundingClientRect();
+  const btn = $("#savebtn").getBoundingClientRect(), cnt = $(".count").getBoundingClientRect();
+  G.btn = { x: btn.left - st.left + btn.width / 2, y: btn.top - st.top + btn.height / 2 };
+  G.cnt = { x: cnt.left - st.left + cnt.width / 2, y: cnt.top - st.top + cnt.height / 2 };
+  G.chip = $("#chip").getBoundingClientRect();
+  // stream caret stops: the position after each Chinese character
+  G.zc = $$(".bi-zh .zc").map(s => ({ x: s.offsetLeft + s.offsetWidth, y: s.offsetTop }));
+  G.zc0 = { x: 0, y: G.zc.length ? G.zc[0].y : 0 };
+  fitViewport();
+}
+function setShell(r) { const s = $("#shell").style; s.left = r.x + "px"; s.top = r.y + "px"; s.width = r.w + "px"; s.height = r.h + "px"; }
+function fitViewport() {
+  if (RENDER) return;
+  $("#viewport").style.transform = `scale(${Math.min(innerWidth / 1920, innerHeight / 1080)})`;
+}
+
+/* ---------- camera ---------- */
+// Each key: world focus point (fx, fy) shown at screen point (sx, sy), zoom k, tilt (rx, ry); ease = how we arrive at this key.
+let KEYS;
+function buildKeys() {
+  const m = [G.mark.cx, G.mark.cy], pc = [400, 517], w = [G.word.x + G.word.w / 2, G.word.y + G.word.h / 2];
+  const p1c = [G.p1.x + G.p1.w / 2, G.p1.y + G.p1.h / 2], end = [400, 2128];
+  const K = (t, f, s, k, rx = 0, ry = 0, ease = E.cine) => ({ t, fx: f[0], fy: f[1], sx: s[0], sy: s[1], k, rx, ry, ease });
+  KEYS = [
+    K(0.0, m, [960, 540], 3.4),
+    K(1.05, m, [960, 540], 3.4, 0, 0, E.lin),
+    K(2.0, m, [1312, 540], 3.4, 0, 0, E.inOutCubic),
+    K(C.pullBack, m, [1322, 540], 3.3, 0, 0, E.lin),
+    K(C.pullBack + 1.9, pc, [1256, 548], 0.93, 7, -11, E.inOutQuint),
+    K(C.pushWord, pc, [1250, 544], 0.97, 0, -3, E.inOutSine),
+    K(C.select, w, [1150, 362], 1.82, 0, 0, E.cine),
+    K(C.morph, [w[0] + 8, w[1] + 2], [1150, 362], 1.9, 0, 0, E.inOutSine),
+    K(C.morph + .95, p1c, [600, 560], 1.24, 0, 6, E.cine),
+    K(C.collapse, p1c, [620, 560], 1.2, 0, 4, E.inOutSine),
+    K(C.collapse + 1.15, pc, [1250, 540], 0.97, 0, 0, E.cine),
+    K(C.lampFlood + .3, pc, [1250, 540], 1.01, 0, 0, E.inOutSine),
+    K(C.swoop, pc, [1250, 545], 0.94, 0, -4, E.inOutSine),
+    K(C.swoop + 1.15, end, [1250, 520], 1.04, 0, 0, E.inOutQuint),
+    K(C.endReveal + 1, [400, 2134], [1250, 520], 1.07, 0, 0, E.inOutSine),
+    K(DUR, [400, 2136], [1250, 520], 1.08, 0, 0, E.lin),
+  ];
+}
+function cam(t) {
+  let i = 0; while (i < KEYS.length - 2 && t > KEYS[i + 1].t) i++;
+  const a = KEYS[i], b = KEYS[i + 1], e = b.ease(P(t, a.t, b.t));
+  const k = Math.exp(lerp(Math.log(a.k), Math.log(b.k), e));   // zoom in log space so pushes feel even
+  // a slight handheld drift once the desk is lit; still in the opening titles
+  const h = E.inOutSine(P(t, C.pullBack, C.pullBack + 2));
+  const dx = h * (2.4 * Math.sin(2 * Math.PI * .13 * t + 1.1) + 1.1 * Math.sin(2 * Math.PI * .29 * t + .3));
+  const dy = h * (1.8 * Math.sin(2 * Math.PI * .11 * t + 2.0) + .9 * Math.sin(2 * Math.PI * .23 * t + 4.1));
+  const rz = h * .09 * Math.sin(2 * Math.PI * .07 * t + .5);
+  return { fx: lerp(a.fx, b.fx, e), fy: lerp(a.fy, b.fy, e), sx: lerp(a.sx, b.sx, e) + dx, sy: lerp(a.sy, b.sy, e) + dy, k, rx: lerp(a.rx, b.rx, e), ry: lerp(a.ry, b.ry, e), rz };
+}
+const toScreen = (c, x, y) => [c.sx + (x - c.fx) * c.k, c.sy + (y - c.fy) * c.k];
+
+/* ---------- reveal helpers ---------- */
+function reveal(spans, t, start, { stagger = .075, dur = .9, rise = 34, blur = 12, scale = 0 } = {}) {
+  spans.forEach((s, i) => {
+    const x = P(t, start + i * stagger, start + i * stagger + dur), e = E.enter(x), o = E.outCubic(x);
+    css(s, o, (1 - e) * rise, (1 - o) * blur, 1 - scale * (1 - e));
+  });
+}
+function blockOut(t, t1, dur = .5) { const x = E.inOutCubic(P(t, t1, t1 + dur)); return { o: 1 - x, y: -18 * x, b: 9 * x }; }
+
+/* ---------- frame ---------- */
+function draw(t) {
+  t = clamp(t, 0, DUR);
+  const c = cam(t);
+  const tf = `translate(${c.sx.toFixed(3)}px,${c.sy.toFixed(3)}px) perspective(2600px) rotateX(${c.rx.toFixed(3)}deg) rotateY(${c.ry.toFixed(3)}deg) rotateZ(${c.rz.toFixed(4)}deg) scale(${c.k.toFixed(5)}) translate(${(-c.fx).toFixed(3)}px,${(-c.fy).toFixed(3)}px)`;
+
+  // world-level state shared by all themes
+  const lampUp = E.inOutCubic(P(t, C.pullBack + .1, C.pullBack + 1.35));
+  const sheetO = E.outCubic(P(t, C.pullBack + .25, C.pullBack + 1.1));
+  const markGrow = E.spring(P(t, C.markGrow, C.markGrow + .9));
+  const hl = E.std(P(t, C.ink, C.ink + .62));
+  const rib = E.spring(P(t, C.ribbon, C.ribbon + .7));
+  const sel = E.std(P(t, C.select, C.select + .32)) * (1 - E.std(P(t, C.morph + .3, C.morph + .7)));
+  const loc = E.enter(P(t, C.morph + .5, C.morph + 1.0)) * (1 - E.std(P(t, C.collapse + .3, C.collapse + .7)));
+  const scrimO = E.inOutCubic(P(t, C.pullBack + .75, C.pullBack + 1.55));
+  const focusBlur = 6 * E.outCubic(P(t, C.pullBack - .1, C.pullBack + .3)) * (1 - E.outCubic(P(t, C.pullBack + .3, C.pullBack + 1.6)))
+    + 1.4 * E.std(P(t, C.lookupIn, C.lookupIn + .5)) * (1 - E.std(P(t, C.morph, C.morph + .4)))
+    + 2.6 * E.std(P(t, C.morph + .1, C.morph + .7)) * (1 - E.std(P(t, C.collapse, C.collapse + .55)));
+  const sheen = P(t, C.pullBack + .4, C.pullBack + 2.6);
+  const cdot = E.spring(P(t, C.colophon - .15, C.colophon + .45)), cleaf = E.enter(P(t, C.colophon, C.colophon + .65));
+  const cline = E.enter(P(t, C.colophon + .25, C.colophon + .9)), ctext = E.outCubic(P(t, C.colophon + .4, C.colophon + .9));
+
+  for (const L of layers) {
+    L.world.style.transform = tf;
+    L.wrap.style.filter = focusBlur > .05 ? `blur(${focusBlur.toFixed(2)}px)` : "none";
+    $$(".sheet", L.world).forEach(s => s.style.opacity = sheetO.toFixed(4));
+    const sh = $(".sheen", L.world);
+    sh.style.opacity = (Math.sin(Math.PI * sheen)).toFixed(3); sh.style.backgroundPosition = `${(100 - 100 * E.inOutSine(sheen)).toFixed(2)}% 0`;
+    const mk = $(".mark", L.world);
+    mk.style.transform = `scaleY(${markGrow.toFixed(4)})`; mk.style.opacity = E.outCubic(P(t, C.markGrow - .05, C.markGrow + .3)).toFixed(4);
+    $$(".hlbar", L.world).forEach((b, i, all) => { const x = clamp(hl * all.length - i); b.style.transform = `scaleX(${x.toFixed(4)})`; b.style.opacity = x > 0 ? 1 : 0; });
+    const rb = $(".ribbon", L.world); rb.style.transform = `scaleY(${rib.toFixed(4)})`; rb.style.opacity = rib > 0 ? 1 : 0;
+    const sb = $(".selbar", L.world); sb.style.transform = `scaleX(${sel.toFixed(4)})`; sb.style.opacity = sel > 0 ? 1 : 0;
+    const lb = $(".locbar", L.world); lb.style.transform = `scaleY(${loc.toFixed(4)})`; lb.style.opacity = loc > 0 ? 1 : 0;
+    const col = $(".colophon", L.world);
+    $(".c-dot", col).style.opacity = clamp(cdot * 3); $(".c-dot", col).style.transform = `translateY(${(-8 * (1 - cdot)).toFixed(2)}px)`;
+    for (const s of [".c-leafl", ".c-leafr"]) { $(s, col).style.transform = `scaleX(${cleaf.toFixed(4)})`; $(s, col).style.opacity = cleaf; }
+    for (const s of [".c-linel", ".c-liner"]) { $(s, col).style.transform = `scaleX(${cline.toFixed(4)})`; $(s, col).style.opacity = cline; }
+    css($(".cap-end", col), ctext, 8 * (1 - ctext));
+    L.scrim.style.opacity = scrimO.toFixed(4);
+
+    // captions: a clay tick draws, the eyebrow slides in, headline words rise out of blur, then the line below
+    for (const cp of L.caps) {
+      const { c: K } = cp;
+      if (t < K.t0 - .05 || t > K.t1 + .7) { cp.el.style.visibility = "hidden"; continue; }
+      cp.el.style.visibility = "visible";
+      const out = blockOut(t, K.t1);
+      const tk = E.enter(P(t, K.t0, K.t0 + .55));
+      cp.tick.style.transform = `scaleX(${tk.toFixed(4)})`;
+      const ebx = P(t, K.t0 + .08, K.t0 + .7);
+      css(cp.ebt, E.outCubic(ebx), 0, 4 * (1 - E.outCubic(ebx)), 1, -14 * (1 - E.enter(ebx)));
+      cp.lines.forEach((spans, li) => {
+        const at = Array.isArray(K.lines[li]) ? K.lines[li][1] : K.t0 + .12 + li * .2;
+        reveal(spans, t, at);
+      });
+      const lastAt = Array.isArray(K.lines[0]) ? K.t0 + .45 : K.t0 + .12 + (K.lines.length - 1) * .2 + .35;
+      const sx = P(t, lastAt, lastAt + .8);
+      css(cp.sub, E.outCubic(sx), 14 * (1 - E.enter(sx)), 6 * (1 - E.outCubic(sx)));
+      css(cp.el, out.o, out.y, out.b);
+    }
+  }
+
+  // the desk light spreads from above, out of the dark (layer 0, behind the page)
+  const nc = $(".nightcover", layers[0].el), R = lerp(-700, 2600, lampUp);
+  nc.style.visibility = lampUp >= 1 ? "hidden" : "visible";
+  nc.style.background = `radial-gradient(circle at 50% -8%, rgb(20 19 18 / 0) ${R.toFixed(1)}px, #141312 ${(R + 700).toFixed(1)}px)`;
+  // a warm bloom rides in with the light, then settles
+  const bloom = .55 * bump(t, C.pullBack + .1, C.pullBack + .9, C.pullBack + 1.2, C.pullBack + 3.2)
+    + .35 * bump(t, C.lampFlood, C.lampFlood + .35, C.lampFlood + .45, C.lampFlood + 1.2)
+    + .5 * bump(t, C.endReveal, C.endReveal + .5, C.endReveal + .6, C.endReveal + 2.2);
+  $("#glow").style.opacity = bloom.toFixed(4);
+
+  // theme wipes from the top-right theme control, each led by a soft edge of light
+  const wipe = a => E.inOutCubic(P(t, a, a + C.wipeDur));
+  const ws = wipe(C.sepia), wn = wipe(C.night);
+  const clip = w => w <= 0 ? "circle(0px at 1790px 70px)" : w >= 1 ? "none" : `circle(${(w * 2350).toFixed(1)}px at 1790px 70px)`;
+  layers[1].el.style.clipPath = clip(ws); layers[1].el.style.visibility = ws > 0 ? "visible" : "hidden";
+  layers[2].el.style.clipPath = clip(wn); layers[2].el.style.visibility = wn > 0 ? "visible" : "hidden";
+  layers[0].el.style.visibility = wn >= 1 ? "hidden" : "visible";
+  const ring = $("#ring"), rw = ws > 0 && ws < 1 ? ws : wn > 0 && wn < 1 ? wn : 0;
+  if (rw > 0) {
+    const r = rw * 2350, a = Math.sin(Math.PI * rw), col = ws > 0 && ws < 1 ? "120 80 40" : "255 214 160", alpha = ws > 0 && ws < 1 ? .16 : .2;
+    ring.style.visibility = "visible";
+    ring.style.background = `radial-gradient(circle at 1790px 70px, rgb(${col} / 0) ${Math.max(0, r - 140).toFixed(1)}px, rgb(${col} / ${(alpha * a).toFixed(3)}) ${(r - 2).toFixed(1)}px, rgb(${col} / 0) ${(r + 1).toFixed(1)}px)`;
+  } else ring.style.visibility = "hidden";
+
+  // ---- opening titles: letters rise out of blur, tracking tightens as they settle ----
+  const s1a = $("#s1a"), s1b = $("#s1b");
+  revealWords(s1a, t, C.wordSlowly); revealWords(s1b, t, C.wordWell);
+  const aOut = blockOut(t, C.slowlyOut, .45), bOut = blockOut(t, C.wellOut, .55);
+  css(s1a, aOut.o, aOut.y - 60, aOut.b); s1a.style.transform += " translateY(-52%)";
+  css(s1b, bOut.o, bOut.y - 60, bOut.b); s1b.style.transform += " translateY(-52%)";
+  s1a.style.letterSpacing = `${lerp(.03, -.015, E.outCubic(P(t, C.wordSlowly[0], C.slowlyOut))).toFixed(4)}em`;
+  s1b.style.letterSpacing = `${lerp(.03, -.015, E.outCubic(P(t, C.wordWell[0], C.wellOut))).toFixed(4)}em`;
+  $("#s1").style.visibility = t < C.pullBack + 1 ? "visible" : "hidden";
+
+  // ---- the feature card ----
+  const shell = $("#shell");
+  if (shell) drawCard(t, c, shell);
+
+  // ---- reading lamp: lights ¶2, follows the reading to ¶3, then floods the page ----
+  const lamp = $("#lamp");
+  if (lamp) {
+    const on = E.inOutCubic(P(t, C.lampOn, C.lampOn + .6));
+    const flood = E.inOutCubic(P(t, C.lampFlood, C.lampFlood + .55));
+    lamp.style.visibility = on > 0 && flood < 1 ? "visible" : "hidden";
+    lamp.style.opacity = on.toFixed(4);
+    const mv = E.cine(P(t, C.lampMove, C.lampMove + .6));
+    const A = G.p2, B = G.p3;
+    let x0w = lerp(A.x, B.x, mv) - 18, y0w = lerp(A.y, B.y, mv) - 14, x1w = lerp(A.x + A.w, B.x + B.w, mv) + 18, y1w = lerp(A.y + A.h, B.y + B.h, mv) + 14;
+    let [x0, y0] = toScreen(c, x0w, y0w), [x1, y1] = toScreen(c, x1w, y1w);
+    x0 = lerp(x0, -400, flood); y0 = lerp(y0, -400, flood); x1 = lerp(x1, 2320, flood); y1 = lerp(y1, 1480, flood);
+    const h = $(".hole", lamp);
+    h.style.left = x0 + "px"; h.style.top = y0 + "px"; h.style.width = (x1 - x0) + "px"; h.style.height = (y1 - y0) + "px";
+  }
+
+  // ---- end card: light comes up from above, the logo draws itself, the clay mark drops in on the beat ----
+  const ec = $("#endcard"), el_ = $("#endlight");
+  const er = E.inOutCubic(P(t, C.endReveal, C.endReveal + .85));
+  ec.style.visibility = er > 0 ? "visible" : "hidden"; el_.style.visibility = er > 0 ? "visible" : "hidden";
+  const ER = lerp(-800, 2700, er);
+  el_.style.background = er >= 1 ? "#f6f4ee" : `radial-gradient(circle at 50% -10%, #f6f4ee ${ER.toFixed(1)}px, rgb(246 244 238 / 0) ${(ER + 800).toFixed(1)}px)`;
+  $("#endglow").style.opacity = E.inOutCubic(P(t, C.endReveal + .2, C.endReveal + 1)).toFixed(4);
+  const push = E.outCubic(P(t, C.endReveal + .3, DUR));
+  $("#endcard .center").style.transform = `scale(${(1.0 + .03 * push).toFixed(5)})`;
+  drawLogo(t);
+  reveal($$("#wordmark .wm:not(.ver) .ch"), t, C.wordmark, { stagger: .045, dur: .85, rise: 40, blur: 14 });
+  reveal($$("#wordmark .ver .ch"), t, C.wordmark + .42, { stagger: .06, dur: .85, rise: 40, blur: 14 });
+  reveal($$("#tagline .wd"), t, C.tagline, { stagger: .07, dur: .8, rise: 18, blur: 10 });
+  $$("#foot span").forEach((s, i) => { const x = P(t, C.foot + i * .08, C.foot + i * .08 + .6); css(s, E.outCubic(x), 8 * (1 - E.enter(x))); });
+
+  // film grain at 24 fps, vignette breathes with the light
+  const gf = Math.floor(t * 24), gx = (gf * 73) % 220, gy = (gf * 151) % 220;
+  const g = $("#grain");
+  g.style.backgroundPosition = `${gx}px ${gy}px`;
+  const dark = t < C.pullBack + .6 || (wn > .5 && er < .5);
+  g.style.mixBlendMode = dark ? "screen" : "multiply";
+  g.style.opacity = dark ? ".035" : ".05";
+  $("#vignette").style.opacity = (t < C.pullBack + 1.4 ? 1 - .4 * lampUp : 1).toFixed(3);
+  $("#fade").style.opacity = (1 - E.outCubic(P(t, 0, .35))).toFixed(4);
+}
+
+function revealWords(el, t, starts) {
+  $$(".wd", el).forEach((w, wi) => {
+    $$(".ch", w).forEach((ch, ci) => {
+      const s = starts[wi] + ci * .035, x = P(t, s, s + .85), e = E.enter(x), o = E.outCubic(x);
+      css(ch, o, (1 - e) * 46, (1 - o) * 16);
+    });
+  });
+}
+
+function drawCard(t, c, shell) {
+  const li = P(t, C.lookupIn, C.lookupIn + .85);
+  const mo = E.cine(P(t, C.morph, C.morph + .85));
+  const co = E.inOutCubic(P(t, C.collapse, C.collapse + .7));
+  // geometry: Lookup rectangle → Page Bilingual rectangle
+  const r = { x: lerp(G.rLk.x, G.rBi.x, mo), y: lerp(G.rLk.y, G.rBi.y, mo), w: lerp(G.rLk.w, G.rBi.w, mo), h: lerp(G.rLk.h, G.rBi.h, mo) };
+  setShell(r);
+  // entrance and collapse (into ¶1 on the page, where the translation belongs)
+  const ei = E.enter(li);
+  const [px, py] = toScreen(c, G.p1.x + G.p1.w / 2, G.p1.y + G.p1.h / 2);
+  const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+  const tx = (px - cx) * co, ty = 40 * (1 - ei) + (py - cy) * co;
+  const sc = (.965 + .035 * ei) * lerp(1, .18, co);
+  css(shell, E.outCubic(li) * (1 - E.inOutCubic(P(t, C.collapse + .25, C.collapse + .7))), ty, 12 * (1 - E.outCubic(li)) + 6 * co, sc, tx);
+  shell.style.visibility = li > 0 && co < 1 ? "visible" : "hidden";
+
+  // tabs: the underline slides from Lookup to Page Bilingual, the counter steps aside
+  const tb = E.std(P(t, C.morph, C.morph + .45));
+  const bar = $("#tabbar"); bar.style.left = lerp(G.tabLk.x, G.tabBi.x, tb) + "px"; bar.style.width = lerp(G.tabLk.w, G.tabBi.w, tb) + "px";
+  $("#tab-lk").style.color = rgbLerp([31, 29, 26], [115, 110, 103], tb); $("#tab-bi").style.color = rgbLerp([115, 110, 103], [31, 29, 26], tb);
+  const vx = E.std(P(t, C.morph, C.morph + .35));
+  css($(".vocab", shell), 1 - vx, 0, 0, 1, 16 * vx);
+
+  // Lookup content
+  const plk = $("#pane-lk"), pf = E.inOutCubic(P(t, C.morph + .05, C.morph + .45));
+  css(plk, 1 - pf, 0, 6 * pf, 1, -36 * pf);
+  reveal($$(".lk-word .ch", plk), t, C.lookupIn + .15, { stagger: .03, dur: .7, rise: 22, blur: 8 });
+  [".lk-meta", ".lk-def", ".lk-zh", ".lk-ctx", ".lk-actions"].forEach((s, i) => {
+    const x = P(t, C.lookupIn + .3 + i * .07, C.lookupIn + .95 + i * .07);
+    css($(s, plk), E.outCubic(x), 14 * (1 - E.enter(x)), 5 * (1 - E.outCubic(x)));
+  });
+  const press = P(t, C.press - .06, C.press + .06), release = P(t, C.press + .06, C.press + .45);
+  $("#savebtn").style.transform = `scale(${(1 - .05 * E.std(press) + .05 * E.spring(release)).toFixed(4)})`;
+  const rp = P(t, C.press, C.press + .55);
+  css($(".ripple", plk), (1 - rp) * (rp > 0 ? 1 : 0), 0, 0, .2 + 5 * E.outCubic(rp));
+  const sw = E.std(P(t, C.press + .05, C.press + .3));
+  css($(".st-a", plk), 1 - sw, -8 * sw); css($(".st-b", plk), sw, 8 * (1 - sw));
+  $(".chk", plk).style.strokeDasharray = "1"; $(".chk", plk).style.strokeDashoffset = (1 - E.std(P(t, C.press + .15, C.press + .5))).toFixed(3);
+  const roll = E.spring(P(t, C.land - .05, C.land + .5));
+  $(".roll", shell).style.transform = `translateY(${(-28 * roll).toFixed(2)}px)`;
+  $(".count", shell).style.transform = `scale(${(1 + .14 * Math.sin(Math.PI * P(t, C.land - .05, C.land + .3))).toFixed(4)})`;
+
+  // a copy of the word flies from the button into the notebook count
+  const chip = $("#chip"), f = P(t, C.fly, C.land), fe = E.inOutCubic(f);
+  if (f > 0 && f < 1) {
+    const x = lerp(G.btn.x, G.cnt.x, fe), y = lerp(G.btn.y, G.cnt.y, fe) - Math.sin(Math.PI * fe) * 170;
+    chip.style.visibility = "visible";
+    chip.style.left = (x - G.chip.width / 2) + "px"; chip.style.top = (y - G.chip.height / 2) + "px";
+    css(chip, Math.min(E.outCubic(f * 4), 1 - E.inOutCubic(P(f, .8, 1))), 0, 0, lerp(1, .4, fe), 0, -6 * Math.sin(Math.PI * fe));
+  } else chip.style.visibility = "hidden";
+
+  // Page Bilingual content
+  const pbi = $("#pane-bi"), pb = E.enter(P(t, C.morph + .25, C.morph + .9));
+  css(pbi, E.outCubic(P(t, C.morph + .25, C.morph + .8)), 0, 6 * (1 - pb), 1, 40 * (1 - pb));
+  const ru = E.enter(P(t, C.morph + .7, C.morph + 1.2)); $(".bi-rule", pbi).style.transform = `scaleX(${ru.toFixed(4)})`;
+  // streaming translation: each character fades in over a few neighbours, the caret leads
+  const n = ZH.length * clamp((t - C.streamStart) / (C.streamEnd - C.streamStart));
+  $$(".bi-zh .zc", pbi).forEach((s, i) => { s.style.opacity = clamp((n - i) / 5).toFixed(3); });
+  const ci = Math.min(Math.floor(n), G.zc.length) - 1, cp = ci < 0 ? G.zc0 : G.zc[ci];
+  const caret = $(".caret", pbi);
+  caret.style.left = (cp.x + 2) + "px"; caret.style.top = (cp.y + 8) + "px";
+  caret.style.opacity = (t > C.streamStart - .15 ? 1 - E.std(P(t, C.streamEnd + .1, C.streamEnd + .35)) : 0).toFixed(3);
+  const nx = P(t, C.para2, C.para2 + .6);
+  css($(".bi-next", pbi), E.outCubic(nx), 12 * (1 - E.enter(nx)));
+  $$(".ghostline", pbi).forEach((g, i) => { g.style.transform = `scaleX(${E.enter(P(t, C.para2 + .25 + i * .1, C.para2 + .8 + i * .1)).toFixed(4)})`; });
+}
+
+function drawLogo(t) {
+  const L0 = C.logoDraw;
+  const tile = P(t, L0 - .15, L0 + .5);
+  css($(".logowrap"), E.outCubic(tile), 20 * (1 - E.enter(tile)), 8 * (1 - E.outCubic(tile)), .94 + .06 * E.enter(tile));
+  const page = E.inOutCubic(P(t, L0 + .05, L0 + .6));
+  const pg = $(".lg-page"); pg.style.strokeDasharray = "1"; pg.style.strokeDashoffset = (1 - page).toFixed(4);
+  $(".lg-fill").style.opacity = E.outCubic(P(t, L0 + .35, L0 + .75)).toFixed(3);
+  const fold = E.std(P(t, L0 + .45, L0 + .7));
+  const fd = $(".lg-fold"); fd.style.strokeDasharray = "1"; fd.style.strokeDashoffset = (1 - fold).toFixed(4);
+  $$(".lg-line").forEach((l, i) => { l.style.strokeDasharray = "1"; l.style.strokeDashoffset = (1 - E.std(P(t, L0 + .5 + i * .06, L0 + .75 + i * .06))).toFixed(4); });
+  const mk = E.spring(P(t, C.markDrop - .08, C.markDrop + .55));
+  const m = $(".lg-mark"); m.style.opacity = clamp(mk * 4).toFixed(3); m.style.transform = `translateY(${(-5 * (1 - mk)).toFixed(3)}px) scaleY(${clamp(mk, 0, 1.2).toFixed(4)})`;
+  const sh = E.inOutSine(P(t, C.markDrop + .25, C.markDrop + 1.15));
+  $(".lg-sheen").setAttribute("x", (-20 + 74 * sh).toFixed(2));
+  $(".lg-sheen").style.opacity = (sh > 0 && sh < 1 ? 1 : 0).toString();
+}
+
+/* ---------- boot ---------- */
+const RENDER = new URLSearchParams(location.search).has("render");
+window.filmReady = (async () => {
+  await Promise.all([
+    document.fonts.load('400 40px "Newsreader"'), document.fonts.load('500 40px "Newsreader"'), document.fonts.load('300 40px "Newsreader"'),
+    document.fonts.load('italic 400 40px "Newsreader"'), document.fonts.load('420 20px "DM Sans"'), document.fonts.load('560 20px "DM Sans"'),
+    document.fonts.load('25px "Noto Serif CJK SC"', ZH + "重写本；旧字迹仍可辨认的手稿简体中文"),
+  ]);
+  await document.fonts.ready;
+  measure(); buildKeys(); draw(0);
+  return { fps: FPS, duration: DUR };
+})();
+window.renderFrame = (t) => new Promise(r => { draw(t); requestAnimationFrame(() => requestAnimationFrame(r)); });
+// Fastest on-screen motion at time t, in px/s, so the renderer can choose how many motion-blur sub-frames to take.
+window.motionAt = (t) => {
+  const dt = 1 / 240, a = cam(clamp(t - dt, 0, DUR)), b = cam(clamp(t + dt, 0, DUR));
+  const on = ([x, y]) => x > -100 && x < 2020 && y > -100 && y < 1180;
+  let v = 0;
+  for (let wx = 0; wx <= 800; wx += 200) for (let wy = 0; wy <= 2200; wy += 200) {
+    const p = toScreen(a, wx, wy), q = toScreen(b, wx, wy);
+    if (on(p) || on(q)) v = Math.max(v, Math.hypot(q[0] - p[0], q[1] - p[1]) / (2 * dt));
+  }
+  const wipeV = s => 2350 * (E.inOutCubic(P(t + dt, s, s + C.wipeDur)) - E.inOutCubic(P(t - dt, s, s + C.wipeDur))) / (2 * dt);
+  v = Math.max(v, wipeV(C.sepia), wipeV(C.night));
+  if (t > C.fly && t < C.land) v = Math.max(v, 1600);
+  if (t > C.collapse && t < C.collapse + .7) v = Math.max(v, 1800);
+  if (t > C.morph && t < C.morph + .85) v = Math.max(v, 700);
+  return v;
+};
+if (!RENDER) {
+  addEventListener("resize", fitViewport);
+  window.filmReady.then(() => {
+    const t0 = performance.now();
+    const loop = now => { const t = ((now - t0) / 1000) % (DUR + 1.5); draw(Math.min(t, DUR)); requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+  });
+}
+</script>
+</body>
+</html>

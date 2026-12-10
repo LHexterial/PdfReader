@@ -679,7 +679,7 @@ describe('phase 12 overlay CSS', () => {
     // Phase 20: the shade is flat, transform-moved pieces; no blurred or spread shadow repaints on a move.
     expect(css).not.toMatch(/reading-lamp[^{]*\{[^}]*box-shadow/);
     expect(css).not.toMatch(/200vmax/);
-    expect(rule('.reading-lamp-shade')).toMatch(/background:\s*rgb\(var\(--lamp-shade\)\)/);
+    expect(rule('.reading-lamp-shade')).toMatch(/fill:\s*rgb\(var\(--lamp-shade\)\)/);
     expect(rule('.reading-lamp-glass')).toMatch(/opacity:\s*var\(--lamp-dim\)/);
     expect(rule('.reading-lamp')).toMatch(/contain:\s*layout style/);
     const veil = zIndex('.app-shell[data-lamp] .window-pane:not([data-active])::before');
