@@ -200,6 +200,7 @@ export function PreferencesContent({ category, onClose }: {
             <span>{t(key)}{theme === id && <Check aria-hidden="true" />}</span>
           </button>)}
         </div>
+        {theme !== 'dark' && <p className="ambience-hint">{t('prefs.reading.paperHint')}</p>}
         <Segments label={t('topbar.interfaceLanguage')} value={localeSetting}
           options={localeOptions.map(({ id, key }) => ({ id, text: t(key) }))} onChange={setLocale} />
       </section>
@@ -235,8 +236,9 @@ export function PreferencesContent({ category, onClose }: {
           options={bufferBarModes.map((id) => ({ id, text: t(`buffers.bar.${id}`) }))}
           onChange={(mode) => setPreferences({ bufferBar: mode })} />
       </section>
-      <section className="ambience-group">
-        {theme === 'dark' ? <>
+      {/* Phase 20 · R5: PDF page appearance only exists in Dark, so no empty group shows in the other themes. */}
+      {theme === 'dark' && <section className="ambience-group">
+        <>
           <Segments label={t('topbar.paperAppearance')} value={darkPaperMode}
             options={darkPaperModes.map((id) => ({ id, text: t(`topbar.darkPaper.${id}`) }))}
             onChange={(id) => setPreferences({ darkPaperMode: id })} />
@@ -245,11 +247,8 @@ export function PreferencesContent({ category, onClose }: {
               options={figureColorModes.map((id) => ({ id, text: t(`topbar.figureColors.${id}`) }))}
               onChange={(id) => setPreferences({ keepFigureColors: id })} />}
           </Dependency>
-        </> : <>
-          <h3>{t('topbar.paperAppearance')}</h3>
-          <p className="ambience-hint">{t('prefs.reading.paperHint')}</p>
-        </>}
-      </section>
+        </>
+      </section>}
       <section className="ambience-group">
         <h3>{t('ambience.groupGuides')}</h3>
         <Segments label={t('ambience.lamp.label')} value={lamp.mode}

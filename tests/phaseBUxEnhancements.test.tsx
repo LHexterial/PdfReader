@@ -233,14 +233,15 @@ describe('Phase B reading and study controls', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Notes' }));
     const notes = within(screen.getByRole('tabpanel', { name: 'Notes' }));
-    const types = within(notes.getByRole('group', { name: 'Filter annotations by type' }));
+    fireEvent.click(notes.getByRole('button', { name: 'Filter notes' }));
+    const types = within(screen.getByRole('group', { name: 'Filter annotations by type' }));
     expect(notes.getAllByRole('listitem')).toHaveLength(3);
     fireEvent.click(types.getByRole('button', { name: 'Sticky note' }));
     expect(notes.getAllByRole('listitem')).toHaveLength(2);
     expect(notes.queryByText('Unrelated highlight')).toBeNull();
     fireEvent.change(notes.getByRole('searchbox', { name: 'Search notes' }), { target: { value: 'second' } });
-    fireEvent.click(notes.getByRole('button', { name: 'Markdown export options' }));
-    const exportMenu = () => within(screen.getByRole('group', { name: 'Markdown export options' }));
+    fireEvent.click(notes.getByRole('button', { name: 'Export notes' }));
+    const exportMenu = () => within(screen.getByRole('group', { name: 'Export notes' }));
     expect(exportMenu().getByRole('button', { name: 'Download filtered .md' })).toBeEnabled();
     fireEvent.click(exportMenu().getByRole('button', { name: 'Copy filtered Markdown' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('Keep second note')));
@@ -256,7 +257,7 @@ describe('Phase B reading and study controls', () => {
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
       downloaded(this.download);
     });
-    fireEvent.click(notes.getByRole('button', { name: 'Markdown export options' }));
+    fireEvent.click(notes.getByRole('button', { name: 'Export notes' }));
     fireEvent.click(exportMenu().getByRole('button', { name: 'Download filtered .md' }));
     await waitFor(() => expect(downloaded).toHaveBeenCalledWith('Phase B-notes-filtered.md'));
     const downloadedMarkdown = await new Promise<string>((resolve, reject) => {

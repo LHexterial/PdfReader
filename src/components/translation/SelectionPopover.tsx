@@ -1,7 +1,8 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useI18n } from '../../i18n';
 import { peekPageLayout } from '../../core/pdf/paragraphCache';
 import { useOptionalReaderActions } from '../../store/useReaderStore';
+import { selectionHintPending, spendSelectionHint } from '../layout/firstSteps';
 import { Presence } from '../../utils/presence';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
@@ -239,6 +240,17 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
   }, [anchor, popoverOpen, compactTouchUi, store]);
 
   const visible = documentId !== undefined && Boolean(activeSelection) && popoverOpen;
+  // The hint is decided once per popover opening and spent when that popover closes, whatever closed it.
+  const [hint, setHint] = useState(false);
+  const hasDocument = Boolean(documentMeta);
+  useEffect(() => {
+    if (!visible || compactTouchUi || !hasDocument || !selectionHintPending()) return;
+    setHint(true);
+    return () => {
+      spendSelectionHint();
+      setHint(false);
+    };
+  }, [visible, compactTouchUi, hasDocument]);
   return <Presence show={visible}>{visible && activeSelection && <section className={compactTouchUi ? "selection-popover" : "selection-popover float-rise"} ref={root} data-sheet={compactTouchUi || undefined}
     aria-label={t(compactTouchUi ? 'mobile.selectionAria' : 'translate.selectedAria')}>
     {!compactTouchUi && <span className="popover-tail" aria-hidden="true" />}
@@ -251,5 +263,8 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
       <TranslationCard query={activeSelection.cleanedText} result={result} pending={pending} error={error}
         streamPreview={streamPreview} streamStopped={streamStopped} compact />
     </div>
+    {hint && <p className="selection-hint" role="note">
+      <kbd>1</kbd>–<kbd>5</kbd> <span>{t('hint.selectionHighlight')}</span>
+    </p>}
   </section>}</Presence>;
 }

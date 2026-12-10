@@ -351,9 +351,9 @@
 /* Text toggles share the pressed-in well and clay bar, so "on" never relies on colour alone. */
 .wordmark[aria-pressed="true"],
 .icon-button[aria-pressed="true"], .study-chip[aria-pressed="true"], .study-filter[aria-pressed="true"],
-.tool-mode-banner .button[aria-pressed="true"] { background: var(--pressed-fill); box-shadow: var(--pressed-shadow); color: var(--pressed-ink); }
+.tool-mode-chip .button[aria-pressed="true"] { background: var(--pressed-fill); box-shadow: var(--pressed-shadow); color: var(--pressed-ink); }
 .icon-button[aria-pressed]::after, .study-chip[aria-pressed]::after, .study-filter[aria-pressed]::after,
-.tool-mode-banner .button[aria-pressed]::after {
+.tool-mode-chip .button[aria-pressed]::after {
   content: "";
   position: absolute;
   left: 50%;
@@ -368,13 +368,13 @@
   opacity: 0;
   transition: transform var(--dur-1) var(--ease-spring), opacity var(--dur-1) var(--ease-standard);
 }
-:is(.icon-button, .study-chip, .study-filter, .tool-mode-banner .button)[aria-pressed="true"]::after { transform: scaleX(1); opacity: 1; }
+:is(.icon-button, .study-chip, .study-filter, .tool-mode-chip .button)[aria-pressed="true"]::after { transform: scaleX(1); opacity: 1; }
 :is(.page-pill, .document-tabs-actions, .annotation-pill) .icon-button[aria-pressed]::after { bottom: 2px; }
-:is(.study-chip, .study-filter, .tool-mode-banner .button)[aria-pressed] { position: relative; }
-:is(.study-chip, .study-filter, .tool-mode-banner .button)[aria-pressed]::after { bottom: 1px; }
+:is(.study-chip, .study-filter, .tool-mode-chip .button)[aria-pressed] { position: relative; }
+:is(.study-chip, .study-filter, .tool-mode-chip .button)[aria-pressed]::after { bottom: 1px; }
 @media (hover: hover) {
   .icon-button[aria-pressed="true"]:hover:where(:not(:disabled)), .study-chip[aria-pressed="true"]:hover,
-  .study-filter[aria-pressed="true"]:hover, .tool-mode-banner .button[aria-pressed="true"]:hover {
+  .study-filter[aria-pressed="true"]:hover, .tool-mode-chip .button[aria-pressed="true"]:hover {
     background: linear-gradient(var(--hover), var(--hover)), var(--pressed-fill);
     color: var(--pressed-ink);
   }
@@ -628,22 +628,39 @@
   grid-template-columns: var(--left-track) minmax(0, 1fr) var(--right-track);
   grid-template-rows: minmax(0, 1fr);
 }
-.workspace:has(> .tool-mode-banner) { --reader-row: 2; grid-template-rows: auto minmax(0, 1fr); }
-.tool-mode-banner {
-  grid-area: 1 / 1 / 2 / -1;
+/* Phase 20 · W1: the active placement tool floats as a chip over the top of the desk. It shares the reader's grid
+   cell instead of adding a row, so turning a tool on or off never resizes the desk, the panels or the page. */
+.tool-mode-chip {
+  grid-column: 2;
+  grid-row: var(--reader-row);
+  align-self: start;
+  justify-self: center;
   z-index: var(--z-desk-chrome);
   display: flex;
-  justify-content: center;
   align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
-  padding: var(--space-1) var(--space-2);
-  border-bottom: var(--rule);
-  background: var(--surface);
-  font-size: var(--text-xs);
+  gap: var(--space-1);
+  max-width: calc(100% - 2 * var(--space-4));
+  margin-top: var(--space-2);
+  padding: 2px 2px 2px var(--space-3); /* optical */
+  border-radius: var(--radius-full);
+  color: var(--ink);
+  font-size: var(--text-sm);
   font-weight: 560;
+  white-space: nowrap;
+  animation: tool-chip-in var(--dur-2) var(--ease-enter) both;
 }
-.tool-mode-banner .button { min-height: var(--control-md); padding: 0 var(--space-2); font-size: inherit; }
+@keyframes tool-chip-in { from { opacity: 0; transform: translateY(-4px); } }
+.tool-mode-chip-label { padding-inline-end: var(--space-1); }
+.tool-mode-chip .button {
+  min-height: var(--control-md);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--muted);
+  font-size: inherit;
+}
+.tool-mode-chip .button:hover { background: var(--hover); color: var(--ink); }
 .workspace[hidden], .reader-sidebar[hidden] { display: none; }
 .reader-scroll, .viewer-wait { grid-column: 2; grid-row: var(--reader-row); min-width: 0; min-height: 0; }
 .split-workspace {
@@ -955,16 +972,8 @@
 }
 .sidebar-resize-handle:is(:hover, :active, :focus-visible) .resize-grip { opacity: 1; }
 .sidebar-head { padding: var(--space-4) var(--space-3) 0; border-bottom: var(--rule); background: var(--frame); --focus-gap: var(--frame); }
-.sidebar-title { display: flex; justify-content: space-between; align-items: center; min-height: var(--control-xs); margin-bottom: var(--space-2); }
-.sidebar-title h2 {
-  color: var(--frame-ink-soft);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
-  font-weight: 560;
-  letter-spacing: var(--tracking-label);
-}
-.sidebar-title h2:lang(en) { text-transform: uppercase; }
-.sidebar-title h2:lang(zh) { text-transform: none; }
+.sidebar-title { display: none; justify-content: flex-end; align-items: center; margin-bottom: var(--space-1); }
+[data-inspector-overlay="true"] .sidebar-title { display: flex; }
 .index-tabs { display: flex; margin-bottom: calc(-1 * var(--hairline)); }
 .index-tab {
   position: relative;
@@ -1152,7 +1161,7 @@
 .chip-button:hover { color: var(--ink); background: var(--hover); }
 .chip-button.accent { color: var(--accent-ink); background: var(--accent-fill); border-color: transparent; }
 .welcome-palette { margin-inline-start: auto; }
-.welcome-kbd, .action-kbd, .palette-option kbd, .palette-input kbd, .palette-footer kbd, .shortcuts-dialog kbd {
+.welcome-kbd, .action-kbd, .selection-hint kbd, .review-show kbd, .palette-option kbd, .palette-input kbd, .palette-footer kbd, .shortcuts-dialog kbd {
   padding: 0 var(--space-1);
   border: 0;
   background: var(--keycap);
@@ -1346,7 +1355,7 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
 .drop-overlay .drop-label svg { width: 19px; height: 19px; }
 
 /* L4 dialogs share the same modal surface. */
-.password-dialog, .settings-dialog {
+.password-dialog, .settings-dialog, .review-dialog {
   --dialog-width: 390px;
   position: fixed;
   inset: calc(var(--visual-viewport-top, 0px) + var(--safe-top)) var(--safe-right)
@@ -1358,7 +1367,7 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
   overflow: auto;
   overscroll-behavior: contain;
 }
-.password-dialog, .settings-dialog, .command-palette {
+.password-dialog, .settings-dialog, .command-palette, .review-dialog {
   z-index: var(--z-modal);
   --focus-gap: var(--modal);
   border: var(--rule);
@@ -1368,7 +1377,7 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
   box-shadow: var(--elev-4), var(--edge-light);
   --control-well: var(--well-on-desk);
 }
-:is(.password-dialog, .settings-dialog, .command-palette)::backdrop { background: var(--scrim-dialog); }
+:is(.password-dialog, .settings-dialog, .command-palette, .review-dialog)::backdrop { background: var(--scrim-dialog); }
 .password-dialog h2 { margin-top: var(--space-2); font-family: var(--serif); font-weight: 500; font-size: var(--text-2xl); line-height: 1.2; }
 .password-dialog p { margin: var(--space-1) 0 var(--space-3); color: var(--muted); overflow-wrap: anywhere; }
 .password-dialog label { display: block; margin-bottom: var(--space-1); font-size: var(--text-sm); font-weight: 560; }
@@ -1399,6 +1408,7 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
   .left-sidebar { left: 0; width: min(260px, 78vw); padding-left: var(--safe-left); }
   .right-inspector { right: 0; width: min(320px, 86vw); padding-right: var(--safe-right); }
   .narrow-panel-close { display: inline-grid; }
+  .sidebar-title { display: flex; }
 }
 
 @media (max-width: 859px) {
@@ -1514,7 +1524,7 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
   animation-name: presence-exit-down;
   animation-duration: calc(var(--dur-3) * var(--exit-factor));
 }
-.presence[data-presence="closing"] > :is(.session-end-card, .eye-rest-card) {
+.presence[data-presence="closing"] > :is(.session-end-card, .eye-rest-card, .reading-lamp-clip) {
   animation-name: presence-fade;
   animation-duration: calc(var(--dur-3) * var(--exit-factor));
 }
@@ -1523,19 +1533,19 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
 
 /* Dialogs fade and settle in, and fade back out after close(), where the browser can keep them in the top layer. */
 @supports (overlay: auto) {
-  :is(.password-dialog, .settings-dialog, .command-palette), :is(.password-dialog, .settings-dialog, .command-palette)::backdrop {
+  :is(.password-dialog, .settings-dialog, .command-palette, .review-dialog), :is(.password-dialog, .settings-dialog, .command-palette, .review-dialog)::backdrop {
     transition: opacity var(--dur-2) var(--ease-enter), scale var(--dur-2) var(--ease-enter),
       display var(--dur-2) allow-discrete, overlay var(--dur-2) allow-discrete;
   }
-  :is(.password-dialog, .settings-dialog, .command-palette):not([open]), :is(.password-dialog, .settings-dialog, .command-palette):not([open])::backdrop {
+  :is(.password-dialog, .settings-dialog, .command-palette, .review-dialog):not([open]), :is(.password-dialog, .settings-dialog, .command-palette, .review-dialog):not([open])::backdrop {
     opacity: 0;
     transition-duration: calc(var(--dur-2) * var(--exit-factor));
     transition-timing-function: var(--ease-exit);
   }
-  :is(.password-dialog, .settings-dialog, .command-palette):not([open]) { scale: .98; }
+  :is(.password-dialog, .settings-dialog, .command-palette, .review-dialog):not([open]) { scale: .98; }
   @starting-style {
-    :is(.password-dialog, .settings-dialog, .command-palette)[open], :is(.password-dialog, .settings-dialog, .command-palette)[open]::backdrop { opacity: 0; }
-    :is(.password-dialog, .settings-dialog, .command-palette)[open] { scale: .98; }
+    :is(.password-dialog, .settings-dialog, .command-palette, .review-dialog)[open], :is(.password-dialog, .settings-dialog, .command-palette, .review-dialog)[open]::backdrop { opacity: 0; }
+    :is(.password-dialog, .settings-dialog, .command-palette, .review-dialog)[open] { scale: .98; }
   }
 }
 
@@ -1581,11 +1591,11 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
 @media (prefers-contrast: more), (forced-colors: active) {
   .wordmark[aria-pressed="true"],
   .icon-button[aria-pressed="true"],
-  :is(.study-chip, .study-filter, .tool-mode-banner .button)[aria-pressed="true"] { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+  :is(.study-chip, .study-filter, .tool-mode-chip .button)[aria-pressed="true"] { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 }
 @media (forced-colors: active) {
   .icon-button[aria-pressed="true"]::after, .sidebar-rail .icon-button[aria-pressed="true"]::before,
-  :is(.study-chip, .study-filter, .tool-mode-banner .button)[aria-pressed="true"]::after {
+  :is(.study-chip, .study-filter, .tool-mode-chip .button)[aria-pressed="true"]::after {
     background: Highlight;
     forced-color-adjust: none;
   }
@@ -1665,7 +1675,7 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
 }
 
 /* L3 floats share one material. The viewer and desk surfaces stay free of backdrop filters. */
-.annotation-pill, .popover-panel, .history-toast-host[data-visible="true"], .pwa-update-toast,
+.annotation-pill, .tool-mode-chip, .popover-panel, .history-toast-host[data-visible="true"], .pwa-update-toast,
 .selection-popover, .annotation-popover, .jump-origin-marker, .focus-search-bar,
 .notification, .loading-status, .window-chord-hint {
   --focus-gap: var(--float-solid);

@@ -176,11 +176,13 @@ describe('file sharing', () => {
     fireEvent.click(mobileActions.getByRole('button', { name: 'Notes' }));
     const notes = within(await screen.findByRole('complementary', { name: 'Reader inspector' }));
     expect(await notes.findByText('Example')).toBeVisible();
-    fireEvent.click(notes.getByRole('button', { name: 'PDF' }));
+    fireEvent.click(notes.getByRole('button', { name: 'Export notes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'PDF' }));
     const status = await screen.findByText('Annotated PDF shared.');
     expect(status).toBeVisible();
     expect(status.parentElement).toBe(container.querySelector('.app-shell'));
-    fireEvent.click(notes.getByRole('button', { name: 'Markdown' }));
+    fireEvent.click(notes.getByRole('button', { name: 'Export notes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Markdown' }));
     expect(await notes.findByText('Notes shared.')).toBeVisible();
     fireEvent.click(mobileActions.getByRole('button', { name: 'Vocabulary' }));
     const vocabulary = within(screen.getByRole('complementary', { name: 'Reader inspector' }));

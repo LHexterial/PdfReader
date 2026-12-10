@@ -1,6 +1,6 @@
 # LexiPDF UI style guide and visual design specification
 
-**Version** 1.3 · 2026-12-09 · matches app v0.10 (Phase 19 "coherence and craft — one desk, one grammar")
+**Version** 1.4 · 2026-12-10 · matches app v0.11 (Phase 20 "a steady desk")
 **For:** designers, illustrators, front-end contributors and AI agents creating LexiPDF interfaces or visual assets.
 **Language:** English. All interface copy is bilingual (English and Simplified Chinese); §13 has the rules.
 **Shareable copy:** the "LexiPDF Design System" artifact (https://claude.ai/artifact/FPHvZCQMjBct8WLXHXb52T) holds this guide plus the tokens, fonts, logo, icons and illustrations in browsable form. It is private until you share it; keep it in step when this file changes.
@@ -302,6 +302,10 @@ The 52px top bar and the 36px desktop buffer bar are layout bars and are exempt 
 - Align text baselines and icon centers on the same row. Icons sit optically centered, not mathematically.
 - Concentric radii: **inner radius = outer radius − padding** (a 12px menu with 6px padding has 8px rows; a 16px inspector with 8px padding has 8px rows).
 
+### 4.5 Stable layout (Phase 20)
+
+**Turning a tool, mode or reading aid on or off never moves the desk, the panels or the page.** Transient UI either floats (L3, over the desk) or uses space that is already reserved; it never inserts a row or column into the shell grid. The placement-tool status is the model: a glass **mode chip** at the top centre of the desk (`.tool-mode-chip`, `--z-desk-chrome`) that shares the reader's grid cell. A panel that reveals content (the review card's answer) reserves room for it with a minimum height. `tests/phase20.test.tsx` rejects a conditional grid row for tool modes; check new transient UI in the browser with a `layout-shift` PerformanceObserver and expect a score of 0.
+
 ---
 
 ## 5. Shape and radius
@@ -586,6 +590,7 @@ Labels are verbs in sentence case ("Open PDF", "Restore default"). Commands that
 - **Small dialogs**: 390px wide, padding 20, radius `--radius-md`.
 - Backdrop: a warm scrim (`--scrim-dialog`: `rgb(31 29 26 / .32)`; dark `rgb(10 9 8 / .55)`) blurred 3px. Dialogs open with a fade and a 0.98 → 1 scale.
 - Prefer **undo over confirm**. Only irreversible actions (clear all data) get a confirmation dialog.
+- **Review deck** (Phase 20): a 560px L4 dialog with a `--radius-lg` corner. A 2px clay progress line runs along its top edge, as the reading progress does under a tab. The card inside is an **L2 sheet** (`--sheet`, `--elev-2`): the word in serif `--text-2xl`, then the answer under a hairline (meaning, the saved sentence with the word marked in `--accent-fill`, the source). The four grades sit in one recessed well like a segmented control; **Good** is the raised default, each button shows its next interval in tabular `--quiet` numerals, and keys 1–4 grade. Cards enter with 12px of horizontal travel and answers rise 6px; reduced motion fades only.
 
 ### 10.6 Command palette
 
@@ -607,7 +612,7 @@ Bottom center of the reading area, full radius, frosted L3, padding 4 × 8, 16px
 ### 10.10 Sidebar and inspector
 
 - The sidebar sits on the frame with Index tabs for Outline, Pages, Bookmarks and Search. Nested outline rows have a 1px guide line. The current row is a raised sheet with a clay rail.
-- The inspector is an L1 card with a `--radius-lg` corner and an 8px gap. Answers and translations sit directly on the panel in **serif 16/26, ≤ 62ch**. Lookup history has a resting illustration and help line, then scrolls inside the panel as entries arrive. Document details is a collapsible footer, closed by default.
+- The inspector is an L1 card with a `--radius-lg` corner and an 8px gap. Neither panel shows a caps label over its tabs: the index tabs are the visible title and a visually hidden heading names the panel. Panel control rows stay to one line: secondary filters and exports go into menus beside the search field. Answers and translations sit directly on the panel in **serif 16/26, ≤ 62ch**. Lookup history has a resting illustration and help line, then scrolls inside the panel as entries arrive. Document details is a collapsible footer, closed by default.
 
 ### 10.11 Feedback: toasts, badges, progress, skeletons
 
@@ -673,13 +678,15 @@ Interaction rules:
 
 ### 12.2 Rules
 
-1. Animate **opacity and transform** (and `clip-path`) only. Never animate layout, `box-shadow` or `backdrop-filter`. **Exception (Phase 18):** `stroke-dashoffset` may animate to draw lines on small inline SVG (≤ 640 × 320), never on the PDF. Drawn art uses the shared vocabulary (`.m-draw`, `.m-rise`, `.m-fade`, `.m-grow-x/y`, `.m-drop`, `.m-settle`, `.m-pop`, `.m-light`, `.m-converge`, `.m-slide`, `.m-press`), plays **once, on a cause**, finishes within about 900ms, and every keyframe animates **from** the hidden state, so removing the animation leaves the finished art. Art seen before shows still (`Ornament still`).
+1. Animate **opacity and transform** (and `clip-path`) only. Something that must move and resize (the reading lamp) is built from flat pieces positioned and stretched by transforms, so the motion never touches layout or a blur. Never animate layout, `box-shadow` or `backdrop-filter`. **Exception (Phase 18):** `stroke-dashoffset` may animate to draw lines on small inline SVG (≤ 640 × 320), never on the PDF. Drawn art uses the shared vocabulary (`.m-draw`, `.m-rise`, `.m-fade`, `.m-grow-x/y`, `.m-drop`, `.m-settle`, `.m-pop`, `.m-light`, `.m-converge`, `.m-slide`, `.m-press`), plays **once, on a cause**, finishes within about 900ms, and every keyframe animates **from** the hidden state, so removing the animation leaves the finished art. Art seen before shows still (`Ornament still`).
 2. Enter with `--ease-enter`; exit faster with `--ease-exit` × `--exit-factor`. Typical entrance: fade plus 4–8px of travel.
 3. Every animation has a reduced-motion fallback (instant, or a plain fade). This covers the system setting *and* the app's own Motion preference.
 4. Motion must explain something (where it came from, what changed, which direction). No idle loops, except sync breathing and loading indicators: `.m-loop-write` (loading) and `.m-loop-travel` (syncing) are the only drawn loops, and run only while the work does.
 5. **No sound, ever.**
 6. Never animate anything that would make the PDF canvas re-render.
 7. Theme switching uses one view-transition wipe and disables all other transitions for that frame.
+
+The **reading lamp** glides between targets over `--dur-2` with `--ease-enter`, starting from wherever the light is if a new target arrives mid-move, and fades on and off over `--dur-3`. Its shade is twelve opaque pieces in one group whose opacity is the shade, so overlaps never darken and the 24px feather never stretches.
 
 Examples in the product: the welcome entrance sequence (greeting → input → list, 6px rise, staggered), bookmark ribbon drop, highlight ink strokes, the theme wipe, link-peek cards, chapter cards, dialog scale 0.98 → 1 with fade.
 

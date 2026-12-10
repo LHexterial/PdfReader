@@ -68,7 +68,7 @@ describe('Phase 18 hit targets (style guide §4.4)', () => {
     expect(settings).toMatch(/\.settings-close\s*\{\s*width:\s*var\(--hit-min\);\s*height:\s*var\(--hit-min\)/);
     for (const [stylesheet, selector] of [
       [settings, '.translation-setting-actions .button'],
-      [app, '.tool-mode-banner .button'],
+      [app, '.tool-mode-chip .button'],
       [inspector, '.translation-history-head .button'],
     ]) {
       expect(stylesheet, selector).toMatch(new RegExp(`${selector.replace(/[.[\]]/g, '\\$&')}\\s*\\{\\s*min-height:\\s*var\\(--control-md\\)`));

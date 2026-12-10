@@ -361,27 +361,30 @@ describe('Batch 2 transient feedback', () => {
     const { actions } = await renderNotes();
     vi.spyOn(actions, 'listSaved').mockResolvedValue([note]);
     useFeedbackClock();
-    const exportMarkdown = screen.getByRole('button', { name: 'Markdown' });
+    const exportMarkdown = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Export notes' }));
+      return screen.getByRole('button', { name: 'Markdown' });
+    };
 
-    await clickForFeedback(exportMarkdown);
+    await clickForFeedback(exportMarkdown());
     expect(screen.getByRole('status')).toHaveTextContent('Notes downloaded.');
     advanceFeedbackClock(2500);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
 
     exportFile.mockResolvedValueOnce('shared');
-    await clickForFeedback(exportMarkdown);
+    await clickForFeedback(exportMarkdown());
     expect(screen.getByRole('status')).toHaveTextContent('Notes shared.');
     advanceFeedbackClock(2500);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Markdown export options' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export notes' }));
     await clickForFeedback(screen.getByRole('button', { name: 'Copy Markdown' }));
     expect(screen.getByRole('status')).toHaveTextContent('Markdown copied.');
     advanceFeedbackClock(2500);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
 
     exportFile.mockRejectedValueOnce(new Error('Export failed'));
-    await clickForFeedback(exportMarkdown);
+    await clickForFeedback(exportMarkdown());
     expect(screen.getByRole('status')).toHaveTextContent('Could not export notes.');
     advanceFeedbackClock(5000);
     expect(screen.getByRole('status')).toHaveTextContent('Could not export notes.');
@@ -456,6 +459,7 @@ describe('Batch 2 annotation and vocabulary panels', () => {
     expect(screen.queryByRole('button', { name: 'Reset filters' })).not.toBeInTheDocument();
     expect(screen.getByText('Other passage')).toBeVisible();
 
+    fireEvent.click(screen.getByRole('button', { name: 'Filter notes' }));
     const colors = within(screen.getByRole('group', { name: 'Filter annotations by color' }));
     const kinds = within(screen.getByRole('group', { name: 'Filter annotations by type' }));
     fireEvent.click(colors.getByRole('button', { name: 'Amber' }));

@@ -44,5 +44,36 @@ export function finishFirstSteps() {
 
 export function replayFirstSteps() {
   replay = true;
+  try {
+    window.localStorage.removeItem(SELECTION_HINT_KEY);
+  } catch {
+    // Nothing stored, nothing to reset.
+  }
+  selectionHintSeen = false;
   emit();
+}
+
+/**
+ * Phase 20 · O4: the one contextual hint. The first selection popover says that 1–5 highlight; once that popover
+ * closes the hint is spent. Replaying First steps brings it back too.
+ */
+export const SELECTION_HINT_KEY = 'lexipdf:selection-hint';
+let selectionHintSeen = false;
+
+export function selectionHintPending() {
+  if (selectionHintSeen) return false;
+  try {
+    return window.localStorage.getItem(SELECTION_HINT_KEY) !== 'done';
+  } catch {
+    return true;
+  }
+}
+
+export function spendSelectionHint() {
+  selectionHintSeen = true;
+  try {
+    window.localStorage.setItem(SELECTION_HINT_KEY, 'done');
+  } catch {
+    // The session flag still keeps it from coming back until the next start.
+  }
 }

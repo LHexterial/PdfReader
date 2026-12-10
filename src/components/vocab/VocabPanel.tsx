@@ -9,6 +9,9 @@ import { useVocabActions, useVocabStore } from '../../store/useVocabStore';
 import type { PdfDocumentMeta, VocabEntry } from '../../types';
 import { pdfStem, shareOrDownloadFile } from '../../utils/download';
 import { pronounce } from '../../utils/speech';
+import { nextDue, sessionQueue } from '../../core/vocab/fsrs';
+import { formatWait } from './formatWait';
+import { openReviewDeck } from './reviewDeck';
 import { useTransientState } from '../../utils/useTransientState';
 import { IconButton, Popover } from '../layout/controls';
 import spotVocabulary from '../ornaments/art/spot-vocabulary.svg?raw';
@@ -84,6 +87,9 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
     }
     return b.updatedAt - a.updatedAt;
   });
+  const now = Date.now();
+  const dueCount = sessionQueue(entries, now).length;
+  const soonest = dueCount ? undefined : nextDue(entries, now);
   const cachedSources = new Map(recents?.filter(({ id }) => cachedRecentIds?.has(id)).map((meta) => [meta.id, meta]));
 
   useEffect(() => {
@@ -163,6 +169,15 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
         </Popover>
       </div>
     </div>
+    {/* Phase 20 · O1: one quiet line opens the review deck; it counts due words across every document. */}
+    {ready && entries.length > 0 && (dueCount > 0
+      ? <div className="vocab-review-line">
+        <span>{dueCount === 1 ? t('review.dueOne') : t('review.due', { count: dueCount })}</span>
+        <button type="button" className="button secondary" onClick={openReviewDeck}>{t('review.start')}</button>
+      </div>
+      : soonest !== undefined && <p className="vocab-review-line is-caught-up">
+        {t('review.caughtUp', { wait: formatWait(soonest - Date.now(), locale) })}
+      </p>)}
     {status && <p className="study-status" role="status">{formatLocalizedMessage(t, status)}</p>}
     {ready && !filtered.length && (scoped.length
       ? <p className="study-status">{t('vocab.emptyFiltered')}</p>

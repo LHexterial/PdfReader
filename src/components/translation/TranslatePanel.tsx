@@ -21,17 +21,18 @@ export function TranslatePanel({ opened, pageNumber }: { opened?: OpenDocument; 
   const idleLookup = (!opened || inspectorMode === 'lookup') && !query && !visionResult;
 
   return <section className="translate-panel" data-idle-lookup={idleLookup || undefined}>
-    {opened && <TextSwitcher name={modeId} ariaLabel={t('phase7.modeLabel')} options={[
-      { id: 'lookup', label: t('phase7.lookupTab') },
-      { id: 'bilingual', label: t('phase7.pageTab') },
-    ]} active={inspectorMode} setMode={store.setInspectorMode} />}
+    {/* Phase 20 · R4: one heading level. The mode switch heads the panel and the settings button sits beside it. */}
+    <div className="translate-panel-head">
+      {opened && <TextSwitcher name={modeId} ariaLabel={t('phase7.modeLabel')} options={[
+        { id: 'lookup', label: t('phase7.lookupTab') },
+        { id: 'bilingual', label: t('phase7.pageTab') },
+      ]} active={inspectorMode} setMode={store.setInspectorMode} />}
+      <IconButton label={t('topbar.translationSettings')} onClick={store.openSettings}><Settings2 /></IconButton>
+    </div>
     <section className="translate-mode" aria-labelledby={opened ? `${modeId}-${inspectorMode}` : undefined}>
       {opened && inspectorMode === 'bilingual' ? <PageBilingualPanel opened={opened} pageNumber={pageNumber} /> : <>
         {visionResult && <AreaVisionCard result={visionResult} />}
-        <div className="translate-search-head">
-          <label htmlFor="manual-translation">{t('translate.heading')}</label>
-          <IconButton label={t('topbar.translationSettings')} onClick={store.openSettings}><Settings2 /></IconButton>
-        </div>
+        <label className="visually-hidden" htmlFor="manual-translation">{t('translate.heading')}</label>
         <form className="translate-search" onSubmit={(event) => {
           event.preventDefault();
           store.lookup(input);

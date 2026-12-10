@@ -293,46 +293,60 @@ html[data-view-transition="theme"]::view-transition-new(root) {
 /* The stack fills the pane so the lamp shade also covers the desk under short documents; rows stay top-aligned. */
 .page-stack { position: relative; min-height: 100%; align-content: start; }
 
-/* Reading lamp: 4 flat zero-blur shade slabs cover the surrounding viewport while only the small hole element
-   paints a 24px inset feather, avoiding a 200vmax blurred box-shadow repaint on every move and scroll frame.
-   The clip box matches the page stack so the slabs never grow the pane's scrollable area. */
+/* Reading lamp (Phase 20 · W2). `.reading-lamp` is an unpainted box marking the lit area. The painted shade is
+   `.reading-lamp-glass`: twelve flat pieces (four slabs, four stretched feather edges, four feather corners) that
+   lampGlide.ts moves with transforms only, so the light glides without layout, paint-heavy blurs or canvas redraws.
+   The pieces are opaque; the glass's opacity is the shade, so overlapping edges never darken. The clip box matches
+   the page stack so the slabs never grow the pane's scrollable area. */
 .reading-lamp-clip {
   position: absolute;
   inset: 0;
   z-index: calc(var(--z-page-overlay) + 2);
   overflow: clip;
   pointer-events: none;
+  animation: presence-fade var(--dur-3) var(--ease-enter) reverse both;
 }
 .reading-lamp {
   position: absolute;
   contain: layout style;
   pointer-events: none;
 }
-.reading-lamp-shade {
-  position: absolute;
-  background: rgb(var(--lamp-shade) / var(--lamp-dim));
-}
-.reading-lamp-top { bottom: calc(100% + 24px); left: -120vw; right: -120vw; height: 200vh; }
-.reading-lamp-bottom { top: calc(100% + 24px); left: -120vw; right: -120vw; height: 200vh; }
-.reading-lamp-left { top: -24px; bottom: -24px; right: calc(100% + 24px); width: 120vw; }
-.reading-lamp-right { top: -24px; bottom: -24px; left: calc(100% + 24px); width: 120vw; }
-.reading-lamp-hole {
-  position: absolute;
-  inset: calc(-1 * var(--space-6));
-  overflow: hidden;
-}
-.reading-lamp-feather {
+.reading-lamp-glass {
   position: absolute;
   inset: 0;
-  border-radius: var(--radius-lg);
-  box-shadow: var(--lamp-hole-shadow);
+  opacity: var(--lamp-dim);
+  transition: opacity var(--dur-2) var(--ease-standard);
 }
-.reading-lamp[data-band] .reading-lamp-hole { inset: calc(-1 * var(--space-6)) 0; }
-.reading-lamp[data-band] .reading-lamp-left { right: 100%; }
-.reading-lamp[data-band] .reading-lamp-right { left: 100%; }
-.reading-lamp[data-band] .reading-lamp-feather {
-  border-radius: 0;
-  box-shadow: var(--lamp-feather-shadow);
+.reading-lamp-glass > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.reading-lamp-shade { background: rgb(var(--lamp-shade)); }
+.reading-lamp-glass > [data-piece="top"] { top: -400vh; height: 400vh; width: 100%; }
+.reading-lamp-glass > [data-piece="bottom"] { height: 400vh; width: 100%; }
+.reading-lamp-glass > [data-piece="left"] { left: -240vw; width: 240vw; height: 1px; }
+.reading-lamp-glass > [data-piece="right"] { width: 240vw; height: 1px; }
+.reading-lamp-feather { --lamp-ink: rgb(var(--lamp-shade)); }
+.reading-lamp-glass > :is([data-piece="edge-top"], [data-piece="edge-bottom"]) { width: 1px; height: 24px; }
+.reading-lamp-glass > :is([data-piece="edge-left"], [data-piece="edge-right"]) { width: 24px; height: 1px; }
+.reading-lamp-glass > .reading-lamp-corner { width: 24px; height: 24px; }
+/* An eased ramp, so the light falls off softly instead of along a hard linear gradient. */
+.reading-lamp-glass > [data-piece="edge-top"] { background: linear-gradient(to top, transparent, rgb(var(--lamp-shade) / .5) 55%, var(--lamp-ink)); }
+.reading-lamp-glass > [data-piece="edge-bottom"] { background: linear-gradient(to bottom, transparent, rgb(var(--lamp-shade) / .5) 55%, var(--lamp-ink)); }
+.reading-lamp-glass > [data-piece="edge-left"] { background: linear-gradient(to left, transparent, rgb(var(--lamp-shade) / .5) 55%, var(--lamp-ink)); }
+.reading-lamp-glass > [data-piece="edge-right"] { background: linear-gradient(to right, transparent, rgb(var(--lamp-shade) / .5) 55%, var(--lamp-ink)); }
+.reading-lamp-glass > [data-piece="corner-tl"] { background: radial-gradient(circle at 100% 100%, transparent, rgb(var(--lamp-shade) / .5) 13px, var(--lamp-ink) 24px); }
+.reading-lamp-glass > [data-piece="corner-tr"] { background: radial-gradient(circle at 0 100%, transparent, rgb(var(--lamp-shade) / .5) 13px, var(--lamp-ink) 24px); }
+.reading-lamp-glass > [data-piece="corner-bl"] { background: radial-gradient(circle at 100% 0, transparent, rgb(var(--lamp-shade) / .5) 13px, var(--lamp-ink) 24px); }
+.reading-lamp-glass > [data-piece="corner-br"] { background: radial-gradient(circle at 0 0, transparent, rgb(var(--lamp-shade) / .5) 13px, var(--lamp-ink) 24px); }
+/* Scanned pages get a full-width band: the side feather falls inside it and there are no corners. */
+.reading-lamp-glass[data-band] > .reading-lamp-corner { display: none; }
+html[data-motion="reduced"] .reading-lamp-clip { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .reading-lamp-clip { animation: none; }
 }
 /* With a split workspace only the active window is lit; the others step back at half the shade. */
 /* The veil covers the chapter card, lamp, ruler and margin map within the pane. */

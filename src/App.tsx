@@ -49,6 +49,7 @@ import { DURATION } from './utils/motionTokens';
 import { getActiveReader } from './utils/readerDom';
 import { getReaderShortcut } from './utils/shortcuts';
 import { Presence, useModalDialog } from './utils/presence';
+import { ReviewHost } from './components/vocab/ReviewHost';
 
 const themeColors = { light: '#f6f4ee', sepia: '#ece4d3', dark: '#1f1e1c' };
 
@@ -214,7 +215,7 @@ function Workspace() {
     ...(inspectorOverlay ? { '--right-track': '0px' } : {}),
     ...(resizable ? {
       '--desk-left': 'calc(var(--left-track) + var(--desk-margin-left))',
-      '--desk-right': 'calc(var(--right-track) + var(--desk-margin-right))',
+      '--desk-right': 'calc(var(--right-track) + var(--desk-margin-right) + var(--desk-gutter, 0px))',
     } : {}),
   };
   const showTabs = shouldShowBufferBar({
@@ -253,6 +254,21 @@ function Workspace() {
   }, [locale]);
   const shell = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
+  // Phase 20 · R7: the page centres on the desk minus its scrollbar gutter, so the page pill counts the gutter too.
+  useLayoutEffect(() => {
+    const root = shell.current;
+    if (!root || !readerOpen) return;
+    const measure = () => {
+      const desk = root.querySelector<HTMLElement>('.reader-scroll');
+      const gutter = desk ? desk.offsetWidth - desk.clientWidth - desk.clientLeft * 2 : 0;
+      root.style.setProperty('--desk-gutter', `${Math.max(0, gutter)}px`);
+    };
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
+    const desk = root.querySelector('.reader-scroll');
+    if (desk) observer?.observe(desk);
+    return () => observer?.disconnect();
+  }, [readerOpen, opened?.docMeta.id]);
   const lastFocus = useRef(focused);
   useLayoutEffect(() => {
     const root = shell.current;
@@ -727,13 +743,15 @@ function Workspace() {
           <FocusSearchBar onClose={closeFocusSearch} />
           <FocusPanelInput request={focusSearch} />
         </Suspense>}
-        {readerOpen && !focused && activeTool !== 'select' && <div className="tool-mode-banner">
-          <span>{t(annotationToolLabels[activeTool])}</span>
-          <button type="button" className="button secondary" aria-pressed={toolLocked}
-            onClick={() => annotationActions.setToolLocked(!toolLocked)}>{t('annot.continuous')}</button>
-          <button type="button" className="button secondary" aria-keyshortcuts="Escape"
-            onClick={() => annotationActions.setTool('select')}>{t('annot.done')}</button>
-        </div>}
+        <Presence show={readerOpen && !focused && activeTool !== 'select'}>
+          <div className="tool-mode-chip" role="group" aria-label={t(annotationToolLabels[activeTool])}>
+            <span className="tool-mode-chip-label" role="status">{t(annotationToolLabels[activeTool])}</span>
+            <button type="button" className="button" aria-pressed={toolLocked}
+              onClick={() => annotationActions.setToolLocked(!toolLocked)}>{t('annot.continuous')}</button>
+            <button type="button" className="button" aria-keyshortcuts="Escape"
+              onClick={() => annotationActions.setTool('select')}>{t('annot.done')}</button>
+          </div>
+        </Presence>
         {narrow && !focused && (panels.leftSidebarOpen || panels.rightInspectorOpen) && (
           <div className="drawer-backdrop" aria-hidden="true"
             onClick={() => setPreferences({ leftSidebarOpen: false, rightInspectorOpen: false })} />
@@ -806,6 +824,7 @@ function Workspace() {
         <EyeRestCard key={eyeRest.key} />
       </Suspense>}</Presence>
       <LaunchSync readerReady={preferencesReady} runSync={runSync} />
+      <ReviewHost />
       <SettingsHost category={settingsCategory} onCategory={setSettingsCategory}
         backup={{ onRestored: refreshWorkspace, onSync: runSync, syncing: syncCount > 0 }} />
       <Presence show={paletteOpen}><Suspense fallback={null}>

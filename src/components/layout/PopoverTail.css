@@ -11,3 +11,17 @@
 }
 [data-placement="above"] > .popover-tail { top: 100%; transform: translate(-50%, -50%) rotate(45deg); }
 [data-placement="below"] > .popover-tail { bottom: 100%; transform: translate(-50%, 50%) rotate(225deg); }
+
+/* Phase 20 · O4: the one-time hint along the popover's foot, on the same rule as its sections. */
+.selection-hint {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-top: var(--rule);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  animation: popover-fade-in var(--dur-3) var(--ease-enter) both;
+}
+.selection-hint span { margin-inline-start: var(--space-1); }

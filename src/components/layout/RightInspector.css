@@ -157,7 +157,7 @@
   flex-direction: column;
   min-height: 0;
 }
-[data-idle-lookup] :is(.text-switcher, .translate-search-head, .translate-search, .translation-history-head) { flex: none; }
+[data-idle-lookup] :is(.translate-panel-head, .translate-search, .translation-history-head) { flex: none; }
 [data-idle-lookup] .translation-history-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .translate-panel[data-idle-lookup]:has(.translate-resting) { min-height: min-content; }
 .translate-resting, .study-panel > :is(.illustrated-empty, .vocab-empty) {
@@ -177,10 +177,10 @@
 }
 .translate-resting-art, .study-panel .vocab-empty .ornament { width: 132px; max-width: 100%; color: var(--muted); }
 .translate-panel:has(> .text-switcher) { padding-top: 0; }
-.translate-search-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
-.translate-search-head label { font-size: var(--text-sm); font-weight: 560; }
-.translate-search-head .icon-button { width: var(--hit-min); height: var(--hit-min); }
-.translate-search-head .icon-button svg { width: 15px; height: 15px; }
+.translate-panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); margin-bottom: var(--space-2); }
+.translate-panel-head .text-switcher { margin-bottom: 0; }
+.translate-panel-head > .icon-button { flex: none; margin-inline-start: auto; width: var(--hit-min); height: var(--hit-min); }
+.translate-panel-head > .icon-button svg { width: 15px; height: 15px; }
 .translate-search {
   display: flex;
   align-items: end;
@@ -227,8 +227,23 @@
 .study-panel { display: flex; flex: 1 0 auto; flex-direction: column; gap: var(--space-3); padding: var(--space-3) var(--space-3) var(--space-4); }
 .study-filters { display: grid; gap: var(--space-2); }
 .note-colors, .vocab-scope, .study-exports { display: flex; align-items: center; gap: var(--space-1); }
-.note-types { display: flex; flex-wrap: wrap; gap: 0; }
-.note-types .study-filter { padding-inline: var(--space-1); }
+.note-types { display: grid; }
+.note-filter-menu-panel { --popover-min-width: 200px; }
+.note-filter-menu-panel .note-colors { padding: 0 var(--space-1) var(--space-1); }
+.note-filter-menu-panel .note-colors button { width: auto; }
+.note-filter-menu-panel .note-colors .study-filter { padding-inline: var(--space-2); font-size: var(--text-xs); }
+/* A filtered list says so on the trigger: a clay dot, like an unread mark. */
+.note-filter-menu.is-filtered .popover-trigger { position: relative; color: var(--accent-ink); }
+.note-filter-menu.is-filtered .popover-trigger::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
 .vocab-list-controls { justify-content: space-between; flex-wrap: wrap; }
 .vocab-sort, .vocab-edit-form input {
   padding: var(--space-1) var(--space-1);
@@ -256,7 +271,7 @@
 .note-search-controls .search-field { flex: 1; min-width: 0; }
 .study-filters .search-field input { min-width: 0; }
 .study-filters .search-field > svg { flex-shrink: 0; }
-.reset-note-filters { border-color: var(--line); }
+.study-filters > .reset-note-filters { justify-self: start; border-color: var(--line); }
 .note-colors .icon-button { width: var(--control-xs); height: var(--control-xs); }
 .study-exports .button {
   gap: var(--space-1);
@@ -355,7 +370,6 @@ button.vocab-source { color: var(--accent-ink); }
   font-size: var(--text-xs);
 }
 .vocab-export-panel { --popover-min-width: 113px; }
-.md-export-popover .popover-trigger { padding: var(--space-1) var(--space-2); min-height: var(--control-md); }
 .md-export-popover-panel { --popover-min-width: 168px; }
 .md-export-divider { height: 1px; margin: var(--space-1) 0; background: var(--line); }
 .native-import-inline { width: 100%; justify-content: center; gap: var(--space-1); font-size: var(--text-xs); min-height: var(--control-md); padding: var(--space-1) var(--space-2); }
@@ -370,3 +384,20 @@ button.vocab-source { color: var(--accent-ink); }
     padding: 0 var(--space-1);
   }
 }
+
+/* Phase 20 · O1: the review line under the vocabulary controls, on the panel's own rule. */
+.vocab-review-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-1) var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--accent-fill);
+  color: var(--accent-ink);
+  font-size: var(--text-sm);
+  font-weight: 560;
+}
+.vocab-review-line .button { min-height: var(--control-md); padding-inline: var(--space-3); font-size: var(--text-xs); }
+.vocab-review-line.is-caught-up { padding-block: var(--space-1); background: transparent; color: var(--quiet); font-weight: 400; font-size: var(--text-xs); }

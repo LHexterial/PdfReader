@@ -2,7 +2,7 @@ import { createContext, useContext, useMemo, useSyncExternalStore } from 'react'
 import type { ComponentType, ReactNode } from 'react';
 import {
   ArrowLeft, ArrowRight, Bookmark, BookImage, BookOpenText, Columns2, Compass, DatabaseBackup, Download, FolderOpen, House, Keyboard, Languages,
-  Moon, MoveHorizontal, PanelLeft, PanelRight, RotateCw, Rows2, Scan, Search, Settings, Sun, BookOpen, Command, X,
+  GalleryVerticalEnd, Moon, MoveHorizontal, PanelLeft, PanelRight, RotateCw, Rows2, Scan, Search, Settings, Sun, BookOpen, Command, X,
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
@@ -22,6 +22,8 @@ import { requestFitColumn } from '../viewer/columnView';
 import { AutoScroll, FitColumn, FocusMode, InlineGloss, ReadingLamp, ReadingRuler, TrimMargins } from '../icons';
 import { Buffers, ToolbarCustomize } from '../icons/phase17';
 import { replayFirstSteps } from './firstSteps';
+import { sessionQueue } from '../../core/vocab/fsrs';
+import { openReviewDeck } from '../vocab/reviewDeck';
 
 export type SettingsCategory = 'general' | 'reading' | 'ambience' | 'papers' | 'translation' | 'backup' | 'shortcuts';
 export const settingsCategories = [
@@ -92,7 +94,8 @@ export function useShellActions(forToolbar = false): ShellAction[] {
   const annotations = useAnnotationActions();
   const { ready: annotationsReady, exporting } = useAnnotationStore();
   const vocab = useVocabActions();
-  const { showInlineGloss } = useVocabStore();
+  const { showInlineGloss, entries: vocabEntries } = useVocabStore();
+  const reviewDue = useMemo(() => sessionQueue(vocabEntries, Date.now()).length, [vocabEntries]);
   const autoScrollActive = useAutoScrollActive();
   const runtime = useAmbienceRuntime();
   const { compactTouchUi } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
@@ -175,6 +178,8 @@ export function useShellActions(forToolbar = false): ShellAction[] {
       keys: 'Shift+A', needsDocument: true, disabled: docOnly, stateKind: 'toggle', pressed: autoScrollActive, run: () => toggleAutoScroll() });
     add({ id: 'gloss', group: 'reading', label: t('annot.inlineGloss'), Icon: InlineGloss, shortcut: 'G', keys: 'G',
       stateKind: 'toggle', pressed: showInlineGloss, run: () => vocab.setInlineGloss(!showInlineGloss) });
+    add({ id: 'review', group: 'reading', label: t('review.title'), Icon: GalleryVerticalEnd, dialog: true,
+      badge: reviewDue || undefined, run: () => openReviewDeck() });
     add({ id: 'focus', group: 'reading', label: t('shell.focusMode'), Icon: FocusMode, shortcut: 'Shift + F', keys: 'Shift+F',
       needsDocument: true, disabled: docOnly, stateKind: 'toggle', pressed: Boolean(commands?.focused),
       run: () => commands?.toggleFocusMode() });
@@ -222,6 +227,6 @@ export function useShellActions(forToolbar = false): ShellAction[] {
         run: (origin) => commands?.setTheme(id, origin) });
     }
     return list;
-  }, [t, commands, reader, translations, annotations, annotationsReady, exporting, vocab, showInlineGloss, autoScrollActive,
+  }, [t, commands, reader, translations, annotations, annotationsReady, exporting, vocab, showInlineGloss, reviewDue, autoScrollActive,
     compactTouchUi, forToolbar, state, lampOn, bookmarks]);
 }

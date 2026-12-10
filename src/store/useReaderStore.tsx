@@ -535,8 +535,7 @@ function useReaderController() {
   const startOpen = useCallback(async (
     name: string,
     getBytes: () => Promise<Uint8Array<ArrayBuffer>>,
-    { readFallback, target, existingTabId, sourceFile, batchSignal, commitOpen }: {
-      readFallback?: () => Promise<OutlineItem[]>;
+    { target, existingTabId, sourceFile, batchSignal, commitOpen }: {
       target?: PageTarget;
       existingTabId?: string;
       sourceFile?: File;
@@ -591,12 +590,11 @@ function useReaderController() {
       signal.throwIfAborted();
       setPasswordPrompt(null);
 
-      const [pages, embedded, previous] = await Promise.all([
+      const [pages, bookmarks, previous] = await Promise.all([
         readPageGeometry(pdfDoc, signal),
         readOutline(pdfDoc).catch(() => []),
         writes.current.then(() => readerStorage.getDocument(id)).catch(() => undefined),
       ]);
-      const bookmarks = embedded.length ? embedded : ((await readFallback?.()) ?? []);
       signal.throwIfAborted();
       if (sourceFile && bytes.byteLength > MAX_CACHED_PDF_SIZE) largeFiles.current.set(id, sourceFile);
       const docMeta: PdfDocumentMeta = {

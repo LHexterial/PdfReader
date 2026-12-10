@@ -42,11 +42,12 @@ afterEach(() => {
 });
 
 describe('Phase 19 Settings', () => {
-  it('shows one PDF page appearance label in Dark and heads the help in Paper', async () => {
+  it('shows one PDF page appearance label in Dark and no empty group in Paper (Phase 20 · R5)', async () => {
     render(<App />);
     const dialog = within(await openSettings());
+    expect(dialog.getByText('Dark adds options for how PDF pages look, under Reading')).toBeVisible();
     fireEvent.click(dialog.getByRole('tab', { name: 'Reading' }));
-    expect(dialog.getByRole('heading', { level: 3, name: 'PDF page appearance' })).toBeVisible();
+    expect(dialog.queryByText('PDF page appearance')).toBeNull();
 
     fireEvent.click(dialog.getByRole('tab', { name: 'General' }));
     fireEvent.click(dialog.getByRole('button', { name: 'Dark' }));

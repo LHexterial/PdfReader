@@ -280,7 +280,7 @@ it.each([1280, 1440, 1920])('centres the page pill over the desk for every panel
   expect(topBar.getByRole('group', { name: 'Page and zoom controls' })).toHaveClass('page-pill');
 
   expect(style('--desk-left')).toBe('calc(var(--left-track) + var(--desk-margin-left))');
-  expect(style('--desk-right')).toBe('calc(var(--right-track) + var(--desk-margin-right))');
+  expect(style('--desk-right')).toBe('calc(var(--right-track) + var(--desk-margin-right) + var(--desk-gutter, 0px))');
   expect(css).toMatch(/grid-template-columns: var\(--left-track\) minmax\(0, 1fr\) var\(--right-track\)/);
   expect(css).toMatch(/margin: 0 var\(--desk-margin-right\) var\(--space-2\) var\(--desk-margin-left\)/);
   expect(css).toMatch(/--desk-delta: calc\(var\(--desk-left, 0px\) - var\(--desk-right, 0px\)\)/);

@@ -250,7 +250,8 @@ describe('Phase 3 reading workflow', () => {
     await waitFor(() => expect(page.querySelector('.annotation-marker')).not.toBeInTheDocument());
     expect(await annotationStorage.list(meta.id)).toHaveLength(1);
     fireEvent.change(filter, { target: { value: '' } });
-    fireEvent.click(within(inspector).getByRole('button', { name: 'Rose' }));
+    fireEvent.click(within(inspector).getByRole('button', { name: 'Filter notes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rose' }));
     expect(within(inspector).getByText('No notes match these filters.')).toBeVisible();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Vocabulary' }));
@@ -357,7 +358,8 @@ describe('Phase 3 reading workflow', () => {
     fireEvent.click(within(popover).getByRole('button', { name: 'Add note to selection' }));
     const editor = await within(inspector).findByRole('textbox', { name: 'Comment on highlight' });
     fireEvent.change(editor, { target: { value: 'Latest note from the reader.' } });
-    fireEvent.click(within(inspector).getByRole('button', { name: 'Markdown' }));
+    fireEvent.click(within(inspector).getByRole('button', { name: 'Export notes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Markdown' }));
     await waitFor(() => expect(downloadNames[0]).toMatch(/-notes\.md$/));
     expect(await text(payloads[0])).toContain('Latest note from the reader.');
 

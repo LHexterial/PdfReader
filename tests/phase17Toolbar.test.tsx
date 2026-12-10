@@ -156,7 +156,7 @@ describe('Phase 17 customizable toolbar', () => {
     expect(pill().querySelectorAll('.toolbar-item-grip')).toHaveLength(DEFAULT_TOOLBAR_ITEMS.length);
     fireEvent.click(tool('Place sticky note'));
     fireEvent.doubleClick(tool('Draw area annotation'));
-    expect(document.querySelector('.tool-mode-banner')).toBeNull();
+    expect(document.querySelector('.tool-mode-chip')).toBeNull();
     escapeEditor();
     expect(tool('Select text')).toHaveAttribute('aria-pressed', 'true');
     expect(pill()).toHaveAttribute('data-quiet', 'true');

@@ -109,25 +109,25 @@ describe('Phase 16 welcome composer', () => {
 describe('WhatsNewCard', () => {
   it('marks the version seen without a card on a new install', async () => {
     render(<WhatsNewCard />);
-    await waitFor(() => expect(localStorage.getItem('lexipdf-whats-new')).toBe('0.10'));
-    expect(screen.queryByRole('complementary', { name: 'One desk, one grammar' })).toBeNull();
+    await waitFor(() => expect(localStorage.getItem('lexipdf-whats-new')).toBe('0.11'));
+    expect(screen.queryByRole('complementary', { name: 'Words that come back' })).toBeNull();
   });
 
   it('shows the card to an existing user until they dismiss it', async () => {
     const db = await getDatabase();
     await db.put('documents', docMeta);
     const view = render(<WhatsNewCard />);
-    expect(await screen.findByRole('complementary', { name: 'One desk, one grammar' })).toBeVisible();
+    expect(await screen.findByRole('complementary', { name: 'Words that come back' })).toBeVisible();
     expect(localStorage.getItem('lexipdf-whats-new')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
-    expect(screen.queryByRole('complementary', { name: 'One desk, one grammar' })).toBeNull();
-    expect(localStorage.getItem('lexipdf-whats-new')).toBe('0.10');
+    expect(screen.queryByRole('complementary', { name: 'Words that come back' })).toBeNull();
+    expect(localStorage.getItem('lexipdf-whats-new')).toBe('0.11');
     view.unmount();
 
     const listDocuments = vi.spyOn(readerStorage, 'listDocuments');
     await act(async () => { render(<WhatsNewCard />); });
     expect(listDocuments).not.toHaveBeenCalled();
-    expect(screen.queryByRole('complementary', { name: 'One desk, one grammar' })).toBeNull();
+    expect(screen.queryByRole('complementary', { name: 'Words that come back' })).toBeNull();
   });
 });
 

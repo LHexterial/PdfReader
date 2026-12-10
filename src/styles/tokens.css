@@ -453,10 +453,6 @@
 .margin-mark[data-kind="annotation"] {
   --margin-mark-shadow: 0 0 0 1px color-mix(in srgb, rgb(var(--annotation-rgb, 240 184 71)) 45%, var(--ink) 25%);
 }
-.reading-lamp {
-  --lamp-feather-shadow: inset 0 0 24px 12px rgb(var(--lamp-shade) / var(--lamp-dim));
-  --lamp-hole-shadow: 0 0 0 24px rgb(var(--lamp-shade) / var(--lamp-dim)), var(--lamp-feather-shadow);
-}
 
 /* Reading markers and ribbons per paper appearance, clay-tinted. Each stays ≥ 4.3:1 on its paper. */
 [data-paper="white"] { --page-mark-accent: #a24e2e; --ribbon-fill: #9a3f26; }

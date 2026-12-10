@@ -22,7 +22,7 @@ interface VocabState {
 }
 
 type NewWord = Omit<VocabEntry, 'id' | 'normalized' | 'createdAt' | 'updatedAt'>;
-type VocabChange = Partial<Pick<VocabEntry, 'summaryZh' | 'contextualNote'>>;
+type VocabChange = Partial<Pick<VocabEntry, 'summaryZh' | 'contextualNote' | 'review'>>;
 
 export function createVocabStore(history?: HistoryActions) {
   let showInlineGloss = false;
@@ -170,6 +170,18 @@ export function createVocabStore(history?: HistoryActions) {
           undo: () => enqueue(() => replayRemove(saved)),
           redo: () => enqueue(() => replaySave(saved)),
         });
+      });
+    },
+    /**
+     * Phase 20 · O1: stores a word's review state after a grade (or puts the previous one back, for the deck's
+     * Undo). It writes through like any edit, so backup and sync carry it, but it stays out of the reader's
+     * undo history: the deck has its own.
+     */
+    setReview(entry: VocabEntry, review: VocabEntry['review']) {
+      return write(async () => {
+        const saved = normalizedWords.get(entry.normalized);
+        if (saved?.id !== entry.id) throw new Error('Saved word is missing.');
+        await editRecord(saved, { review });
       });
     },
     setInlineGloss(showInlineGloss: boolean) {

@@ -2,6 +2,14 @@
 
 LexiPDF is a browser-based PDF reading desk for close reading and vocabulary study, with full **English and Simplified Chinese (简体中文)** UI support and offline PWA installation. Open a local PDF or drop one onto the desk. On a first visit, four short **First steps** cover the essentials (you can bring them back from the command palette with *Show first steps again*); the rest is yours to find.
 
+## New in v0.11 — a steady desk
+
+- **Words that come back.** Open **Review words** from the Vocabulary tab or the command palette to review saved words one card at a time: the word first, then its meaning and the sentence you found it in. Grade each card **Again**, **Hard**, **Good** or **Easy** (keys **1–4**); each button shows when the word will come back, scheduled with FSRS so words return just as they start to fade. Review state is stored with each word, so backup and sync carry it.
+- **Tools that stay out of the way.** Draw area, Area AI and sticky notes now show a small floating chip at the top of the desk, so turning them on no longer shrinks the page or moves what you are reading.
+- **A lamp that glides.** The reading lamp moves smoothly from paragraph to paragraph again and fades in and out, using only GPU-friendly transforms.
+- **Quieter panels.** Notes puts search, **Filter** and **Export** on a single row. The panels drop their capital-letter labels, since the tabs already name them. Settings no longer shows an empty *PDF page appearance* group outside Dark, and the page pill sits exactly over the page's centre.
+- **One small hint.** The first time you select text, the popover mentions that **1–5** highlight it. It shows once, and *Show first steps again* brings it back.
+
 ## New in v0.10 — one desk, one grammar
 
 - **More room for the page.** Fit page leaves space for the floating toolbar, so you can still see running footers and page numbers. The page pill follows the centre of the reading column. Scrollbars match across the reader and Settings, and a faint rim brings out the edge of the page in Dark.
@@ -87,7 +95,7 @@ LexiPDF is a browser-based PDF reading desk for close reading and vocabulary stu
 - **Read and navigate.** Use the outline, page thumbnails, custom bookmarks (`B`), clickable PDF internal/external links, jump history (`Alt + ← / →`), and full-text search. Open multiple PDFs in smart document tabs (shown automatically when 2+ documents are open) and switch between Paper, Sepia, and Dark themes (with optional PDF color inversion and live `Auto / 中文 / EN` interface language switching).
 - **Annotate and round-trip PDFs.** Highlight in five colors, underline, strike through, draw a box, or add a sticky note. Export standard, editable PDF 1.7 annotations (`/Highlight`, `/Underline`, `/StrikeOut`, `/Square`, `/Text` with `/AP` appearance streams) and import native annotations from existing PDFs without double-rendering. Export notes as Standard, Obsidian (YAML Frontmatter + Callouts), or Outline Markdown—or copy directly to the clipboard. Unlock password-protected PDFs to read them.
 - **Look up words and translate passages.** Use the bundled English-to-Simplified-Chinese lexicon or import a custom dictionary (JSON, CSV, or ECDICT). Enable online dictionary and machine translation fallback or configure an optional OpenAI-compatible provider for contextual translations.
-- **Build a vocabulary notebook.** Bookmark words with their meanings and source sentences. Show saved meanings inline (`G`), jump to the source in any cached recent PDF from **All words**, and export vocabulary as Markdown, CSV, or Anki TSV.
+- **Build a vocabulary notebook.** Bookmark words with their meanings and source sentences. Show saved meanings inline (`G`), jump to the source in any cached recent PDF from **All words**, review saved words on a spaced schedule with **Review words**, and export vocabulary as Markdown, CSV, or Anki TSV.
 - **Back up and install offline.** Export and restore portable `.lexipdf.json` workspace snapshots (with Smart Merge or Replace mode, redacting AI API keys by default). Install LexiPDF as a standalone offline PWA with OS `.pdf` File Handling support.
 
 PDFs, reading progress, bookmarks, notes, and vocabulary are stored locally in your browser (IndexedDB). Recent PDFs up to 40 MiB are eligible for local caching. Online translation sends the lookup text to the provider, AI context translation can include the surrounding sentence, and area recognition sends a cropped PNG to the configured AI provider.
@@ -175,6 +183,7 @@ Press **?** or choose **Keyboard shortcuts** from the **⋯** menu for the full 
 - **W** / **F** / **Shift + W**: Fit width / fit page / fit column (column view); in column view **Space** and **Page Down** step through the columns
 - **Enter** / **P** / **Esc** (link preview open): Jump to the target / pin the preview / close it
 - **1–5** (with selection popover open): Apply Amber, Mint, Sky, Rose, or Violet highlight
+- **Space** / **1–4** / **Ctrl/⌘ + Z** (Review words open): Show the answer / grade Again, Hard, Good or Easy / undo the last grade
 - **Esc**: Dismiss active dialog/popover or exit an annotation placement tool
 
 ## Project layout

@@ -2,7 +2,6 @@ import '../../styles/navigation.css';
 import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
 import { DURATION, EASING } from '../../utils/motionTokens';
-import { openOverlay } from '../../utils/presence';
 import { groupMatches } from '../../core/pdf/search';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
 import {
@@ -40,6 +39,7 @@ import type { DocumentOffsets } from '../../core/pdf/marginMarks';
 import { documentRatio } from '../../core/pdf/marginMarks';
 import { markPointerActivatedDoc, PdfPage } from './PdfPage';
 import { ReadingLampLayer } from './ReadingLampLayer';
+import { openOverlay, Presence } from '../../utils/presence';
 import type { PageLocator } from './ReadingLampLayer';
 import { ReadingRuler } from './ReadingRuler';
 import { effectiveLampMode, useAmbienceRuntime } from '../../store/ambienceRuntime';
@@ -1492,9 +1492,11 @@ export const PdfViewer = memo(function PdfViewer({
         style={{ '--stage-inset': `${stageInset}px`, gap: pageGap, visibility: view.width && !blocking ? undefined : 'hidden' } as CSSProperties}
       >
         {pageRows}
-        {focusLayers && lampMode !== 'off' && <ReadingLampLayer root={root} stack={stack} locator={pageLocator}
-          doc={opened.pdfDoc} docInstance={opened.instance} pages={opened.pages} rotation={rotation} mode={lampMode}
-          dim={lampDim} layoutKey={ambienceLayoutKey} />}
+        <Presence show={focusLayers && lampMode !== 'off'}>
+          <ReadingLampLayer root={root} stack={stack} locator={pageLocator}
+            doc={opened.pdfDoc} docInstance={opened.instance} pages={opened.pages} rotation={rotation}
+            mode={lampMode === 'off' ? 'follow-scroll' : lampMode} dim={lampDim} layoutKey={ambienceLayoutKey} />
+        </Presence>
       </div>
       {hasViewport && !pending && !blocking && !columnView.view && <EndColophon pages={pageCount} near={visiblePages.has(pageCount)} root={root} />}
       {blocking && (

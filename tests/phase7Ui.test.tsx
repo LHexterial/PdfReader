@@ -361,7 +361,7 @@ describe('Phase 7 in the reading workspace', () => {
   it('localizes Phase 7 and saves, redacts, and restores streaming and vision model settings', async () => {
     const { viewer } = await openWorkspace();
     const translation = screen.getByRole('region', { name: 'Lookup' });
-    fireEvent.click(within(translation).getByRole('button', { name: 'Translation settings' }));
+    fireEvent.click(within(translation.closest<HTMLElement>('.translate-panel')!).getByRole('button', { name: 'Translation settings' }));
     const dialog = await screen.findByRole('dialog', { name: 'Translation settings' });
     const streaming = within(dialog).getByRole('checkbox', { name: 'Stream responses' });
     expect(streaming).toBeChecked();
@@ -372,7 +372,7 @@ describe('Phase 7 in the reading workspace', () => {
     expect(await translationStorage.readSettings()).toMatchObject({ ai: { streaming: false, visionModel: 'reader-vision' } });
 
     const backup = await createWorkspaceBackup();
-    expect(backup.appVersion).toBe('0.10.0');
+    expect(backup.appVersion).toBe('0.11.0');
     expect(backup.data.translationSettings?.ai).toMatchObject({
       apiKey: '', streaming: false, visionModel: 'reader-vision',
     });
@@ -389,7 +389,7 @@ describe('Phase 7 in the reading workspace', () => {
     expect(screen.getByRole('button', { name: '翻译本页' })).toBeVisible();
     fireEvent.click(screen.getByRole('radio', { name: '查词与追问' }));
     const chineseLookup = screen.getByRole('region', { name: '查词与追问' });
-    fireEvent.click(within(chineseLookup).getByRole('button', { name: '翻译设置' }));
+    fireEvent.click(within(chineseLookup.closest<HTMLElement>('.translate-panel')!).getByRole('button', { name: '翻译设置' }));
     const chineseSettings = await screen.findByRole('dialog', { name: '翻译设置' });
     expect(within(chineseSettings).getByRole('checkbox', { name: '启用流式输出' })).not.toBeChecked();
     expect(within(chineseSettings).getByLabelText('视觉识别模型（可选）')).toHaveValue('reader-vision');

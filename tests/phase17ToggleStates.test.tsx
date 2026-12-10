@@ -90,7 +90,7 @@ describe('Phase 17 physical toggle states', () => {
   it('uses a recessed well, a clay bar and a contrast outline while reserving row fill for hover or focus', () => {
     const css = readFileSync(resolve(__dirname, '../src/styles/app.css'), 'utf8');
     const pressed = '.icon-button[aria-pressed="true"]';
-    const textToggles = ['.study-chip', '.study-filter', '.tool-mode-banner .button'];
+    const textToggles = ['.study-chip', '.study-filter', '.tool-mode-chip .button'];
     // Rule bodies keyed by selector list, read with the enclosing @media (if any) so overrides can be told apart.
     const rules = [...css.matchAll(/([^{}]+)\{([^{}]+)\}/g)].map(([, selector, body]) => ({
       selectors: selector.split(/,(?![^(]*\))/).map((part) => part.trim()), body,

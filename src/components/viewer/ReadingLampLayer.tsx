@@ -15,6 +15,8 @@ import {
   bandBox, LAMP_SETTLE_MS, lampBlocks, paragraphBox, pickLampParagraph, POPOVER_DIM_FACTOR, sameColumn,
 } from './lampTarget';
 import type { LampBox } from './lampTarget';
+import { easeEnter, LAMP_PIECES, lampTransforms, mixBox } from './lampGlide';
+import { motionDuration } from '../../utils/motionTokens';
 
 export interface PageLocator {
   /** Page numbers in the row at `offsetY` pixels below the top of the scroll pane. */
@@ -279,16 +281,66 @@ export const ReadingLampLayer = memo(function ReadingLampLayer({
   if (!target) return null;
   const shade = popoverOpen ? dim * POPOVER_DIM_FACTOR : dim;
   // The clip box matches the page stack, so the feathered edge and shade slabs never grow the pane's scroll area.
-  return <div className="reading-lamp-clip" aria-hidden="true">
+  // `.reading-lamp` carries the lit box for layout queries and tests; the painted shade is the glass beside it.
+  return <div className="reading-lamp-clip" aria-hidden="true" style={{ '--lamp-dim': shade } as CSSProperties}>
     <div className="reading-lamp" aria-hidden="true" data-lamp-page={target.page} data-band={target.band || undefined}
       style={{
         left: target.left, top: target.top, width: target.width, height: target.height, '--lamp-dim': shade,
-      } as CSSProperties}>
-      <div className="reading-lamp-shade reading-lamp-top" />
-      <div className="reading-lamp-shade reading-lamp-bottom" />
-      <div className="reading-lamp-shade reading-lamp-left" />
-      <div className="reading-lamp-shade reading-lamp-right" />
-      <div className="reading-lamp-hole"><div className="reading-lamp-feather" /></div>
-    </div>
+      } as CSSProperties} />
+    <LampGlass box={target} band={target.band} />
   </div>;
 });
+
+/**
+ * The painted shade. It glides to each new box over `--dur-2` with the enter easing, writing transforms only; a new
+ * target mid-glide starts from where the light is now. Reduced motion, a first appearance or a switch between box
+ * and band move it at once.
+ */
+function LampGlass({ box, band }: { box: LampBox; band: boolean }) {
+  const glass = useRef<HTMLDivElement>(null);
+  const shown = useRef<{ box: LampBox; band: boolean }>(undefined);
+  const glide = useRef<{ from: LampBox; to: LampBox; start: number; frame: number }>(undefined);
+  const { left, top, width, height } = box;
+
+  useLayoutEffect(() => {
+    const node = glass.current;
+    if (!node) return;
+    const pieces = new Map(LAMP_PIECES.map((piece) => [piece, node.querySelector<HTMLElement>(`[data-piece="${piece}"]`)]));
+    const paint = (current: LampBox) => {
+      const transforms = lampTransforms(current, band);
+      for (const [piece, element] of pieces) if (element) element.style.transform = transforms[piece];
+      shown.current = { box: current, band };
+    };
+    const to = { left, top, width, height };
+    const running = glide.current;
+    const from = shown.current?.band === band ? shown.current.box : undefined;
+    if (running) {
+      cancelAnimationFrame(running.frame);
+      glide.current = undefined;
+    }
+    const duration = motionDuration(2);
+    if (!from || !duration) {
+      paint(to);
+      return;
+    }
+    if (from.left === to.left && from.top === to.top && from.width === to.width && from.height === to.height) return;
+    const state = { from, to, start: performance.now(), frame: 0 };
+    const step = (now: number) => {
+      const progress = Math.min(1, (now - state.start) / duration);
+      paint(mixBox(state.from, state.to, easeEnter(progress)));
+      if (progress < 1) state.frame = requestAnimationFrame(step);
+      else glide.current = undefined;
+    };
+    glide.current = state;
+    state.frame = requestAnimationFrame(step);
+  }, [left, top, width, height, band]);
+
+  useEffect(() => () => {
+    if (glide.current) cancelAnimationFrame(glide.current.frame);
+  }, []);
+
+  return <div className="reading-lamp-glass" ref={glass} data-band={band || undefined}>
+    {LAMP_PIECES.map((piece) => <div key={piece} data-piece={piece}
+      className={piece.startsWith('edge') ? 'reading-lamp-feather' : piece.startsWith('corner') ? 'reading-lamp-feather reading-lamp-corner' : 'reading-lamp-shade'} />)}
+  </div>;
+}

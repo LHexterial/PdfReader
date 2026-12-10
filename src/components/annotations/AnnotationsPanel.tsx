@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Check, Copy, Download, FileDown, FileText, Search, Trash2, X } from 'lucide-react';
+import { ArrowUpRight, Check, Copy, Download, FileDown, FileText, ListFilter, Search, Trash2, X } from 'lucide-react';
 import { RegionRecognize } from '../icons';
 import { EmptyNotesIllustration, EmptyState } from '../icons/EmptyIllustrations';
 import { annotationColorOptions, annotationLabels } from '../../core/pdf/annotationStyles';
@@ -124,17 +124,8 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
 
   const status = error ?? importFeedback ?? (feedback && { key: feedback });
   return <div className="study-panel">
+    {/* Phase 20 · R3: one control row. Filters and exports live in two menus beside the search field. */}
     <div className="study-filters">
-      <div className="note-colors" role="group" aria-label={t('notes.filterColorAria')}>
-        <button className="study-filter" type="button" aria-pressed={!color} onClick={() => setColor(undefined)}>{t('notes.filterAll')}</button>
-        {annotationColorOptions.map((option) => <ColorDot key={option} color={option} aria-pressed={color === option}
-          onClick={() => setColor(option)} />)}
-      </div>
-      <div className="note-types" role="group" aria-label={t('notes.filterTypeAria')}>
-        <button className="study-filter" type="button" aria-pressed={!kind} onClick={() => setKind(undefined)}>{t('notes.filterAll')}</button>
-        {kinds.map((option) => <button key={option} className="study-filter" type="button" aria-pressed={kind === option}
-          onClick={() => setKind(option)}>{annotationKindLabel(locale, option)}</button>)}
-      </div>
       <div className="note-search-controls">
         <div className="search-field"><Search /><input type="search" ref={searchInput} value={query}
           aria-label={t('notes.searchAria')} placeholder={t('notes.searchPlaceholder')} onChange={(event) => setQuery(event.target.value)} />
@@ -143,31 +134,33 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
             searchInput.current?.focus();
           }}><X /></IconButton>}
         </div>
-        {hasFilter && <button className="study-filter reset-note-filters" type="button" onClick={() => {
-          setColor(undefined);
-          setKind(undefined);
-          setQuery('');
-          searchInput.current?.focus();
-        }}>{t('notes.resetFilters')}</button>}
-      </div>
-      <div className="study-exports" role="group" aria-label={t('notes.exportGroup')}>
-        <button className="button secondary" type="button" disabled={!ready || exporting}
-          onClick={() => void actions.exportPdf(opened)}><Download />{exporting ? t('notes.exporting') : t('notes.exportPdfBtn')}</button>
-        <button className="button secondary" type="button" disabled={!annotations.length}
-          onClick={() => void exportMarkdown(preset)}><FileText />{t('notes.exportMdBtn')}</button>
-        <Popover className="vocab-export md-export-popover" label={t('notes.exportMdOptions')}
-          trigger={<Copy />}>
+        <Popover className={`note-filter-menu${color || kind ? ' is-filtered' : ''}`}
+          label={color || kind ? t('notes.filterMenuActive', { count: Number(Boolean(color)) + Number(Boolean(kind)) }) : t('notes.filterMenu')}
+          trigger={<ListFilter />}>
+          {() => <>
+            <div className="popover-heading">{t('notes.filterColorHeading')}</div>
+            <div className="note-colors" role="group" aria-label={t('notes.filterColorAria')}>
+              <button className="study-filter" type="button" aria-pressed={!color} onClick={() => setColor(undefined)}>{t('notes.filterAll')}</button>
+              {annotationColorOptions.map((option) => <ColorDot key={option} color={option} aria-pressed={color === option}
+                onClick={() => setColor(option)} />)}
+            </div>
+            <div className="popover-heading">{t('notes.filterTypeHeading')}</div>
+            <div className="note-types" role="group" aria-label={t('notes.filterTypeAria')}>
+              {[undefined, ...kinds].map((option) => <button key={option ?? 'all'} type="button" aria-pressed={kind === option}
+                onClick={() => setKind(option)}>
+                <span className="menu-check-slot">{kind === option && <Check className="menu-check" />}</span>
+                {option ? annotationKindLabel(locale, option) : t('notes.filterAll')}
+              </button>)}
+            </div>
+          </>}
+        </Popover>
+        <Popover className="vocab-export md-export-popover" label={t('notes.exportGroup')} trigger={<Download />}>
           {(dismiss) => <>
-            <div className="popover-heading">{t('notes.presetLabel')}</div>
-            {presets.map(({ id, key }) => (
-              <button key={id} type="button" aria-pressed={preset === id} onClick={() => selectPreset(id)}>
-                {t(key)}
-                {preset === id && <Check className="theme-check" />}
-              </button>
-            ))}
-            <div className="md-export-divider" />
+            <button type="button" disabled={!ready || exporting} onClick={() => { void actions.exportPdf(opened); dismiss(); }}>
+              <Download />{exporting ? t('notes.exporting') : t('notes.exportPdfBtn')}
+            </button>
             <button type="button" disabled={!annotations.length} onClick={() => { void exportMarkdown(preset); dismiss(); }}>
-              <FileDown /> {t('notes.downloadMd')}
+              <FileText /> {t('notes.exportMdBtn')}
             </button>
             <button type="button" disabled={!annotations.length} onClick={() => { void copyMarkdown(preset); dismiss(); }}>
               <Copy /> {t('notes.copyMd')}
@@ -180,9 +173,23 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
                 <Copy /> {t('notes.copyFilteredMd')}
               </button>
             </>}
+            <div className="md-export-divider" />
+            <div className="popover-heading">{t('notes.presetLabel')}</div>
+            {presets.map(({ id, key }) => (
+              <button key={id} type="button" aria-pressed={preset === id} onClick={() => selectPreset(id)}>
+                <span className="menu-check-slot">{preset === id && <Check className="menu-check" />}</span>
+                {t(key)}
+              </button>
+            ))}
           </>}
         </Popover>
       </div>
+      {hasFilter && <button className="study-filter reset-note-filters" type="button" onClick={() => {
+        setColor(undefined);
+        setKind(undefined);
+        setQuery('');
+        searchInput.current?.focus();
+      }}>{t('notes.resetFilters')}</button>}
       {nativeAnnotCount > 0 && (
         <button
           type="button"

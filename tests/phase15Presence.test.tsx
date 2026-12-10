@@ -328,7 +328,7 @@ it('keeps exit cards centered and only hides auto-scroll while the session card 
   const css = readFileSync('src/components/reading/reading.css', 'utf8');
   const app = readFileSync('src/styles/app.css', 'utf8');
   expect(css).toContain(':has(.presence:not([data-presence="closing"]) > .session-end-card)');
-  expect(app).toMatch(/\[data-presence="closing"\] > :is\(\.session-end-card, \.eye-rest-card\)\s*\{\s*animation-name: presence-fade/);
+  expect(app).toMatch(/\[data-presence="closing"\] > :is\(\.session-end-card, \.eye-rest-card, \.reading-lamp-clip\)\s*\{\s*animation-name: presence-fade/);
   expect(app).toMatch(/@keyframes presence-fade \{ to \{ opacity: 0; \} \}/);
 });
 

@@ -49,7 +49,9 @@ export const LeftSidebar = memo(function LeftSidebar({ opened, hidden, resizeHan
   return (
     <aside className="reader-sidebar left-sidebar" id="navigation-sidebar" aria-label={t('nav.aria')} hidden={hidden}>
       <div className="sidebar-head">
-        <div className="sidebar-title"><h2>{t('nav.title')}</h2>
+        {/* Phase 20 · R4: the index tabs are the panel's visible title; the heading stays for screen readers. */}
+        <h2 className="visually-hidden">{t('nav.title')}</h2>
+        <div className="sidebar-title">
           <IconButton className="narrow-panel-close" label={t('nav.close')}
             onClick={() => setPreferences({ leftSidebarOpen: false })}><X /></IconButton>
         </div>

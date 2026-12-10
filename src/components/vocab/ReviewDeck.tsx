@@ -1,0 +1,191 @@
+/**
+ * Phase 20 · O1: the word-review deck. An L4 sheet over the desk, one card at a time: the word first, then its
+ * meaning in the sentence it was saved from, then four grades scheduled with FSRS (src/core/vocab/fsrs.ts).
+ */
+import { useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent } from 'react';
+import { ArrowUpRight, Undo2, Volume2, X } from 'lucide-react';
+import { nextDue, previewIntervals, readReview, schedule, sessionQueue } from '../../core/vocab/fsrs';
+import type { ReviewGrade } from '../../core/vocab/fsrs';
+import { useI18n } from '../../i18n';
+import type { MessageKey } from '../../i18n';
+import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
+import { useVocabActions, useVocabStore } from '../../store/useVocabStore';
+import type { PdfDocumentMeta, VocabEntry } from '../../types';
+import { useModalDialog } from '../../utils/presence';
+import { pronounce } from '../../utils/speech';
+import { IconButton, onDialogBackdropClick } from '../layout/controls';
+import spotVocabulary from '../ornaments/art/spot-vocabulary.svg?raw';
+import { Ornament } from '../ornaments/Ornament';
+import '../ornaments/ornaments.css';
+import { formatWait } from './formatWait';
+import './ReviewDeck.css';
+
+const LEARNING_WINDOW = 10 * 60_000;
+const grades: readonly { grade: ReviewGrade; key: MessageKey }[] = [
+  { grade: 1, key: 'review.again' },
+  { grade: 2, key: 'review.hard' },
+  { grade: 3, key: 'review.good' },
+  { grade: 4, key: 'review.easy' },
+];
+
+/** The saved sentence with the word marked, matched without regard to case. */
+function MarkedSentence({ sentence, word }: { sentence: string; word: string }) {
+  const at = sentence.toLowerCase().indexOf(word.toLowerCase());
+  if (at < 0 || !word) return <>{sentence}</>;
+  return <>{sentence.slice(0, at)}<mark>{sentence.slice(at, at + word.length)}</mark>{sentence.slice(at + word.length)}</>;
+}
+
+interface Step {
+  queue: string[];
+  revealed: boolean;
+}
+
+export default function ReviewDeck({ onClose }: { onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useModalDialog(dialog);
+  const { locale, t } = useI18n();
+  const { entries } = useVocabStore();
+  const vocab = useVocabActions();
+  const { goToPage, openRecent } = useReaderActions();
+  const { openedId, recents, cachedRecentIds } = useReaderSelector(({ state, recents, cachedRecentIds }) => ({
+    openedId: state.deskOpen ? undefined : state.opened?.docMeta.id, recents, cachedRecentIds,
+  }), shallowEqual);
+  const byId = useMemo(() => new Map(entries.map((entry) => [entry.id, entry])), [entries]);
+  // The session is chosen once, when the deck opens; grading changes entries but never the set of cards.
+  const [session] = useState(() => sessionQueue(entries, Date.now()).map(({ id }) => id));
+  const [step, setStep] = useState<Step>({ queue: session, revealed: false });
+  const [history, setHistory] = useState<{ step: Step; entry: VocabEntry }[]>([]);
+  const [reviewed, setReviewed] = useState(0);
+  const [speechFailed, setSpeechFailed] = useState(false);
+
+  const queue = step.queue.filter((id) => byId.has(id));
+  const current = queue.length ? byId.get(queue[0]) : undefined;
+  const remaining = new Set(queue).size;
+  const total = session.length;
+  const position = Math.min(total, total - remaining + 1);
+  const now = Date.now();
+  const card = current && readReview(current.review);
+  const waits = current && card ? previewIntervals(card, now, current.id) : undefined;
+  const source = current?.documentId && current.pageNumber ? (current.documentId === openedId ? 'open'
+    : cachedRecentIds.has(current.documentId) ? recents.find(({ id }) => id === current.documentId) : undefined) : undefined;
+
+  function reveal() {
+    setStep((value) => ({ ...value, revealed: true }));
+  }
+
+  function grade(value: ReviewGrade) {
+    if (!current || !card || !step.revealed) return;
+    const next = schedule(card, value, Date.now(), current.id);
+    setHistory((past) => [...past.slice(-19), { step, entry: current }]);
+    setReviewed((count) => count + 1);
+    const [, ...rest] = queue;
+    // A word still in its learning steps comes back later in this session.
+    setStep({ queue: next.due - Date.now() <= LEARNING_WINDOW ? [...rest, current.id] : rest, revealed: false });
+    void vocab.setReview(current, next);
+  }
+
+  function undo() {
+    const last = history.at(-1);
+    if (!last) return;
+    setHistory((past) => past.slice(0, -1));
+    setReviewed((count) => Math.max(0, count - 1));
+    setStep({ ...last.step, revealed: true });
+    const saved = byId.get(last.entry.id);
+    if (saved) void vocab.setReview(saved, last.entry.review);
+  }
+
+  async function jump() {
+    if (!current?.pageNumber || !source) return;
+    const rect = current.rects?.[0];
+    onClose();
+    if (source === 'open') goToPage(current.pageNumber, rect);
+    else if (!await openRecent(source as PdfDocumentMeta, { page: current.pageNumber, rect })) return;
+    vocab.focus(current.id);
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLDialogElement>) {
+    if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && history.length) {
+        event.preventDefault();
+        undo();
+      }
+      return;
+    }
+    if (!current) return;
+    if (!step.revealed && (event.key === ' ' || event.key === 'Enter')) {
+      event.preventDefault();
+      reveal();
+    } else if (step.revealed && /^[1-4]$/.test(event.key)) {
+      event.preventDefault();
+      grade(Number(event.key) as ReviewGrade);
+    } else if (step.revealed && (event.key === ' ' || event.key === 'Enter') && !(event.target instanceof HTMLButtonElement)) {
+      event.preventDefault();
+      grade(3);
+    }
+  }
+
+  const soonest = !current ? nextDue(entries, Date.now()) : undefined;
+  return <dialog ref={dialog} className="review-dialog scroll-area" aria-labelledby="review-title"
+    onClick={(event) => onDialogBackdropClick(event, onClose)}
+    onCancel={(event) => { event.preventDefault(); onClose(); }} onKeyDown={onKeyDown}>
+    <div className="review-progress" aria-hidden="true">
+      <span style={{ transform: `scaleX(${total ? (total - remaining) / total : 1})` }} />
+    </div>
+    <header className="review-head">
+      <h2 id="review-title">{t('review.title')}</h2>
+      {current && <span className="review-count" aria-live="polite">{t('review.position', { position, total })}</span>}
+      <IconButton label={t('review.undo')} disabled={!history.length} aria-keyshortcuts="Control+Z Meta+Z"
+        onClick={undo}><Undo2 /></IconButton>
+      <IconButton className="review-close" label={t('prefs.close')} onClick={onClose}><X /></IconButton>
+    </header>
+
+    {current && card ? <>
+      <section key={`${current.id}:${reviewed}`} className="review-card" aria-labelledby="review-word">
+        <div className="review-word-row">
+          <h3 id="review-word" className="review-word" lang="en">{current.word}</h3>
+          {current.phonetic && <span className="review-phonetic">{current.phonetic}</span>}
+          <IconButton label={t('vocab.pronounce', { word: current.word })} onClick={() => {
+            setSpeechFailed(false);
+            void pronounce(current.lemma ?? current.word, current.audioUrl).catch(() => setSpeechFailed(true));
+          }}><Volume2 /></IconButton>
+          {card.state === 'new' && <span className="review-tag">{t('review.new')}</span>}
+        </div>
+        {speechFailed && <p className="review-note" role="status">{t('translate.speechUnavailable')}</p>}
+        {step.revealed ? <div className="review-answer" role="region" aria-label={t('review.answer')}>
+          {current.summaryZh && <p className="review-meaning" dir="auto">{current.summaryZh}</p>}
+          {current.contextualNote && <p className="review-note" dir="auto">{current.contextualNote}</p>}
+          {current.contextSentence && <blockquote className="review-sentence" dir="auto">
+            <MarkedSentence sentence={current.contextSentence} word={current.word} />
+          </blockquote>}
+          {current.pageNumber && (source
+            ? <button type="button" className="study-jump review-source" onClick={() => void jump()}>
+              {[current.documentName, t('vocab.pageShort', { page: current.pageNumber })].filter(Boolean).join(' · ')}
+              <ArrowUpRight />
+            </button>
+            : <p className="review-source">
+              {[current.documentName, t('vocab.pageShort', { page: current.pageNumber })].filter(Boolean).join(' · ')}
+            </p>)}
+        </div> : <p className="review-prompt">{t('review.prompt')}</p>}
+      </section>
+      <footer className="review-actions">
+        {step.revealed && waits ? <div className="review-grades" role="group" aria-label={t('review.gradeGroup')}>
+          {grades.map(({ grade: value, key }) => <button key={value} type="button" className="review-grade"
+            data-grade={value} aria-keyshortcuts={String(value)} onClick={() => grade(value)}>
+            <span>{t(key)}</span>
+            <small>{formatWait(waits[value], locale)}</small>
+          </button>)}
+        </div> : <button type="button" className="button primary review-show" autoFocus onClick={reveal}
+          aria-keyshortcuts="Space Enter">
+          {t('review.show')}<kbd>{t('review.spaceKey')}</kbd>
+        </button>}
+      </footer>
+    </> : <section className="review-done" aria-live="polite">
+      <Ornament svg={spotVocabulary} name="spot-vocabulary" />
+      <h3>{total ? t('review.doneTitle') : t('review.emptyTitle')}</h3>
+      <p>{total ? (reviewed === 1 ? t('review.doneBodyOne') : t('review.doneBody', { count: reviewed })) : t('review.emptyBody')}</p>
+      {soonest !== undefined && <p className="review-note">{t('review.nextDue', { wait: formatWait(soonest - Date.now(), locale) })}</p>}
+      <button type="button" className="button primary" autoFocus onClick={onClose}>{t('onboarding.done')}</button>
+    </section>}
+  </dialog>;
+}

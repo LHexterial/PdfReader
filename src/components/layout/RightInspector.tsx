@@ -39,7 +39,9 @@ export const RightInspector = memo(function RightInspector({ opened, hidden, res
   return (
     <aside className="reader-sidebar right-inspector" id="reader-inspector" aria-label={t('inspector.aria')} hidden={hidden}>
       <div className="sidebar-head">
-        <div className="sidebar-title"><h2>{t('inspector.title')}</h2>
+        {/* Phase 20 · R4: the index tabs are the panel's visible title; the heading stays for screen readers. */}
+        <h2 className="visually-hidden">{t('inspector.title')}</h2>
+        <div className="sidebar-title">
           <IconButton className="narrow-panel-close" label={t('inspector.close')}
             onClick={() => setPreferences({ rightInspectorOpen: false })}><X /></IconButton>
         </div>
