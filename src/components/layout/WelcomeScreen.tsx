@@ -19,7 +19,7 @@ const welcomeOrnaments = () => import('../ornaments/WelcomeOrnaments');
 const WelcomeEndpaper = lazy(() => welcomeOrnaments().then(({ WelcomeEndpaper }) => ({ default: WelcomeEndpaper })));
 const WelcomePageMark = lazy(() => welcomeOrnaments().then(({ WelcomePageMark }) => ({ default: WelcomePageMark })));
 const WelcomeRule = lazy(() => welcomeOrnaments().then(({ WelcomeRule }) => ({ default: WelcomeRule })));
-const WelcomeFirstSheet = lazy(() => welcomeOrnaments().then(({ WelcomeFirstSheet }) => ({ default: WelcomeFirstSheet })));
+const WelcomeEmptyArt = lazy(() => welcomeOrnaments().then(({ WelcomeEmptyArt }) => ({ default: WelcomeEmptyArt })));
 export const DropZoneArt = lazy(() => import('../ornaments/DropZoneArt'));
 /* First steps load only for readers who haven't finished them; the wrapper reserves their height. */
 const FirstSteps = lazy(() => import('./FirstSteps'));
@@ -174,8 +174,10 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
             {recents.length > 0 && <span className="recent-count">{t('welcome.allRecents', { count: recents.length })}</span>}
           </div>
           {recents.length === 0 ? <div className="welcome-empty">
-            <div className="welcome-first-sheet" aria-hidden="true">
-              <Suspense fallback={null}><WelcomeFirstSheet play={entrance} /></Suspense>
+            <div className="welcome-empty-art" aria-hidden="true">
+              {state.preferencesReady && <Suspense fallback={null}>
+                <WelcomeEmptyArt phone={phone} theme={state.preferences.theme} />
+              </Suspense>}
             </div>
             <p className="recent-empty">{t('welcome.recentsEmpty')}</p>
           </div> : matchingRecents.length === 0 ? <p className="recent-empty recent-search-empty" role="status">

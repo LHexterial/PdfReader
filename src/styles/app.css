@@ -1212,11 +1212,14 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
 .button.secondary { color: var(--ink); border-color: var(--strong-line); background: var(--raised); }
 .button.secondary:hover { background: var(--hover); }
 .recents { margin-top: var(--space-4); }
-/* Phase 18 · O2 and O3: room for the lozenge rule and the first-visit sheet, so their lazy art never shifts the layout. */
+/* Phase 18 · O2: reserve room for the lazy lozenge rule. */
 .welcome-rule { display: flex; justify-content: center; height: 12px; margin-top: var(--space-5); }
 .welcome-rule .ornament { width: 160px; }
-.welcome-first-sheet { display: flex; justify-content: center; height: 99px; margin-bottom: var(--space-3); }
-.welcome-first-sheet .ornament { width: 132px; color: var(--muted); }
+/* Phase 21 · reserve both empty-desk boxes before their lazy art arrives. */
+.welcome-empty-art { display: grid; width: 132px; aspect-ratio: 4 / 3; margin-bottom: var(--space-3); }
+@media (min-width: 1024px) and (min-height: 820px) {
+  .welcome-empty-art { width: min(560px, 100%); aspect-ratio: 2 / 1; }
+}
 .welcome-first-steps { min-height: 244px; margin-top: var(--space-4); }
 .welcome-empty { display: grid; justify-items: center; padding-block: var(--space-2) var(--space-4); }
 .welcome-empty .recent-empty { color: var(--muted); font-size: var(--text-sm); }
