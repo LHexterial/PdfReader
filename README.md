@@ -96,16 +96,16 @@ LexiPDF is a browser-based PDF reading desk for close reading and vocabulary stu
 - **Annotate and round-trip PDFs.** Highlight in five colors, underline, strike through, draw a box, or add a sticky note. Export standard, editable PDF 1.7 annotations (`/Highlight`, `/Underline`, `/StrikeOut`, `/Square`, `/Text` with `/AP` appearance streams) and import native annotations from existing PDFs without double-rendering. Export notes as Standard, Obsidian (YAML Frontmatter + Callouts), or Outline Markdown—or copy directly to the clipboard. Unlock password-protected PDFs to read them.
 - **Look up words and translate passages.** Use the bundled English-to-Simplified-Chinese lexicon or import a custom dictionary (JSON, CSV, or ECDICT). Enable online dictionary and machine translation fallback or configure an optional OpenAI-compatible provider for contextual translations.
 - **Build a vocabulary notebook.** Bookmark words with their meanings and source sentences. Show saved meanings inline (`G`), jump to the source in any cached recent PDF from **All words**, review saved words on a spaced schedule with **Review words**, and export vocabulary as Markdown, CSV, or Anki TSV.
-- **Back up and install offline.** Export and restore portable `.lexipdf.json` workspace snapshots (with Smart Merge or Replace mode, redacting AI API keys by default). Install LexiPDF as a standalone offline PWA with OS `.pdf` File Handling support.
+- **Back up and install offline.** Export and restore portable `.lexipdf.json` workspace snapshots (with Smart Merge or Replace mode, redacting AI API keys by default). Install LexiPDF as a standalone offline PWA. Desktop Chromium browsers can also associate the installed app with `.pdf` files.
 
 PDFs, reading progress, bookmarks, notes, and vocabulary are stored locally in your browser (IndexedDB). Recent PDFs up to 40 MiB are eligible for local caching. Online translation sends the lookup text to the provider, AI context translation can include the surrounding sentence, and area recognition sends a cropped PNG to the configured AI provider.
 
 ## Run locally
 
-Use Node.js 22.13+ on the 22.x line, or Node.js 24 or 26, and npm.
+Use Node.js 22.22.2 or later on the 22.x line, 24.15.0 or later on the 24.x line, or 26.0.0 or later, and npm.
 
 ```sh
-npm install
+npm ci
 npm run dev
 ```
 
@@ -122,7 +122,8 @@ npm run build      # Production files + native Service Worker in dist/
 - **Android.** Open the HTTPS site in Chrome, Edge, or Firefox. Open the browser menu and choose its **Install app** or **Add to Home screen** option, then launch LexiPDF from the home screen. [Chrome installation](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=en) · [Firefox installation](https://support.mozilla.org/en-US/kb/use-web-apps-firefox-android)
 - **iPhone and iPad.** Open the HTTPS site in Safari, tap **Share → Add to Home Screen**, enable **Open as Web App** if shown, and tap **Add**. [Apple installation guide](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios)
 - **Touch controls.** Pinch to zoom, double-tap to switch between fit width and zoom, and tap the center of the page to toggle the reading controls on a phone. The bottom bar opens Outline, Translate, Notes, and Vocabulary. Long-press PDF text to look it up or annotate it from the bottom sheet.
-- **Offline reading.** Open the installed app online once to cache the app. Open your intended PDF while online first so any assets it needs can also be cached. Cached recent PDFs, notes, and vocabulary remain local to that installation. Online and AI translations require a connection.
+- **Offline reading.** The production app needs a secure context to register its Service Worker. Use HTTPS when accessing it from another device. Open the installed app online once to cache the app, then open any PDF you intend to read offline. Cached recent PDFs, notes, and vocabulary remain local to that installation. Online and AI translations require a connection.
+- **Open PDFs from your device.** Use **Open PDF** inside LexiPDF on any supported browser. On desktop Chromium browsers such as Chrome and Edge, the installed app can also open `.pdf` files from the operating system. [PWA file association](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/How_to/Associate_files_with_your_PWA)
 
 ### Deploy over HTTPS
 

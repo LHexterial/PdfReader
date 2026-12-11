@@ -1,4 +1,6 @@
-const segmenter = new Intl.Segmenter('en', { granularity: 'sentence' });
+import { TextSegmenter } from './segmenter';
+
+const segmenter = new TextSegmenter('en', { granularity: 'sentence' });
 const abbreviations = /(?:\b(?:Mr|Mrs|Ms|Dr|Prof|Fig|Eq|Sec|No|Vol|vs|et al|e\.g|i\.e|U\.S|U\.K))\.$/i;
 const initial = /\b[A-Z]\.$/;
 export const compoundPrefixes: ReadonlySet<string> = new Set('all cost cross data deep end evidence full high human in large long low multi non off on open out peer post pre real self semi short state sub time user well wide zero'.split(' '));

@@ -124,6 +124,10 @@ function lexipdfPwaPlugin(): Plugin {
 
 export default defineConfig({
   base: './',
+  resolve: {
+    // Match the compatible PDF worker and renderer used by pdfWorker.ts.
+    alias: [{ find: /^pdfjs-dist$/, replacement: 'pdfjs-dist/legacy/build/pdf.mjs' }],
+  },
   server: { watch: { ignored: ['**/android-port/**'] } },
   build: {
     rolldownOptions: {

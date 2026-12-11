@@ -7,6 +7,24 @@ import {
 } from '../src/core/pdf/search';
 
 describe('PDF text search', () => {
+  it('preserves text offsets and sentence context in browsers without Intl.Segmenter', async () => {
+    vi.stubGlobal('Intl', Object.create(Intl, { Segmenter: { value: undefined } }));
+    vi.resetModules();
+    try {
+      const search = await import('../src/core/pdf/search');
+      const { extractContextSentence } = await import('../src/core/text/cleanPdfText');
+      const text = 'A coﬀee in Cafe\u0301';
+      const index = search.indexText([{ str: text }]);
+      const [match] = search.findMatches(index, 1, 'COFFEE IN CAFÉ');
+      expect(match.ranges).toEqual([{ run: 0, from: 2, to: text.length }]);
+      expect(extractContextSentence('Dr. Chen tested the algorithm. Another test followed.', 'algorithm'))
+        .toBe('Dr. Chen tested the algorithm.');
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
+
   it('finds case-insensitive literal matches and highlights the original snippet text', () => {
     const index = indexText([{ str: `${'before '.repeat(12)}Signal (A+B)? and SIGNAL (a+b)? ${'after '.repeat(12)}` }]);
     const matches = findMatches(index, 3, ' signAL   (a+b)? ');

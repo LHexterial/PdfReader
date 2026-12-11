@@ -1,5 +1,6 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { SearchMatch } from '../../types';
+import { TextSegmenter } from '../text/segmenter';
 
 const TEXT_OPTIONS = { includeMarkedContent: true, disableNormalization: true };
 export { TEXT_OPTIONS };
@@ -45,7 +46,7 @@ export function indexText(runs: readonly TextRun[]): PageIndex {
   return { text, ranges };
 }
 
-const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+const graphemes = new TextSegmenter(undefined, { granularity: 'grapheme' });
 
 export function normalizeQuery(query: string) {
   return query.normalize('NFKC').trim().replace(/\s+/gu, ' ');
