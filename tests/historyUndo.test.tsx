@@ -225,7 +225,7 @@ it('clears both history stacks after restoring a workspace backup', async () => 
   expect(toolbarButton('Undo')).toBeEnabled();
   await runPaletteAction('Backup & sync');
   const dialog = await screen.findByRole('dialog', { name: 'Workspace backup & sync' });
-  fireEvent.click(within(dialog).getByRole('tab', { name: 'Local Backup' }));
+  fireEvent.click(within(dialog).getByRole('tab', { name: 'Local backup' }));
   const json = JSON.stringify({
     format: 'lexipdf-workspace-backup', version: 1, exportedAt: Date.now(), appVersion: '0.4.0', includesApiKey: false,
     data: { documents: [], annotations: [], vocab: [], bookmarks: [] },

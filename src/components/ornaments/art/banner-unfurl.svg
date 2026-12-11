@@ -1,0 +1,14 @@
+<svg viewBox="0 0 160 40" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+  <g class="m-slide" style="--i: 3; --fx: 14px; --fy: 0px">
+    <path d="M28 14H6L14 22L6 30H34" style="fill: var(--ornament-paper)"/>
+    <path d="M28 26L34 30V26" style="fill: var(--ornament-accent)" stroke="none"/>
+    <path d="M28 26L34 30"/>
+  </g>
+  <g class="m-slide" style="--i: 3; --fx: -14px; --fy: 0px">
+    <path d="M132 14H154L146 22L154 30H126" style="fill: var(--ornament-paper)"/>
+    <path d="M132 26L126 30V26" style="fill: var(--ornament-accent)" stroke="none"/>
+    <path d="M132 26L126 30"/>
+  </g>
+  <path style="--i: 0; fill: var(--ornament-paper)" class="m-grow-x" data-from="center" d="M28 8H132V26H28Z"/>
+  <path class="m-grow-x" data-from="center" style="--i: 2" d="M34 11.5H126M34 22.5H126" stroke-width=".5" opacity=".6"/>
+</svg>

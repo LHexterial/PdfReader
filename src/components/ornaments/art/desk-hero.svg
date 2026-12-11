@@ -1,0 +1,35 @@
+<svg viewBox="0 0 640 320" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <ellipse style="--i: 0; fill: var(--ornament-shadow)" class="m-fade" cx="320" cy="292" rx="250" ry="10" stroke="none"/>
+  <path class="m-grow-x" data-from="center" style="--i: 0" d="M60 280H580" opacity=".45"/>
+  <path class="m-draw" style="--i: 1" pathLength="1" d="M96 280h60M126 280v-8l-22-86 70-48"/>
+  <g class="m-fade" style="--i: 2">
+    <circle cx="104" cy="186" r="4" style="fill: var(--ornament-paper)"/>
+    <circle cx="174" cy="138" r="4" style="fill: var(--ornament-paper)"/>
+    <path d="M174 138l30 14-18 34-40-22z" style="fill: var(--ornament-paper)"/>
+  </g>
+  <path class="m-light" style="--i: 3" d="M186 188L250 278M156 172L196 278" stroke-dasharray="1 7" opacity=".55"/>
+  <g class="m-settle" style="--i: 1">
+    <path d="M236 278h176" opacity=".5"/>
+    <path d="M244 270h164v8H244z" style="fill: var(--ornament-paper)"/>
+    <path d="M248 262h158v8H248z" style="fill: var(--ornament-paper)"/>
+    <path d="M242 254h160v8H242z" style="fill: var(--ornament-paper)"/>
+  </g>
+  <g class="m-settle" style="--i: 3">
+    <path d="M300 92h104l28 28v130a4 4 0 0 1-4 4H300a4 4 0 0 1-4-4V96a4 4 0 0 1 4-4z" style="fill: var(--ornament-paper)"/>
+    <path d="M404 92v24a4 4 0 0 0 4 4h24"/>
+  </g>
+  <path class="m-grow-x" style="--i: 4" d="M318 124h50" stroke-width="3"/>
+  <path class="m-grow-x" style="--i: 5" d="M318 146h92M318 160h86M318 174h94M318 188h70" opacity=".5"/>
+  <path class="m-grow-x" style="--i: 6" d="M318 210h92M318 224h60" opacity=".5"/>
+  <clipPath id="hero-ribbon"><rect x="376" y="84" width="34" height="64"/></clipPath>
+  <g clip-path="url(#hero-ribbon)"><path style="--i: 7; fill: var(--ornament-accent); stroke: var(--ornament-accent)" class="m-drop" d="M384 84v58l9-8 9 8V84z"/></g>
+  <g class="m-slide" style="--i: 5; --fx: 24px; --fy: 0px">
+    <path d="M452 266l112-14 2 16-112 14z" style="fill: var(--ornament-paper)"/>
+    <path d="M468 264l1 6M482 262l1 9M496 260l1 6M510 259l1 9M524 257l1 6M538 255l1 9M552 254l1 6" stroke-width="1.5" opacity=".6"/>
+  </g>
+  <g class="m-slide" style="--i: 6; --fx: 24px; --fy: -8px">
+    <path d="M460 236l84-36 6 12-84 36z" style="fill: var(--ornament-paper)"/>
+    <path d="M460 236l-12 18 18-6"/>
+  </g>
+  <path class="m-fade" style="--i: 7" d="M436 170c18 4 30 16 34 36" stroke-dasharray="1 6" opacity=".55"/>
+</svg>

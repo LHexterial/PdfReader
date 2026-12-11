@@ -99,11 +99,22 @@ describe('Phase 18 motifs and ornaments (style guide §9.7)', () => {
       expect(css).not.toMatch(/--motif-(?!ink)[\w-]+:/);
       expect(css).not.toMatch(/@keyframes m-/);
     }
-    const defined = new Set([...motifs.matchAll(/(--motif-[\w-]+):/g)].map(([, name]) => name));
-    const used = new Set([...`${ornaments}${settings}${sidebar}`.matchAll(/var\((--motif-(?!ink)[\w-]+)\)/g)].map(([, name]) => name));
-    expect([...used].sort()).toEqual([...defined].sort());
+    const lazyDir = 'components/ornaments/motifs';
+    const motifDefinitions = [motifs, ...readdirSync(join(src, lazyDir))
+      .filter((name) => name.endsWith('.css'))
+      .map((name) => read(join(lazyDir, name)))].join('\n');
+    const defined = new Set([...motifDefinitions.matchAll(/(--motif-[\w-]+):/g)].map(([, name]) => name));
+    const sourceCss = readdirSync(src, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith('.css'))
+      .map((entry) => withoutComments(readFileSync(join(entry.parentPath, entry.name), 'utf8'))).join('\n');
+    const used = new Set([...sourceCss.matchAll(/var\(\s*(--motif-[\w-]+)\s*[,)]/g)]
+      .map(([, name]) => name).filter((name) => name !== '--motif-ink' && name !== '--motif-ink-strong'));
+    // WP0 stages these definitions before their consumers land in WP6 and WP9. Remove this allowance in WP11.
+    const awaitingConsumers = new Set(['--motif-type-lines', '--motif-dot-grid', '--motif-halftone-fade', '--motif-ruled-lines']);
+    for (const name of awaitingConsumers) expect(defined.has(name), name).toBe(true);
+    expect([...used].sort()).toEqual([...defined].filter((name) => used.has(name) || !awaitingConsumers.has(name)).sort());
     // A mask only: a tile never carries colour of its own beyond black.
-    for (const [, tile] of motifs.matchAll(/url\("([^"]+)"\)/g)) expect(decodeURIComponent(tile)).not.toMatch(/#(?!000\b)[0-9a-f]{3,8}/i);
+    for (const [, tile] of motifDefinitions.matchAll(/url\("([^"]+)"\)/g)) expect(decodeURIComponent(tile)).not.toMatch(/#(?!000\b)[0-9a-f]{3,8}/i);
   });
 
   it('exports inline art that takes every colour from the container', () => {
@@ -115,6 +126,8 @@ describe('Phase 18 motifs and ornaments (style guide §9.7)', () => {
       expect(svg, name).not.toMatch(/#[0-9a-f]{3,8}\b(?!\))/i);
       expect(svg, name).not.toMatch(/--illus-|var\(--[\w-]+\s*,/);
       expect(svg, name).not.toMatch(/sparkle|star/i);
+      if (name === 'margin-bracket.svg') expect(svg, name).toContain('preserveAspectRatio="none"');
+      if (name.startsWith('tile-')) expect(svg, name).toMatch(/(?:fill|stroke)="currentColor"/);
     }
   });
 

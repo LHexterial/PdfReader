@@ -1,0 +1,11 @@
+<svg viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <ellipse cx="80" cy="106" rx="54" ry="5" style="fill: var(--ornament-shadow)" stroke="none"/>
+  <path d="M28 22h104v78H28z" style="fill: var(--ornament-paper)"/>
+  <path d="M28 32h104" opacity=".5"/>
+  <path d="M36 44h34M36 54h38M36 64h30M36 74h36" opacity=".5"/>
+  <path class="m-grow-y" style="--i: 0" d="M80 32v68"/>
+  <g class="m-slide" style="--i: 2; --fx: 16px; --fy: 0px">
+    <path d="M88 44h34M88 54h28M88 64h36M88 74h24" opacity=".5"/>
+  </g>
+  <circle style="--i: 4; fill: var(--ornament-accent)" class="m-pop" cx="80" cy="66" r="3" stroke="none"/>
+</svg>

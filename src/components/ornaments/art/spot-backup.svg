@@ -1,0 +1,10 @@
+<svg viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<ellipse cx="80" cy="106" rx="50" ry="5" style="fill: var(--ornament-shadow)" stroke="none"/>
+  <path d="M62 14h28l8 8v26H62z" style="fill: var(--ornament-paper)"/>
+  <path d="M90 14v8h8"/>
+  <path d="M68 28h18M68 36h22" opacity=".5"/>
+  <path d="M40 56h80v44H40z" style="fill: var(--ornament-paper)"/>
+  <path d="M36 48h88v10H36z" style="fill: var(--ornament-paper)"/>
+  <path d="M66 70h28v12H66z" style="stroke: var(--ornament-accent)"/>
+  <path d="M80 40v10M76 46l4 4 4-4" opacity=".7"/>
+</svg>

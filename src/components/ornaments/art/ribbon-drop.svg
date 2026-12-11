@@ -1,0 +1,10 @@
+<svg viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <ellipse cx="80" cy="106" rx="40" ry="5" style="fill: var(--ornament-shadow)" stroke="none"/>
+  <path d="M50 22h52a4 4 0 0 1 4 4v74a4 4 0 0 1-4 4H50a4 4 0 0 1-4-4V26a4 4 0 0 1 4-4z" style="fill: var(--ornament-paper)"/>
+  <path d="M56 40h30M56 50h40M56 60h34M56 70h38M56 80h26" opacity=".55"/>
+  <clipPath id="ribbon-clip"><rect x="80" y="12" width="40" height="60"/></clipPath>
+  <g clip-path="url(#ribbon-clip)">
+    <path style="--i: 1; fill: var(--ornament-accent); stroke: var(--ornament-accent)" class="m-drop" d="M90 12v34l7-6 7 6V12z"/>
+  </g>
+  <path d="M84 12h26"/>
+</svg>

@@ -1,0 +1,14 @@
+<svg viewBox="0 0 320 200" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <ellipse cx="160" cy="184" rx="110" ry="6" style="fill: var(--ornament-shadow)" stroke="none"/>
+  <path d="M96 20h104l24 24v132H96z" style="fill: var(--ornament-paper)"/>
+  <path d="M200 20v24h24"/>
+  <path d="M112 56h60" stroke-width="2.5"/>
+  <path d="M112 76h92M112 90h84" stroke-width="1.25" opacity=".45"/>
+  <path d="M108 100h104v32H108z" stroke-width="1" stroke-dasharray="1 4" opacity=".7"/>
+  <path d="M112 110h96M112 122h72" stroke-width="1.25"/>
+  <path d="M112 146h92M112 160h60" stroke-width="1.25" opacity=".45"/>
+  <path d="M90 100h-5v32h5" style="stroke: var(--ornament-accent)"/>
+  <path d="M236 150l44-44 8 8-44 44z" style="fill: var(--ornament-paper)"/>
+  <path d="M236 150l-6 14 14-6"/>
+  <path d="M272 114l8 8" opacity=".6"/>
+</svg>

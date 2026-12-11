@@ -70,6 +70,9 @@ html[data-motion="reduced"] .m-loop-write { animation: none; opacity: .5; }
 .ornament[data-still] :is(.m-draw, .m-rise, .m-fade, .m-grow-x, .m-grow-y, .m-drop, .m-settle, .m-pop, .m-light,
   .m-converge, .m-slide, .m-press) { animation: none; }
 
+/* Phase 21 · scenes shown well below their drawn size keep the house line weight (README §4.2). Still art only. */
+.ornament[data-fixed-stroke] svg * { vector-effect: non-scaling-stroke; }
+
 /* O1 · the endpaper behind the welcome greeting, fading out downward. */
 .welcome-endpaper {
   position: absolute;

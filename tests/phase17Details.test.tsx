@@ -366,6 +366,7 @@ it('emits the illustration geometry and styles only in lazy chunks, within the e
     expect(shellCode.join('\n')).not.toMatch(/--illus-(paper|accent|shadow)|data-illustration/);
     // Phase 18: the motif tiles and the drawn-motion vocabulary ship in a lazy chunk, never in the shell.
     expect(shellCode.join('\n')).not.toMatch(/--motif-endpaper-lattice|@keyframes m-draw/);
+    expect(shellCode.join('\n')).not.toMatch(/--motif-(type-lines|dot-grid|halftone-fade|ruled-lines)\b/);
     const cssAssets = assets.filter((name) => name.endsWith('.css'));
     const ornamentCss = (await Promise.all(cssAssets.map(async (name) => [name, await readFile(join(outDir, 'assets', name), 'utf8')] as const)))
       .filter(([, text]) => text.includes('--motif-endpaper-lattice'));

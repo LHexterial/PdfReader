@@ -1,0 +1,13 @@
+<svg viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <ellipse cx="80" cy="106" rx="46" ry="5" style="fill: var(--ornament-shadow)" stroke="none"/>
+  <path d="M36 18h64l12 12v70H36z" style="fill: var(--ornament-paper)"/>
+  <path d="M100 18v12h12"/>
+  <path d="M44 40h48M44 52h56M44 64h40M44 76h52M44 88h30" opacity=".45"/>
+  <rect style="--i: 3; fill: var(--ornament-accent)" class="m-fade" x="56" y="49" width="14" height="6" rx="1" stroke="none" opacity=".3"/>
+  <rect style="--i: 5; fill: var(--ornament-accent)" class="m-fade" x="70" y="73" width="14" height="6" rx="1" stroke="none" opacity=".3"/>
+  <g class="m-slide" style="--i: 0; --fx: -56px; --fy: -10px">
+    <circle cx="104" cy="64" r="15" style="fill: var(--ornament-paper)" opacity=".6"/>
+    <circle cx="104" cy="64" r="15"/>
+    <path d="M115 75l13 13" stroke-width="4"/>
+  </g>
+</svg>

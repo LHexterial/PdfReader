@@ -255,7 +255,7 @@ describe('workspace backup and cloud sync', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Sync now' }));
     expect(await dialog.findByText('Sync completed.')).toBeVisible();
     expect(dialog.getByText(/Last successful sync on/)).toBeVisible();
-    expect(within(dialog.getByRole('tabpanel', { name: 'Cloud Sync' })).getByText(/1 notes.*1 words.*1 bookmarks/)).toBeVisible();
+    expect(within(dialog.getByRole('tabpanel', { name: 'Cloud sync' })).getByText(/1 notes.*1 words.*1 bookmarks/)).toBeVisible();
     expect(fetcher.mock.calls.map(([url, init]) => [url, init?.method ?? 'GET'])).toEqual([
       [`https://api.github.com/gists/${gistId}`, 'GET'],
       [`https://api.github.com/gists/${gistId}`, 'GET'],
@@ -329,8 +329,8 @@ describe('workspace backup and cloud sync', () => {
     render(<App />);
     await runPaletteAction('Backup & sync');
     const dialog = within(await screen.findByRole('dialog', { name: 'Workspace backup & sync' }));
-    fireEvent.keyDown(dialog.getByRole('tab', { name: 'Cloud Sync' }), { key: 'ArrowRight' });
-    expect(dialog.getByRole('tab', { name: 'Local Backup' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(dialog.getByRole('tab', { name: 'Cloud sync' }), { key: 'ArrowRight' });
+    expect(dialog.getByRole('tab', { name: 'Local backup' })).toHaveAttribute('aria-selected', 'true');
     const button = dialog.getByRole('button', { name: 'Export .lexipdf.json' });
     fireEvent.click(button);
     await waitFor(() => expect(share).toHaveBeenCalledOnce());

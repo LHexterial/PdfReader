@@ -1,0 +1,9 @@
+<svg viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <ellipse cx="80" cy="106" rx="48" ry="5" style="fill: var(--ornament-shadow)" stroke="none"/>
+  <path d="M44 34h64a4 4 0 0 1 4 4v58H48a4 4 0 0 1-4-4z" style="fill: var(--ornament-paper)"/>
+  <path d="M44 92a4 4 0 0 0 4 4h64M48 90h64" opacity=".6"/>
+  <path d="M52 34v56" opacity=".6"/>
+  <clipPath id="tuck"><rect x="86" y="96" width="16" height="16"/></clipPath>
+  <g clip-path="url(#tuck)"><path style="--i: 1; fill: var(--ornament-accent); stroke: var(--ornament-accent)" class="m-drop" d="M90 96v12l4-3 4 3V96"/></g>
+  <path style="--i: 4; stroke: var(--ornament-accent)" class="m-draw" pathLength="1" d="M68 60l8 8 16-16"/>
+</svg>
