@@ -4,6 +4,7 @@ import { useI18n } from '../../i18n';
 import type { OpenDocument } from '../../store/readerState';
 import { renderBitmap } from '../../core/pdf/render';
 import { normalizeRotation, rotateDimensions } from '../../core/pdf/zoom';
+import './Thumbnails.css';
 
 const THUMB_WIDTH = 91;
 const THUMB_HEIGHT = 118;
@@ -55,8 +56,8 @@ export function Thumbnails({ opened, currentPage, rotation, goToPage }: {
         <span className="thumb-frame">
           <span className="thumb-paper" style={{ width: dimensions.width * scale, height: dimensions.height * scale }}>
             {visible.has(number)
-              ? <ThumbnailCanvas doc={opened.pdfDoc} number={number} rotation={rotation} scale={scale} />
-              : <FileText aria-hidden="true" />}
+              ? <ThumbnailCanvas key={rotation} doc={opened.pdfDoc} number={number} rotation={rotation} scale={scale} />
+              : <ThumbnailPlaceholder />}
           </span>
           <span className="thumb-number">{number}</span>
         </span>
@@ -65,10 +66,15 @@ export function Thumbnails({ opened, currentPage, rotation, goToPage }: {
   </div>;
 }
 
+function ThumbnailPlaceholder() {
+  return <span className="thumb-type-lines" aria-hidden="true" />;
+}
+
 function ThumbnailCanvas({ doc, number, rotation, scale }: {
   doc: OpenDocument['pdfDoc']; number: number; rotation: number; scale: number;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const [status, setStatus] = useState<'waiting' | 'ready' | 'failed'>('waiting');
   useEffect(() => {
     const canvas = ref.current!;
     let live = true;
@@ -78,8 +84,11 @@ function ThumbnailCanvas({ doc, number, rotation, scale }: {
       const viewport = page.getViewport({ scale, rotation: normalizeRotation(page.rotate + rotation) });
       task = renderBitmap(page, canvas, viewport, Math.min(window.devicePixelRatio || 1, 1.5));
       return task.promise;
+    }).then(() => {
+      if (live) setStatus('ready');
     }).catch(() => {
       if (live) {
+        setStatus('failed');
         canvas.width = 0;
         canvas.height = 0;
       }
@@ -91,5 +100,9 @@ function ThumbnailCanvas({ doc, number, rotation, scale }: {
       canvas.height = 0;
     };
   }, [doc, number, rotation, scale]);
-  return <canvas aria-hidden="true" ref={ref} />;
+  return <>
+    {status === 'waiting' && <ThumbnailPlaceholder />}
+    {status === 'failed' && <FileText aria-hidden="true" />}
+    <canvas aria-hidden="true" hidden={status !== 'ready'} ref={ref} />
+  </>;
 }

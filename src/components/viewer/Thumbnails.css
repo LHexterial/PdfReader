@@ -1,0 +1,14 @@
+@import '../ornaments/motifs/type-lines.css';
+
+.thumb-paper canvas[hidden] { display: none; }
+.thumb-type-lines {
+  width: 76%;
+  height: 76%;
+  background: var(--motif-ink-strong);
+  mask-image: var(--motif-type-lines);
+  mask-size: 100% auto;
+  mask-repeat: repeat-y;
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  .thumb-type-lines { display: none; }
+}

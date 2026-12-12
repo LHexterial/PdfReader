@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 
 import 'fake-indexeddb/auto';
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AnnotationsPanel } from '../src/components/annotations/AnnotationsPanel';
 import { AnnotationProvider, useAnnotationActions } from '../src/store/useAnnotationStore';
 import type { OpenDocument } from '../src/store/readerState';
 import { ReaderProvider } from '../src/store/useReaderStore';
 import { paragraphHasAnnotation } from '../src/components/translation/PageBilingualPanel';
+import { Thumbnails } from '../src/components/viewer/Thumbnails';
 import { denormalizeRect } from '../src/core/pdf/zoom';
 import { StudyThread } from '../src/components/translation/StudyThread';
 import { TranslationProvider, useTranslationActions } from '../src/store/useTranslationStore';
@@ -93,5 +94,36 @@ describe('Phase 21 panel details', () => {
       const saved = denormalizeRect(display, -rotation);
       expect(paragraphHasAnnotation(paragraph, [{ ...note, kind: 'highlight', rects: [saved] }])).toBe(true);
     }
+  });
+
+  it('keeps type lines until the thumbnail finishes and uses a file icon on failure', async () => {
+    let enter!: (target: Element) => void;
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: (entries: Partial<IntersectionObserverEntry>[]) => void) {
+        enter = (target) => callback([{ target, isIntersecting: true }]);
+      }
+      observe() {}
+      disconnect() {}
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const task = Promise.withResolvers<void>();
+    const page = { rotate: 0, getViewport: () => ({ width: 90, height: 110 }),
+      render: vi.fn(() => ({ promise: task.promise, cancel: vi.fn() })) };
+    const pdfDoc = { getPage: vi.fn().mockResolvedValueOnce(page).mockRejectedValueOnce(new Error('Unavailable')) };
+    const pages = [{ width: 612, height: 792, rotation: 0 }];
+    const props = { currentPage: 1, goToPage: vi.fn(), opened: { ...opened, pages,
+      pdfDoc: pdfDoc as unknown as OpenDocument['pdfDoc'] } };
+    const { container, rerender } = render(<Thumbnails {...props} rotation={0} />);
+    const lines = () => container.querySelector('.thumb-paper .thumb-type-lines');
+    expect(lines()).toBeInTheDocument();
+    act(() => enter(container.querySelector('[data-thumbnail]')!));
+    await waitFor(() => expect(page.render).toHaveBeenCalledOnce());
+    expect(lines()).toBeInTheDocument();
+    await act(async () => task.resolve());
+    expect(lines()).toBeNull();
+    expect(container.querySelector('canvas')).not.toHaveAttribute('hidden');
+    rerender(<Thumbnails {...props} rotation={90} />);
+    await waitFor(() => expect(container.querySelector('.thumb-paper svg')).toBeInTheDocument());
+    expect(lines()).toBeNull();
   });
 });
