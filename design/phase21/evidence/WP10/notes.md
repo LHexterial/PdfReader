@@ -27,7 +27,7 @@ Raw bytes against da8305a. Entry JS 217464 → 217472, CSS 125026 → 125026, or
 | Phone list to About and back | 0 |
 | Increased contrast or forced colors | 0 |
 
-At 1280 × 800 the 660 px dialog contained all eight rows without scrolling (nav 658 px client and scroll height). At 375 × 812 the list had eight rows. About added no hit-audit findings or external requests. The existing Backup checkbox was reported separately. All six ornaments were still. Opening About by way of the palette exposed a shared closing issue. Settings and palette exit shifted by 0.095287 and 0.012020 respectively, also seen with General. Moving grid and flex layout properties outside the open selector reduced both measurements to zero in a browser trial. The two reduced-motion paths also exposed a 0.001158 shift of the tab indicator and a 0.004309 shift of the Backup footer on initial loading. WP11 tracks these fixes.
+At 1280 × 800 the 660 px dialog contained all eight rows without scrolling (nav 658 px client and scroll height). At 375 × 812 the list had eight rows. About added no hit-audit findings or external requests. The existing Backup checkbox was reported separately. All six ornaments were still. Opening About by way of the palette exposed a shared closing issue. Settings and palette exit shifted by 0.095287 and 0.012020 respectively, also seen with General. Moving grid and flex layout properties outside the open selector reduced both measurements to zero in a browser trial. The two reduced-motion paths also exposed a 0.001158 shift of the tab indicator and a 0.004309 shift of the Backup footer on initial loading. WP11 fixed all four shifts and repeated the checks on v0.12.0. See [the final measurements](../WP11/notes.md).
 
 ## Tests
 
@@ -45,6 +45,8 @@ Updated `tests/phase16Settings.test.tsx` for the eighth item, End target, headin
 External Playwright scripts set preferences in disposable contexts and tried dialog exit styles in memory. No scripts or fixtures were committed.
 
 ## Evidence index
+
+All seven screenshots were recaptured on the integrated v0.12.0 build. The branch measurements above refer to WP10 before the release bump.
 
 - `about--light--en.png` and `about--light--zh.png` — Light desktop
 - `about--sepia--en.png` and `about--sepia--zh.png` — Sepia desktop
