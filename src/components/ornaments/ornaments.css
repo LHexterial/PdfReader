@@ -135,7 +135,7 @@ html[data-motion="reduced"] .m-loop-write { animation: none; opacity: .5; }
   mask-position: right center;
 }
 
-/* O6 · the end of the document: a leaf colophon under the last page. */
+/* O6 · the end of the document: leaves or a vine above the closing line. */
 .end-colophon {
   position: sticky;
   left: 0;
@@ -150,7 +150,16 @@ html[data-motion="reduced"] .m-loop-write { animation: none; opacity: .5; }
   letter-spacing: var(--tracking-label);
 }
 .end-colophon-mark { width: 160px; height: 16px; }
-.end-colophon .ornament { width: 160px; }
+.end-colophon-mark[data-long] { width: 240px; height: 32px; }
+.end-colophon-mark .ornament { display: block; width: 100%; }
+.end-colophon-line { position: relative; }
+.end-colophon-seal {
+  position: absolute;
+  left: calc(100% + var(--space-2));
+  top: 50%;
+  translate: 0 -50%;
+  width: 24px;
+}
 .reader-scroll[data-column-view="on"] .end-colophon { display: none; }
 
 /* O7 · the session-end card: bookplate corners, a deckle bottom edge, a vine when the goal is met. */

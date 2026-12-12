@@ -269,6 +269,8 @@ export const PdfViewer = memo(function PdfViewer({
   const paneScrollKey = id ?? `viewer-${opened.instance}`;
   const keepAliveLimit = canvasKeepAliveLimit(windowCount, compactTouchUi);
   const pageCount = opened.pages.length;
+  // SplitWorkspace keys this viewer by document instance. Snapshot progress before this visit changes it.
+  const [finishedBefore] = useState(() => opened.docMeta.lastPage >= opened.docMeta.numPages);
   const stageInset = compactTouchUi ? STAGE_INSET_COMPACT : STAGE_INSET;
   const pageGap = compactTouchUi ? PAGE_GAP_COMPACT : PAGE_GAP;
   const coverPage = viewMode === 'double' && Boolean(doublePageCover);
@@ -1498,7 +1500,7 @@ export const PdfViewer = memo(function PdfViewer({
             mode={lampMode === 'off' ? 'follow-scroll' : lampMode} dim={lampDim} layoutKey={ambienceLayoutKey} />
         </Presence>
       </div>
-      {hasViewport && !pending && !blocking && !columnView.view && <EndColophon pages={pageCount} near={visiblePages.has(pageCount)} root={root} />}
+      {hasViewport && !pending && !blocking && !columnView.view && <EndColophon pages={pageCount} finishedBefore={finishedBefore} near={visiblePages.has(pageCount)} root={root} />}
       {blocking && (
         <div className="viewer-warmup-overlay" role="status">
           <div className="viewer-warmup-panel">
