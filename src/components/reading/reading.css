@@ -104,16 +104,30 @@
 }
 .eye-rest-card header {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-columns: 120px minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-3);
 }
-.eye-rest-countdown { position: relative; width: 44px; height: 44px; color: var(--accent); }
-.eye-rest-countdown svg { width: 44px; height: 44px; transform: rotate(-90deg); }
-.eye-rest-countdown > svg:last-child { position: absolute; inset: var(--space-3); width: 20px; height: 20px; transform: none; }
-.eye-rest-countdown circle { fill: none; stroke-width: 2.5; }
-.eye-rest-countdown-track { stroke: color-mix(in srgb, var(--accent) 14%, transparent); }
-.eye-rest-countdown-fill { stroke: var(--accent); stroke-dasharray: 100; stroke-linecap: round; transition: stroke-dashoffset var(--dur-3) linear; }
+.eye-rest-art {
+  width: 120px;
+  height: 90px;
+  color: var(--muted);
+  --ornament-paper: var(--sheet);
+  --ornament-accent: var(--accent);
+}
+.eye-rest-timer {
+  position: absolute;
+  inset: auto var(--space-3) 0;
+  height: 2px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  transform-origin: left;
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  .eye-rest-art { --ornament-paper: Canvas; }
+  .eye-rest-timer { forced-color-adjust: none; background: Highlight; }
+}
 .eye-rest-text { display: grid; gap: 0; overflow-wrap: anywhere; }
 .eye-rest-text strong { font-size: var(--text-lg); }
 .eye-rest-text span { color: var(--muted); font-size: var(--text-md); line-height: 1.4; }

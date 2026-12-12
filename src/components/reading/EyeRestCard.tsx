@@ -1,14 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Eye, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { EYE_REST_SECONDS } from '../../core/reading/session';
 import { useI18n } from '../../i18n';
 import { closeEyeRest } from '../../store/useReadingSessionStore';
 import { IconButton } from '../layout/controls';
-import './reading.css';
 import { usePresenceClosing } from '../../utils/presence';
+import spotEyeRest from '../ornaments/art/spot-eye-rest.svg?raw';
+import { Ornament } from '../ornaments/Ornament';
+import '../ornaments/ornaments.css';
+import './reading.css';
 
 /**
- * The 20-20-20 reminder: a card with a 20-second countdown ring that fades out by itself. Any scroll, key or click
+ * The 20-20-20 reminder: a card with a 20-second countdown that fades out by itself. Any scroll, key or click
  * outside it ends the rest early. Announced politely; it never takes focus.
  */
 export function EyeRestCard() {
@@ -32,7 +35,7 @@ export function EyeRestCard() {
     if (closing) return;
     const started = Date.now();
     const timer = window.setInterval(() => {
-      const remaining = Math.max(0, EYE_REST_SECONDS - Math.floor((Date.now() - started) / 1000));
+      const remaining = Math.max(0, EYE_REST_SECONDS - (Date.now() - started) / 1000);
       setLeft(remaining);
       if (remaining === 0) closeEyeRest();
     }, 250);
@@ -54,26 +57,19 @@ export function EyeRestCard() {
       window.removeEventListener('scroll', onInput, true);
     };
   }, [closing]);
-  const progress = left / EYE_REST_SECONDS;
   return <section ref={card} className="eye-rest-card" role="status" aria-labelledby="eye-rest-title">
     <header>
-      <span className="eye-rest-countdown" aria-hidden="true">
-        <svg viewBox="0 0 44 44">
-          <circle cx="22" cy="22" r="19" pathLength={100} className="eye-rest-countdown-track" />
-          <circle cx="22" cy="22" r="19" pathLength={100} className="eye-rest-countdown-fill"
-            style={{ strokeDashoffset: 100 - progress * 100 }} />
-        </svg>
-        <Eye />
-      </span>
+      <Ornament svg={spotEyeRest} name="spot-eye-rest" className="eye-rest-art" still />
       <div className="eye-rest-text">
         <strong id="eye-rest-title">{t('eyeRest.title')}</strong>
         <span>{t('eyeRest.message')}</span>
-        <span className="visually-hidden">{t('eyeRest.secondsLeft', { seconds: left })}</span>
+        <span className="visually-hidden">{t('eyeRest.secondsLeft', { seconds: Math.ceil(left) })}</span>
       </div>
       <IconButton label={t('eyeRest.close')} onClick={() => closeEyeRest()}><X /></IconButton>
     </header>
     <footer>
       <button type="button" className="button secondary" onClick={() => closeEyeRest(true)}>{t('eyeRest.snooze')}</button>
     </footer>
+    <span className="eye-rest-timer" aria-hidden="true" style={{ transform: `scaleX(${left / EYE_REST_SECONDS})` }} />
   </section>;
 }

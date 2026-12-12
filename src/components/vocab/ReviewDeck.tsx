@@ -2,7 +2,7 @@
  * Phase 20 · O1: the word-review deck. An L4 sheet over the desk, one card at a time: the word first, then its
  * meaning in the sentence it was saved from, then four grades scheduled with FSRS (src/core/vocab/fsrs.ts).
  */
-import { useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { ArrowUpRight, Undo2, Volume2, X } from 'lucide-react';
 import { nextDue, previewIntervals, readReview, schedule, sessionQueue } from '../../core/vocab/fsrs';
@@ -15,6 +15,8 @@ import type { PdfDocumentMeta, VocabEntry } from '../../types';
 import { useModalDialog } from '../../utils/presence';
 import { pronounce } from '../../utils/speech';
 import { IconButton, onDialogBackdropClick } from '../layout/controls';
+import finished from '../ornaments/art/finished.svg?raw';
+import spotHourglass from '../ornaments/art/spot-hourglass.svg?raw';
 import spotVocabulary from '../ornaments/art/spot-vocabulary.svg?raw';
 import { Ornament } from '../ornaments/Ornament';
 import '../ornaments/ornaments.css';
@@ -70,6 +72,14 @@ export default function ReviewDeck({ onClose }: { onClose: () => void }) {
   const source = current?.documentId && current.pageNumber ? (current.documentId === openedId ? 'open'
     : cachedRecentIds.has(current.documentId) ? recents.find(({ id }) => id === current.documentId) : undefined) : undefined;
 
+  const showAnswer = useRef<HTMLButtonElement>(null);
+  const [completedHeight, setCompletedHeight] = useState<number>();
+  // A hidden control loses focus. Keep the next shortcut inside the dialog.
+  useLayoutEffect(() => {
+    if (!current) return;
+    (step.revealed ? dialog.current : showAnswer.current)?.focus({ preventScroll: true });
+  }, [current?.id, step.revealed]);
+
   function reveal() {
     setStep((value) => ({ ...value, revealed: true }));
   }
@@ -81,7 +91,9 @@ export default function ReviewDeck({ onClose }: { onClose: () => void }) {
     setReviewed((count) => count + 1);
     const [, ...rest] = queue;
     // A word still in its learning steps comes back later in this session.
-    setStep({ queue: next.due - Date.now() <= LEARNING_WINDOW ? [...rest, current.id] : rest, revealed: false });
+    const upcoming = next.due - Date.now() <= LEARNING_WINDOW ? [...rest, current.id] : rest;
+    if (!upcoming.length) setCompletedHeight(dialog.current?.offsetHeight);
+    setStep({ queue: upcoming, revealed: false });
     void vocab.setReview(current, next);
   }
 
@@ -126,7 +138,7 @@ export default function ReviewDeck({ onClose }: { onClose: () => void }) {
   }
 
   const soonest = !current ? nextDue(entries, Date.now()) : undefined;
-  return <dialog ref={dialog} className="review-dialog scroll-area" aria-labelledby="review-title"
+  return <dialog ref={dialog} style={!current ? { height: completedHeight } : undefined} className="review-dialog scroll-area" aria-labelledby="review-title"
     onClick={(event) => onDialogBackdropClick(event, onClose)}
     onCancel={(event) => { event.preventDefault(); onClose(); }} onKeyDown={onKeyDown}>
     <div className="review-progress" aria-hidden="true">
@@ -152,36 +164,46 @@ export default function ReviewDeck({ onClose }: { onClose: () => void }) {
           {card.state === 'new' && <span className="review-tag">{t('review.new')}</span>}
         </div>
         {speechFailed && <p className="review-note" role="status">{t('translate.speechUnavailable')}</p>}
-        {step.revealed ? <div className="review-answer" role="region" aria-label={t('review.answer')}>
-          {current.summaryZh && <p className="review-meaning" dir="auto">{current.summaryZh}</p>}
-          {current.contextualNote && <p className="review-note" dir="auto">{current.contextualNote}</p>}
-          {current.contextSentence && <blockquote className="review-sentence" dir="auto">
-            <MarkedSentence sentence={current.contextSentence} word={current.word} />
-          </blockquote>}
-          {current.pageNumber && (source
-            ? <button type="button" className="study-jump review-source" onClick={() => void jump()}>
-              {[current.documentName, t('vocab.pageShort', { page: current.pageNumber })].filter(Boolean).join(' · ')}
-              <ArrowUpRight />
-            </button>
-            : <p className="review-source">
-              {[current.documentName, t('vocab.pageShort', { page: current.pageNumber })].filter(Boolean).join(' · ')}
-            </p>)}
-        </div> : <p className="review-prompt">{t('review.prompt')}</p>}
+        <div className="review-answer-space" data-revealed={step.revealed || undefined}>
+          <div className="review-cover" aria-hidden={step.revealed || undefined}>
+            <p className="review-prompt">{t('review.prompt')}</p>
+          </div>
+          <div className="review-answer" role="region" aria-label={t('review.answer')}
+            aria-hidden={!step.revealed || undefined} inert={!step.revealed || undefined}>
+            {current.summaryZh && <p className="review-meaning" dir="auto">{current.summaryZh}</p>}
+            {current.contextualNote && <p className="review-note" dir="auto">{current.contextualNote}</p>}
+            {current.contextSentence && <blockquote className="review-sentence" dir="auto">
+              <MarkedSentence sentence={current.contextSentence} word={current.word} />
+            </blockquote>}
+            {current.pageNumber && (source
+              ? <button type="button" className="study-jump review-source" onClick={() => void jump()}>
+                {[current.documentName, t('vocab.pageShort', { page: current.pageNumber })].filter(Boolean).join(' · ')}
+                <ArrowUpRight />
+              </button>
+              : <p className="review-source">
+                {[current.documentName, t('vocab.pageShort', { page: current.pageNumber })].filter(Boolean).join(' · ')}
+              </p>)}
+          </div>
+        </div>
       </section>
-      <footer className="review-actions">
-        {step.revealed && waits ? <div className="review-grades" role="group" aria-label={t('review.gradeGroup')}>
+      <footer className="review-actions" data-revealed={step.revealed || undefined}>
+        {waits && <div className="review-grades" role="group" aria-label={t('review.gradeGroup')}
+          aria-hidden={!step.revealed || undefined} inert={!step.revealed || undefined}>
           {grades.map(({ grade: value, key }) => <button key={value} type="button" className="review-grade"
             data-grade={value} aria-keyshortcuts={String(value)} onClick={() => grade(value)}>
             <span>{t(key)}</span>
             <small>{formatWait(waits[value], locale)}</small>
           </button>)}
-        </div> : <button type="button" className="button primary review-show" autoFocus onClick={reveal}
-          aria-keyshortcuts="Space Enter">
+        </div>}
+        <button type="button" className="button primary review-show" ref={showAnswer} onClick={reveal}
+          aria-hidden={step.revealed || undefined} inert={step.revealed || undefined} aria-keyshortcuts="Space Enter">
           {t('review.show')}<kbd>{t('review.spaceKey')}</kbd>
-        </button>}
+        </button>
       </footer>
     </> : <section className="review-done" aria-live="polite">
-      <Ornament svg={spotVocabulary} name="spot-vocabulary" />
+      {total > 0 ? <Ornament svg={finished} name="finished" />
+        : soonest !== undefined ? <Ornament svg={spotHourglass} name="spot-hourglass" still />
+        : <Ornament svg={spotVocabulary} name="spot-vocabulary" still />}
       <h3>{total ? t('review.doneTitle') : t('review.emptyTitle')}</h3>
       <p>{total ? (reviewed === 1 ? t('review.doneBodyOne') : t('review.doneBody', { count: reviewed })) : t('review.emptyBody')}</p>
       {soonest !== undefined && <p className="review-note">{t('review.nextDue', { wait: formatWait(soonest - Date.now(), locale) })}</p>}
