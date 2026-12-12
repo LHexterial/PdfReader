@@ -1,10 +1,12 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { useAnnotationActions } from '../../store/useAnnotationStore';
 import { useOptionalReaderActions } from '../../store/useReaderStore';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
 import type { StudyPromptPreset } from '../../types';
+import dinkus from '../ornaments/art/dinkus.svg?raw';
+import { Ornament } from '../ornaments/Ornament';
 import { StudyResponse, StudyResultActions } from './StudyResult';
 
 const studyPrompts: Record<StudyPromptPreset, string> = {
@@ -17,6 +19,7 @@ export function StudyThread({ documentId, pageNumber }: { documentId?: string; p
   const { t } = useI18n();
   const store = useTranslationActions();
   const { studyTurns, studyPending, query, activeSelection } = useTranslationState();
+  const firstQuestion = studyTurns.findIndex((turn) => turn.role === 'user');
   const annotations = useAnnotationActions();
   const reader = useOptionalReaderActions();
   const [input, setInput] = useState('');
@@ -59,30 +62,35 @@ export function StudyThread({ documentId, pageNumber }: { documentId?: string; p
         </button>)}
     </div>
     {studyTurns.length > 0 && <ol className="study-turns">
-      {studyTurns.map((turn) => <li key={turn.id} data-role={turn.role}>
-        <span className="study-turn-role">{t(turn.role === 'user' ? 'phase7.question' : 'phase7.answer')}</span>
-        {turn.content && <StudyResponse content={turn.preset ? t(`phase7.${turn.preset}`) : turn.content} />}
-        {turn.pending && <p className="translation-pending" role="status">{t('phase7.generating')}</p>}
-        {turn.error && <div className="translation-progress">
-          <p className="translation-feedback" role="status">{t(turn.error === 'stopped'
-            ? 'phase7.stopped' : turn.error === 'configuration' ? 'phase7.configureAi' : 'phase7.studyFailed')}</p>
-          {turn.error === 'configuration'
-            ? <button className="button secondary" type="button" onClick={store.openSettings}>{t('topbar.translationSettings')}</button>
-            : <button className="button secondary" type="button" disabled={studyPending}
-              onClick={() => void store.retryFollowUp(turn.id)}>{t('phase7.retry')}</button>}
-        </div>}
-        {turn.role === 'assistant' && !turn.pending && turn.content && <StudyResultActions content={turn.content}
-          saveLabel="phase7.savePageNote" save={documentId && (pageNumber || reader) ? async () => {
-            const targetPage = pageNumber ?? reader?.getReaderState().currentPage;
-            if (!targetPage) return false;
-            const selectedRect = activeSelection?.pageNumber === targetPage ? activeSelection.normalizedRects[0] : undefined;
-            const { x, y } = selectedRect ?? { x: .12, y: .12 };
-            return Boolean(await annotations.create({
-              documentId, pageNumber: targetPage, kind: 'note', color: annotations.getSnapshot().activeColor,
-              rects: [{ x, y, width: 0, height: 0 }], quote: query, comment: turn.content,
-            }));
-          } : undefined} />}
-      </li>)}
+      {studyTurns.map((turn, index) => <Fragment key={turn.id}>
+        {turn.role === 'user' && index !== firstQuestion && <li className="study-dinkus" aria-hidden="true">
+          <Ornament svg={dinkus} name="dinkus" still />
+        </li>}
+        <li data-role={turn.role}>
+          <span className="study-turn-role">{t(turn.role === 'user' ? 'phase7.question' : 'phase7.answer')}</span>
+          {turn.content && <StudyResponse content={turn.preset ? t(`phase7.${turn.preset}`) : turn.content} />}
+          {turn.pending && <p className="translation-pending" role="status">{t('phase7.generating')}</p>}
+          {turn.error && <div className="translation-progress">
+            <p className="translation-feedback" role="status">{t(turn.error === 'stopped'
+              ? 'phase7.stopped' : turn.error === 'configuration' ? 'phase7.configureAi' : 'phase7.studyFailed')}</p>
+            {turn.error === 'configuration'
+              ? <button className="button secondary" type="button" onClick={store.openSettings}>{t('topbar.translationSettings')}</button>
+              : <button className="button secondary" type="button" disabled={studyPending}
+                onClick={() => void store.retryFollowUp(turn.id)}>{t('phase7.retry')}</button>}
+          </div>}
+          {turn.role === 'assistant' && !turn.pending && turn.content && <StudyResultActions content={turn.content}
+            saveLabel="phase7.savePageNote" save={documentId && (pageNumber || reader) ? async () => {
+              const targetPage = pageNumber ?? reader?.getReaderState().currentPage;
+              if (!targetPage) return false;
+              const selectedRect = activeSelection?.pageNumber === targetPage ? activeSelection.normalizedRects[0] : undefined;
+              const { x, y } = selectedRect ?? { x: .12, y: .12 };
+              return Boolean(await annotations.create({
+                documentId, pageNumber: targetPage, kind: 'note', color: annotations.getSnapshot().activeColor,
+                rects: [{ x, y, width: 0, height: 0 }], quote: query, comment: turn.content,
+              }));
+            } : undefined} />}
+        </li>
+      </Fragment>)}
     </ol>}
     <form className="translate-search follow-up-input" onSubmit={(event) => {
       event.preventDefault();
