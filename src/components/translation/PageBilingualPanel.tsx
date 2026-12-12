@@ -1,15 +1,41 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { translationSourceLabel, useI18n } from '../../i18n';
 import { isNarrowReaderViewport } from '../../platform/runtime';
+import { useAnnotationStore } from '../../store/useAnnotationStore';
 import type { OpenDocument } from '../../store/readerState';
 import { useReaderActions, useReaderSelector } from '../../store/useReaderStore';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
+import type { AnnotationRecord, PageParagraph } from '../../types';
+import pilcrow from '../ornaments/art/pilcrow.svg?raw';
+import { Ornament } from '../ornaments/Ornament';
+
+// extractPageLayout uses rotation 0. AnnotationRecord.rects are already in the same
+// top-left fractions of the unrotated page, independent of the current viewer rotation.
+export function paragraphHasAnnotation(
+  { pageNumber, rect }: Pick<PageParagraph, 'pageNumber' | 'rect'>,
+  annotations: readonly Pick<AnnotationRecord, 'pageNumber' | 'kind' | 'rects'>[],
+) {
+  const right = rect.x + rect.width;
+  const bottom = rect.y + rect.height;
+  return annotations.some((note) => note.pageNumber === pageNumber && (note.kind === 'highlight' || note.kind === 'note')
+    && note.rects.some(({ x, y, width, height }) => {
+      // Sticky notes use a point anchor, with no area to measure.
+      if (note.kind === 'note' && !width && !height) return x > rect.x && x < right && y > rect.y && y < bottom;
+      if (width <= 0 || height <= 0) return false;
+      const overlapX = Math.min(right, x + width) - Math.max(rect.x, x);
+      const overlapY = Math.min(bottom, y + height) - Math.max(rect.y, y);
+      return overlapX > 0 && overlapY > 0 && overlapX * overlapY >= .3 * width * height;
+    }));
+}
 
 export function PageBilingualPanel({ opened, pageNumber: requestedPage }: { opened: OpenDocument; pageNumber?: number }) {
   const { t, locale } = useI18n();
   const { goToPage, setPreferences } = useReaderActions();
   const pageNumber = useReaderSelector(({ state }) => requestedPage ?? state.currentPage);
+  const { annotations } = useAnnotationStore();
+  const pageNotes = useMemo(() => annotations.filter((note) =>
+    note.documentId === opened.docMeta.id && note.pageNumber === pageNumber), [annotations, opened.docMeta.id, pageNumber]);
   const store = useTranslationActions();
   const { bilingualPageKey, paragraphs, paragraphTranslations, bilingualLoading, bilingualRunning, bilingualError } =
     useTranslationState();
@@ -34,8 +60,8 @@ export function PageBilingualPanel({ opened, pageNumber: requestedPage }: { open
     <header className="study-section-head">
       <div>
         <h3>{t('nav.pageLabel', { page: pageNumber })}</h3>
-        {!loading && !bilingualError && <p>{t(paragraphs.length === 1 ? 'phase7.paragraphCountOne'
-          : 'phase7.paragraphCount', { count: paragraphs.length })}</p>}
+        <p>{!loading && !bilingualError && t(paragraphs.length === 1 ? 'phase7.paragraphCountOne'
+          : 'phase7.paragraphCount', { count: paragraphs.length })}</p>
       </div>
       {isCurrentPage && bilingualRunning
         ? <button type="button" className="button secondary" onClick={store.stopBilingual}>{t('phase7.stop')}</button>
@@ -60,7 +86,14 @@ export function PageBilingualPanel({ opened, pageNumber: requestedPage }: { open
           if (event.target instanceof Element && !event.target.closest('button') && !window.getSelection()?.toString()) locate();
         }}>
           <button className="paragraph-source" type="button" onClick={locate} title={t('phase7.locateParagraph')}>
-            <span dir="auto">{paragraph.text}</span><ArrowUpRight aria-hidden="true" />
+            <span dir="auto">
+              <span className="paragraph-flag">{paragraphHasAnnotation(paragraph, pageNotes) && <>
+                <Ornament svg={pilcrow} name="pilcrow" still />
+                <span className="visually-hidden">{t('phase7.paragraphHasNote')}</span>
+              </>}</span>
+              {paragraph.text}
+            </span>
+            <ArrowUpRight aria-hidden="true" />
           </button>
           {translation?.translatedText && <p className="paragraph-translation" dir="auto">{translation.translatedText}</p>}
           {translation?.error && <p className="translation-feedback" role="status">{t(translation.error === 'stopped'

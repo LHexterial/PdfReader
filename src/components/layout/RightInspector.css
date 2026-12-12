@@ -58,6 +58,7 @@
 }
 .study-section-head h3 { font-size: var(--text-md); font-weight: 560; }
 .study-section-head p { color: var(--muted); font-size: var(--text-xs); }
+.page-bilingual .study-section-head p { min-height: 1lh; }
 .study-thread, .area-vision-card, .page-bilingual {
   display: grid;
   min-width: 0;
@@ -94,7 +95,9 @@
 }
 .study-chip:hover:where(:not(:disabled)) { background: var(--hover); color: var(--ink); }
 .study-turns, .bilingual-paragraphs { display: grid; list-style: none; gap: var(--space-2); min-width: 0; }
-.study-turns > li, .bilingual-paragraphs > li {
+.study-dinkus { display: grid; justify-items: center; padding-block: var(--space-2); }
+.study-dinkus .ornament { width: 40px; height: 8px; color: var(--ornament-ink); }
+.study-turns > li[data-role], .bilingual-paragraphs > li {
   display: grid;
   gap: var(--space-1);
   min-width: 0;
@@ -143,7 +146,10 @@
   font: 500 var(--text-lg)/1.35 var(--serif);
   overflow-wrap: anywhere;
 }
-.paragraph-source svg { width: 14px; height: 14px; flex-shrink: 0; color: var(--accent-ink); }
+.paragraph-flag { display: inline-block; width: 10px; height: 15px; margin-inline-end: var(--space-1); vertical-align: middle; }
+.paragraph-flag .ornament { width: 100%; }
+.paragraph-flag .ornament svg { stroke-width: 1.25; }
+.paragraph-source > svg { width: 14px; height: 14px; flex-shrink: 0; color: var(--accent-ink); }
 .paragraph-translation { border-top: var(--rule); padding-top: var(--space-1); }
 .paragraph-status:empty { display: none; }
 
@@ -333,11 +339,24 @@
 .study-jump:hover, .study-quote button:hover { text-decoration: underline; }
 .study-jump svg { width: 12px; height: 12px; }
 .study-quote {
-  border-inline-start: 1px solid var(--strong-line);
-  padding-inline-start: var(--space-2);
+  position: relative;
+  padding-inline-start: var(--space-3);
+  /* Retain the text measure after widening the gutter from 9px to 12px. */
+  margin-inline-end: -3px; /* optical */
   color: var(--muted);
   font-size: var(--text-xs);
   white-space: pre-line;
+}
+.study-quote > .ornament {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 8px;
+  --ornament-accent: var(--strong-line);
+}
+.study-quote > .ornament svg { height: 100%; stroke-width: 1.5; }
+@media (forced-colors: active) {
+  .study-quote > .ornament { --ornament-accent: CanvasText; }
 }
 .study-quote button { text-align: start; }
 .study-card textarea {

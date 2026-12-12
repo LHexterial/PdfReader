@@ -1,3 +1,5 @@
+@import "../ornaments/motifs/halftone-fade.css";
+
 /* Phase 16 · command palette. */
 .command-palette {
   border-radius: var(--radius-lg);
@@ -41,3 +43,18 @@
 @media (max-width: 640px) { .palette-footer { display: none; } .command-palette { margin-top: calc(var(--safe-top) + var(--space-3)); } }
 .palette-cursor { --indicator-fill: var(--hover); --indicator-shadow: none; }
 .palette-results:has(> .palette-cursor[data-ready]) .palette-option[aria-selected="true"] { background: transparent; }
+
+/* Zero-height anchor at the scrollport edge, even when the footer is hidden. */
+.palette-shade { position: relative; pointer-events: none; }
+.palette-results[data-overflow-bottom] + .palette-shade::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 48px;
+  background: var(--motif-ink-strong);
+  mask: var(--motif-halftone-fade) repeat-x;
+  transform: scaleY(-1);
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  .palette-shade { display: none; }
+}

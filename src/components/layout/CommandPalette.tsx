@@ -10,7 +10,7 @@ import { platformShortcut } from '../../utils/platformKeys';
 import { useFlipItems, useSlidingIndicator } from '../../utils/slidingIndicator';
 import { useModalDialog } from '../../utils/presence';
 import { MiniPage, MiniPageActive } from '../icons/phase17';
-import { onDialogBackdropClick } from './controls';
+import { onDialogBackdropClick, useBottomScrollShade } from './controls';
 import { settingsCategories, useShellActions, useShellCommands } from './shellActions';
 import type { ShellAction } from './shellActions';
 import './CommandPalette.css';
@@ -195,6 +195,7 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
   const flat = groups.flatMap(({ items }) => items);
   const current = Math.min(active, Math.max(0, flat.length - 1));
   const results = useRef<HTMLDivElement>(null);
+  useBottomScrollShade(results, true);
   const activeId = flat[current]?.id;
   const cursor = useSlidingIndicator(results, '[aria-selected="true"]', activeId, 1);
   useFlipItems(results, JSON.stringify(flat.map(({ id }) => id)), 1);
@@ -276,6 +277,7 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
         })}
       </div>)}
     </div>
+    <div className="palette-shade" aria-hidden="true" />
     <footer className="palette-footer" aria-hidden="true">
       <span><kbd>↑</kbd><kbd>↓</kbd> {t('palette.hintSelect')}</span>
       <span><kbd>↵</kbd> {t('palette.hintRun')}</span>
