@@ -1,3 +1,5 @@
+@import '../ornaments/motifs/ruled-lines.css';
+
 /* Phase 20 · O1: the review deck. The dialog is the L4 modal surface shared with Settings (app.css); the card inside
    is an L2 sheet, like a page on the desk, so a word under review reads as a slip of paper held over the reading. */
 .review-dialog {
@@ -37,10 +39,10 @@
 
 .review-card {
   --focus-gap: var(--sheet);
-  display: grid;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-3);
-  /* Room for a typical answer, so revealing it never changes the sheet's height. */
+  /* Room for the answer; longer answers size this sheet even while covered. */
   min-height: 248px;
   margin: 0 var(--space-6);
   padding: var(--space-6) var(--space-6) var(--space-5);
@@ -70,13 +72,41 @@
   font-weight: 560;
   line-height: var(--leading-xs);
 }
-.review-prompt { margin: 0; color: var(--quiet); font-size: var(--text-sm); }
-.review-answer {
+.review-answer-space {
+  --review-cover-exit: calc(var(--dur-2) * var(--exit-factor));
+  flex: 1;
   display: grid;
-  gap: var(--space-2);
   padding-top: var(--space-3);
   border-top: var(--rule);
-  animation: review-answer-in var(--dur-3) var(--ease-enter) both;
+}
+.review-cover, .review-answer { grid-area: 1 / 1; }
+.review-cover {
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+.review-cover::after {
+  content: '';
+  background: var(--motif-ink-strong);
+  mask-image: var(--motif-ruled-lines);
+  mask-size: 24px 24px;
+  opacity: .6;
+  transition: opacity var(--review-cover-exit) var(--ease-exit), display var(--review-cover-exit) allow-discrete;
+  pointer-events: none;
+}
+.review-answer-space[data-revealed] .review-cover::after { display: none; opacity: 0; }
+.review-prompt { margin: 0; color: var(--quiet); font-size: var(--text-sm); }
+.review-answer-space[data-revealed] .review-prompt,
+.review-answer-space:not([data-revealed]) .review-answer { visibility: hidden; }
+.review-answer {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+}
+.review-answer-space[data-revealed] .review-answer {
+  animation: review-answer-in var(--dur-3) var(--ease-enter) var(--review-cover-exit) both;
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  .review-cover::after { display: none; }
 }
 @keyframes review-answer-in { from { opacity: 0; transform: translateY(6px); } }
 .review-meaning { margin: 0; font-size: var(--text-md); font-weight: 560; line-height: 1.5; }
@@ -90,7 +120,10 @@
 .review-sentence mark { border-radius: var(--radius-xs); background: var(--accent-fill); color: var(--accent-ink); }
 .review-source { justify-self: start; margin: 0; color: var(--quiet); font-size: var(--text-xs); }
 
-.review-actions { padding: var(--space-4) var(--space-6) var(--space-6); }
+.review-actions { display: grid; padding: var(--space-4) var(--space-6) var(--space-6); }
+.review-actions > * { grid-area: 1 / 1; align-self: center; }
+.review-actions[data-revealed] .review-show,
+.review-actions:not([data-revealed]) .review-grades { visibility: hidden; }
 .review-show { width: 100%; min-height: var(--control-lg); justify-content: center; gap: var(--space-2); }
 /* The four grades sit in one recessed well, like a segmented control, so the row reads as one decision. */
 .review-grades {
@@ -120,20 +153,30 @@
 
 .review-done {
   display: grid;
+  flex: 1;
+  align-content: center;
   justify-items: center;
   gap: var(--space-2);
   padding: var(--space-5) var(--space-7) var(--space-7);
   text-align: center;
   animation: review-answer-in var(--dur-3) var(--ease-enter) both;
 }
+.review-done > .ornament {
+  width: 132px;
+  height: 99px;
+  color: var(--muted);
+  --ornament-accent: var(--accent);
+}
+@media (forced-colors: active) {
+  .review-done > .ornament { --ornament-paper: Canvas; }
+}
 .review-done h3 { margin: var(--space-2) 0 0; font: 500 var(--text-xl)/var(--leading-xl) var(--serif); }
 .review-done p { margin: 0; color: var(--muted); }
 .review-done .button { margin-top: var(--space-3); min-width: 120px; justify-content: center; }
 
-html[data-motion="reduced"] :is(.review-card, .review-answer, .review-done) { animation-name: review-fade-in; }
-@media (prefers-reduced-motion: reduce) {
-  html:not([data-motion="full"]) :is(.review-card, .review-answer, .review-done) { animation-name: review-fade-in; }
-}
+html[data-motion="reduced"] :is(.review-card, .review-done) { animation-name: review-fade-in; }
+html[data-motion="reduced"] .review-answer-space { --review-cover-exit: 0s; }
+html[data-motion="reduced"] .review-answer-space[data-revealed] .review-answer { animation: none; }
 @keyframes review-fade-in { from { opacity: 0; } }
 
 @media (max-width: 600px) {

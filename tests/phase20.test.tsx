@@ -106,7 +106,7 @@ describe('Phase 20 · O1 word review', () => {
     expect(deck.getByText('1 of 2')).toBeVisible();
     expect(deck.getByRole('heading', { name: 'lucid' })).toBeVisible();
     expect(deck.getByText('New')).toBeVisible();
-    expect(deck.queryByText('lucid meaning')).toBeNull();
+    expect(deck.queryByRole('region', { name: 'Answer' })).toBeNull();
 
     const dialog = screen.getByRole('dialog', { name: 'Review words' });
     fireEvent.keyDown(dialog, { key: ' ' });

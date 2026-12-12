@@ -470,9 +470,9 @@ describe('Phase 14 eye-rest reminder', () => {
     act(() => resetReadingRhythmForTests({ eyeRest: { key: 1, shownAt: Date.now() } }));
     const reminder = await screen.findByRole('status', { name: 'Rest your eyes' });
     const header = reminder.querySelector('header')!;
-    expect(header).toHaveStyle({ display: 'grid', 'grid-template-columns': '44px minmax(0, 1fr) auto' });
+    expect(header).toHaveStyle({ display: 'grid', 'grid-template-columns': '120px minmax(0, 1fr) auto' });
     expect([...header.children]).toEqual([
-      reminder.querySelector('.eye-rest-countdown'),
+      reminder.querySelector('[data-ornament=spot-eye-rest]'),
       reminder.querySelector('.eye-rest-text'),
       within(reminder).getByRole('button', { name: 'Close reminder' }),
     ]);
