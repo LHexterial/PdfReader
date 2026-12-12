@@ -1,3 +1,4 @@
+import { version as APP_VERSION } from '../../../package.json';
 import type {
   BackupImportMode, BackupImportSummary, ReaderPreferences, ReadingStatsBackup, TranslationSettings, WorkspaceBackupV1,
 } from '../../types';
@@ -17,7 +18,6 @@ import type { LocalSyncSettings } from './db';
 import { mergeWorkspaceSnapshots, redactTranslation, stableJson } from './syncMerge';
 import { pruneTombstones } from './tombstones';
 
-const APP_VERSION = '0.11.0';
 const workspaceStores = ['documents', 'annotations', 'vocab', 'bookmarks', 'settings'] as const;
 
 async function readWorkspace(now: number, sync: boolean) {

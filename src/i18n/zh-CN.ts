@@ -933,8 +933,8 @@ export const zhCNMessages: Record<MessageKey, string> = {
   'cmd.readingLamp': '阅读灯',
   'cmd.readingRuler': '阅读标尺',
   'cmd.theme': '主题：{theme}',
-  'whatsNew.title': '生词会回来找你',
-  'whatsNew.body': '收藏的单词可以逐张复习，并附上当初读到它的句子，阅读灯恢复了平滑移动，切换工具时页面也不再跳动，在词汇本标签或按 {shortcut} 打开「复习单词」',
+  'whatsNew.title': '书桌上又多了几幅小画',
+  'whatsNew.body': '阅读辅助在开启前先展示效果，读完的文档会盖上一枚封印，「设置 › 关于」列出了 LexiPDF 使用的字体与开源软件',
   'whatsNew.dismiss': '知道了',
   'shortcuts.commandPalette': '打开命令面板',
 };

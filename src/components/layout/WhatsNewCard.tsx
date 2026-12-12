@@ -2,14 +2,13 @@ import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { readerStorage } from '../../core/storage/db';
 import { useI18n } from '../../i18n';
-import { modifierLabel } from '../../utils/platformKeys';
 import { IconButton } from './controls';
 import { BrandMark } from './TopBar';
 import keyBorder from '../ornaments/art/key-border.svg?raw';
 import { Ornament } from '../ornaments/Ornament';
 
 export const WHATS_NEW_KEY = 'lexipdf-whats-new';
-export const WHATS_NEW_VERSION = '0.11';
+export const WHATS_NEW_VERSION = '0.12';
 
 function seen() {
   try {
@@ -55,7 +54,7 @@ export function WhatsNewCard() {
     <BrandMark />
     <div>
       <h2 id="whats-new-title">{t('whatsNew.title')}</h2>
-      <p>{t('whatsNew.body', { shortcut: `${modifierLabel()} + K` })}</p>
+      <p>{t('whatsNew.body')}</p>
       <button type="button" className="text-button" onClick={dismiss}>{t('whatsNew.dismiss')}</button>
     </div>
     <IconButton label={t('app.dismissMessage')} onClick={dismiss}><X /></IconButton>

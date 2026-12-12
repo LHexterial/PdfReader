@@ -109,25 +109,25 @@ describe('Phase 16 welcome composer', () => {
 describe('WhatsNewCard', () => {
   it('marks the version seen without a card on a new install', async () => {
     render(<WhatsNewCard />);
-    await waitFor(() => expect(localStorage.getItem('lexipdf-whats-new')).toBe('0.11'));
-    expect(screen.queryByRole('complementary', { name: 'Words that come back' })).toBeNull();
+    await waitFor(() => expect(localStorage.getItem('lexipdf-whats-new')).toBe('0.12'));
+    expect(screen.queryByRole('complementary', { name: 'A few more drawings on the desk' })).toBeNull();
   });
 
   it('shows the card to an existing user until they dismiss it', async () => {
     const db = await getDatabase();
     await db.put('documents', docMeta);
     const view = render(<WhatsNewCard />);
-    expect(await screen.findByRole('complementary', { name: 'Words that come back' })).toBeVisible();
+    expect(await screen.findByRole('complementary', { name: 'A few more drawings on the desk' })).toBeVisible();
     expect(localStorage.getItem('lexipdf-whats-new')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
-    expect(screen.queryByRole('complementary', { name: 'Words that come back' })).toBeNull();
-    expect(localStorage.getItem('lexipdf-whats-new')).toBe('0.11');
+    expect(screen.queryByRole('complementary', { name: 'A few more drawings on the desk' })).toBeNull();
+    expect(localStorage.getItem('lexipdf-whats-new')).toBe('0.12');
     view.unmount();
 
     const listDocuments = vi.spyOn(readerStorage, 'listDocuments');
     await act(async () => { render(<WhatsNewCard />); });
     expect(listDocuments).not.toHaveBeenCalled();
-    expect(screen.queryByRole('complementary', { name: 'Words that come back' })).toBeNull();
+    expect(screen.queryByRole('complementary', { name: 'A few more drawings on the desk' })).toBeNull();
   });
 });
 
