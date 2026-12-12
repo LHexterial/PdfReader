@@ -1,0 +1,72 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { afterEach, expect, it } from 'vitest';
+import { EndColophon } from '../src/components/viewer/EndColophon';
+import { setMotionPreference } from '../src/utils/motion';
+
+afterEach(() => {
+  cleanup();
+  setMotionPreference('system');
+});
+
+function mountEnding(pages: number, finishedBefore = false) {
+  const root = { current: document.createElement('main') };
+  root.current.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600);
+  const props = { root, pages, finishedBefore };
+  const { container, rerender } = render(<EndColophon {...props} near={false} />);
+  const colophon = container.querySelector<HTMLElement>('.end-colophon')!;
+  colophon.getBoundingClientRect = () => new DOMRect(0, 480, 800, 120);
+  expect(colophon.querySelector('.end-colophon-mark')).toBeEmptyDOMElement();
+  expect(colophon.querySelector('.end-colophon-seal')).toBeNull();
+  rerender(<EndColophon {...props} near />);
+  return colophon;
+}
+
+it.each([
+  [1, 'leaves-unfurl'],
+  [3, 'leaves-unfurl'],
+  [4, 'leaves-unfurl'],
+  [49, 'leaves-unfurl'],
+  [50, 'vine-grow'],
+  [80, 'vine-grow'],
+] as const)('uses the correct mark and seal for %i pages', (pages, name) => {
+  const ending = mountEnding(pages);
+  const mark = ending.querySelector('.end-colophon-mark .ornament')!;
+  expect(mark).toHaveAttribute('data-ornament', name);
+  const svg = mark.querySelector('svg')!;
+  fireEvent.animationEnd(svg.querySelector('.m-drop, .m-pop')!);
+  expect(ending.querySelector('.end-colophon-seal')).toBeNull();
+  expect(ending).not.toHaveTextContent('Finished');
+  fireEvent.animationEnd(svg.lastElementChild!);
+  const seal = ending.querySelector('.end-colophon-seal');
+  if (pages <= 3) {
+    expect(seal).toBeNull();
+    expect(ending).not.toHaveTextContent('Finished');
+  } else {
+    expect(seal).toHaveAttribute('data-ornament', 'seal-press');
+    expect(seal).not.toHaveAttribute('data-still');
+    expect(ending.querySelector('.visually-hidden')).toHaveTextContent('· Finished');
+  }
+});
+
+it('shows a previously finished seal still as soon as the colophon is seen', () => {
+  const ending = mountEnding(12, true);
+  expect(ending.querySelector('.end-colophon-seal')).toHaveAttribute('data-still', 'true');
+  expect(ending.querySelector('.end-colophon-mark .ornament')).not.toHaveAttribute('data-still');
+  expect(mountEnding(3, true)).not.toHaveTextContent('Finished');
+});
+
+it('mounts the finished seal immediately when motion is reduced', () => {
+  setMotionPreference('reduced');
+  const ending = mountEnding(80);
+  expect(ending.querySelector('.end-colophon-seal')).toHaveAttribute('data-still', 'true');
+  expect(ending).toHaveTextContent('Finished');
+});
+
+it('shows the seal if reduced motion cancels an in-progress drawing', () => {
+  const ending = mountEnding(12);
+  expect(ending.querySelector('.end-colophon-seal')).toBeNull();
+  act(() => setMotionPreference('reduced'));
+  expect(ending.querySelector('.end-colophon-seal')).toHaveAttribute('data-still', 'true');
+});
