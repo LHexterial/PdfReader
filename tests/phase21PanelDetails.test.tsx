@@ -7,6 +7,8 @@ import { AnnotationsPanel } from '../src/components/annotations/AnnotationsPanel
 import { AnnotationProvider, useAnnotationActions } from '../src/store/useAnnotationStore';
 import type { OpenDocument } from '../src/store/readerState';
 import { ReaderProvider } from '../src/store/useReaderStore';
+import { paragraphHasAnnotation } from '../src/components/translation/PageBilingualPanel';
+import { denormalizeRect } from '../src/core/pdf/zoom';
 import { StudyThread } from '../src/components/translation/StudyThread';
 import { TranslationProvider, useTranslationActions } from '../src/store/useTranslationStore';
 
@@ -63,6 +65,33 @@ describe('Phase 21 panel details', () => {
     for (const bracket of brackets) {
       expect(bracket.querySelector('svg')).toHaveAttribute('preserveAspectRatio', 'none');
       expect(bracket.querySelector('svg')).toHaveAttribute('stroke-width', '1.5');
+    }
+  });
+
+  it('matches at least 30% of any highlight rect on the same page, excluding edge contacts', () => {
+    const rect = { x: .1, y: .2, width: .3, height: .1 };
+    const paragraph = { pageNumber: 2, rect };
+    const mark = { pageNumber: 2, kind: 'highlight' as const, rects: [rect] };
+    expect(paragraphHasAnnotation(paragraph, [{ ...mark, pageNumber: 1 }])).toBe(false);
+    expect(paragraphHasAnnotation(paragraph, [{ ...mark, kind: 'area' }])).toBe(false);
+    const edge = { ...rect, x: .4 };
+    expect(paragraphHasAnnotation(paragraph, [{ ...mark, rects: [edge] }])).toBe(false);
+    expect(paragraphHasAnnotation(paragraph, [{ ...mark, rects: [{ ...rect, x: .311 }] }])).toBe(false);
+    expect(paragraphHasAnnotation(paragraph, [{ ...mark, rects: [edge, { ...rect, x: .31 }] }])).toBe(true);
+    expect(paragraphHasAnnotation(paragraph, [{ ...mark, rects: [{ ...rect, width: 0 }] }])).toBe(false);
+  });
+
+  it('matches only interior note anchors and compares rotated highlights in unrotated page space', () => {
+    const rect = { x: .1, y: .2, width: .3, height: .1 };
+    const paragraph = { pageNumber: 1, rect };
+    const point = { x: .2, y: .25, width: 0, height: 0 };
+    const note = { pageNumber: 1, kind: 'note' as const, rects: [point] };
+    expect(paragraphHasAnnotation(paragraph, [note])).toBe(true);
+    expect(paragraphHasAnnotation(paragraph, [{ ...note, rects: [{ ...point, y: .2 }] }])).toBe(false);
+    for (const rotation of [90, 180, 270]) {
+      const display = denormalizeRect(rect, rotation);
+      const saved = denormalizeRect(display, -rotation);
+      expect(paragraphHasAnnotation(paragraph, [{ ...note, kind: 'highlight', rects: [saved] }])).toBe(true);
     }
   });
 });
