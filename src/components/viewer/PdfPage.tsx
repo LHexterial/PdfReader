@@ -19,6 +19,7 @@ import { AnnotationLayer } from './AnnotationLayer';
 import { BookmarkRibbon } from './BookmarkRibbon';
 import { GlossLayer } from './GlossLayer';
 import { LinkLayer } from './LinkLayer';
+import { TornPage } from './TornPage';
 import { PageSkeleton } from './PageSkeleton';
 import { Presence } from '../../utils/presence';
 import { rectStyle } from './overlayPosition';
@@ -385,7 +386,10 @@ const RenderedPage = memo(function RenderedPage({
       <Presence key={identity} show={!painted && !failed}>
         <PageSkeleton doc={doc} docInstance={docInstance} number={number} rotation={pageRotation} />
       </Presence>
-      {failed && <div className="page-error" role="status">{t('error.pageRenderFailed', { page: number })}</div>}
+      {failed && <div className="page-error" role="status">
+        <TornPage />
+        {t('error.pageRenderFailed', { page: number })}
+      </div>}
     </>
   );
 });
