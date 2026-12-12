@@ -1,0 +1,37 @@
+{
+  "$comment": "Phase 22 asset manifest. Machine-readable twin of README.md §2: one entry per shipped asset. Paths are relative to design/phase22/. 'target' is where the asset goes in src/ during integration; 'work' is the Phase 22 work item (plans/22-phase22-learn-what-you-read.md).",
+  "phase": 22,
+  "version": "0.13.0",
+  "icons": [
+    { "name": "Cloze", "file": "icons/svg/cloze.svg", "target": "src/components/icons/index.tsx", "work": "W2", "placement": ["Review deck: face indicator on cloze cards", "Settings › Vocabulary › Type the answer on cloze cards"] },
+    { "name": "WordContexts", "file": "icons/svg/word-contexts.svg", "target": "src/components/icons/index.tsx", "work": "W1", "placement": ["Card detail: Seen in N places", "Palette: Show contexts for this word"] },
+    { "name": "GlossSuggest", "file": "icons/svg/gloss-suggest.svg", "target": "src/components/icons/index.tsx", "work": "W3", "placement": ["Palette toggle: Suggested glosses", "Settings › Vocabulary › Glosses"] },
+    { "name": "WordKnown", "file": "icons/svg/word-known.svg", "target": "src/components/icons/index.tsx", "work": "W3", "placement": ["Lookup popover footer: I know this (K)", "Settings › Vocabulary › Known words"] },
+    { "name": "ReadingLevel", "file": "icons/svg/reading-level.svg", "target": "src/components/icons/index.tsx", "work": "W3", "placement": ["Document details: Reading level row", "Settings › Vocabulary › Reading level"] },
+    { "name": "Glossary", "file": "icons/svg/glossary.svg", "target": "src/components/icons/index.tsx", "work": "W4", "placement": ["Selection popover: Add to glossary", "Palette: Open glossary", "Glossary empty state action"] }
+  ],
+  "glyphs": [
+    { "name": "context-primary", "file": "assets/glyphs/context-primary.svg", "size": [10, 14], "target": "src/components/ornaments/art/context-primary.svg", "work": "W2", "colour": "--context-primary-ink", "placement": "Before the chip text of a word's main context (card back, card detail). Replaces the star in the plan." },
+    { "name": "known-tick", "file": "assets/glyphs/known-tick.svg", "size": [16, 12], "target": "src/components/ornaments/art/known-tick.svg", "work": "W3", "colour": "--known-tick-ink", "motion": ".known-tick", "placement": "Beside a word for ~650 ms after I know this." },
+    { "name": "thumb-cut", "file": "assets/glyphs/thumb-cut.svg", "size": [20, 28], "target": null, "implementedIn": "components/thumb-index.next.css", "work": "W2", "placement": "Reference only: the A–Z jump bar draws its cuts in CSS." },
+    { "name": "level-rule", "file": "assets/glyphs/level-rule.svg", "size": [160, 24], "target": null, "implementedIn": "components/level-rule.next.css", "work": "W3", "placement": "Reference only: the reading-level rule is built in CSS." }
+  ],
+  "artwork": [
+    { "name": "empty-glossary", "file": "assets/artwork/empty-glossary.svg", "size": [160, 120], "target": "src/components/icons/EmptyIllustrations.tsx (EmptyGlossaryIllustration)", "work": "W4", "placement": "Outline › Glossary, no terms; inside <EmptyState>." },
+    { "name": "spot-known-words", "file": "assets/artwork/spot-known-words.svg", "size": [160, 120], "target": "src/components/ornaments/art/spot-known-words.svg", "work": "W3", "placement": "Settings › Vocabulary › Known words header; known-words import summary." },
+    { "name": "spot-words-first", "file": "assets/artwork/spot-words-first.svg", "size": [160, 120], "target": "src/components/ornaments/art/spot-words-first.svg", "work": "W5", "placement": "Preview mode intro card (static)." }
+  ],
+  "animated": [
+    { "name": "anim-words-first", "file": "assets/animated/anim-words-first.svg", "size": [160, 120], "target": "src/components/ornaments/art/words-first.svg", "work": "W5", "durationMs": 840, "trigger": "Preview mode end card appears; once per session.", "reduced": "Finished drawing, no motion." },
+    { "name": "anim-known-tick", "file": "assets/animated/anim-known-tick.svg", "size": [16, 12], "target": null, "work": "W3", "durationMs": 240, "trigger": "Standalone demo of the in-app .known-tick motion.", "reduced": "Finished tick." }
+  ],
+  "styles": [
+    { "file": "tokens/phase22.next.css", "target": "src/styles/tokens.css" },
+    { "file": "motion/phase22.next.css", "target": "src/styles/motion.css or the consuming component's CSS" },
+    { "file": "components/word-marks.next.css", "target": "src/styles/annotations.css", "work": "W0, W3, W4" },
+    { "file": "components/cloze.next.css", "target": "src/components/vocab/ReviewDeck.css", "work": "W2" },
+    { "file": "components/thumb-index.next.css", "target": "src/components/layout/RightInspector.css (next to .vocab-list-controls)", "work": "W2" },
+    { "file": "components/level-rule.next.css", "target": "src/components/layout/RightInspector.css", "work": "W3" },
+    { "file": "components/glossary.next.css", "target": "src/components/layout/glossary.css (new)", "work": "W4" }
+  ]
+}

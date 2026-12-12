@@ -1,0 +1,92 @@
+/*
+ * Phase 22 tokens ("learn what you read"). Fold into src/styles/tokens.css on integration (PR A–D, see README).
+ * Values were chosen with tools/contrast.py (report: tokens/contrast.md): text ≥ 4.5:1, meaningful marks ≥ 3:1,
+ * in Paper, Sepia and Dark, on every paper mode. Change a value here and in contrast.py together.
+ *
+ * Two families:
+ *   1. Interface tokens, set per theme on .app-shell (chips, cards, the thumb index, the level rule).
+ *   2. Page-mark tokens, set per paper mode on [data-paper] (underlines drawn on the PDF page itself), the same
+ *      way --page-mark-accent and --ribbon-fill are tuned per paper in tokens.css.
+ */
+
+/* ── 1. Interface tokens ─────────────────────────────────────────────────────────────────────────────────── */
+
+.app-shell {
+  /* Suggested gloss chip (W3): quieter than the saved-word chip, which keeps --accent-ink, --raised and --rule. */
+  --gloss-suggest-ink: var(--muted);
+  --gloss-suggest-fill: rgb(255 253 249 / .92);
+  --gloss-suggest-opacity: .85;
+
+  /* Cloze card (W2). */
+  --cloze-gap-rule: var(--quiet);
+  --cloze-hint-ink: var(--quiet);
+  --cloze-answer-ink: var(--accent-ink);
+  --cloze-field-fill: var(--inset);
+  --cloze-verdict-rule: var(--accent);
+
+  /* Context chips and the main-context ribbon (W2). */
+  --context-chip-fill: var(--inset);
+  --context-chip-ink: var(--muted);
+  --context-primary-ink: var(--muted);
+
+  /* Thumb index (W2): the fore-edge cuts of the vocabulary list. */
+  --thumb-cut-fill: var(--sheet);
+  --thumb-cut-edge: var(--line);
+  --thumb-cut-stroke: var(--strong-line);
+  --thumb-cut-current: var(--accent);
+  --thumb-letter-ink: var(--quiet);
+  --thumb-letter-current: var(--accent-ink);
+
+  /* Reading level rule (W3). The rule itself is decorative; the band word carries the meaning. */
+  --level-rule: var(--strong-line);
+  --level-band-tick: var(--quiet);
+  --level-marker: var(--accent);
+
+  /* Known-word pencil tick (W3). */
+  --known-tick-ink: var(--quiet);
+}
+
+.app-shell[data-theme="sepia"] {
+  --gloss-suggest-fill: rgb(250 245 234 / .92);
+}
+
+.app-shell[data-theme="dark"] {
+  --gloss-suggest-fill: rgb(46 45 42 / .92);
+  /* --quiet on --raised is 4.46:1 in Dark, just under the text target. */
+  --cloze-hint-ink: var(--muted);
+}
+
+/* ── 2. Page-mark tokens (drawn on the PDF page) ──────────────────────────────────────────────────────────── */
+
+/* Suggested-word underline: 1px dotted. Glossary-term underline: 1px dashed, one step darker, shown only with G. */
+[data-paper="white"] { --mark-suggest-underline: #857e73; --mark-term-underline: #6f685e; }
+[data-paper="sepia"] { --mark-suggest-underline: #7d6c56; --mark-term-underline: #685943; }
+[data-paper="dim"]   { --mark-suggest-underline: #635c52; --mark-term-underline: #4f4941; }
+[data-paper="night"] { --mark-suggest-underline: #8f897f; --mark-term-underline: #a7a196; }
+
+/* ── High contrast and forced colours ────────────────────────────────────────────────────────────────────── */
+
+@media (prefers-contrast: more) {
+  .app-shell, .app-shell[data-theme] {
+    --gloss-suggest-opacity: 1;
+    --gloss-suggest-ink: var(--ink);
+    --cloze-gap-rule: var(--ink);
+    --cloze-hint-ink: var(--muted);
+    --thumb-cut-stroke: var(--muted);
+    --level-rule: var(--muted);
+    --known-tick-ink: var(--muted);
+  }
+  [data-paper] { --mark-suggest-underline: currentColor; --mark-term-underline: currentColor; }
+}
+
+@media (forced-colors: active) {
+  .app-shell, .app-shell[data-theme] {
+    --gloss-suggest-fill: Canvas;
+    --gloss-suggest-ink: CanvasText;
+    --gloss-suggest-opacity: 1;
+    --cloze-gap-rule: CanvasText;
+    --thumb-cut-current: Highlight;
+    --level-marker: Highlight;
+  }
+  [data-paper] { --mark-suggest-underline: CanvasText; --mark-term-underline: CanvasText; }
+}

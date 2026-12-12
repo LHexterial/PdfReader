@@ -1,0 +1,70 @@
+/*
+ * Word marks on the PDF page (W0 geometry, W3 suggested glosses, W4 glossary terms).
+ * Target on integration: src/styles/annotations.css, next to .gloss-chip. Needs tokens/phase22.next.css.
+ *
+ * Marks are absolutely positioned boxes in the page overlay, one per word rect from the page text model, in page
+ * pixels (left/top/width/height from wordGeometry). They never take pointer events except where noted, and never
+ * hide the text: underlines sit 1px below the word box, chips sit above it like the saved-word .gloss-chip.
+ *
+ *   saved word      existing .gloss-chip (clay ink, raised fill, hairline border): unchanged
+ *   suggested word  .word-mark[data-kind="suggest"] + .gloss-chip.gloss-suggest (quieter, no border)
+ *   glossary term   .term-mark, only while the page has [data-terms="on"] (G toggles)
+ */
+
+.word-mark,
+.term-mark {
+  position: absolute;
+  pointer-events: none;
+}
+
+/* Suggested word: 1px dotted underline in a per-paper colour (see [data-paper] tokens). */
+.word-mark[data-kind="suggest"] {
+  border-bottom: 1px dotted var(--mark-suggest-underline);
+  /* Sit just under the glyph box so descenders cross the dots rather than sit on a line. */
+  transform: translateY(1px);
+}
+
+/* Its gloss: same geometry as .gloss-chip, but no border, a quieter ink and the paper-tinted fill. */
+.gloss-chip.gloss-suggest {
+  color: var(--gloss-suggest-ink);
+  background: var(--gloss-suggest-fill);
+  border-color: transparent;
+  font-family: var(--serif);
+  opacity: calc(var(--gloss-opacity, 1) * var(--gloss-suggest-opacity));
+}
+
+/* Glossary term: 1px dashed underline, one step darker than suggestions. Hidden unless terms are shown. */
+.term-mark {
+  display: none;
+  border-bottom: 1px dashed var(--mark-term-underline);
+  transform: translateY(1px);
+}
+[data-terms="on"] .term-mark {
+  display: block;
+  /* Hit area for the term peek: the word box plus 4px above and below (pointer only; keyboard uses the panel). */
+  pointer-events: auto;
+  cursor: help;
+}
+[data-terms="on"] .term-mark::before {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+
+/* The known-word tick: a 16 × 12 inline SVG (assets/glyphs/known-tick.svg) placed at the word's right edge,
+ * vertically centred on the x-height. Removed after its animation ends. */
+.known-tick {
+  position: absolute;
+  width: 16px;
+  height: 12px;
+  color: var(--known-tick-ink);
+  pointer-events: none;
+}
+
+/* Saved words keep priority: never draw a suggestion on a word that has a saved gloss. (Logic does this; the
+ * selector is a guard for stale DOM during a re-render.) */
+.word-mark[data-kind="suggest"][data-saved] { display: none; }
+
+@media (forced-colors: active) {
+  .gloss-chip.gloss-suggest { border: 1px solid CanvasText; forced-color-adjust: none; }
+}

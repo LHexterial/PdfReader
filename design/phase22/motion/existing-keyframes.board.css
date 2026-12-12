@@ -1,0 +1,11 @@
+/*
+ * Review board only. Copies of keyframes that already exist in the app, so the board can play Phase 22 motion
+ * without loading app.css or annotations.css. Do NOT copy this file into src/: the originals live in
+ *   ink-stroke              src/styles/annotations.css
+ *   float-rise, float-away  src/styles/app.css
+ *   m-draw                  src/components/ornaments/ornaments.css
+ */
+@keyframes ink-stroke { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes float-rise { from { opacity: 0; transform: translateY(4px) scale(.98); } }
+@keyframes float-away { to { opacity: 0; transform: translateY(4px) scale(.98); } }
+@keyframes m-draw { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }

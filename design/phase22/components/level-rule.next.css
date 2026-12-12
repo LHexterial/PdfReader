@@ -1,0 +1,48 @@
+/*
+ * Reading level (W3): the row in Document details. A band word carries the meaning ("Comfortable · 97% known");
+ * the rule beneath is a quiet picture of where that sits. Target on integration: src/components/layout/RightInspector.css.
+ * Needs tokens/phase22.next.css and motion/phase22.next.css. Reference drawing: assets/glyphs/level-rule.svg.
+ *
+ * Scale: 85 % at the left end to 100 % at the right (texts below 85 % all sit at the start). Band ticks at 95 %
+ * ("Comfortable" begins) and 98 % ("Easy" begins). Marker x = (clamp(85, value, 100) − 85) / 15 × 120px.
+ *
+ * Markup: <div class="level-rule" role="meter" aria-valuemin="85" aria-valuemax="100" aria-valuenow="97"
+ *              aria-valuetext="Comfortable, 97 percent of words known">
+ *           <span class="level-tick" style="--at: 95"></span><span class="level-tick" style="--at: 98"></span>
+ *           <span class="level-marker" style="--level-x: 96px" data-animate></span>
+ *         </div>
+ */
+
+.level-row { display: grid; gap: var(--space-1); }
+.level-row .level-band { color: var(--ink); font-size: var(--text-sm); }
+.level-row .level-band small { margin-left: var(--space-1); color: var(--muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+
+.level-rule {
+  position: relative;
+  width: 120px;
+  height: 12px;
+  background: linear-gradient(var(--level-rule), var(--level-rule)) 0 50% / 100% 1px no-repeat;
+}
+.level-tick {
+  position: absolute;
+  top: 3px;
+  left: calc((var(--at) - 85) / 15 * 120px);
+  width: 1px;
+  height: 6px;
+  background: var(--level-band-tick);
+}
+.level-marker {
+  position: absolute;
+  top: 0;
+  left: -1px;
+  width: 2px;
+  height: 12px;
+  border-radius: 1px;
+  background: var(--level-marker);
+}
+/* Not enough text yet (< 300 words recognised): the rule is dotted and no marker is drawn. */
+.level-rule[data-empty] {
+  background: none;
+  border-bottom: 1px dotted var(--level-rule);
+  height: 7px;
+}

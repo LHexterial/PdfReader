@@ -1,0 +1,171 @@
+/*
+ * Phase 22 motion ("learn what you read"). Fold into src/styles/motion.css, or into the lazy chunk of the component
+ * that uses each rule (the review deck, the vocabulary panel, the glossary panel), on integration.
+ *
+ * Rules kept (style guide §12.2): opacity, transform and clip-path only; tokens only (no literal durations or curves,
+ * so tests/phase15MotionTokens.test.ts stays green); every effect explains a change and plays once, on a cause;
+ * enter with --ease-enter, leave with --ease-exit at --exit-factor; a reduced-motion fallback for each.
+ *
+ * Reused, not redefined: `ink-stroke` (src/styles/annotations.css), `float-rise` / `float-away` (src/styles/app.css)
+ * and the Phase 18 drawn vocabulary `m-draw` (src/components/ornaments/ornaments.css). The review board loads copies
+ * from motion/existing-keyframes.board.css; don't copy that file into the app.
+ */
+
+/* ── Cloze card (W2) ─────────────────────────────────────────────────────────────────────────────────────── */
+
+/* The word inks into the gap, left to right, like a new highlight. */
+.cloze-gap[data-revealed] .cloze-fill {
+  animation: ink-stroke var(--dur-3) var(--ease-enter) both;
+}
+
+/* The meaning card rises under the sentence, two staggers after the word starts. */
+.cloze-meaning {
+  animation: p22-rise var(--dur-3) var(--ease-enter) both;
+  animation-delay: calc(var(--stagger) * 2);
+}
+
+/* Typed answers: the suggested grade gets a clay underline drawn from the left. */
+.cloze-verdict::after {
+  transform-origin: left center;
+  animation: p22-grow-x var(--dur-2) var(--ease-enter) both;
+}
+
+/* "Another sentence" (C): the old sentence fades out quickly, the new one fades in. No travel: the gap stays put. */
+.cloze-sentence[data-state="leaving"] {
+  animation: p22-fade-out calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) both;
+}
+.cloze-sentence[data-state="entering"] {
+  animation: p22-fade-in var(--dur-2) var(--ease-standard) both;
+}
+
+/* ── Context chips and the thumb index (W2) ───────────────────────────────────────────────────────────────── */
+
+.context-chip[data-state="leaving"] {
+  animation: float-away calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) both;
+}
+
+/* The clay cut slides to the current letter group as the list scrolls. A transition, not an animation:
+ * it follows scroll position and must retarget mid-way. */
+.thumb-index-current {
+  transition: transform var(--dur-2) var(--ease-standard);
+}
+
+/* ── Suggested glosses and known words (W3) ───────────────────────────────────────────────────────────────── */
+
+/* A page's suggested glosses appear together once its marks are ready. No stagger: they belong to the page. */
+.gloss-suggest[data-state="entering"] {
+  animation: p22-fade-in var(--dur-3) var(--ease-standard) both;
+}
+
+/* "I know this": the gloss under the cursor stays while the tick is drawn beside it, then gloss, underline and tick
+ * leave together. Other instances of the word on the page (no tick) use the same delay, so the page clears at once. */
+.gloss-suggest[data-state="known"],
+.word-mark[data-state="known"] {
+  animation: p22-fade-out calc(var(--dur-3) * var(--exit-factor)) var(--ease-exit) forwards;
+  animation-delay: calc(var(--dur-3) * 2);
+}
+
+/* The pencil tick beside the word draws once (the inline SVG path carries pathLength="1"), holds, then fades
+ * with the gloss. Remove the tick node on the fade's animationend. The whole beat is --dur-3 draw + --dur-3 hold + --dur-3 × exit fade ≈ 650 ms. */
+.known-tick path {
+  animation: m-draw var(--dur-3) var(--ease-enter) both;
+}
+.known-tick {
+  animation: p22-fade-out calc(var(--dur-3) * var(--exit-factor)) var(--ease-exit) forwards;
+  animation-delay: calc(var(--dur-3) * 2);
+}
+
+/* Reading level: the clay marker travels from the start of the rule to the estimate, once per document per
+ * session. The resting position is transform: translateX(var(--level-x)); the keyframe starts at the origin. */
+.level-marker {
+  transform: translateX(var(--level-x, 0px));
+}
+.level-marker[data-animate] {
+  animation: p22-level-in var(--dur-4) var(--ease-enter) both;
+}
+
+/* ── Glossary (W4) ────────────────────────────────────────────────────────────────────────────────────────── */
+
+.glossary-row[data-editing] .glossary-field {
+  animation: p22-fade-in var(--dur-2) var(--ease-standard) both;
+}
+.glossary-outdated {
+  animation: p22-fade-in var(--dur-3) var(--ease-standard) both;
+}
+/* Detected terms on the page appear with the page's other marks, never one by one. */
+.term-mark[data-state="entering"] {
+  animation: p22-fade-in var(--dur-3) var(--ease-standard) both;
+}
+
+/* ── Preview mode (W5) ────────────────────────────────────────────────────────────────────────────────────── */
+
+/* Preview cards change by cross-fade plus a 6px rise, the same as the review deck's flip. */
+.preview-card[data-state="entering"] {
+  animation: p22-rise var(--dur-3) var(--ease-enter) both;
+}
+
+/* ── Keyframes (all start from the hidden or origin state) ────────────────────────────────────────────────── */
+
+@keyframes p22-rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes p22-fade-in { from { opacity: 0; } }
+@keyframes p22-fade-out { to { opacity: 0; } }
+@keyframes p22-grow-x { from { transform: scaleX(0); } }
+@keyframes p22-level-in { from { transform: translateX(0); } }
+
+/* ── Reduced motion: Settings › Motion › Reduced, and the system setting unless Motion is set to Full ───────────
+ * Same pattern as src/components/vocab/ReviewDeck.css: each rule repeats the exact selector it cancels behind an
+ * html prefix, so it always wins on specificity. Keep these lists in step with the rules above (the board's
+ * Reduced motion toggle checks them). Enter effects simply don't run; leave effects end hidden at once (the
+ * component removes the node straight away, without waiting for animationend). */
+
+html[data-motion="reduced"] .cloze-gap[data-revealed] .cloze-fill,
+html[data-motion="reduced"] .cloze-meaning,
+html[data-motion="reduced"] .cloze-verdict::after,
+html[data-motion="reduced"] .cloze-sentence[data-state],
+html[data-motion="reduced"] .context-chip[data-state="leaving"],
+html[data-motion="reduced"] .gloss-suggest[data-state],
+html[data-motion="reduced"] .word-mark[data-state="known"],
+html[data-motion="reduced"] .known-tick,
+html[data-motion="reduced"] .known-tick path,
+html[data-motion="reduced"] .level-marker[data-animate],
+html[data-motion="reduced"] .glossary-row[data-editing] .glossary-field,
+html[data-motion="reduced"] .glossary-outdated,
+html[data-motion="reduced"] .term-mark[data-state="entering"],
+html[data-motion="reduced"] .preview-card[data-state="entering"] {
+  animation: none;
+}
+html[data-motion="reduced"] .thumb-index-current { transition: none; }
+html[data-motion="reduced"] .gloss-suggest[data-state="known"],
+html[data-motion="reduced"] .word-mark[data-state="known"],
+html[data-motion="reduced"] .known-tick,
+html[data-motion="reduced"] .context-chip[data-state="leaving"],
+html[data-motion="reduced"] .cloze-sentence[data-state="leaving"] {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .cloze-gap[data-revealed] .cloze-fill,
+  html:not([data-motion="full"]) .cloze-meaning,
+  html:not([data-motion="full"]) .cloze-verdict::after,
+  html:not([data-motion="full"]) .cloze-sentence[data-state],
+  html:not([data-motion="full"]) .context-chip[data-state="leaving"],
+  html:not([data-motion="full"]) .gloss-suggest[data-state],
+  html:not([data-motion="full"]) .word-mark[data-state="known"],
+  html:not([data-motion="full"]) .known-tick,
+  html:not([data-motion="full"]) .known-tick path,
+  html:not([data-motion="full"]) .level-marker[data-animate],
+  html:not([data-motion="full"]) .glossary-row[data-editing] .glossary-field,
+  html:not([data-motion="full"]) .glossary-outdated,
+  html:not([data-motion="full"]) .term-mark[data-state="entering"],
+  html:not([data-motion="full"]) .preview-card[data-state="entering"] {
+    animation: none;
+  }
+  html:not([data-motion="full"]) .thumb-index-current { transition: none; }
+  html:not([data-motion="full"]) .gloss-suggest[data-state="known"],
+  html:not([data-motion="full"]) .word-mark[data-state="known"],
+  html:not([data-motion="full"]) .known-tick,
+  html:not([data-motion="full"]) .context-chip[data-state="leaving"],
+  html:not([data-motion="full"]) .cloze-sentence[data-state="leaving"] {
+    opacity: 0;
+  }
+}

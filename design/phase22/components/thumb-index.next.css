@@ -1,0 +1,77 @@
+/*
+ * Thumb index (W2): the A–Z jump bar along the right edge of the vocabulary list, drawn as the half-moon cuts in
+ * a dictionary's fore-edge. Target on integration: src/components/layout/RightInspector.css, next to the .vocab-* rules.
+ * Needs tokens/phase22.next.css and motion/phase22.next.css. Glyph source: assets/glyphs/thumb-cut.svg.
+ *
+ * Markup:  <nav class="thumb-index" aria-label="Jump to letter">
+ *            <span class="thumb-index-current" style="--cut-y: 2"></span>
+ *            <button class="thumb-cut" aria-label="A to C">A</button> …
+ *          </nav>
+ * Letter groups (not 26 letters) keep each cut ≥ 24px: A–C, D–F, G–I, J–L, M–O, P–R, S–U, V–Z (8 cuts) when the
+ * list is shorter than 26 × 24px; single letters when there is room. Hidden when the list has < 30 words.
+ */
+
+.thumb-index {
+  position: absolute;
+  inset: var(--space-2) 0 var(--space-2) auto;
+  width: 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  isolation: isolate; /* the cuts' ::before sits under the letters but over the fore-edge */
+  /* The fore-edge: one hairline the cuts bite into. */
+  background: linear-gradient(var(--thumb-cut-edge), var(--thumb-cut-edge)) right / 1px 100% no-repeat;
+}
+
+.thumb-cut {
+  position: relative;
+  flex: none;
+  width: 20px;
+  height: 28px;
+  padding: 0 0 0 3px;
+  border: 0;
+  background: none;
+  color: var(--thumb-letter-ink);
+  font: 420 var(--text-xs)/1 inherit;
+  text-align: left;
+  cursor: pointer;
+}
+/* The cut itself: a half disc 16px tall, flush with the fore-edge. */
+.thumb-cut::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 0;
+  width: 8px;
+  height: 16px;
+  border: 1px solid var(--thumb-cut-stroke);
+  border-right: 0;
+  border-radius: 8px 0 0 8px;
+  background: var(--thumb-cut-fill);
+  z-index: -1;
+}
+.thumb-cut:hover { color: var(--ink); }
+.thumb-cut:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: -2px; border-radius: var(--radius-xs); }
+.thumb-cut[aria-current="true"] { color: var(--thumb-letter-current); font-weight: 560; }
+.thumb-cut:disabled { color: var(--quiet); opacity: .4; cursor: default; }
+
+/* The clay cut that follows the scroll position. --cut-y is the index of the current group. */
+.thumb-index-current {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 8px;
+  height: 16px;
+  margin-top: 6px;
+  border-radius: 8px 0 0 8px;
+  background: var(--thumb-cut-current);
+  transform: translateY(calc(var(--cut-y, 0) * 28px + var(--cuts-offset, 0px)));
+  pointer-events: none;
+}
+
+/* Hit targets on touch: grow each cut to 44px tall, keep the drawn cut 16px. */
+@media (pointer: coarse) {
+  .thumb-cut { height: 44px; }
+  .thumb-cut::before { top: 14px; }
+  .thumb-index-current { margin-top: 14px; transform: translateY(calc(var(--cut-y, 0) * 44px + var(--cuts-offset, 0px))); }
+}

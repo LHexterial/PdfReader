@@ -1,0 +1,109 @@
+/*
+ * Cloze card face (W2). Target on integration: src/components/vocab/ReviewDeck.css (it reuses .review-card,
+ * .review-actions and .review-grades). Needs tokens/phase22.next.css and motion/phase22.next.css.
+ *
+ * Front:  hint line ("r · 9 letters"), sentence with a gap, optional typed field, "Show answer".
+ * Back:   the word inks into the gap (.cloze-fill), the meaning card rises (.cloze-meaning), grades appear.
+ *
+ * Markup: <p class="cloze-sentence">… questioned the <span class="cloze-gap" role="img" aria-label="Blank, 10 letters, starts with p">
+ *           <span class="cloze-fill">provenance</span></span> of …</p>
+ * (role="img" makes the hidden word presentational; on reveal, drop the role and label so the word is read.)
+ * Add data-revealed to .cloze-gap on Show answer; the .cloze-fill animation starts when it becomes visible.
+ */
+
+.cloze-hint {
+  margin: 0;
+  color: var(--cloze-hint-ink);
+  font-size: var(--text-xs);
+  letter-spacing: .02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.cloze-sentence {
+  margin: 0;
+  font: 400 var(--text-xl)/1.5 var(--serif);
+  color: var(--ink);
+  text-wrap: pretty;
+}
+
+/* The gap: an inline box exactly as wide as the hidden word. The word is always in the DOM inside the gap but
+ * visibility: hidden on the front, so the box takes its width with no measuring, and it is neither read aloud,
+ * found with Ctrl+F nor selectable until revealed. Square corners and a single rule along the bottom. */
+.cloze-gap {
+  display: inline-block;
+  position: relative;
+  min-width: 3ch;
+  padding: 0 .15em;
+  line-height: 1.2;
+  border-bottom: 1px solid var(--cloze-gap-rule);
+}
+
+/* The word inside the gap. Revealed: visible, clay, and inked left to right (motion: .cloze-fill). */
+.cloze-fill {
+  visibility: hidden;
+  color: var(--cloze-answer-ink);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.cloze-gap[data-revealed] .cloze-fill { visibility: visible; }
+
+/* After reveal the gap keeps its rule in clay, so the eye finds the word again. */
+.cloze-gap[data-revealed] { border-bottom-color: var(--cloze-verdict-rule); }
+
+.cloze-meaning {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--inset);
+}
+.cloze-meaning .review-meaning { margin: 0; }
+
+/* Typed answer (optional, Settings › Vocabulary). Same height as the Show answer button. */
+.cloze-field {
+  width: 100%;
+  min-height: var(--control-lg);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--cloze-field-fill);
+  color: var(--ink);
+  font: 400 var(--text-lg)/1 var(--serif);
+}
+.cloze-field::placeholder { color: var(--quiet); font-size: var(--text-sm); }
+.cloze-field:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-gap); }
+
+/* Typed answer verdict: one line under the field. Correct letters stay ink; wrong ones get a quiet strike. */
+.cloze-typed { margin: 0; font: 400 var(--text-md)/1.4 var(--serif); color: var(--muted); }
+.cloze-typed del { color: var(--quiet); text-decoration-thickness: 1px; }
+
+/* The grade the typed answer suggests: a 2px clay underline drawn from the left (motion: .cloze-verdict::after). */
+.review-grade.cloze-verdict { position: relative; }
+.review-grade.cloze-verdict::after {
+  content: "";
+  position: absolute;
+  left: var(--space-3);
+  right: var(--space-3);
+  bottom: 2px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--cloze-verdict-rule);
+}
+
+/* Context chips on the card back and in card detail (W2). The main context carries the ribbon glyph. */
+.context-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.context-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--control-sm);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--context-chip-fill);
+  color: var(--context-chip-ink);
+  font-size: var(--text-xs);
+}
+.context-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.context-chip .context-primary { flex: none; width: 10px; height: 14px; color: var(--context-primary-ink); }

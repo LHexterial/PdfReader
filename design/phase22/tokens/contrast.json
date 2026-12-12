@@ -1,0 +1,425 @@
+[
+ {
+  "group": "Paper theme",
+  "pair": "Suggested gloss label on its chip over white paper",
+  "fg": "#5c5852",
+  "bg": "#fffdf9",
+  "ratio": 6.95,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Suggested gloss label on its chip over sepia paper",
+  "fg": "#5c5852",
+  "bg": "#fffcf7",
+  "ratio": 6.9,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Suggested gloss label on its chip over dim paper",
+  "fg": "#5c5852",
+  "bg": "#fcfaf5",
+  "ratio": 6.77,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Suggested gloss label on its chip over night paper",
+  "fg": "#5c5852",
+  "bg": "#edebe7",
+  "ratio": 5.93,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Cloze hint text (--cloze-hint-ink on --raised)",
+  "fg": "#736e67",
+  "bg": "#fffdf9",
+  "ratio": 4.97,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Cloze gap rule (--quiet on --raised)",
+  "fg": "#736e67",
+  "bg": "#fffdf9",
+  "ratio": 4.97,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Cloze answer (--accent-ink on --raised)",
+  "fg": "#a24e2e",
+  "bg": "#fffdf9",
+  "ratio": 5.64,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Context chip text (--muted on --surface)",
+  "fg": "#5c5852",
+  "bg": "#faf9f5",
+  "ratio": 6.71,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Main-context ribbon (--muted on --surface)",
+  "fg": "#5c5852",
+  "bg": "#faf9f5",
+  "ratio": 6.71,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Thumb index letter (--quiet on --surface)",
+  "fg": "#736e67",
+  "bg": "#faf9f5",
+  "ratio": 4.8,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Current thumb cut (--accent on --surface)",
+  "fg": "#c0603c",
+  "bg": "#faf9f5",
+  "ratio": 4.0,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Reading-level marker (--accent on --surface)",
+  "fg": "#c0603c",
+  "bg": "#faf9f5",
+  "ratio": 4.0,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Known tick (--quiet on --raised)",
+  "fg": "#736e67",
+  "bg": "#fffdf9",
+  "ratio": 4.97,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Suggested gloss label on its chip over white paper",
+  "fg": "#5f5242",
+  "bg": "#faf6ec",
+  "ratio": 7.02,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Suggested gloss label on its chip over sepia paper",
+  "fg": "#5f5242",
+  "bg": "#faf5e9",
+  "ratio": 6.96,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Suggested gloss label on its chip over dim paper",
+  "fg": "#5f5242",
+  "bg": "#f7f2e7",
+  "ratio": 6.79,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Suggested gloss label on its chip over night paper",
+  "fg": "#5f5242",
+  "bg": "#e8e3d9",
+  "ratio": 5.92,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Cloze hint text (--cloze-hint-ink on --raised)",
+  "fg": "#6e604e",
+  "bg": "#faf5ea",
+  "ratio": 5.6,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Cloze gap rule (--quiet on --raised)",
+  "fg": "#6e604e",
+  "bg": "#faf5ea",
+  "ratio": 5.6,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Cloze answer (--accent-ink on --raised)",
+  "fg": "#8c4425",
+  "bg": "#faf5ea",
+  "ratio": 6.51,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Context chip text (--muted on --surface)",
+  "fg": "#5f5242",
+  "bg": "#f4eddf",
+  "ratio": 6.5,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Main-context ribbon (--muted on --surface)",
+  "fg": "#5f5242",
+  "bg": "#f4eddf",
+  "ratio": 6.5,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Thumb index letter (--quiet on --surface)",
+  "fg": "#6e604e",
+  "bg": "#f4eddf",
+  "ratio": 5.23,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Current thumb cut (--accent on --surface)",
+  "fg": "#a8542f",
+  "bg": "#f4eddf",
+  "ratio": 4.54,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Reading-level marker (--accent on --surface)",
+  "fg": "#a8542f",
+  "bg": "#f4eddf",
+  "ratio": 4.54,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Known tick (--quiet on --raised)",
+  "fg": "#6e604e",
+  "bg": "#faf5ea",
+  "ratio": 5.6,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Suggested gloss label on its chip over white paper",
+  "fg": "#b5b0a7",
+  "bg": "#3f3e3b",
+  "ratio": 4.96,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Suggested gloss label on its chip over sepia paper",
+  "fg": "#b5b0a7",
+  "bg": "#3e3d38",
+  "ratio": 5.04,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Suggested gloss label on its chip over dim paper",
+  "fg": "#b5b0a7",
+  "bg": "#3c3a37",
+  "ratio": 5.25,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Suggested gloss label on its chip over night paper",
+  "fg": "#b5b0a7",
+  "bg": "#2c2b29",
+  "ratio": 6.56,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Cloze hint text (--cloze-hint-ink on --raised)",
+  "fg": "#b5b0a7",
+  "bg": "#2e2d2a",
+  "ratio": 6.38,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Cloze gap rule (--quiet on --raised)",
+  "fg": "#97928a",
+  "bg": "#2e2d2a",
+  "ratio": 4.46,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Cloze answer (--accent-ink on --raised)",
+  "fg": "#e79a7a",
+  "bg": "#2e2d2a",
+  "ratio": 6.1,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Context chip text (--muted on --surface)",
+  "fg": "#b5b0a7",
+  "bg": "#262523",
+  "ratio": 7.1,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Main-context ribbon (--muted on --surface)",
+  "fg": "#b5b0a7",
+  "bg": "#262523",
+  "ratio": 7.1,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Thumb index letter (--quiet on --surface)",
+  "fg": "#97928a",
+  "bg": "#262523",
+  "ratio": 4.95,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Current thumb cut (--accent on --surface)",
+  "fg": "#d9805c",
+  "bg": "#262523",
+  "ratio": 5.25,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Reading-level marker (--accent on --surface)",
+  "fg": "#d9805c",
+  "bg": "#262523",
+  "ratio": 5.25,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Known tick (--quiet on --raised)",
+  "fg": "#97928a",
+  "bg": "#2e2d2a",
+  "ratio": 4.46,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "white paper",
+  "pair": "Suggested-word underline",
+  "fg": "#857e73",
+  "bg": "#ffffff",
+  "ratio": 4.02,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "white paper",
+  "pair": "Glossary-term underline",
+  "fg": "#6f685e",
+  "bg": "#ffffff",
+  "ratio": 5.5,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "sepia paper",
+  "pair": "Suggested-word underline",
+  "fg": "#7d6c56",
+  "bg": "#f9f2df",
+  "ratio": 4.53,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "sepia paper",
+  "pair": "Glossary-term underline",
+  "fg": "#685943",
+  "bg": "#f9f2df",
+  "ratio": 6.07,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "dim paper",
+  "pair": "Suggested-word underline",
+  "fg": "#635c52",
+  "bg": "#d8d4ca",
+  "ratio": 4.46,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "dim paper",
+  "pair": "Glossary-term underline",
+  "fg": "#4f4941",
+  "bg": "#d8d4ca",
+  "ratio": 6.01,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "night paper",
+  "pair": "Suggested-word underline",
+  "fg": "#8f897f",
+  "bg": "#1a1a1a",
+  "ratio": 5.02,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "night paper",
+  "pair": "Glossary-term underline",
+  "fg": "#a7a196",
+  "bg": "#1a1a1a",
+  "ratio": 6.78,
+  "target": 3,
+  "pass": true
+ }
+]
