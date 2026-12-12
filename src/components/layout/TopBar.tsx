@@ -1,4 +1,4 @@
-import { memo, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, memo, Suspense, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { KeyboardEvent, MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { BookOpen, Check, ChevronLeft, ChevronRight, Columns2, Ellipsis, Minus, MoveHorizontal, Plus, Scan, Square } from 'lucide-react';
@@ -15,6 +15,7 @@ import type { DarkPaperMode, KeepFigureColors, ReadingTheme } from '../../types'
 import { resolveDarkPaperMode } from '../../utils/darkPaperMode';
 import { MiddleEllipsisText } from './MiddleEllipsisText';
 import { platformShortcut } from '../../utils/platformKeys';
+import { useMediaQuery } from '../../utils/useMediaQuery';
 import { useSlidingIndicator } from '../../utils/slidingIndicator';
 import { panelSize } from '../../utils/positioning';
 import { getActiveReader } from '../../utils/readerDom';
@@ -94,6 +95,7 @@ function MoreMenuRows({ actions, owner, open, reader, compactTouchUi, dismiss, g
 
   useLayoutEffect(() => {
     if (!open || !reader) return;
+    if (window.matchMedia?.(previewQuery).matches) void loadAidPreview();
     const workspace = getActiveReader()?.closest('.workspace');
     const update = () => setColumnView(getActiveReader()?.dataset.columnView === 'on');
     update();
@@ -189,10 +191,21 @@ function navigateMoreMenu(event: KeyboardEvent<HTMLButtonElement>) {
     ?? next.querySelector<HTMLElement>('button:not(:disabled)') ?? next).focus();
 }
 
+const previewQuery = '(hover: hover) and (pointer: fine) and (min-height: 640px)';
+const loadAidPreview = () => import('./AidPreview');
+const AidPreview = lazy(loadAidPreview);
+export type AidId = typeof submenus['reading-aids']['items'][number];
+
 function MoreSubmenu({ id, owner, label, trigger, focus, close, actions, run }: {
   id: string; owner: string; label: string; trigger: HTMLButtonElement; focus: boolean; close: () => void;
   actions: ShellAction[]; run: (action: ShellAction, event: MouseEvent<HTMLButtonElement>) => void;
 }) {
+  const { t } = useI18n();
+  const aids = id === `${owner}-reading-aids`;
+  const matches = useMediaQuery(previewQuery);
+  const [showPreview] = useState(aids && matches);
+  const [selected, setSelected] = useState(() => (actions.find((action) => !action.disabled) ?? actions[0]).id as AidId);
+  const caption = (aid: AidId) => t(`aids.preview.${aid === 'auto-scroll' ? 'autoScroll' : aid}`);
   const panel = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   useBottomScrollShade(content, true);
@@ -251,11 +264,23 @@ function MoreSubmenu({ id, owner, label, trigger, focus, close, actions, run }: 
       }
     }}>
     <div className="float-scroll scroll-area" ref={content}>
-      <div className="menu-group">{actions.map((action) => <button key={action.id} type="button" disabled={action.disabled}
-        aria-label={action.label} aria-pressed={action.pressed} aria-keyshortcuts={action.keys}
-        onKeyDown={navigateMoreMenu} onClick={(event) => run(action, event)}><ActionRow action={action} /></button>)}</div>
+      <div className="menu-group">{actions.map((action) => {
+        const aid = action.id as AidId;
+        const description = aids ? `${id}-${aid}` : undefined;
+        const preview = showPreview ? () => setSelected(aid) : undefined;
+        return <button key={action.id} type="button" disabled={action.disabled}
+          aria-label={action.label} aria-pressed={action.pressed} aria-keyshortcuts={action.keys}
+          aria-describedby={description} onPointerEnter={preview} onFocus={preview}
+          onKeyDown={navigateMoreMenu} onClick={(event) => run(action, event)}>
+          <ActionRow action={action} />
+          {description && <span id={description} className="visually-hidden">{caption(aid)}</span>}
+        </button>;
+      })}</div>
     </div>
     <span className="popover-bottom-shade" aria-hidden="true" />
+    {showPreview && <div className="aid-preview" aria-hidden="true">
+      <Suspense fallback={null}><AidPreview key={selected} aid={selected} caption={caption(selected)} /></Suspense>
+    </div>}
   </div>, trigger.closest('.app-shell') ?? document.body);
 }
 

@@ -871,7 +871,7 @@ export const enMessages = {
   'menu.readingAids': 'Reading aids',
   'menu.windows': 'Windows',
   'aids.preview.lamp': 'Softly dims everything except the paragraph you’re reading.',
-  'aids.preview.ruler': 'A soft band under the line you’re on keeps your place.',
+  'aids.preview.ruler': 'A soft band marks the line you’re reading.',
   'aids.preview.autoScroll': 'The page moves on by itself, at a pace you set.',
   'aids.preview.gloss': 'Meanings of your saved words appear above them on the page.',
   'aids.preview.focus': 'Panels and toolbars step aside, so only the page remains.',

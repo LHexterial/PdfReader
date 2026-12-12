@@ -1792,3 +1792,6 @@ html[data-motion="reduced"] .window-pane[data-split-enter] { animation: none; }
   pointer-events: none;
 }
 .ornament > svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+/* Phase 21 · reserve the reading aid preview before its lazy drawing arrives. */
+.aid-preview { flex: 0 0 164px; contain: inline-size; }

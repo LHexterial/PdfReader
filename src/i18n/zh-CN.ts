@@ -873,7 +873,7 @@ export const zhCNMessages: Record<MessageKey, string> = {
   'menu.readingAids': '阅读辅助',
   'menu.windows': '分屏窗口',
   'aids.preview.lamp': '柔和压暗正在阅读的段落以外的区域',
-  'aids.preview.ruler': '当前行下方的柔和横带，帮你守住位置',
+  'aids.preview.ruler': '柔和横带标出正在读的行，帮你守住位置',
   'aids.preview.autoScroll': '页面按你设定的速度自行前移',
   'aids.preview.gloss': '已收藏生词的释义标注在页内原词上方',
   'aids.preview.focus': '面板与工具栏暂时退开，只留下页面',
