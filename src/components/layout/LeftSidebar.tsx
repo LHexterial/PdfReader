@@ -19,6 +19,9 @@ import { getActiveReader } from '../../utils/readerDom';
 import { EmptyBookmarksIllustration, EmptyOutlineIllustration, EmptySearchIllustration, EmptyState } from '../icons/EmptyIllustrations';
 import { Thumbnails } from '../viewer/Thumbnails';
 import { IconButton, IndexTabs } from './controls';
+import searchSweep from '../ornaments/art/search-sweep.svg?raw';
+import { Ornament } from '../ornaments/Ornament';
+import { useWaitingArt } from '../useWaitingArt';
 import '../ornaments/ornaments.css';
 import './LeftSidebar.css';
 
@@ -362,6 +365,7 @@ function SearchPanel({ hidden: sidebarHidden }: { hidden?: boolean }) {
     const { searchQuery, searchMatches, activeMatchIndex, isSearching, searchError, deskOpen } = state;
     return { searchQuery, searchMatches, activeMatchIndex, isSearching, searchError, hidden: sidebarHidden || deskOpen };
   }, shallowEqual);
+  const sweep = useWaitingArt(!hidden && isSearching && !searchMatches.length, searchQuery);
   const grouped = useMemo(() => groupMatches(searchMatches), [searchMatches]);
   const indices = useMemo(() => new Map(searchMatches.map(({ id }, index) => [id, index])), [searchMatches]);
   const panel = useRef<HTMLDivElement>(null);
@@ -372,10 +376,10 @@ function SearchPanel({ hidden: sidebarHidden }: { hidden?: boolean }) {
     searchInput.current?.focus();
   }
   useLayoutEffect(() => {
-    if (!hidden && activeMatchIndex >= 0) {
+    if (!hidden && !sweep && activeMatchIndex >= 0) {
       panel.current?.querySelector('button[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' });
     }
-  }, [activeMatchIndex, hidden]);
+  }, [activeMatchIndex, hidden, sweep]);
   return <div className="search-panel" ref={panel}>
     <form className="search-field" role="search" onSubmit={(event) => { event.preventDefault(); submitSearch(); }}>
       <Search aria-hidden="true" />
@@ -408,26 +412,28 @@ function SearchPanel({ hidden: sidebarHidden }: { hidden?: boolean }) {
         <IconButton label={t('nav.nextMatch')} disabled={!searchMatches.length} onClick={() => moveMatch(1)}><ChevronDown /></IconButton>
       </div>
     </div>
-    {searchError && <p className="panel-copy" role="alert">{formatLocalizedMessage(t, searchError)}</p>}
-    {noMatches ? <EmptyState illustration={<EmptySearchIllustration />}
-      title={t('nav.noMatchesTitle')} body={t('nav.noMatches')}
-      actions={<button type="button" className="button secondary" onClick={clearSearch}>{t('nav.clearSearch')}</button>} />
-      : !isSearching && !searchError && !searchMatches.length && <p className="panel-copy">{t('nav.searchPrompt')}</p>}
-    {Array.from(grouped, ([page, matches]) => <Fragment key={page}>
-      <h3 className="search-page-label sidebar-section-label">{t('nav.pageLabel', { page })}</h3>
-      <ul className="search-results">
-        {matches.map((match) => {
-          const index = indices.get(match.id)!;
-          return <li key={match.id}>
-            <button type="button" aria-current={index === activeMatchIndex ? 'true' : undefined}
-              onClick={() => {
-                selectMatch(index);
-                if (isMobileViewport()) setPreferences({ leftSidebarOpen: false });
-              }}><Snippet match={match} /></button>
-          </li>;
-        })}
-      </ul>
-    </Fragment>)}
+    {sweep ? <Ornament svg={searchSweep} name="search-sweep" className="search-wait" /> : <>
+      {searchError && <p className="panel-copy" role="alert">{formatLocalizedMessage(t, searchError)}</p>}
+      {noMatches ? <EmptyState illustration={<EmptySearchIllustration />}
+        title={t('nav.noMatchesTitle')} body={t('nav.noMatches')}
+        actions={<button type="button" className="button secondary" onClick={clearSearch}>{t('nav.clearSearch')}</button>} />
+        : !isSearching && !searchError && !searchMatches.length && <p className="panel-copy">{t('nav.searchPrompt')}</p>}
+      {Array.from(grouped, ([page, matches]) => <Fragment key={page}>
+        <h3 className="search-page-label sidebar-section-label">{t('nav.pageLabel', { page })}</h3>
+        <ul className="search-results">
+          {matches.map((match) => {
+            const index = indices.get(match.id)!;
+            return <li key={match.id}>
+              <button type="button" aria-current={index === activeMatchIndex ? 'true' : undefined}
+                onClick={() => {
+                  selectMatch(index);
+                  if (isMobileViewport()) setPreferences({ leftSidebarOpen: false });
+                }}><Snippet match={match} /></button>
+            </li>;
+          })}
+        </ul>
+      </Fragment>)}
+    </>}
   </div>;
 }
 

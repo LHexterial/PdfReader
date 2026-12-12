@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Columns2, FileText, Rows2, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
@@ -8,6 +8,7 @@ import { countLeaves, findLeaf, listLeaves, MAX_SPLIT_RATIO, MAX_WINDOWS, MIN_SP
 import type { ViewportAnchor, WindowLeaf, WindowNode, WindowSplit } from '../../store/windowTree';
 import type { ReadingAnchor } from '../../types';
 import { useReducedMotion } from '../../utils/motion';
+import { useWaitingArt } from '../useWaitingArt';
 import { IconButton } from '../layout/controls';
 import { isSplitResizing, setSplitResizing } from './scrollActivity';
 
@@ -81,6 +82,7 @@ export const SplitWorkspace = memo(function SplitWorkspace({ immersive, onImmers
     }
     const tab = tabs.find(({ tabId }) => tabId === node.tabId);
     return tab && <Pane key={node.id} leaf={node} runtime={tab.runtime} docName={tab.docMeta.name}
+      created={showWinbar && paneIds.current !== null && !paneIds.current.has(node.id)}
       numPages={tab.docMeta.numPages} isActive={node.id === activeWindowId}
       showWinbar={showWinbar} splitDisabled={leafCount >= MAX_WINDOWS} windowCount={leafCount} immersive={immersive}
       onImmersiveTap={onImmersiveTap} pillShown={pillShown} />;
@@ -94,9 +96,10 @@ export const SplitWorkspace = memo(function SplitWorkspace({ immersive, onImmers
 });
 
 const Pane = memo(function Pane({
-  leaf, runtime, docName, numPages, isActive, showWinbar, splitDisabled, windowCount, immersive, onImmersiveTap, pillShown,
+  leaf, runtime, created, docName, numPages, isActive, showWinbar, splitDisabled, windowCount, immersive, onImmersiveTap, pillShown,
 }: ViewerChrome & {
   leaf: WindowLeaf;
+  created: boolean;
   runtime: OpenDocument | null;
   docName: string;
   numPages: number;
@@ -137,12 +140,34 @@ const Pane = memo(function Pane({
     if (!runtime) void hydrateTab(tabId);
   }, [hydrateTab, runtime, tabId]);
 
+  // Snapshot this pane's first wait. A restored tree has no prior pane IDs, and later
+  // document switches in a previously opened pane must not replay the split drawing.
+  const [opening, setOpening] = useState(created && (!runtime || !loadedViewer));
+  const [Drawing, setDrawing] = useState<typeof import('./SplitOpening').default>();
+  useEffect(() => {
+    if (!opening) return;
+    let live = true;
+    void import('./SplitOpening').then(({ default: Art }) => {
+      if (live) setDrawing(() => Art);
+    }).catch(() => { /* A missing decoration must never prevent opening the document. */ });
+    return () => { live = false; };
+  }, [opening]);
+  useLayoutEffect(() => {
+    if (!opening || !runtime) return;
+    if (loadedViewer) return setOpening(false);
+    let live = true;
+    const finish = () => { if (live) setOpening(false); };
+    void preloadPdfViewer().then(finish, finish);
+    return () => { live = false; };
+  }, [opening, runtime]);
+  const showDrawing = useWaitingArt(opening, id, Boolean(Drawing));
+
   const viewerType = useRef<typeof loadedViewer | typeof LazyPdfViewer>(undefined);
-  if (runtime) viewerType.current ??= loadedViewer ?? LazyPdfViewer;
+  if (runtime && !opening) viewerType.current ??= loadedViewer ?? LazyPdfViewer;
   const PdfViewer = viewerType.current ?? LazyPdfViewer;
-  const wait = <div className="viewer-wait" aria-busy="true" />;
+  const wait = <div className="viewer-wait" aria-busy="true">{showDrawing && Drawing && <Drawing />}</div>;
   const viewer = <Suspense fallback={wait}>
-    {runtime ? <PdfViewer key={`${id}:${runtime.instance}`} opened={runtime}
+    {runtime && !opening && !showDrawing ? <PdfViewer key={`${id}:${runtime.instance}`} opened={runtime}
       windowId={id} tabId={tabId} openTabCount={openTabCount} windowCount={windowCount} isActiveWindow={isActive}
       windowState={windowState}
       onFocusWindow={focus} onVisiblePage={visiblePage} onEffectiveScale={effectiveScaleChanged}

@@ -1,0 +1,10 @@
+.viewer-wait:has(> .ornament) { display: grid; place-items: center; }
+.viewer-wait > .ornament {
+  width: 132px;
+  height: 99px;
+  color: var(--muted);
+  --ornament-accent: var(--accent);
+}
+@media (forced-colors: active) {
+  .viewer-wait > .ornament { --ornament-paper: Canvas; }
+}

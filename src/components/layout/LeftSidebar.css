@@ -84,6 +84,17 @@
 .outline-page { font-size: var(--text-xs); color: var(--frame-ink-soft); }
 .outline-row[data-current="true"] .outline-page { color: var(--accent-ink); }
 
+.search-panel .search-wait {
+  display: block;
+  width: 132px;
+  height: 99px;
+  margin: var(--space-4) auto;
+  color: var(--muted);
+  --ornament-accent: var(--accent);
+}
+@media (forced-colors: active) {
+  .search-panel .search-wait { --ornament-paper: Canvas; }
+}
 .search-page-label { padding: var(--space-2) 0 var(--space-1); }
 .search-results { list-style: none; }
 .search-results li + li { margin-top: var(--space-1); }
