@@ -70,3 +70,17 @@ it('shows the seal if reduced motion cancels an in-progress drawing', () => {
   act(() => setMotionPreference('reduced'));
   expect(ending.querySelector('.end-colophon-seal')).toHaveAttribute('data-still', 'true');
 });
+
+it.each([12, 80])('keeps the %i-page ending still after restoring full motion', (pages) => {
+  if (pages === 80) setMotionPreference('reduced');
+  const ending = mountEnding(pages);
+  if (pages === 12) act(() => setMotionPreference('reduced'));
+  const seal = ending.querySelector('.end-colophon-seal');
+  expect(seal).toHaveAttribute('data-still', 'true');
+
+  act(() => setMotionPreference('full'));
+  expect(ending.querySelector('.end-colophon-seal')).toBe(seal);
+  expect(seal).toHaveAttribute('data-still', 'true');
+  expect(ending.querySelector('.end-colophon-mark .ornament')).toHaveAttribute('data-still', 'true');
+  expect(ending).toHaveTextContent('Finished');
+});

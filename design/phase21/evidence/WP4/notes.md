@@ -24,7 +24,7 @@ Raw bytes compared with the merged WP3 baseline (2cf5f57).
 | Entry CSS | 124,938 | 124,938 | 0 |
 | Shared ornament CSS | 9,561 | 9,776 | +215 |
 
-No new chunks. The existing lazy PdfViewer JS (123,155 B) includes both vine-grow and seal-press. CORE_ASSETS still has 35 entries. Neither the viewer nor the shared ornament stylesheet appears in the entry HTML or precache. Neither drawing appears in core JS or CSS.
+No new chunks. The existing lazy PdfViewer JS (123,243 B) includes both vine-grow and seal-press. CORE_ASSETS still has 35 entries. Neither the viewer nor the shared ornament stylesheet appears in the entry HTML or precache. Neither drawing appears in core JS or CSS.
 
 ## Layout shift
 
@@ -36,6 +36,7 @@ Chromium at 1440 × 900, 1×. The observer collected every layout-shift during t
 | 12 pages, Light and Sepia in English and Chinese, Dark English | 0 |
 | 80 pages, Dark Chinese | 0 |
 | 12 pages with app Reduced and 80 pages with system reduced motion | 0 |
+| 12 pages switching from full to reduced during the drawing and back, 80 pages restoring motion after a reduced start | 0 |
 | 12 pages with forced colors or increased contrast | 0 |
 
 The mark box reserved 160 × 16 or 240 × 32 before the final scroll. The centered line's offset stayed at 32 or 48 px respectively. All cases kept 72 px of bottom padding clear of the annotation pill. On a first 12-page finish in Light English the final leaf animation ended at 699 ms and the seal mounted at 702 ms. On 80 pages the corresponding times were 889 and 892 ms. Under both reduced-motion paths the mark and still seal mounted in the same frame. After a reload with page 12 persisted, the seal was still.
@@ -43,8 +44,9 @@ The mark box reserved 160 × 16 or 240 × 32 before the final scroll. The center
 ## Tests
 
 - tests/phase21Endings.test.tsx checks 1, 3, 4, 49, 50 and 80 pages, early and final animation events, the accessible label, first and previous finishes, reduced motion and a preference change during the drawing.
+- Two regression cases reproduced seal removal when returning to full motion. A mounted ending now remembers that reduced motion finished it. Chromium confirmed the same seal node stayed connected and both mark and seal remained still with no active animations on restoring full motion. The final targeted viewer, render, ornament and ending run passed 67/67 tests.
 - No existing tests changed. The page geometry, render-count and column-view guards passed. Type checking and the production build passed.
-- Three consecutive complete Vitest runs with six workers passed 102 files and 1,437 tests each. In an earlier eight-worker run, the existing Phase 19 Settings dependency test intermittently missed the disabled attribute. A focused rerun with the ending, ornament, viewer and render tests passed all 73 tests across five files.
+- Three consecutive complete Vitest runs (8, 8 and 6 workers) passed 102 files and 1,439 tests each. Earlier runs had intermittent failures in Phase 19 Settings, the eye-rest reminder, aid preview and palette label tests. The existing Settings test passed in a focused rerun. Other reader tests occasionally timed out while waiting for pages under concurrent load. The last run used six workers with WP5 paused.
 - Contrast checks passed 221/221 and 45/45 pairs. The spacing audit found 36 of 40 permitted off-grid values, zero unmarked. The hit audit flagged the existing page number and document tab. The colophon has no interactive controls.
 
 ## Temporary edits for evidence

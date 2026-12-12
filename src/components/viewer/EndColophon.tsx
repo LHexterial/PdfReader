@@ -25,10 +25,11 @@ export const EndColophon = memo(function EndColophon({ pages, near, root, finish
   const { t } = useI18n();
   const node = useRef<HTMLDivElement>(null);
   const [seen, setSeen] = useState(false);
-  const [markComplete, setMarkComplete] = useState(false);
+  const [markState, setMarkState] = useState<'drawing' | 'complete' | 'still'>('drawing');
   const reduced = useReducedMotion();
   const long = pages >= 50;
-  const showSeal = pages >= 4 && seen && (finishedBefore || reduced || markComplete);
+  const still = reduced || markState === 'still';
+  const showSeal = pages >= 4 && seen && (finishedBefore || still || markState === 'complete');
   useEffect(() => {
     const scroller = root.current;
     if (seen || !near || !scroller) return;
@@ -41,21 +42,27 @@ export const EndColophon = memo(function EndColophon({ pages, near, root, finish
     return () => scroller.removeEventListener('scroll', check);
   }, [seen, near, root]);
   useEffect(() => {
-    if (!seen || pages < 4 || showSeal) return;
+    if (!seen) return;
+    // Once reduced motion finishes this ending, turning motion back on must not replay it.
+    if (reduced) {
+      setMarkState('still');
+      return;
+    }
+    if (pages < 4 || showSeal) return;
     // Both drawings finish on their last SVG child. Earlier strokes also emit animationend.
     const lastStroke = node.current?.querySelector('.end-colophon-mark svg')?.lastElementChild;
-    const finish = () => setMarkComplete(true);
+    const finish = () => setMarkState('complete');
     lastStroke?.addEventListener('animationend', finish, { once: true });
     return () => lastStroke?.removeEventListener('animationend', finish);
-  }, [seen, pages, showSeal]);
+  }, [seen, pages, reduced, showSeal]);
   return <div className="end-colophon" ref={node}>
     <span className="end-colophon-mark" data-long={long || undefined}>
-      {seen && <Ornament svg={long ? vineGrow : leavesUnfurl} name={long ? 'vine-grow' : 'leaves-unfurl'} />}
+      {seen && <Ornament svg={long ? vineGrow : leavesUnfurl} name={long ? 'vine-grow' : 'leaves-unfurl'} still={still} />}
     </span>
     <span className="end-colophon-line">
       {t(pages === 1 ? 'viewer.endOfDocumentOne' : 'viewer.endOfDocument', { count: pages })}
       {showSeal && <>
-        <Ornament svg={sealPress} name="seal-press" className="end-colophon-seal" still={finishedBefore || reduced} />
+        <Ornament svg={sealPress} name="seal-press" className="end-colophon-seal" still={finishedBefore || still} />
         <span className="visually-hidden"> · {t('welcome.finished')}</span>
       </>}
     </span>
