@@ -31,7 +31,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const categories = ['General', 'Reading', 'Ambience', 'Papers', 'Translation & AI', 'Backup & sync', 'Shortcuts'];
+const categories = ['General', 'Reading', 'Ambience', 'Papers', 'Translation & AI', 'Backup & sync', 'Shortcuts', 'About'];
 
 describe('Phase 16 unified settings', () => {
   it('lists every category in a vertical tablist with arrow, Home and End keys', async () => {
@@ -59,13 +59,13 @@ describe('Phase 16 unified settings', () => {
     expect(reading).toHaveFocus();
     expect(await within(dialog).findByRole('heading', { level: 2, name: 'Reading' })).toBeVisible();
     fireEvent.keyDown(reading, { key: 'End' });
-    expect(await within(list).findByRole('tab', { name: 'Shortcuts', selected: true })).toHaveFocus();
-    expect(await within(dialog).findByRole('heading', { level: 2, name: 'Keyboard shortcuts' })).toBeVisible();
-    fireEvent.keyDown(within(list).getByRole('tab', { name: 'Shortcuts' }), { key: 'ArrowDown' });
+    expect(await within(list).findByRole('tab', { name: 'About', selected: true })).toHaveFocus();
+    expect(await within(dialog).findByRole('heading', { level: 2, name: 'About LexiPDF' })).toBeVisible();
+    fireEvent.keyDown(within(list).getByRole('tab', { name: 'About' }), { key: 'ArrowDown' });
     expect(await within(list).findByRole('tab', { name: 'General', selected: true })).toHaveFocus();
     fireEvent.keyDown(within(list).getByRole('tab', { name: 'General' }), { key: 'ArrowUp' });
-    expect(await within(list).findByRole('tab', { name: 'Shortcuts', selected: true })).toHaveFocus();
-    fireEvent.keyDown(within(list).getByRole('tab', { name: 'Shortcuts' }), { key: 'Home' });
+    expect(await within(list).findByRole('tab', { name: 'About', selected: true })).toHaveFocus();
+    fireEvent.keyDown(within(list).getByRole('tab', { name: 'About' }), { key: 'Home' });
     expect(await within(list).findByRole('tab', { name: 'General', selected: true })).toHaveFocus();
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close settings' }));
