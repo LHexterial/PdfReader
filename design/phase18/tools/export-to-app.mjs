@@ -69,7 +69,7 @@ const ART = [
 ];
 
 /** The original shared tiles and the tiles loaded only by a single consumer. */
-const MOTIFS = ['endpaper-lattice', 'hatch', 'leader-dots', 'laid-paper', 'deckle-edge', 'vine-trail'];
+const MOTIFS = ['endpaper-lattice', 'hatch', 'leader-dots', 'laid-paper', 'deckle-edge'];
 const LAZY_MOTIFS = ['type-lines', 'dot-grid', 'halftone-fade', 'ruled-lines'];
 
 /** var(--name, fallback) → var(--name); the fallback may hold one level of parentheses, as in rgb(…). */

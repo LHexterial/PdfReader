@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, ImageDown, X } from 'lucide-react';
 import { sessionDate, sessionStats } from '../../core/reading/sessionFormat';
 import { useI18n } from '../../i18n';
-import { dismissSessionEndCard, selectGoalProgress, useReadingRhythm } from '../../store/useReadingSessionStore';
+import { dismissSessionEndCard, selectGoalProgress } from '../../store/useReadingSessionStore';
 import type { ReadingSession, ReadingTheme } from '../../types';
 import { shareOrDownloadFile } from '../../utils/download';
 import { IconButton } from '../layout/controls';
+import seal from '../ornaments/art/seal-press.svg?raw';
+import banner from '../ornaments/art/banner-unfurl.svg?raw';
+import quoteMark from '../ornaments/art/quote-mark.svg?raw';
 import bookplateCorner from '../ornaments/art/corner-bookplate.svg?raw';
 import { Ornament } from '../ornaments/Ornament';
 import '../ornaments/ornaments.css';
@@ -15,6 +18,29 @@ import { usePresenceClosing } from '../../utils/presence';
 const MAX_WORD_CHIPS = 5;
 const CORNERS = ['tl', 'tr', 'bl', 'br'] as const;
 
+// The inner rules run from x=34 to x=126 on a 160-wide master.
+const LABEL_WIDTH = 200 * (126 - 34) / 160;
+
+function GoalBanner() {
+  const { t } = useI18n();
+  const label = useRef<HTMLSpanElement>(null);
+  const [fallback, setFallback] = useState(false);
+  useEffect(() => {
+    void document.fonts?.ready.then(() => {
+      if (label.current && label.current.getBoundingClientRect().width > LABEL_WIDTH) setFallback(true);
+    });
+  }, []);
+
+  if (fallback) return <><Check aria-hidden="true" />{t('session.goalReached')}</>;
+  return <>
+    <span className="visually-hidden">{t('session.goalReached')}</span>
+    <span className="session-goal-banner" aria-hidden="true">
+      <Ornament name="banner-unfurl" svg={banner} />
+      <span ref={label}>{t('session.goalBanner')}</span>
+    </span>
+  </>;
+}
+
 /** A quiet summary of a reading session of five minutes or more. Loaded on demand. */
 export function SessionEndCard({ session, theme, onOpenWord }: {
   session: ReadingSession;
@@ -23,8 +49,7 @@ export function SessionEndCard({ session, theme, onOpenWord }: {
   onOpenWord?: (word: string) => void;
 }) {
   const { locale, t } = useI18n();
-  const rhythm = useReadingRhythm();
-  const { goal, progress, reached } = selectGoalProgress(rhythm);
+  const [{ goal, progress, reached }] = useState(() => selectGoalProgress());
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'shared' | 'failed'>('idle');
   const card = useRef<HTMLElement>(null);
   const stats = sessionStats(session, locale, t);
@@ -49,7 +74,7 @@ export function SessionEndCard({ session, theme, onOpenWord }: {
     setStatus('saving');
     try {
       const { renderSessionImage } = await import('../../core/reading/sessionImage');
-      const blob = await renderSessionImage(session, { theme, locale });
+      const blob = await renderSessionImage(session, { theme, locale, goalReached: reached });
       const stamp = new Date(session.endedAt).toISOString().slice(0, 10);
       const result = await shareOrDownloadFile(`lexipdf-reading-${stamp}.png`, blob, 'image/png');
       setStatus(result === 'cancelled' ? 'idle' : result === 'shared' ? 'shared' : 'saved');
@@ -69,14 +94,18 @@ export function SessionEndCard({ session, theme, onOpenWord }: {
     <header>
       <div>
         <h2 id="session-end-title">{session.documentName || t('session.untitled')}</h2>
-        <p className="session-end-date">{sessionDate(session, locale)}</p>
+        <p className="session-end-date">{sessionDate(session, locale)}
+          {session.finishedDocument && <span className="visually-hidden"> · {t('welcome.finished')}</span>}
+        </p>
       </div>
-      <IconButton label={t('session.done')} onClick={dismissSessionEndCard}><X /></IconButton>
+      {session.finishedDocument && <Ornament name="seal-press" svg={seal} />}
+      <IconButton className="hit" label={t('session.done')} onClick={dismissSessionEndCard}><X /></IconButton>
     </header>
     <p className="session-end-stats" role="status" aria-label={t('session.ariaLabel')}>
       {stats.map((stat, index) => <span key={stat.id}>{index > 0 && <i aria-hidden="true"> · </i>}{stat.text}</span>)}
     </p>
     {session.firstHighlightText && <figure className="session-end-quote">
+      <Ornament name="quote-mark" svg={quoteMark} still />
       <figcaption>{t('session.firstHighlight')}</figcaption>
       <blockquote>{session.firstHighlightText}</blockquote>
     </figure>}
@@ -86,8 +115,7 @@ export function SessionEndCard({ session, theme, onOpenWord }: {
         : <span key={word}>{word}</span>)}
     </div>}
     {goal.kind !== 'off' && <p className="session-end-goal" data-reached={reached || undefined}>
-      {reached && <Check aria-hidden="true" />}
-      {reached ? t('session.goalReached') : t(goal.kind === 'minutes' ? 'session.goalMinutes' : 'session.goalPages', {
+      {reached ? <GoalBanner /> : t(goal.kind === 'minutes' ? 'session.goalMinutes' : 'session.goalPages', {
         done: Math.min(done, goal.target), target: goal.target,
       })}
     </p>}

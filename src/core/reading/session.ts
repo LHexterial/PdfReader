@@ -26,6 +26,8 @@ export interface SessionContext {
   readerVisible: boolean;
   /** `document.visibilityState === 'visible'`. */
   pageVisible: boolean;
+  /** Last page eligible for a first finish, from the stored progress at session start. */
+  finishPage?: number;
   page?: number;
 }
 
@@ -48,6 +50,7 @@ interface WorkingSession {
   suspendedAt?: number;
   activeMs: number;
   pages: Set<number>;
+  finishPage?: number;
   annotationsCreated: number;
   words: string[];
   firstHighlightText?: string;
@@ -174,6 +177,7 @@ export function createSessionTracker(options: SessionTrackerOptions) {
       endedAt,
       activeSeconds: Math.round(session.activeMs / 1000),
       pagesVisited: session.pages.size,
+      ...(session.finishPage && session.pages.has(session.finishPage) ? { finishedDocument: true } : {}),
       annotationsCreated: session.annotationsCreated,
       wordsSaved: [...session.words],
       ...(session.firstHighlightText ? { firstHighlightText: session.firstHighlightText } : {}),
@@ -210,7 +214,7 @@ export function createSessionTracker(options: SessionTrackerOptions) {
       if (resumed) finish(resumed, 'switched', at);
       current = {
         id: makeId(), documentId, documentName: context.documentName ?? '', startedAt: at, lastActivityAt: at,
-        activeMs: 0, pages: new Set(), annotationsCreated: 0, words: [], byDay: new Map(),
+        finishPage: context.finishPage, activeMs: 0, pages: new Set(), annotationsCreated: 0, words: [], byDay: new Map(),
       };
     }
     if (context.documentName) current.documentName = context.documentName;
@@ -399,6 +403,7 @@ export function sanitizeSession(raw: unknown): ReadingSession | undefined {
     pagesVisited: finiteNumber(pagesVisited) ? Math.round(pagesVisited as number) : 0,
     annotationsCreated: finiteNumber(annotationsCreated) ? Math.round(annotationsCreated as number) : 0,
     wordsSaved: words,
+    ...(typeof raw.finishedDocument === 'boolean' ? { finishedDocument: raw.finishedDocument } : {}),
     ...(highlight ? { firstHighlightText: highlight } : {}),
     ...(byDay ? { byDay } : {}),
   };
