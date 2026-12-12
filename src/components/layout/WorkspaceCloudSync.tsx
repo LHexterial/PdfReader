@@ -195,7 +195,7 @@ export function WorkspaceCloudSync({ syncing, onSync }: {
               docs: stats.documents, notes: stats.annotations, vocab: stats.vocab, bookmarks: stats.bookmarks,
             })}</>}
           </p>
-        </> : feedback ? <p role="alert">{t(feedback.key)}</p> : <p role="status">{t('sync.load')}</p>}
+        </> : feedback ? <p role="alert">{t(feedback.key)}</p> : <p className="sync-loading" role="status">{t('sync.load')}</p>}
       </section>
     </>
   );

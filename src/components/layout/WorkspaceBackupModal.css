@@ -42,3 +42,6 @@
 @container (width < 480px) {
   .sync-feedback { min-block-size: 4lh; }
 }
+
+/* Keep the footer from jumping while storage determines the provider form. */
+.backup-dialog-body:has([role="tabpanel"]:not([hidden]) .sync-loading) > .dialog-actions { visibility: hidden; }
