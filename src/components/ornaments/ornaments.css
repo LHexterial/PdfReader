@@ -153,7 +153,7 @@ html[data-motion="reduced"] .m-loop-write { animation: none; opacity: .5; }
 .end-colophon .ornament { width: 160px; }
 .reader-scroll[data-column-view="on"] .end-colophon { display: none; }
 
-/* O7 · the session-end card: bookplate corners, a deckle bottom edge, a vine when the goal is met. */
+/* O7 · the session-end card: bookplate corners, a deckle bottom edge. */
 .bookplate-corner { position: absolute; width: 28px; color: var(--ornament-ink); opacity: .75; }
 .bookplate-corner[data-c="tl"] { top: 6px; left: 6px; }
 .bookplate-corner[data-c="tr"] { top: 6px; right: 6px; }
@@ -173,17 +173,6 @@ html[data-motion="reduced"] .m-loop-write { animation: none; opacity: .5; }
   mask-repeat: repeat-x;
   pointer-events: none;
 }
-.session-end-goal[data-reached]::after {
-  content: "";
-  flex: 1;
-  min-width: 32px;
-  height: 16px;
-  background: var(--motif-ink-strong);
-  mask-image: var(--motif-vine-trail);
-  mask-size: 64px 16px;
-  mask-repeat: repeat-x;
-  mask-position: left center;
-}
 
 /* O8 · the chapter medallion at the head of a chapter card. */
 .chapter-card-medallion { position: relative; display: grid; flex: none; place-items: center; width: 24px; height: 24px; }
@@ -199,5 +188,5 @@ html[data-motion="reduced"] .m-loop-write { animation: none; opacity: .5; }
 .sync-loop { display: block; width: 64px; margin-bottom: var(--space-1); color: var(--muted); }
 
 @media (forced-colors: active) {
-  .welcome-endpaper, .drop-hatch, .outline-leader, .session-deckle, .session-end-goal[data-reached]::after { display: none; }
+  .welcome-endpaper, .drop-hatch, .outline-leader, .session-deckle { display: none; }
 }

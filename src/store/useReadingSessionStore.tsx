@@ -10,6 +10,7 @@ import type { LiveSession, SessionEndReason, SessionTracker } from '../core/read
 import { normalizeVocabWord } from '../core/text/normalizeVocabWord';
 import type { ReadingGoal, ReadingSession, RhythmPreferences } from '../types';
 import { haptic } from '../utils/haptics';
+import { useOptionalReaderSelector } from './useReaderStore';
 import { recordPageDwell } from './readingPace';
 import type { useAnnotationActions } from './useAnnotationStore';
 import type { useVocabActions } from './useVocabStore';
@@ -222,6 +223,11 @@ interface TrackerOptions {
 export function useReadingSessionTracker({
   readerOpen, documentId, documentName, page, openDocumentIds, annotations, vocab, rhythm,
 }: TrackerOptions) {
+  const finishPage = useOptionalReaderSelector((reader) => {
+    if (!reader || !documentId) return;
+    const meta = reader.recents.find((entry) => entry.id === documentId) ?? reader.state.opened?.docMeta;
+    if (meta?.id === documentId && meta.lastPage < meta.numPages) return meta.numPages;
+  });
   const tracker = useRef<SessionTracker>(null);
   const eyeRestClock = useRef<ReturnType<typeof createEyeRestClock> | null>(null);
   const rhythmRef = useRef(rhythm);
@@ -242,10 +248,10 @@ export function useReadingSessionTracker({
   useEffect(() => {
     tracker.current!.setContext({
       documentId: readerOpen ? documentId : undefined, documentName, readerVisible: readerOpen,
-      pageVisible: document.visibilityState === 'visible', page,
+      pageVisible: document.visibilityState === 'visible', page, finishPage,
     });
     publishLive();
-  }, [readerOpen, documentId, documentName, page]);
+  }, [readerOpen, documentId, documentName, page, finishPage]);
 
   const previousOpen = useRef<readonly string[]>(openDocumentIds);
   const openKey = openDocumentIds.join('\n');
@@ -304,6 +310,7 @@ export function useReadingSessionTracker({
       current.setContext({
         documentId: readerOpenRef.current ? documentIdRef.current : undefined, documentName: documentNameRef.current,
         readerVisible: readerOpenRef.current, pageVisible: document.visibilityState === 'visible', page: pageRef.current,
+        finishPage: finishPageRef.current,
       }, at);
       publishLive();
     };
@@ -338,10 +345,12 @@ export function useReadingSessionTracker({
   const documentIdRef = useRef(documentId);
   const documentNameRef = useRef(documentName);
   const pageRef = useRef(page);
+  const finishPageRef = useRef(finishPage);
   readerOpenRef.current = readerOpen;
   documentIdRef.current = documentId;
   documentNameRef.current = documentName;
   pageRef.current = page;
+  finishPageRef.current = finishPage;
 
   // New annotations (only ones the reader just made are marked fresh) and newly saved words.
   useEffect(() => {

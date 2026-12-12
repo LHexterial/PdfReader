@@ -9,6 +9,8 @@ export interface ReadingSession {
   activeSeconds: number;
   /** Distinct pages seen. */
   pagesVisited: number;
+  /** This session reached the last page of a previously unfinished document. */
+  finishedDocument?: boolean;
   annotationsCreated: number;
   /** Normalized words saved during the session, at most 50. */
   wordsSaved: string[];

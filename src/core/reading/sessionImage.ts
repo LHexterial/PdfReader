@@ -1,5 +1,6 @@
 import { createTranslator } from '../../i18n/message';
 import type { ReadingSession, ReadingTheme, ResolvedLocale } from '../../types';
+import { sessionArt } from './rasterizeArt';
 import { sessionDate, sessionStats } from './sessionFormat';
 
 export const SESSION_IMAGE_WIDTH = 1080;
@@ -8,10 +9,22 @@ const MAX_QUOTE_LINES = 6;
 const MAX_WORDS = 5;
 const FONT_WAIT_MS = 1500;
 
-const palettes: Record<ReadingTheme, { desk: string; paper: string; line: string; ink: string; muted: string; accent: string; chip: string }> = {
-  light: { desk: '#f4f3ef', paper: '#fffefa', line: '#e7e5e0', ink: '#1c1917', muted: '#66635e', accent: '#4f46e5', chip: '#eeebfb' },
-  sepia: { desk: '#eae2d0', paper: '#faf3e5', line: '#e1d5bb', ink: '#32271d', muted: '#685a49', accent: '#805a32', chip: '#ede0c4' },
-  dark: { desk: '#141517', paper: '#1d1f23', line: '#303237', ink: '#f0efed', muted: '#b4b4be', accent: '#a9a3ff', chip: '#312d49' },
+export const palettes = {
+  light: {
+    desk: '#f6f4ee', paper: '#fdfcf9', line: 'rgb(70 55 35 / .12)', ink: '#1f1d1a', muted: '#5c5852',
+    ornament: '#736e67', accent: '#c0603c', chip: '#f4e6dd',
+    motif: 'rgb(70 55 35 / .07)', motifStrong: 'rgb(70 55 35 / .14)',
+  },
+  sepia: {
+    desk: '#ece4d3', paper: '#f7f1e4', line: 'rgb(90 60 25 / .14)', ink: '#2f261c', muted: '#5f5242',
+    ornament: '#6e604e', accent: '#a8542f', chip: '#eedac6',
+    motif: 'rgb(90 60 25 / .08)', motifStrong: 'rgb(90 60 25 / .16)',
+  },
+  dark: {
+    desk: '#1f1e1c', paper: '#2a2926', line: 'rgb(255 245 230 / .10)', ink: '#ece9e2', muted: '#b5b0a7',
+    ornament: '#97928a', accent: '#d9805c', chip: '#3a2c25',
+    motif: 'rgb(255 245 230 / .045)', motifStrong: 'rgb(255 245 230 / .10)',
+  },
 };
 
 const SERIF = '"Newsreader Variable", "Songti SC", "Noto Serif SC", Georgia, serif';
@@ -24,7 +37,7 @@ async function loadFonts() {
   const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
   if (!fonts?.load) return;
   const loads = Promise.all([
-    fonts.load(`600 56px ${SERIF}`), fonts.load(`italic 400 44px ${SERIF}`), fonts.load(`500 30px ${SANS}`),
+    fonts.load(`500 56px ${SERIF}`), fonts.load(`italic 400 44px ${SERIF}`), fonts.load(`420 30px ${SANS}`),
   ]).catch(() => undefined);
   await Promise.race([loads, new Promise((resolve) => setTimeout(resolve, FONT_WAIT_MS))]);
 }
@@ -97,11 +110,11 @@ function createCanvas(): { ctx: Context; toBlob: () => Promise<Blob> } {
  * the date, the session numbers, the first highlight and the saved words — never settings or account data.
  */
 export async function renderSessionImage(
-  session: ReadingSession, options: { theme: ReadingTheme; locale: ResolvedLocale },
+  session: ReadingSession, options: { theme: ReadingTheme; locale: ResolvedLocale; goalReached?: boolean },
 ): Promise<Blob> {
-  await loadFonts();
   const t = createTranslator(options.locale);
   const colors = palettes[options.theme];
+  const [art] = await Promise.all([sessionArt(colors), loadFonts()]);
   const { ctx, toBlob } = createCanvas();
   const W = SESSION_IMAGE_WIDTH;
   const H = SESSION_IMAGE_HEIGHT;
@@ -111,6 +124,13 @@ export async function renderSessionImage(
 
   ctx.fillStyle = colors.desk;
   ctx.fillRect(0, 0, W, H);
+  if (art.clothTile) {
+    const cloth = ctx.createPattern(art.clothTile, 'repeat');
+    if (cloth) {
+      ctx.fillStyle = cloth;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
   roundedRect(ctx, 72, 72, W - 144, H - 144, 36);
   ctx.fillStyle = colors.paper;
   ctx.fill();
@@ -118,19 +138,41 @@ export async function renderSessionImage(
   ctx.lineWidth = 2;
   ctx.stroke();
 
+  if (art.bookplate) {
+    for (const horizontal of [1, -1]) {
+      for (const vertical of [1, -1]) {
+        ctx.save();
+        ctx.translate(horizontal === 1 ? 96 : W - 96, vertical === 1 ? 96 : H - 96);
+        ctx.scale(horizontal, vertical);
+        ctx.globalAlpha = .75;
+        ctx.drawImage(art.bookplate, 0, 0, 56, 56);
+        ctx.restore();
+      }
+    }
+  }
+
   ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = colors.accent;
-  ctx.font = `600 30px ${SANS}`;
-  ctx.fillText('LexiPDF', left, 172);
+  if (art.pageMark) ctx.drawImage(art.pageMark, left, 138, 40, 40);
+  ctx.fillStyle = colors.ink;
+  ctx.font = `500 34px ${SERIF}`;
+  ctx.fillText('LexiPDF', art.pageMark ? left + 48 : left, 172);
+  const sealed = session.finishedDocument && art.waxSeal;
+  if (sealed) {
+    ctx.save();
+    ctx.translate(W - left - 40, 172);
+    ctx.rotate(-Math.PI / 30);
+    ctx.drawImage(sealed, -48, -48, 96, 96);
+    ctx.restore();
+  }
   ctx.fillStyle = colors.muted;
-  ctx.font = `500 30px ${SANS}`;
+  ctx.font = `420 28px ${SANS}`;
   ctx.textAlign = 'right';
-  ctx.fillText(sessionDate(session, options.locale), W - left, 172);
+  ctx.fillText(sessionDate(session, options.locale), W - left - (sealed ? 112 : 0), 172);
   ctx.textAlign = 'left';
 
   let y = 268;
   ctx.fillStyle = colors.ink;
-  ctx.font = `600 56px ${SERIF}`;
+  ctx.font = `500 56px ${SERIF}`;
   for (const line of wrapText(measure, session.documentName || t('session.untitled'), width, 2)) {
     ctx.fillText(line, left, y);
     y += 68;
@@ -146,27 +188,38 @@ export async function renderSessionImage(
     const x = left + (index % 2) * column;
     const top = y + Math.floor(index / 2) * 150;
     ctx.fillStyle = colors.ink;
-    ctx.font = `600 92px ${SERIF}`;
+    ctx.font = `500 92px ${SERIF}`;
     ctx.fillText(stat.value, x, top + 92);
     ctx.fillStyle = colors.muted;
-    ctx.font = `500 30px ${SANS}`;
+    ctx.font = `420 30px ${SANS}`;
     ctx.fillText(stat.unit, x, top + 134);
   });
   y += 330;
 
-  if (session.firstHighlightText) {
-    ctx.font = `italic 400 44px ${SERIF}`;
-    const lines = wrapText(measure, `“${session.firstHighlightText}”`, width - 36, MAX_QUOTE_LINES);
-    ctx.fillStyle = colors.accent;
-    ctx.fillRect(left, y - 4, 5, lines.length * 60 - 4);
+  if (options.goalReached) {
+    if (art.goalBanner) ctx.drawImage(art.goalBanner, W / 2 - 160, y, 320, 80);
+    ctx.font = `560 30px ${SANS}`;
+    ctx.textAlign = 'center';
     ctx.fillStyle = colors.ink;
-    lines.forEach((line, index) => ctx.fillText(line, left + 36, y + 40 + index * 60));
-    y += lines.length * 60 + 50;
+    ctx.fillText(t('session.goalBanner'), W / 2, y + 44, 184);
+    ctx.textAlign = 'left';
+    y += 96;
   }
 
   const words = session.wordsSaved.slice(0, MAX_WORDS);
+  const footerTop = H - 200;
+  if (session.firstHighlightText) {
+    ctx.font = `italic 400 44px ${SERIF}`;
+    const available = footerTop - y - (words.length ? 100 : 16);
+    const lines = wrapText(measure, session.firstHighlightText, width - 60, Math.min(MAX_QUOTE_LINES, Math.floor(available / 60)));
+    if (art.quoteMark) ctx.drawImage(art.quoteMark, left, y + 4, 48, 36);
+    ctx.fillStyle = colors.ink;
+    lines.forEach((line, index) => ctx.fillText(line, left + 60, y + 40 + index * 60));
+    y += lines.length * 60 + 28;
+  }
+
   if (words.length) {
-    ctx.font = `500 30px ${SANS}`;
+    ctx.font = `420 30px ${SANS}`;
     let x = left;
     for (const word of words) {
       const label = word.length > 24 ? `${word.slice(0, 23)}…` : word;
@@ -175,7 +228,7 @@ export async function renderSessionImage(
         x = left;
         y += 64;
       }
-      if (y > H - 220) break;
+      if (y + 66 > footerTop) break;
       roundedRect(ctx, x, y, chipWidth, 50, 25);
       ctx.fillStyle = colors.chip;
       ctx.fill();
@@ -186,7 +239,17 @@ export async function renderSessionImage(
   }
 
   ctx.fillStyle = colors.muted;
-  ctx.font = `500 26px ${SANS}`;
+  if (art.vineTile) {
+    ctx.save();
+    ctx.translate(left, footerTop);
+    const vine = ctx.createPattern(art.vineTile, 'repeat-x');
+    if (vine) {
+      ctx.fillStyle = vine;
+      ctx.fillRect(0, 0, width, 32);
+    }
+    ctx.restore();
+  }
+  ctx.font = `420 26px ${SANS}`;
   ctx.textAlign = 'center';
   ctx.fillText(t('session.imageFooter'), W / 2, H - 124);
   return toBlob();
