@@ -341,7 +341,8 @@
 .study-quote {
   position: relative;
   padding-inline-start: var(--space-3);
-  margin-inline-end: -3px; /* optical: retain the text measure after widening the gutter from 9px to 12px */
+  /* Retain the text measure after widening the gutter from 9px to 12px. */
+  margin-inline-end: -3px; /* optical */
   color: var(--muted);
   font-size: var(--text-xs);
   white-space: pre-line;
