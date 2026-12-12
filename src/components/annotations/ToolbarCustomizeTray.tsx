@@ -281,7 +281,7 @@ export default function ToolbarCustomizeTray({ opened, focused, items, onDone }:
       </section>
       <AnnotationPill opened={opened} focused={focused} quiet={false} items={items} editing>
         <div className="top-annotation-tools scroll-area" role="group" aria-label={t('annot.toolsGroup')} aria-describedby={keyboardHintId}
-          data-customized={customized || undefined} ref={list}>
+          data-customized={customized || undefined} data-dragging={preview ? true : undefined} ref={list}>
           {items.map((id, index) => <div key={toolbarItemKey(id, index)} className="toolbar-editor-cell">
             {preview?.destination === index && <span className="drag-slot" aria-hidden="true" />}
             <IconButton className="toolbar-editor-item" label={labelFor(id)} data-toolbar-item={id}

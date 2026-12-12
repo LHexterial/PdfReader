@@ -1,3 +1,5 @@
+@import "../ornaments/motifs/dot-grid.css";
+
 .toolbar-edit-scrim, .toolbar-edit-controls {
   position: absolute;
   grid-column: 2 / 3;
@@ -226,3 +228,19 @@
   animation: motion-fade-in var(--dur-2) var(--ease-spring) both;
 }
 .toolbar-editor-item[data-dropped] { animation: drop-settle var(--dur-2) var(--ease-spring) both; }
+
+.annotation-pill[data-editing]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--motif-ink-strong);
+  mask: var(--motif-dot-grid) 0 0 / 16px 16px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-2) var(--ease-standard);
+}
+.annotation-pill[data-editing]:has([data-dragging])::before { opacity: 1; }
+@media (prefers-contrast: more), (forced-colors: active) {
+  .annotation-pill[data-editing]::before { content: none; }
+}

@@ -1,8 +1,15 @@
 // @vitest-environment jsdom
 
 import 'fake-indexeddb/auto';
-import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { type ReactNode } from 'react';
+import ToolbarCustomizeTray from '../src/components/annotations/ToolbarCustomizeTray';
+import { DEFAULT_TOOLBAR_ITEMS } from '../src/components/annotations/toolbarRegistry';
+import { HistoryProvider } from '../src/store/useHistoryStore';
+import { BookmarkProvider } from '../src/store/useBookmarkStore';
+import { VocabProvider } from '../src/store/useVocabStore';
 import { AnnotationsPanel } from '../src/components/annotations/AnnotationsPanel';
 import { AnnotationProvider, useAnnotationActions } from '../src/store/useAnnotationStore';
 import type { OpenDocument } from '../src/store/readerState';
@@ -17,6 +24,12 @@ const opened: OpenDocument = {
   instance: 1, rawBytes: new Uint8Array(), pdfDoc: {} as OpenDocument['pdfDoc'], pages: [], outline: [],
   docMeta: { id: 'panel-details', name: 'Paper.pdf', size: 1000, numPages: 1, lastPage: 1, lastOpenedAt: 1 },
 };
+
+function Shell({ children }: { children: ReactNode }) {
+  return <ReaderProvider><HistoryProvider><TranslationProvider><AnnotationProvider><BookmarkProvider><VocabProvider>
+    {children}
+  </VocabProvider></BookmarkProvider></AnnotationProvider></TranslationProvider></HistoryProvider></ReaderProvider>;
+}
 
 afterEach(() => {
   cleanup();
@@ -125,5 +138,23 @@ describe('Phase 21 panel details', () => {
     rerender(<Thumbnails {...props} rotation={90} />);
     await waitFor(() => expect(container.querySelector('.thumb-paper svg')).toBeInTheDocument());
     expect(lines()).toBeNull();
+  });
+
+  it('shows the dot grid only during a drag from the tray or the toolbar', () => {
+    const { container } = render(<ToolbarCustomizeTray opened={opened} focused={false}
+      items={DEFAULT_TOOLBAR_ITEMS} onDone={vi.fn()} />, { wrapper: Shell });
+    const row = container.querySelector('.top-annotation-tools')!;
+    for (const selector of ['.toolbar-tray-cell:not(.in-bar)', '[data-toolbar-item]']) {
+      fireEvent.pointerDown(container.querySelector(selector)!, { button: 0, isPrimary: true, pointerId: 1, clientX: 0 });
+      fireEvent.pointerMove(window, { pointerId: 1, clientX: 2 });
+      expect(row).not.toHaveAttribute('data-dragging');
+      fireEvent.pointerMove(window, { pointerId: 1, clientX: 20 });
+      expect(row).toHaveAttribute('data-dragging');
+      fireEvent.pointerCancel(window, { pointerId: 1 });
+      expect(row).not.toHaveAttribute('data-dragging');
+    }
+    const css = readFileSync('src/components/annotations/ToolbarCustomizeTray.css', 'utf8');
+    expect(css).toContain('var(--motif-dot-grid)');
+    expect(css).toMatch(/:has\(\[data-dragging\]\)::before\s*\{\s*opacity: 1/);
   });
 });
