@@ -335,11 +335,23 @@
 .study-jump:hover, .study-quote button:hover { text-decoration: underline; }
 .study-jump svg { width: 12px; height: 12px; }
 .study-quote {
-  border-inline-start: 1px solid var(--strong-line);
-  padding-inline-start: var(--space-2);
+  position: relative;
+  padding-inline-start: var(--space-3);
+  margin-inline-end: -3px; /* optical: retain the text measure after widening the gutter from 9px to 12px */
   color: var(--muted);
   font-size: var(--text-xs);
   white-space: pre-line;
+}
+.study-quote > .ornament {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 8px;
+  --ornament-accent: var(--strong-line);
+}
+.study-quote > .ornament svg { height: 100%; stroke-width: 1.5; }
+@media (forced-colors: active) {
+  .study-quote > .ornament { --ornament-accent: CanvasText; }
 }
 .study-quote button { text-align: start; }
 .study-card textarea {

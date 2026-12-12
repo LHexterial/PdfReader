@@ -17,6 +17,9 @@ import { copyToClipboard } from '../../utils/clipboard';
 import { pdfStem, shareOrDownloadFile } from '../../utils/download';
 import { useTransientState } from '../../utils/useTransientState';
 import { IconButton, Popover } from '../layout/controls';
+import bracket from '../ornaments/art/margin-bracket.svg?raw';
+import { Ornament } from '../ornaments/Ornament';
+import '../ornaments/ornaments.css';
 import { ColorDot } from './ColorDot';
 import { NoteCommentField } from './NoteCommentField';
 
@@ -238,6 +241,7 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
                 }}><Trash2 /></IconButton>
             </div>
             {note.quote && <blockquote className="study-quote">
+              <Ornament name="margin-bracket" svg={bracket} data-fixed-stroke="" still />
               <button type="button" onClick={() => jump(note)}>{note.quote}</button>
             </blockquote>}
             <NoteCommentField note={note} inputRef={editingId === note.id ? editor : undefined}
