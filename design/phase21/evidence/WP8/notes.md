@@ -44,7 +44,7 @@ The browser observer included shifts immediately after input.
 | Page failure and delayed drawing, three themes × two languages | 0 |
 | Preview failure | 0 |
 
-Two-second searches showed the sweep after 306 and 308 ms. A 420 ms search held the drawing for 450 ms. A 27 ms search skipped it. A two-second pane wait showed the 132 × 99 drawing and a 50 ms wait skipped it. Both system and app reduced motion left zero running animations in the drawings.
+Two-second searches showed the sweep after 306 and 302 ms. A 420 ms search held the drawing for 450 ms. A 27 ms search skipped it. A two-second pane wait showed the 132 × 99 drawing and a 50 ms wait skipped it. Both system and app reduced motion left zero running animations in the drawings.
 
 Page bounds stayed 594.828125 × 716 CSS px with a 132 × 99 drawing in all six captures. The preview body measured 360 × 240 with a 96 × 72 drawing.
 
@@ -58,11 +58,13 @@ New in `tests/phase21Waiting.test.tsx` (5/5 passed):
 - never illustrates restored panes or a split whose wait finishes before 300 ms
 - fetches the torn page only on failure and preserves the rotated, scaled box
 
-Restoration was verified in the component test. No older tests changed. Three consecutive full Vitest runs green, yes (106 files, 1462 tests each), including viewer and render guards. TypeScript and production build passed. Contrast checks passed 221/221 and 45/45. Spacing audit found 37 off-grid values, zero unmarked declarations.
+Restoration was verified in the component test. No older tests changed. One concurrent run timed out opening a PDF in phase19Overflow. All 19 tests passed in isolation and the final three full runs used four workers. Three consecutive full Vitest runs green, yes (106 files, 1462 tests each), including viewer and render guards. TypeScript and production build passed. Contrast checks passed 221/221 and 45/45. Spacing audit found 37 off-grid values, zero unmarked declarations.
 
 The hit audit on all four surfaces flagged existing page number, document tab, search field and preview Jump and Pin controls. No new controls. With forced colours and increased contrast, all four drawings resolved to black ink and Canvas paper.
 
 ## Temporary edits for evidence
+
+The final captures served the bundled DM Sans and Newsreader fonts from local dependencies through Playwright because the development server restricted the linked dependency path.
 
 A scratch script generated a PDF in memory, seeded preferences and dismissed onboarding in isolated browser contexts. Browser routes delayed searchDocument, temporarily withheld the new pane runtime, threw before renderBitmap after 550 ms, exposed the viewer identity to open an internal preview via showPeek, and rejected renderPeek. Browser observers measured layout and timing. A separate run emulated forced colours and increased contrast and ran the Phase 18 hit audit. No fixture, script, route override, local dependency link or PDF was committed.
 
