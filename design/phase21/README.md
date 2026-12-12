@@ -1,6 +1,6 @@
 # Phase 21 design brief: the rest of the kit, in its places
 
-**Status:** specification, approved and ready to implement (2026-12-11). The owner confirmed WP10, the About pane, is in scope. Nothing under `src/`, `public/` or `tests/` has changed yet.
+**Status:** implemented in v0.12.0. See the [Phase 21 resolution](../../resolutions/21-phase21-resolution.md).
 **Target release:** v0.12.0
 **Author role:** design and technical lead. Implementation is delegated to agents. The lead reviews the result against this brief afterwards.
 **Companion file:** [`work-orders.md`](work-orders.md) has one self-contained work order per agent.

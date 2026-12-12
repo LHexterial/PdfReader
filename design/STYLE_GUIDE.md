@@ -1,6 +1,6 @@
 # LexiPDF UI style guide and visual design specification
 
-**Version** 1.4 · 2026-12-10 · matches app v0.11 (Phase 20 "a steady desk")
+**Version** 1.5 · 2026-12-12 · matches app v0.12.0 (Phase 21 "the rest of the kit, in its places")
 **For:** designers, illustrators, front-end contributors and AI agents creating LexiPDF interfaces or visual assets.
 **Language:** English. All interface copy is bilingual (English and Simplified Chinese); §13 has the rules.
 **Shareable copy:** the "LexiPDF Design System" artifact (https://claude.ai/artifact/FPHvZCQMjBct8WLXHXb52T) holds this guide plus the tokens, fonts, logo, icons and illustrations in browsable form. It is private until you share it; keep it in step when this file changes.
@@ -496,6 +496,21 @@ Set `--illus-paper`, `--illus-accent` and `--illus-shadow` on the container; `co
 
 Composition, top to bottom: the illustration (about 132 × 99 on screen), a **title** (sans 13px, 560, `--ink`), **one helpful line** (12px, `--quiet`, ≤ 22ch per line, mentions the shortcut), and **one action** (a secondary button). Never "No data" on its own.
 
+**Choose one drawing per state.** Reserve the same 132 × 99 box across states and keep the status available as text. Both reduced-motion settings show the finished frame immediately.
+
+| Surface | State | Drawing |
+| --- | --- | --- |
+| Review deck | Last card graded | `finished` plays once |
+| Review deck | Words saved, none due | `spot-hourglass` above the next review time |
+| Review deck | No saved words | `spot-vocabulary` |
+| Cloud sync | No provider | `spot-local` with the sync-off caption |
+| Cloud sync | Configured and idle | `spot-sync` |
+| Cloud sync | Sync in progress | `loop-sync` only while work runs |
+| Local backup | At rest | `spot-backup` |
+| Local backup | Restore succeeded | `papers-settle` plays once and holds until tab change or close |
+
+Center the Backup & sync plate at the top of each tab panel. Reserve the caption line in every Cloud state. Hide the plate on phones and in panes narrower than 480px.
+
 ### 9.4 Textures
 
 - Grain is a **static** SVG `feTurbulence` tile (180px, `stitchTiles`), inlined as a data URI token. Alpha is about 2–4% in light and about 1.5% (light specks) in dark.
@@ -518,26 +533,41 @@ For raster artwork (store banners, docs headers). Adapt the subject only:
 
 Always vectorize or redraw generated art to the §9.1 rules before it goes into the product UI. Raster AI art is acceptable only for marketing surfaces, and must be reviewed.
 
-### 9.7 Motifs and ornaments (Phase 18)
+### 9.7 Motifs and ornaments (Phases 18 and 21)
 
 LexiPDF borrows its ornament from the **book and print trade**: endpapers, laid paper, contents-page dot leaders, section rules, a leaf colophon, bookplate corners, printer's crop marks, a chapter medallion, a key border. Each goes on a surface that already exists and marks a moment that already happens (a first visit, a section, the end of a document, a file arriving). **An ornament never adds a panel or a control.**
 
 - **Motifs** are pattern tiles drawn as **alpha masks** (black on transparent), so one tile serves every theme. Paint a layer with `--motif-ink` (fields, about 7%) or `--motif-ink-strong` (lines, about 14%) and cut the tile out with `mask-image`. Never on the PDF, never behind body text, never animated, invisible in a 50% screenshot, and **at most one motif per view**.
+- **Print rule for the shareable image.** Use **one motif per surface**. Bookcloth covers the outer binding and the vine trail runs along the inner page footer. Keep both clear of text.
 - **Ornaments** are inline SVG on the icon spec (1–1.5 line, round caps, `currentColor` = `--ornament-ink`) with at most one clay touch (`--ornament-accent`). They mark structure (a section, an end, an occasion) and never fill space. Never stars, asterisks or sparkles (§7.2).
 - **Where they live.** Kit: `design/phase18/`. App: `src/components/ornaments/`, exported by `design/phase18/tools/export-to-app.mjs`, which drops each SVG's `<style>`, `<title>`, fixed size and hex fallbacks. Inline art takes colour only from its container (`--ornament-paper`, `--ornament-accent`, `--ornament-shadow`). The `Ornament` component scopes gradient ids per instance, so copies never collide.
-- **Weight.** Tiles and the drawn-motion vocabulary ship in the lazy ornament chunk (`ornaments.css`), never in the entry CSS. Surfaces in the shell reserve their ornament's space, so the art arriving never shifts the layout.
+- **Weight.** Shared tiles and drawn motion load with `ornaments.css`. Import each new mask from `motifs/<name>.css` in its surface’s lazy stylesheet. Keep both out of entry CSS. Surfaces in the shell reserve their ornament's space, so the art arriving never shifts the layout.
 - **Contrast.** Under `prefers-contrast: more` and `forced-colors`, motif inks become transparent (`--motif-ink`) or `--line` (`--motif-ink-strong`), and masked layers are removed in forced colours.
 
 | Surface | Ornament |
 | --- | --- |
-| Welcome desk | Endpaper lattice behind the greeting, fading downward; a lozenge rule before Recent reading; a sheet that draws itself on the first visit |
+| Welcome desk | Page mark and fading endpaper lattice at the greeting, lozenge rule before Recent reading |
+| Empty Recent reading | On non-phone windows at least 1024 × 820, the desk assembles once in Paper or Sepia. Dark uses a still night scene. Smaller layouts draw a sheet once, then show `empty-recents`. Remember the two first visits separately |
+| First steps | Still scenes in order — read, learn, annotate |
+| Reading aids | One still preview for the current row (§10.4) |
 | File dragged over the window | Crop marks close in on a hatched field; a sheet is lowered into the frame |
 | Outline | Dot leaders before page numbers |
-| End of the document | Leaf colophon and "End of document · N pages" |
-| Session-end card | Bookplate corners, a deckle bottom edge, a vine when the goal is met |
+| End of the document | Leaves below 50 pages, vine from 50 pages. From 4 pages, the seal presses on first finish and stays still on return |
+| Session-end card | Bookplate corners and deckle edge. A new finish earns a seal, a met goal unfurls a banner and the first highlight gets a quote mark |
+| Shareable session image | Bookplate corners and page mark, with the same finish seal, goal banner and first-highlight quote mark as the card when applicable. Apply the print rule above |
+| Review deck | Ruled lines only while the answer area is blank. Use §9.3 when the queue is empty |
+| Eye rest | A still window onto distant hills beside the reminder (§10.11) |
+| Backup & sync | Swap the plate in place as the state changes (§9.3) |
+| Search and new split panes | Search sweep or opening split during a long wait (§10.11) |
+| Page and link preview errors | Torn sheet with the error message inside the existing box |
+| Inspector | Dinkus between AI exchanges, neutral pencil bracket beside Notes quotes, pilcrow beside annotated source paragraphs in Page bilingual |
+| Pages | Lines of type until the thumbnail renders |
+| Customize toolbar | Dot grid in the drop row only during a drag |
+| Command palette | Halftone bottom shade only while more results remain below |
 | Chapter card | Medallion holding the chapter number when the title has one |
 | What's new | A key border along the top |
 | Settings | Laid paper under the category list; an Oxford rule (thick over thin) under each pane title |
+| Settings › About | Four corner flourishes, page mark and version spine label (§10.5) |
 | Toasts, loading, syncing, empty vocabulary | Drawn check, writing loop, travelling seed, vocabulary spot drawing |
 
 ---
@@ -581,9 +611,14 @@ Labels are verbs in sentence case ("Open PDF", "Restore default"). Commands that
 - Disabled rows stay visible in `--quiet` and say why ("Parallel text (translate first)").
 - Constrain floats to the available viewport, contain their scrolling with `overscroll-behavior: contain`, and show a bottom shade while content remains below.
 
+**Reading aids preview.** At submenu open, require a fine pointer, hover and at least 640px of viewport height. Reserve 164px below the scrolling rows, separated by an engraved double rule. Center a 132 × 99 still drawing above a balanced two-line caption (`--text-xs`, `--muted`). Each row references its own description via `aria-describedby`, even without the visible plate.
+
+Start with the focused row for keyboard entry or the first enabled row for pointer entry. Follow the most recent focus or pointer entry, including hover over disabled rows. Keep the last preview on pointer exit. Fade the incoming pair over `--dur-2` with `--ease-enter` and swap instantly under reduced motion. The plate explains the aid and accepts no input. The row switch shows its state.
+
 ### 10.5 Dialogs
 
 - **Settings**: 880 × ≤ 660, radius `--radius-lg`, left category nav (212px) plus content (≤ 620px measure); on phones a bottom sheet with list → detail.
+- **Settings › About** comes last in the category list. Under the Oxford rule, center a 32px page mark, serif LexiPDF wordmark, tagline, version and local-storage message on an L2 sheet framed by four mirrored 32px flourishes. Center the version from `package.json` as HTML over a 168 × 56 spine label (sans `--text-xs` 560, tabular numerals). Keep laid paper as the only Settings motif. Below the card, “Made with” lists bundled fonts and runtime dependencies with verified licenses aligned right. Keep the pane offline and link-free.
 - **Settings label ladder.** Use a serif `--text-xl` pane title, uppercase `--text-xs` group labels in `--frame-ink-soft` with `--tracking-label`, `--text-sm` control labels in `--ink`, and `--text-xs` help in `--muted` at a measure of at most 62ch. A group with one control uses that control's label alone.
 - Place a slider's value at the right of its label in tabular numerals and put the full-width track below. Keep dependent controls mounted and visible when their parent is off. Disable input, expose `aria-disabled`, lower the dependent row to 40% opacity and associate a one-line hint with `aria-describedby`. Keep the hint's space as the setting changes.
 - Focus the selected Settings category on open. On narrow layouts that show only the pane, focus the pane.
@@ -620,6 +655,8 @@ Bottom center of the reading area, full radius, frosted L3, padding 4 × 8, 16px
 - **Badge**: full-radius, clay, 16–18px tall, 12px tabular numeral.
 - **Progress** uses 1.5–2px hairline bars, clay for the current item and `--muted` at 50% otherwise. A finished document shows "✓ Finished".
 - **Loading**: show nothing for 300ms; a skeleton then stays at least 450ms. Page skeletons are warm grey text bars on paper. Never flash a spinner.
+- **Waiting drawings** follow the same 300ms delay and 450ms minimum visible time. Center a 132 × 99 `search-sweep` in the results area only if search is still running without matches. Keep the live status in the toolbar. Use `split-open` only in a newly created pane still waiting for its viewer. Skip panes restored at startup. Play each once in the reserved space.
+- **Eye rest** pairs a 120 × 90 still drawing with a 2px clay countdown along the bottom inner edge. On each 250ms tick, scale the line from its left origin by the fraction of time remaining. Use no transition. Keep the line visible under reduced motion and expose the remaining seconds to screen readers.
 
 ### 10.12 Tooltips
 
@@ -867,6 +904,7 @@ A design or asset is done when it passes the checklist above, has been viewed at
 | Contrast tests | `tests/phase16Contrast.test.ts`; `design/phase16/tools/contrast.mjs`; `design/phase17/tools/contrast-depth.mjs` |
 | Phase 16 design kit (tokens, 41 refinement details, icons, logo, copy, review board) | `design/phase16/` (start with `README.md` and `details.md`) |
 | Phase 17 kit (layered desk tokens, board, illustrations, icons, textures) | `design/phase17/README.md` |
+| Phase 21 placements, triggers and reserved artwork | [Design brief and asset inventory](phase21/README.md) |
 | Plans and decisions | `plans/16-phase16-visual-redesign.md`, `plans/17-phase17-motion-buffers-and-toolbar.md`, `resolutions/16-phase16-resolution.md` |
 | Interface copy | `src/i18n/en.ts`, `src/i18n/zh-CN.ts`, `design/phase16/copy.md` |
 | App icons and favicon | `public/favicon.svg`, `public/icons/`, `public/manifest.webmanifest` |

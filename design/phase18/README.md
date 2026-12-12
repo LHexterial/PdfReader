@@ -3,6 +3,8 @@
 These are visual assets for review, prepared **before** any implementation, the same way as Phase 17.
 Nothing here is imported by the app directly. **Implemented in v0.9:** `tools/export-to-app.mjs` copies the art the app uses into `src/components/ornaments/`; see [the plan](../../plans/18-phase18-ornament-motion-and-hit-targets.md) and [the resolution](../../resolutions/18-phase18-resolution.md).
 
+See [Phase 21 §3](../phase21/README.md#3-disposition-of-every-phase-18-asset) for the disposition of all 80 assets in v0.12.0.
+
 ## The idea in one line
 
 LexiPDF is a reading desk, so its ornament is borrowed from the **book and print trade**: endpapers, ruled paper, contents-page dot leaders, section rules, a colophon, bookplate corners, printer's crop marks and the pencil bracket a reader puts in a margin. Each motif goes on a surface that already exists and marks a moment that already happens (a first visit, a section, the end of a document, a file arriving). Nothing adds a panel or a control.
