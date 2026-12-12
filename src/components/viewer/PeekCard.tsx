@@ -16,6 +16,7 @@ import {
 import type { HoverPeek, PeekSubject, PinnedPeek } from '../../store/usePeekStore';
 import type { AnchorRect } from '../../types';
 import { usePresenceClosing, PresenceList } from '../../utils/presence';
+import { TornPage } from './TornPage';
 import '../layout/PopoverTail.css';
 import './peek.css';
 
@@ -109,10 +110,12 @@ function PeekPreview({ opened, crop, cssWidth, height, contentHeight, scrollTo, 
   }, [scrollTo, contentHeight]);
   return <div className="peek-body scroll-area" ref={body} style={{ height }} data-scrolls={contentHeight !== undefined || undefined}
     role="img" aria-label={label} aria-busy={!rendered || undefined}>
-    <div className="peek-page" ref={holder} style={contentHeight !== undefined ? { height: contentHeight } : undefined}>
+    {rendered?.failed ? <p className="peek-failed">
+      <TornPage compact />
+      {t('peek.failed')}
+    </p> : <div className="peek-page" ref={holder} style={contentHeight !== undefined ? { height: contentHeight } : undefined}>
       {!rendered && <div className="peek-skeleton" />}
-      {rendered?.failed && <p className="peek-failed">{t('peek.failed')}</p>}
-    </div>
+    </div>}
   </div>;
 }
 

@@ -1795,3 +1795,9 @@ html[data-motion="reduced"] .window-pane[data-split-enter] { animation: none; }
 
 /* Phase 21 · reserve the reading aid preview before its lazy drawing arrives. */
 .aid-preview { flex: 0 0 164px; contain: inline-size; }
+
+/* Phase 21 · keep the title and close button still when splitting adds the other-window dot. */
+.document-tab:not([data-in-window]) .document-tab-trigger::after {
+  content: "";
+  flex: 0 0 5px;
+}

@@ -1,0 +1,18 @@
+.pdf-page .page-error {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  text-align: center;
+  gap: var(--space-2);
+}
+.torn-page { display: block; width: min(132px, 60%); aspect-ratio: 4 / 3; }
+.torn-page > .ornament {
+  display: block;
+  width: 100%;
+  color: var(--muted);
+  --ornament-accent: var(--accent);
+}
+@media (forced-colors: active) {
+  .torn-page > .ornament { --ornament-paper: Canvas; }
+}
+
+[data-theme="dark"] [data-paper="night"] .page-error { color: var(--muted); }
