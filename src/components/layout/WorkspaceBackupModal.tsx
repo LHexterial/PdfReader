@@ -8,7 +8,11 @@ import { useI18n } from '../../i18n';
 import { useReaderStore } from '../../store/useReaderStore';
 import type { BackupImportMode, SyncResult, SyncSettings, WorkspaceBackupV1 } from '../../types';
 import { shareOrDownloadFile } from '../../utils/download';
+import papersSettle from '../ornaments/art/papers-settle.svg?raw';
+import spotBackup from '../ornaments/art/spot-backup.svg?raw';
+import { Ornament } from '../ornaments/Ornament';
 import { WorkspaceCloudSync } from './WorkspaceCloudSync';
+import './WorkspaceBackupModal.css';
 
 const tabs = ['cloud', 'local'] as const;
 
@@ -37,6 +41,13 @@ export function WorkspaceBackupContent({
   const [importMessage, setImportMessage] = useState('');
   const [importError, setImportError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [restoreCount, setRestoreCount] = useState(0);
+
+  function selectTab(next: typeof tabs[number]) {
+    if (tab === next) return;
+    setTab(next);
+    setRestoreCount(0);
+  }
 
   useEffect(() => {
     if (tab !== 'local' || syncing) return;
@@ -95,6 +106,7 @@ export function WorkspaceBackupContent({
         bookmarks: summary.bookmarks,
       }));
       setPreview(undefined);
+      setRestoreCount((count) => count + 1);
     } catch {
       setImportError(t('backup.restoreFailed'));
     } finally {
@@ -116,13 +128,13 @@ export function WorkspaceBackupContent({
           {tabs.map((value) => <button type="button" role="tab" key={value} id={`backup-tab-${value}`}
             aria-selected={tab === value} aria-controls={`backup-panel-${value}`} tabIndex={tab === value ? 0 : -1}
             disabled={busy}
-            onClick={() => setTab(value)}
+            onClick={() => selectTab(value)}
             onKeyDown={(event) => {
               if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
               event.preventDefault();
               const next = event.key === 'Home' ? 'cloud' : event.key === 'End' ? 'local'
                 : value === 'cloud' ? 'local' : 'cloud';
-              setTab(next);
+              selectTab(next);
               root.current?.querySelector<HTMLButtonElement>(`#backup-tab-${next}`)?.focus();
             }}>
             {t(value === 'cloud' ? 'sync.cloudTab' : 'sync.localTab')}
@@ -132,6 +144,11 @@ export function WorkspaceBackupContent({
           <WorkspaceCloudSync syncing={syncing} onSync={onSync} />
         </div>
         <div role="tabpanel" id="backup-panel-local" aria-labelledby="backup-tab-local" hidden={tab !== 'local'}>
+          <div className="backup-plate">
+            {restoreCount > 0
+              ? <Ornament key={restoreCount} svg={papersSettle} name="papers-settle" />
+              : <Ornament svg={spotBackup} name="spot-backup" still />}
+          </div>
           <section className="translation-setting-section" aria-labelledby="backup-export-heading">
             <h3 id="backup-export-heading">{t('backup.exportHeading')}</h3>
             <p>{t('backup.exportDesc')}</p>

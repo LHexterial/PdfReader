@@ -6,6 +6,8 @@ import type { MessageKey } from '../../i18n';
 import type { SyncResult, SyncSettings } from '../../types';
 import { SecretInput } from './controls';
 import loopSync from '../ornaments/art/loop-sync.svg?raw';
+import spotLocal from '../ornaments/art/spot-local.svg?raw';
+import spotSync from '../ornaments/art/spot-sync.svg?raw';
 import { Ornament } from '../ornaments/Ornament';
 import '../ornaments/ornaments.css';
 
@@ -109,81 +111,92 @@ export function WorkspaceCloudSync({ syncing, onSync }: {
     }
   }
 
+  const isSyncing = syncing || operation === 'sync';
+  const syncOff = draft?.backend === 'none' && !isSyncing;
   const busy = syncing || operation !== undefined;
   const status = saved && draft && sameTarget(saved, draft) ? saved : undefined;
   const stats = readSummary(status?.lastSyncSummary);
 
   return (
-    <section className="translation-setting-section">
-      <p>{t('sync.description')}</p>
-      <p>{t('sync.deletions')}</p>
-      {draft ? <>
-        <fieldset className="sync-fields" disabled={busy}>
-          <label className="translation-field">
-            <span>{t('sync.backend')}</span>
-            <select value={draft.backend} onChange={(event) => update({ backend: event.target.value as SyncSettings['backend'] })}>
-              <option value="none">{t('sync.none')}</option>
-              <option value="github-gist">{t('sync.githubGist')}</option>
-              <option value="webdav">{t('sync.webdav')}</option>
-            </select>
-          </label>
-          {draft.backend === 'github-gist' && <>
-            <p>{t('sync.gistHelp')}</p>
-            <SecretInput className="translation-field" label={t('sync.gistToken')} value={draft.githubGist.token}
-              onChange={(event) => update({ githubGist: { ...draft.githubGist, token: event.target.value } })} />
-            <div className="translation-field">
-              <label htmlFor="sync-gist-id">{t('sync.gistId')}</label>
-              <input id="sync-gist-id" autoComplete="off" spellCheck={false} value={draft.githubGist.gistId} aria-describedby="sync-gist-id-hint"
-                onChange={(event) => update({ githubGist: { ...draft.githubGist, gistId: event.target.value } })} />
-              <small id="sync-gist-id-hint">{t('sync.gistIdHint')}</small>
-            </div>
+    <>
+      <div className="backup-plate">
+        {isSyncing ? <Ornament svg={loopSync} name="loop-sync" />
+          : syncOff ? <Ornament svg={spotLocal} name="spot-local" still />
+          : draft && <Ornament svg={spotSync} name="spot-sync" still />}
+        {syncOff && <p className="backup-plate-caption">{t('sync.off')}</p>}
+      </div>
+      <section className="translation-setting-section">
+        <p>{t('sync.description')}</p>
+        <p>{t('sync.deletions')}</p>
+        {draft ? <>
+          <fieldset className="sync-fields" disabled={busy}>
             <label className="translation-field">
-              <span>{t('sync.gistFilename')}</span>
-              <input autoComplete="off" spellCheck={false} value={draft.githubGist.filename}
-                onChange={(event) => update({ githubGist: { ...draft.githubGist, filename: event.target.value } })} />
+              <span>{t('sync.backend')}</span>
+              <select value={draft.backend} onChange={(event) => update({ backend: event.target.value as SyncSettings['backend'] })}>
+                <option value="none">{t('sync.none')}</option>
+                <option value="github-gist">{t('sync.githubGist')}</option>
+                <option value="webdav">{t('sync.webdav')}</option>
+              </select>
             </label>
-          </>}
-          {draft.backend === 'webdav' && <>
-            <p>{t('sync.davHelp')}</p>
-            <label className="translation-field">
-              <span>{t('sync.davUrl')}</span>
-              <input type="url" autoComplete="off" spellCheck={false} value={draft.webdav.url}
-                onChange={(event) => update({ webdav: { ...draft.webdav, url: event.target.value } })} />
+            {draft.backend === 'github-gist' && <>
+              <p>{t('sync.gistHelp')}</p>
+              <SecretInput className="translation-field" label={t('sync.gistToken')} value={draft.githubGist.token}
+                onChange={(event) => update({ githubGist: { ...draft.githubGist, token: event.target.value } })} />
+              <div className="translation-field">
+                <label htmlFor="sync-gist-id">{t('sync.gistId')}</label>
+                <input id="sync-gist-id" autoComplete="off" spellCheck={false} value={draft.githubGist.gistId} aria-describedby="sync-gist-id-hint"
+                  onChange={(event) => update({ githubGist: { ...draft.githubGist, gistId: event.target.value } })} />
+                <small id="sync-gist-id-hint">{t('sync.gistIdHint')}</small>
+              </div>
+              <label className="translation-field">
+                <span>{t('sync.gistFilename')}</span>
+                <input autoComplete="off" spellCheck={false} value={draft.githubGist.filename}
+                  onChange={(event) => update({ githubGist: { ...draft.githubGist, filename: event.target.value } })} />
+              </label>
+            </>}
+            {draft.backend === 'webdav' && <>
+              <p>{t('sync.davHelp')}</p>
+              <label className="translation-field">
+                <span>{t('sync.davUrl')}</span>
+                <input type="url" autoComplete="off" spellCheck={false} value={draft.webdav.url}
+                  onChange={(event) => update({ webdav: { ...draft.webdav, url: event.target.value } })} />
+              </label>
+              <label className="translation-field">
+                <span>{t('sync.davUsername')}</span>
+                <input autoComplete="off" value={draft.webdav.username}
+                  onChange={(event) => update({ webdav: { ...draft.webdav, username: event.target.value } })} />
+              </label>
+              <SecretInput className="translation-field" label={t('sync.davPassword')} value={draft.webdav.password}
+                onChange={(event) => update({ webdav: { ...draft.webdav, password: event.target.value } })} />
+            </>}
+            <label className="translation-setting-toggle">
+              <span>{t('sync.auto')}</span>
+              <input type="checkbox" checked={draft.autoSyncOnLaunch} disabled={draft.backend === 'none'}
+                onChange={(event) => update({ autoSyncOnLaunch: event.target.checked })} />
             </label>
-            <label className="translation-field">
-              <span>{t('sync.davUsername')}</span>
-              <input autoComplete="off" value={draft.webdav.username}
-                onChange={(event) => update({ webdav: { ...draft.webdav, username: event.target.value } })} />
-            </label>
-            <SecretInput className="translation-field" label={t('sync.davPassword')} value={draft.webdav.password}
-              onChange={(event) => update({ webdav: { ...draft.webdav, password: event.target.value } })} />
-          </>}
-          <label className="translation-setting-toggle">
-            <span>{t('sync.auto')}</span>
-            <input type="checkbox" checked={draft.autoSyncOnLaunch} disabled={draft.backend === 'none'}
-              onChange={(event) => update({ autoSyncOnLaunch: event.target.checked })} />
-          </label>
-        </fieldset>
-        <div className="translation-setting-actions">
-          <button type="button" className="button primary" disabled={busy || draft.backend === 'none'}
-            onClick={() => void operate('sync')}>{t(syncing || operation === 'sync' ? 'sync.syncing' : 'sync.now')}</button>
-          <button type="button" className="button secondary" disabled={busy || draft.backend === 'none'}
-            onClick={() => void operate('test')}>{t(operation === 'test' ? 'sync.testing' : 'sync.test')}</button>
-          <button type="button" className="button secondary" disabled={busy}
-            onClick={() => void operate('save')}>{t('sync.save')}</button>
-        </div>
-        {feedback && <p role={feedback.error ? 'alert' : 'status'}>
-          {t(feedback.key, { status: feedback.status ?? '' })}
-        </p>}
-        <p className="backup-stats">
-          {/* O12 · a seed travels between two copies of the sheet, only while syncing. */}
-          {(syncing || operation === 'sync') && <Ornament svg={loopSync} name="loop-sync" className="sync-loop" />}
-          {status?.lastSyncedAt ? t('sync.last', { date: new Date(status.lastSyncedAt).toLocaleString(locale) }) : t('sync.never')}
-          {stats && <><br />{t('backup.statsSummary', {
-            docs: stats.documents, notes: stats.annotations, vocab: stats.vocab, bookmarks: stats.bookmarks,
-          })}</>}
-        </p>
-      </> : feedback ? <p role="alert">{t(feedback.key)}</p> : <p role="status">{t('sync.load')}</p>}
-    </section>
+          </fieldset>
+          <div className="translation-setting-actions">
+            <button type="button" className="button primary sync-action" disabled={busy || draft.backend === 'none'}
+              onClick={() => void operate('sync')}>
+              <span hidden={isSyncing}>{t('sync.now')}</span>
+              <span hidden={!isSyncing}>{t('sync.syncing')}</span>
+            </button>
+            <button type="button" className="button secondary" disabled={busy || draft.backend === 'none'}
+              onClick={() => void operate('test')}>{t(operation === 'test' ? 'sync.testing' : 'sync.test')}</button>
+            <button type="button" className="button secondary" disabled={busy}
+              onClick={() => void operate('save')}>{t('sync.save')}</button>
+          </div>
+          <p className="sync-feedback" role={feedback && (feedback.error ? 'alert' : 'status')}>
+            {feedback && t(feedback.key, { status: feedback.status ?? '' })}
+          </p>
+          <p className="backup-stats sync-status">
+            {status?.lastSyncedAt ? t('sync.last', { date: new Date(status.lastSyncedAt).toLocaleString(locale) }) : t('sync.never')}
+            {stats && <><br />{t('backup.statsSummary', {
+              docs: stats.documents, notes: stats.annotations, vocab: stats.vocab, bookmarks: stats.bookmarks,
+            })}</>}
+          </p>
+        </> : feedback ? <p role="alert">{t(feedback.key)}</p> : <p role="status">{t('sync.load')}</p>}
+      </section>
+    </>
   );
 }

@@ -193,9 +193,6 @@ html[data-motion="reduced"] .m-loop-write { animation: none; opacity: .5; }
   font-variant-numeric: lining-nums;
 }
 
-/* O12 · the syncing loop beside the sync status, only while syncing. */
-.sync-loop { display: block; width: 64px; margin-bottom: var(--space-1); color: var(--muted); }
-
 @media (forced-colors: active) {
   .welcome-endpaper, .drop-hatch, .outline-leader, .session-deckle { display: none; }
 }
