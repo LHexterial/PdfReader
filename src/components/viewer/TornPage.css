@@ -14,3 +14,5 @@
 @media (forced-colors: active) {
   .torn-page > .ornament { --ornament-paper: Canvas; }
 }
+
+[data-theme="dark"] [data-paper="night"] .page-error { color: var(--muted); }

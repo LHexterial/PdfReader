@@ -9,12 +9,12 @@ The implementation passed the build, type check and three full test runs.
 | Brief said | I did | Why |
 | --- | --- | --- |
 | Keep the shell stable | Reserved the existing 5 px other-window dot in the tab trigger via app.css | With a short filename, adding the dot on split shifted the title by a score of 0.00000724. Reserving its width brought that to zero. |
-| Keep preview art at 96 × 72 | Centered the error in the visible preview body outside the scrollable page. It scales down proportionally when height is insufficient. | Keep the message visible even for shallow crops. |
+| Keep preview art at 96 × 72 | Centered the error in the visible preview body outside the scrollable page. In a 48 px tall preview the drawing scaled proportionally to 31 × 23 px. | Keep the message visible even for shallow crops. |
 | Use the built-in browser on port 5173 | Used Chromium with Playwright on the real Vite app on port 5188, 1440 × 900 at 1× | Isolate the worktree and intercept module responses for slow and failed states. |
 
 ## Open questions
 
-None. Review finding for follow-up — the existing page error text looks dim in Dark. WP8 leaves its `--page-error-ink` and copy unchanged. The palette checks below do not establish the contrast of that text on every page background.
+None. The lead requested a contrast correction for the existing error message on night paper in Dark. The original ink measured 3.02:1 on #1a1a1a. The scoped `--muted` override measured 8.07:1. Chromium confirmed the computed text colour was rgb(181, 176, 167). The copy and illustration colours are unchanged.
 
 ## Sizes
 
@@ -29,7 +29,7 @@ Raw bytes against c1ab171, with content hashes omitted.
 | SplitOpening CSS | — | 238 |
 | TornPageArt JS | — | 931 |
 
-CORE_ASSETS unchanged in membership, yes (36 entries). No WP8 art in the shell or module preloads. The sweep is in the existing lazy LeftSidebar chunk. In paired builds before and after Part C, entry JS stayed at 217.44 kB as reported by Vite. PdfPage is bundled into PdfViewer, whose JS went from 123.31 to 123.76 kB. Only TornPageArt contains the torn SVG.
+CORE_ASSETS unchanged in membership, yes (36 entries). No WP8 art in the shell or module preloads. The sweep is in the existing lazy LeftSidebar chunk. In paired builds before and after Part C, entry JS stayed at 217.44 kB as reported by Vite. PdfPage is bundled into PdfViewer, whose JS went from 123.31 to 123.76 kB. Only TornPageArt contains the torn SVG. The final night-paper text correction added 68 bytes to PdfViewer CSS (4976 → 5044), with no change to entry sizes.
 
 ## Layout shift
 
