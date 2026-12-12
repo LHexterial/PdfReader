@@ -223,7 +223,7 @@
   font-weight: 560;
   box-shadow: var(--edge-line);
 }
-.backup-dialog [role="tabpanel"] > section:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.backup-dialog [role="tabpanel"] > section:first-of-type { margin-top: 0; padding-top: 0; border-top: 0; }
 .sync-fields { display: grid; gap: var(--space-2); min-width: 0; padding: 0; border: 0; }
 .sync-fields .translation-field { display: grid; gap: var(--space-1); }
 .sync-fields small { color: var(--muted); }

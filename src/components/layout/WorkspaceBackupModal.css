@@ -1,0 +1,44 @@
+/* The art and caption tracks keep the pane steady through each backup and sync state. */
+.backup-dialog { container-type: inline-size; }
+.backup-plate {
+  display: grid;
+  grid-template-rows: 99px var(--leading-sm);
+  justify-items: center;
+  margin-block: var(--space-2) var(--space-4);
+  color: var(--muted);
+  --ornament-paper: var(--sheet);
+  --ornament-accent: var(--accent);
+  --ornament-shadow: var(--line);
+}
+.backup-plate > .ornament {
+  display: block;
+  inline-size: 132px;
+  block-size: 99px;
+}
+.backup-plate > .ornament > svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+.backup-plate .backup-plate-caption {
+  grid-row: 2;
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  text-align: center;
+}
+@container (width < 480px) {
+  .backup-plate { display: none; }
+}
+@media (max-width: 760px) {
+  .backup-plate { display: none; }
+}
+
+/* Keep sync actions and the last-sync record in place as work starts and finishes. */
+.translation-setting-actions .sync-action { display: inline-grid; }
+.sync-action > span { grid-area: 1 / 1; color: inherit; }
+.sync-action > span[hidden] { display: block; visibility: hidden; }
+.sync-feedback, .sync-status { min-block-size: 2lh; }
+@container (width < 480px) {
+  .sync-feedback { min-block-size: 4lh; }
+}
