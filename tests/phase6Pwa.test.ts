@@ -47,6 +47,8 @@ describe('Phase 6 PWA registration & File Handling API', () => {
         'coreLexicon', 'LeftSidebar', 'RightInspector', 'SelectionPopover', 'AnnotationPopover', 'FocusSearchBar', 'BufferListPopover-',
         'EmptyIllustrations-', 'ToolbarCustomizeTray-',
         'SessionEndCard-', 'sessionImage-', 'EyeRestCard-', 'AutoScrollControl-', 'reading-',
+        'WelcomeScene-', 'WelcomeOrnaments-', 'FirstStepsArt-', 'AidPreview-', 'spot-vocabulary-',
+        'seal-press-', 'SplitOpening-', 'TornPageArt-', 'AboutPane-', 'page-mark-', 'package-',
       ]) {
         expect(assets.some((asset) => asset.startsWith(prefix))).toBe(true);
         expect(coreAssets.some((asset) => asset.startsWith(`./assets/${prefix}`))).toBe(false);

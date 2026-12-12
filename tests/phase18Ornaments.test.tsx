@@ -109,10 +109,7 @@ describe('Phase 18 motifs and ornaments (style guide §9.7)', () => {
       .map((entry) => withoutComments(readFileSync(join(entry.parentPath, entry.name), 'utf8'))).join('\n');
     const used = new Set([...sourceCss.matchAll(/var\(\s*(--motif-[\w-]+)\s*[,)]/g)]
       .map(([, name]) => name).filter((name) => name !== '--motif-ink' && name !== '--motif-ink-strong'));
-    // WP0 stages these definitions before their consumers land in WP6 and WP9. Remove this allowance in WP11.
-    const awaitingConsumers = new Set(['--motif-type-lines', '--motif-dot-grid', '--motif-halftone-fade', '--motif-ruled-lines']);
-    for (const name of awaitingConsumers) expect(defined.has(name), name).toBe(true);
-    expect([...used].sort()).toEqual([...defined].filter((name) => used.has(name) || !awaitingConsumers.has(name)).sort());
+    expect([...used].sort()).toEqual([...defined].sort());
     // A mask only: a tile never carries colour of its own beyond black.
     for (const [, tile] of motifDefinitions.matchAll(/url\("([^"]+)"\)/g)) expect(decodeURIComponent(tile)).not.toMatch(/#(?!000\b)[0-9a-f]{3,8}/i);
   });
