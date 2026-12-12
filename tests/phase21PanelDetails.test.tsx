@@ -120,9 +120,10 @@ describe('Phase 21 panel details', () => {
       disconnect() {}
     });
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
-    const task = Promise.withResolvers<void>();
+    let finishRender!: () => void;
+    const promise = new Promise<void>((resolve) => { finishRender = resolve; });
     const page = { rotate: 0, getViewport: () => ({ width: 90, height: 110 }),
-      render: vi.fn(() => ({ promise: task.promise, cancel: vi.fn() })) };
+      render: vi.fn(() => ({ promise, cancel: vi.fn() })) };
     const pdfDoc = { getPage: vi.fn().mockResolvedValueOnce(page).mockRejectedValueOnce(new Error('Unavailable')) };
     const pages = [{ width: 612, height: 792, rotation: 0 }];
     const props = { currentPage: 1, goToPage: vi.fn(), opened: { ...opened, pages,
@@ -133,7 +134,7 @@ describe('Phase 21 panel details', () => {
     act(() => enter(container.querySelector('[data-thumbnail]')!));
     await waitFor(() => expect(page.render).toHaveBeenCalledOnce());
     expect(lines()).toBeInTheDocument();
-    await act(async () => task.resolve());
+    await act(async () => finishRender());
     expect(lines()).toBeNull();
     expect(container.querySelector('canvas')).not.toHaveAttribute('hidden');
     rerender(<Thumbnails {...props} rotation={90} />);
