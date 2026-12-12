@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { type ReactNode } from 'react';
+import CommandPalette from '../src/components/layout/CommandPalette';
 import ToolbarCustomizeTray from '../src/components/annotations/ToolbarCustomizeTray';
 import { DEFAULT_TOOLBAR_ITEMS } from '../src/components/annotations/toolbarRegistry';
 import { HistoryProvider } from '../src/store/useHistoryStore';
@@ -156,5 +157,19 @@ describe('Phase 21 panel details', () => {
     const css = readFileSync('src/components/annotations/ToolbarCustomizeTray.css', 'utf8');
     expect(css).toContain('var(--motif-dot-grid)');
     expect(css).toMatch(/:has\(\[data-dragging\]\)::before\s*\{\s*opacity: 1/);
+  });
+
+  it('shows flipped halftone dots only when the palette has more results below', () => {
+    const { getByRole } = render(<CommandPalette onClose={vi.fn()} />, { wrapper: Shell });
+    const results = getByRole('listbox');
+    expect(results.nextElementSibling).toHaveClass('palette-shade');
+    expect(results).not.toHaveAttribute('data-overflow-bottom');
+    Object.defineProperties(results, { scrollHeight: { value: 600 }, clientHeight: { value: 400 } });
+    fireEvent.resize(window);
+    expect(results).toHaveAttribute('data-overflow-bottom');
+    fireEvent.scroll(results, { target: { scrollTop: 200 } });
+    expect(results).not.toHaveAttribute('data-overflow-bottom');
+    const css = readFileSync('src/components/layout/CommandPalette.css', 'utf8');
+    expect(css).toMatch(/\.palette-results\[data-overflow-bottom\] \+ \.palette-shade::before\s*\{[^}]*var\(--motif-halftone-fade\)[^}]*scaleY\(-1\)/);
   });
 });
