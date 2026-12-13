@@ -289,6 +289,29 @@
   --motif-ink-strong: rgb(70 55 35 / .14);
   --ornament-ink: var(--quiet);
   --ornament-accent: var(--accent);
+
+  /* Phase 22 · Learning */
+  --gloss-suggest-ink: var(--muted);
+  --gloss-suggest-fill: rgb(255 253 249 / .92);
+  --gloss-suggest-opacity: .85;
+  --cloze-gap-rule: var(--quiet);
+  --cloze-hint-ink: var(--quiet);
+  --cloze-answer-ink: var(--accent-ink);
+  --cloze-field-fill: var(--inset);
+  --cloze-verdict-rule: var(--accent);
+  --context-chip-fill: var(--inset);
+  --context-chip-ink: var(--muted);
+  --context-primary-ink: var(--muted);
+  --thumb-cut-fill: var(--sheet);
+  --thumb-cut-edge: var(--line);
+  --thumb-cut-stroke: var(--strong-line);
+  --thumb-cut-current: var(--accent);
+  --thumb-letter-ink: var(--quiet);
+  --thumb-letter-current: var(--accent-ink);
+  --level-rule: var(--strong-line);
+  --level-band-tick: var(--quiet);
+  --level-marker: var(--accent);
+  --known-tick-ink: var(--quiet);
 }
 
 /* ── 3. Semantic tokens · sepia (eye-care paper, re-tuned to sit with ivory) ────────────────────────────── */
@@ -357,6 +380,9 @@
   --scroll-shade: linear-gradient(rgb(80 50 20 / .12), rgb(80 50 20 / 0));
   --motif-ink: rgb(90 60 25 / .08);
   --motif-ink-strong: rgb(90 60 25 / .16);
+
+  /* Phase 22 · Learning */
+  --gloss-suggest-fill: rgb(250 245 234 / .92);
 }
 
 /* ── 4. Semantic tokens · dark (warm charcoal) ──────────────────────────────────────────────────────────── */
@@ -439,6 +465,10 @@
   --scroll-shade: linear-gradient(rgb(0 0 0 / .35), rgb(0 0 0 / 0));
   --motif-ink: rgb(255 245 230 / .045);
   --motif-ink-strong: rgb(255 245 230 / .10);
+
+  /* Phase 22 · Learning */
+  --gloss-suggest-fill: rgb(46 45 42 / .92);
+  --cloze-hint-ink: var(--muted);
 }
 
 /* Resolve shadows that depend on a local surface, annotation color, or lamp dimmer. */
@@ -455,10 +485,34 @@
 }
 
 /* Reading markers and ribbons per paper appearance, clay-tinted. Each stays ≥ 4.3:1 on its paper. */
-[data-paper="white"] { --page-mark-accent: #a24e2e; --ribbon-fill: #9a3f26; }
-[data-paper="sepia"] { --page-mark-accent: #8c4425; --ribbon-fill: #82361f; }
-[data-paper="dim"] { --page-mark-accent: #7c3a21; --ribbon-fill: #74321c; }
-[data-paper="night"] { --page-mark-accent: #e79a7a; --ribbon-fill: #e8a487; }
+[data-paper="white"] {
+  --page-mark-accent: #a24e2e; --ribbon-fill: #9a3f26;
+
+  /* Phase 22 · Word marks */
+  --mark-suggest-underline: #857e73;
+  --mark-term-underline: #6f685e;
+}
+[data-paper="sepia"] {
+  --page-mark-accent: #8c4425; --ribbon-fill: #82361f;
+
+  /* Phase 22 · Word marks */
+  --mark-suggest-underline: #7d6c56;
+  --mark-term-underline: #685943;
+}
+[data-paper="dim"] {
+  --page-mark-accent: #7c3a21; --ribbon-fill: #74321c;
+
+  /* Phase 22 · Word marks */
+  --mark-suggest-underline: #635c52;
+  --mark-term-underline: #4f4941;
+}
+[data-paper="night"] {
+  --page-mark-accent: #e79a7a; --ribbon-fill: #e8a487;
+
+  /* Phase 22 · Word marks */
+  --mark-suggest-underline: #8f897f;
+  --mark-term-underline: #a7a196;
+}
 [data-paper="night"] { --figure-edge-color: rgb(255 255 255 / .1); }
 [data-paper="night"] { --skeleton-line: rgb(255 255 255 / .06); --skeleton-heading: rgb(255 255 255 / .09); }
 
@@ -503,6 +557,20 @@
     --tab-active-shadow: var(--edge-line);
     --tab-foot-display: none;
     --pressed-shadow: var(--well-shadow);
+
+    /* Phase 22 · Learning */
+    --gloss-suggest-opacity: 1;
+    --gloss-suggest-ink: var(--ink);
+    --cloze-gap-rule: var(--ink);
+    --cloze-hint-ink: var(--muted);
+    --thumb-cut-stroke: var(--muted);
+    --level-rule: var(--muted);
+    --known-tick-ink: var(--muted);
+  }
+  [data-paper] {
+    /* Phase 22 · Word marks */
+    --mark-suggest-underline: currentColor;
+    --mark-term-underline: currentColor;
   }
 }
 /* Motifs are ornament, never information: they leave with grain in high contrast and forced colours. */
@@ -546,5 +614,18 @@
     --desk-vignette: none;
     --glass-filter: none;
     --float: var(--float-solid);
+
+    /* Phase 22 · Learning */
+    --gloss-suggest-fill: Canvas;
+    --gloss-suggest-ink: CanvasText;
+    --gloss-suggest-opacity: 1;
+    --cloze-gap-rule: CanvasText;
+    --thumb-cut-current: Highlight;
+    --level-marker: Highlight;
+  }
+  [data-paper] {
+    /* Phase 22 · Word marks */
+    --mark-suggest-underline: CanvasText;
+    --mark-term-underline: CanvasText;
   }
 }

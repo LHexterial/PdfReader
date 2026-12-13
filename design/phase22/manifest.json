@@ -4,7 +4,7 @@
   "version": "0.13.0",
   "icons": [
     { "name": "Cloze", "file": "icons/svg/cloze.svg", "target": "src/components/icons/index.tsx", "work": "W2", "placement": ["Review deck: face indicator on cloze cards", "Settings › Vocabulary › Type the answer on cloze cards"] },
-    { "name": "WordContexts", "file": "icons/svg/word-contexts.svg", "target": "src/components/icons/index.tsx", "work": "W1", "placement": ["Card detail: Seen in N places", "Palette: Show contexts for this word"] },
+    { "name": "WordContexts", "file": "icons/svg/word-contexts.svg", "target": "src/components/icons/index.tsx", "work": "W1", "placement": ["Card detail: Seen in N places"], "$note": "Palette placement dropped in Phase 22 (brief R18)" },
     { "name": "GlossSuggest", "file": "icons/svg/gloss-suggest.svg", "target": "src/components/icons/index.tsx", "work": "W3", "placement": ["Palette toggle: Suggested glosses", "Settings › Vocabulary › Glosses"] },
     { "name": "WordKnown", "file": "icons/svg/word-known.svg", "target": "src/components/icons/index.tsx", "work": "W3", "placement": ["Lookup popover footer: I know this (K)", "Settings › Vocabulary › Known words"] },
     { "name": "ReadingLevel", "file": "icons/svg/reading-level.svg", "target": "src/components/icons/index.tsx", "work": "W3", "placement": ["Document details: Reading level row", "Settings › Vocabulary › Reading level"] },
