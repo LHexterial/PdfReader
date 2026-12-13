@@ -52,4 +52,3 @@ All seven screenshots were recaptured on the integrated v0.12.0 build. The branc
 - `about--sepia--en.png` and `about--sepia--zh.png` — Sepia desktop
 - `about--dark--en.png` and `about--dark--zh.png` — Dark desktop
 - `about-phone--light--en.png` — Light phone detail
-
