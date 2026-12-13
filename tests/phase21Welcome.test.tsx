@@ -86,6 +86,8 @@ describe('Phase 21 empty desk', () => {
       expect(art).toHaveAttribute('data-ornament', 'hero-night');
       expect(art).toHaveAttribute('data-still', 'true');
     });
+    // The still night scene leaves the desk's one assembly for a later Light or Sepia visit.
+    expect(hasSeen('desk-hero')).toBe(false);
   });
 
   it('omits the empty art while First steps is visible', async () => {

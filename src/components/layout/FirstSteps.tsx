@@ -69,10 +69,10 @@ export default function FirstSteps({ openPicker, play }: { openPicker: () => voi
         </li>)}
       </ol>
       <div className="first-steps-actions">
-        {step > 0 && <button type="button" className="chip-button" onClick={() => go(step - 1)}>
+        {last && <button type="button" className="chip-button first-steps-done" onClick={finishFirstSteps}>{t('onboarding.done')}</button>}
+        {step > 0 && <button type="button" className="chip-button first-steps-back" onClick={() => go(step - 1)}>
           <ArrowLeft aria-hidden="true" /> {t('onboarding.back')}
         </button>}
-        {last && <button type="button" className="chip-button" onClick={finishFirstSteps}>{t('onboarding.done')}</button>}
         <button type="button" className="chip-button accent" key="primary" onClick={last ? () => {
           finishFirstSteps();
           openPicker();

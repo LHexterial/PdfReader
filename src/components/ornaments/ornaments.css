@@ -159,7 +159,9 @@ html[data-motion="reduced"] .m-loop-write { animation: none; opacity: .5; }
   top: 50%;
   translate: 0 -50%;
   width: 24px;
+  transition: opacity var(--dur-2) var(--ease-standard);
 }
+.end-colophon-seal[data-yield] { opacity: 0; }
 .reader-scroll[data-column-view="on"] .end-colophon { display: none; }
 
 /* O7 · the session-end card: bookplate corners, a deckle bottom edge. */

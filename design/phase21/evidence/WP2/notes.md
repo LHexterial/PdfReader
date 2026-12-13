@@ -10,6 +10,8 @@ First steps reserves space for its three navigation actions and for the third li
 | --- | --- | --- |
 | Run the dev server on port 5173 | Captured the real app on port 5174 | WP1 used 5173 in its separate worktree |
 | Keep the entry bundle free of SVG strings | All three onboarding scenes are in the existing lazy FirstStepsArt chunk. The entry retains its two documented WP0 shell SVG strings | The check and key border predate WP2 |
+| Brief §WP2 shows Back and Next side by side, with Done on the last step | Done, Back and the primary button sit in a named-column grid that is right-aligned. Back and the primary button keep the same x on every step. Done appears to their left on the last step | The first version reserved three fixed-width slots, which left a 68 px gap before the primary button on steps 1–3 and clipped long Chinese labels. The grid keeps the stable positions without the gap (post-review fix) |
+| Step dots animate their active width | Dots are clipped inside a fixed box. With reduced motion only the colour changes | The changing width moved the action row (0.00416 at 375 px) |
 
 ## Open questions
 

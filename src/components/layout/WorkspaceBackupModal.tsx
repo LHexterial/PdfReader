@@ -144,24 +144,28 @@ export function WorkspaceBackupContent({
           <WorkspaceCloudSync syncing={syncing} onSync={onSync} />
         </div>
         <div role="tabpanel" id="backup-panel-local" aria-labelledby="backup-tab-local" hidden={tab !== 'local'}>
-          <div className="backup-plate">
-            {restoreCount > 0
-              ? <Ornament key={restoreCount} svg={papersSettle} name="papers-settle" />
-              : <Ornament svg={spotBackup} name="spot-backup" still />}
-          </div>
           <section className="translation-setting-section" aria-labelledby="backup-export-heading">
-            <h3 id="backup-export-heading">{t('backup.exportHeading')}</h3>
-            <p>{t('backup.exportDesc')}</p>
-            <p className="backup-stats">
-              {stats
-                ? t('backup.statsSummary', {
-                  docs: stats.documents,
-                  notes: stats.annotations,
-                  vocab: stats.vocab,
-                  bookmarks: stats.bookmarks,
-                })
-                : t('backup.statsLoading')}
-            </p>
+            <div className="backup-lead">
+              <div className="backup-lead-text">
+                <h3 id="backup-export-heading">{t('backup.exportHeading')}</h3>
+                <p>{t('backup.exportDesc')}</p>
+                <p className="backup-stats">
+                  {stats
+                    ? t('backup.statsSummary', {
+                      docs: stats.documents,
+                      notes: stats.annotations,
+                      vocab: stats.vocab,
+                      bookmarks: stats.bookmarks,
+                    })
+                    : t('backup.statsLoading')}
+                </p>
+              </div>
+              <div className="backup-plate">
+                {restoreCount > 0
+                  ? <Ornament key={restoreCount} svg={papersSettle} name="papers-settle" data-fixed-stroke="" />
+                  : <Ornament svg={spotBackup} name="spot-backup" still data-fixed-stroke="" />}
+              </div>
+            </div>
             <label className="translation-setting-toggle">
               <span>{t('backup.includeApiKey')}</span>
               <input

@@ -1,10 +1,17 @@
-/* The art and caption tracks keep the pane steady through each backup and sync state. */
+/* Each tab opens with its text and a compact 96 × 72 plate (the link-preview spot size) side by side, so the plate
+   costs no height and both tabs fit the Settings dialog at 1440 × 900 without scrolling. */
 .backup-dialog { container-type: inline-size; }
-.backup-plate {
+.backup-lead {
   display: grid;
-  grid-template-rows: 99px var(--leading-sm);
-  justify-items: center;
-  margin-block: var(--space-2) var(--space-4);
+  grid-template-columns: minmax(0, 1fr) 96px;
+  column-gap: var(--space-4);
+  align-items: start;
+}
+.backup-lead-text { display: grid; gap: var(--space-2); }
+/* Both tabs place one 96 × 72 plate beside their opening text. The column is fixed, so swapping or loading a drawing
+   never reflows the text, and the plate keeps to the top so a stats line arriving below it moves nothing. */
+.backup-plate {
+  block-size: 72px;
   color: var(--muted);
   --ornament-paper: var(--sheet);
   --ornament-accent: var(--accent);
@@ -12,25 +19,25 @@
 }
 .backup-plate > .ornament {
   display: block;
-  inline-size: 132px;
-  block-size: 99px;
+  inline-size: 96px;
+  block-size: 72px;
 }
 .backup-plate > .ornament > svg {
   display: block;
   inline-size: 100%;
   block-size: 100%;
 }
-.backup-plate .backup-plate-caption {
-  grid-row: 2;
-  margin: 0;
+.backup-lead-text .backup-plate-caption {
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
-  text-align: center;
+  color: var(--text);
 }
 @container (width < 480px) {
+  .backup-lead { grid-template-columns: minmax(0, 1fr); }
   .backup-plate { display: none; }
 }
 @media (max-width: 760px) {
+  .backup-lead { grid-template-columns: minmax(0, 1fr); }
   .backup-plate { display: none; }
 }
 
@@ -42,6 +49,8 @@
 @container (width < 480px) {
   .sync-feedback { min-block-size: 4lh; }
 }
+
+.backup-dialog .dialog-actions { margin-top: var(--space-2); }
 
 /* Keep the footer from jumping while storage determines the provider form. */
 .backup-dialog-body:has([role="tabpanel"]:not([hidden]) .sync-loading) > .dialog-actions { visibility: hidden; }

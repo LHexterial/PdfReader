@@ -9,6 +9,8 @@ Each form factor records its first visit only after the drawing mounts. First st
 | Brief said | I did | Why |
 | --- | --- | --- |
 | §4.3 describes entry CSS as unchanged, and WP1 requires the welcome stylesheet to reserve both boxes | Entry CSS grows by 30 B and stays within the 132,960 B cap | The reservation needs the 1024 × 820 media query before the artwork's lazy stylesheet arrives |
+| Scene strokes follow the drawing's own 2 px width | `WelcomeScene.css` sets `stroke-width: 2` on the scene SVG | The shell rule `svg { stroke-width: 1.75 }` in `app.css` overrides SVG presentation attributes. Without it the scenes draw lighter than the master art (added in the post-review pass) |
+| Mark the scene seen once it has drawn | Only `desk-hero` writes the draw-once record. The dark night scene, always still, writes nothing | Otherwise a dark wide visit would stop the light desk from ever drawing (post-review fix, covered in `phase21Welcome`) |
 
 ## Open questions
 

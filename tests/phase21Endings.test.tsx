@@ -2,18 +2,21 @@
 
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
+import { setSessionSeal } from '../src/components/reading/sessionSeal';
 import { EndColophon } from '../src/components/viewer/EndColophon';
+import { firstFinishPage } from '../src/store/useReadingSessionStore';
 import { setMotionPreference } from '../src/utils/motion';
 
 afterEach(() => {
   cleanup();
+  setSessionSeal(undefined);
   setMotionPreference('system');
 });
 
-function mountEnding(pages: number, finishedBefore = false) {
+function mountEnding(pages: number, finishedBefore = false, documentId = 'doc') {
   const root = { current: document.createElement('main') };
   root.current.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600);
-  const props = { root, pages, finishedBefore };
+  const props = { root, pages, finishedBefore, documentId };
   const { container, rerender } = render(<EndColophon {...props} near={false} />);
   const colophon = container.querySelector<HTMLElement>('.end-colophon')!;
   colophon.getBoundingClientRect = () => new DOMRect(0, 480, 800, 120);
@@ -83,4 +86,24 @@ it.each([12, 80])('keeps the %i-page ending still after restoring full motion', 
   expect(seal).toHaveAttribute('data-still', 'true');
   expect(ending.querySelector('.end-colophon-mark .ornament')).toHaveAttribute('data-still', 'true');
   expect(ending).toHaveTextContent('Finished');
+});
+
+it('hides its seal while the session card shows this document\'s seal, and keeps the finished text', () => {
+  const ending = mountEnding(12, true);
+  const seal = ending.querySelector('.end-colophon-seal')!;
+  expect(seal).not.toHaveAttribute('data-yield');
+  act(() => setSessionSeal('another-doc'));
+  expect(seal).not.toHaveAttribute('data-yield');
+  act(() => setSessionSeal('doc'));
+  expect(seal).toHaveAttribute('data-yield', 'true');
+  expect(ending.querySelector('.visually-hidden')).toHaveTextContent('· Finished');
+  act(() => setSessionSeal(undefined));
+  expect(seal).not.toHaveAttribute('data-yield');
+});
+
+it('counts a first finish only for documents long enough to carry the ending seal', () => {
+  expect(firstFinishPage({ lastPage: 1, numPages: 3 })).toBeUndefined();
+  expect(firstFinishPage({ lastPage: 1, numPages: 4 })).toBe(4);
+  expect(firstFinishPage({ lastPage: 12, numPages: 12 })).toBeUndefined();
+  expect(firstFinishPage(undefined)).toBeUndefined();
 });

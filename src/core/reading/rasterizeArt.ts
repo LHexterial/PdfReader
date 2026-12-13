@@ -6,6 +6,11 @@ import quote from '../../components/ornaments/art/quote-mark.svg?raw';
 import seal from '../../components/ornaments/art/seal-press.svg?raw';
 import banner from '../../components/ornaments/art/banner-unfurl.svg?raw';
 
+/** The cloth weave repeats at its 6px master size: at 2–3× its regular threads read as graph paper, not cloth. */
+export const CLOTH_REPEAT = 6;
+/** The print banner; its paper band spans x 28–132 and its inner rules x 34–126 of the 160 × 40 master. */
+export const BANNER = { width: 360, height: 90, labelWidth: 360 * (126 - 34) / 160 - 24, bandCenter: 17 / 40 } as const;
+
 interface ArtColors {
   ornament: string;
   paper: string;
@@ -51,8 +56,8 @@ export async function sessionArt(colors: ArtColors) {
   const load = (svg: string, width: number, height: number, ornament = colors.ornament) =>
     loadArt(prepareSvg(svg, { ...colors, ornament }), width, height);
   const [clothTile, vineTile, bookplate, pageMark, quoteMark, waxSeal, goalBanner] = await Promise.all([
-    load(bookcloth, 18, 18, colors.motif), load(vine, 128, 32, colors.motifStrong),
-    load(corner, 56, 56), load(mark, 40, 40), load(quote, 48, 36), load(seal, 96, 96), load(banner, 320, 80),
+    load(bookcloth, CLOTH_REPEAT, CLOTH_REPEAT, colors.motif), load(vine, 128, 32, colors.motifStrong),
+    load(corner, 56, 56), load(mark, 40, 40), load(quote, 48, 36), load(seal, 96, 96), load(banner, BANNER.width, BANNER.height),
   ]);
   return { clothTile, vineTile, bookplate, pageMark, quoteMark, waxSeal, goalBanner };
 }

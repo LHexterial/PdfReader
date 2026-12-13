@@ -11,6 +11,7 @@ import banner from '../ornaments/art/banner-unfurl.svg?raw';
 import quoteMark from '../ornaments/art/quote-mark.svg?raw';
 import bookplateCorner from '../ornaments/art/corner-bookplate.svg?raw';
 import { Ornament } from '../ornaments/Ornament';
+import { setSessionSeal } from './sessionSeal';
 import '../ornaments/ornaments.css';
 import './reading.css';
 import { usePresenceClosing } from '../../utils/presence';
@@ -52,6 +53,12 @@ export function SessionEndCard({ session, theme, onOpenWord }: {
   const [{ goal, progress, reached }] = useState(() => selectGoalProgress());
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'shared' | 'failed'>('idle');
   const card = useRef<HTMLElement>(null);
+  // While this card shows the finish seal, the document's own ending hides its seal (one seal per view, §4.5).
+  useEffect(() => {
+    if (!session.finishedDocument) return;
+    setSessionSeal(session.documentId);
+    return () => setSessionSeal(undefined);
+  }, [session.documentId, session.finishedDocument]);
   const stats = sessionStats(session, locale, t);
   const words = session.wordsSaved.slice(0, MAX_WORD_CHIPS);
   const done = goal.kind === 'minutes' ? Math.floor(progress.seconds / 60) : progress.pages;

@@ -66,8 +66,10 @@ describe('Phase 21 · WP6 rest and review', () => {
     deck.tabIndex = -1;
     show.focus();
     fireEvent.click(show);
-    expect(deck).toHaveFocus();
-    fireEvent.keyDown(deck, { key: '1' });
+    // Focus moves to the answer that just appeared, so assistive technology reads it next.
+    const answer = within(deck).getByRole('region', { name: 'Answer' });
+    expect(answer).toHaveFocus();
+    fireEvent.keyDown(answer, { key: '1' });
     expect(within(deck).getByRole('button', { name: /Show answer/ })).toHaveFocus();
   });
 

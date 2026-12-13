@@ -10,6 +10,8 @@ export const SWITCH_GRACE_MS = 5 * 60_000;
 export const MIN_SAVED_ACTIVE_SECONDS = 60;
 /** Sessions at least this long show the end-of-session card. */
 export const END_CARD_MIN_SECONDS = 300;
+/** A document this short fits on a screen or two, so reaching its end isn't "finishing" it (no seal). */
+export const FINISH_MIN_PAGES = 4;
 export const MAX_STORED_SESSIONS = 200;
 export const MAX_SESSION_WORDS = 50;
 export const MAX_HIGHLIGHT_CHARS = 240;

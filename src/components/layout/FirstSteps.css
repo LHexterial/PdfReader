@@ -97,18 +97,19 @@ html[data-motion="reduced"] .first-steps { --first-steps-shift: 0px; }
   .first-steps-dots button::before { background: ButtonText; }
   .first-steps-dots button[aria-current="step"]::before { background: Highlight; }
 }
-/* Reserve a place for each action so Back or Done can appear without shifting the other buttons. */
+/* Each action keeps its own track, aligned to the end, so Back and the primary button never move between steps.
+   Done only appears on the last step, at the outer edge, so an empty Done track leaves no hole between buttons. */
 .first-steps-actions {
   display: grid;
-  grid-template-columns: [back] minmax(0, 76px) [done] minmax(0, 60px) [primary] minmax(0, 116px);
+  grid-template-columns: [done] auto [back] auto [primary] minmax(116px, max-content);
+  justify-content: end;
   align-items: center;
-  width: min(100%, 260px);
   gap: var(--space-1);
 }
-.first-steps-actions .chip-button { grid-row: 1; justify-self: end; white-space: nowrap; }
-.first-steps-actions .chip-button:first-child:not(.accent) { grid-column: back; }
-.first-steps-actions .chip-button:nth-child(2):not(.accent) { grid-column: done; }
-.first-steps-actions .accent { grid-column: primary; justify-self: stretch; justify-content: center; }
+.first-steps-actions .chip-button { grid-row: 1; white-space: nowrap; }
+.first-steps-done { grid-column: done; }
+.first-steps-back { grid-column: back; }
+.first-steps-actions .accent { grid-column: primary; justify-content: center; }
 .first-steps-actions .chip-button svg { width: var(--icon-sm); height: var(--icon-sm); }
 
 @media (max-width: 640px) {

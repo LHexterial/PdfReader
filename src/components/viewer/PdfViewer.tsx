@@ -1500,7 +1500,7 @@ export const PdfViewer = memo(function PdfViewer({
             mode={lampMode === 'off' ? 'follow-scroll' : lampMode} dim={lampDim} layoutKey={ambienceLayoutKey} />
         </Presence>
       </div>
-      {hasViewport && !pending && !blocking && !columnView.view && <EndColophon pages={pageCount} finishedBefore={finishedBefore} near={visiblePages.has(pageCount)} root={root} />}
+      {hasViewport && !pending && !blocking && !columnView.view && <EndColophon pages={pageCount} documentId={opened.docMeta.id} finishedBefore={finishedBefore} near={visiblePages.has(pageCount)} root={root} />}
       {blocking && (
         <div className="viewer-warmup-overlay" role="status">
           <div className="viewer-warmup-panel">

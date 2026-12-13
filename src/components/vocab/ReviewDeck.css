@@ -99,6 +99,7 @@
 .review-answer-space:not([data-revealed]) .review-answer { visibility: hidden; }
 .review-answer {
   display: grid;
+  outline: none; /* focus lands here only so assistive technology reads the answer; it is not a control */
   align-content: start;
   gap: var(--space-2);
 }

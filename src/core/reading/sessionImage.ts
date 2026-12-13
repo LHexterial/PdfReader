@@ -1,6 +1,6 @@
 import { createTranslator } from '../../i18n/message';
 import type { ReadingSession, ReadingTheme, ResolvedLocale } from '../../types';
-import { sessionArt } from './rasterizeArt';
+import { BANNER, sessionArt } from './rasterizeArt';
 import { sessionDate, sessionStats } from './sessionFormat';
 
 export const SESSION_IMAGE_WIDTH = 1080;
@@ -197,13 +197,39 @@ export async function renderSessionImage(
   y += 330;
 
   if (options.goalReached) {
-    if (art.goalBanner) ctx.drawImage(art.goalBanner, W / 2 - 160, y, 320, 80);
-    ctx.font = `560 30px ${SANS}`;
-    ctx.textAlign = 'center';
-    ctx.fillStyle = colors.ink;
-    ctx.fillText(t('session.goalBanner'), W / 2, y + 44, 184);
+    // The label sits on the banner's paper band. A label that wouldn't fit with room to spare (a long translation)
+    // falls back to a check and the full sentence, as the card does, instead of being squeezed.
+    ctx.font = `560 26px ${SANS}`;
+    const label = t('session.goalBanner');
+    if (art.goalBanner && measure(label) <= BANNER.labelWidth) {
+      ctx.drawImage(art.goalBanner, W / 2 - BANNER.width / 2, y, BANNER.width, BANNER.height);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = colors.ink;
+      ctx.fillText(label, W / 2, y + BANNER.height * BANNER.bandCenter + 1);
+    } else {
+      ctx.font = `560 30px ${SANS}`;
+      const sentence = t('session.goalReached');
+      const textWidth = Math.min(measure(sentence), width - 48);
+      const x = W / 2 - (textWidth + 44) / 2;
+      const mid = y + BANNER.height / 2;
+      ctx.strokeStyle = colors.accent;
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x + 2, mid);
+      ctx.lineTo(x + 11, mid + 9);
+      ctx.lineTo(x + 28, mid - 10);
+      ctx.stroke();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = colors.ink;
+      ctx.fillText(sentence, x + 44, mid, width - 48);
+    }
     ctx.textAlign = 'left';
-    y += 96;
+    ctx.textBaseline = 'alphabetic';
+    y += BANNER.height + 16;
   }
 
   const words = session.wordsSaved.slice(0, MAX_WORDS);

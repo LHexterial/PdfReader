@@ -12,6 +12,7 @@ Each of the six rows has its own implementation commit.
 | Test overlap against 30% of the annotation area | For zero-area sticky notes only, match an anchor strictly inside the paragraph | A point has no area. Boundary contacts stay unmarked |
 | Replace the existing bottom gradient in the palette | Kept the top shade and used the existing shared bottom-overflow hook on the results list | The palette had only a top shade. The new 48 px band sits above the footer, including when the footer is hidden |
 | Browser on port 5173 | Chromium against the Vite app on port 5189 | Isolate the worktree during parallel verification |
+| Mark annotated bilingual paragraphs with a pilcrow in the margin | The pilcrow sits in a first-line indent that every source paragraph reserves, marked or not | Keeping the space reserved makes toggling the mark 0 CLS. The steady indent also reads as a classical paragraph indent, so this was kept after review as an intentional deviation |
 
 ## Open questions
 

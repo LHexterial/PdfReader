@@ -73,11 +73,13 @@ export default function ReviewDeck({ onClose }: { onClose: () => void }) {
     : cachedRecentIds.has(current.documentId) ? recents.find(({ id }) => id === current.documentId) : undefined) : undefined;
 
   const showAnswer = useRef<HTMLButtonElement>(null);
+  const answer = useRef<HTMLDivElement>(null);
   const [completedHeight, setCompletedHeight] = useState<number>();
-  // A hidden control loses focus. Keep the next shortcut inside the dialog.
+  // A hidden control loses focus. Move it to what just appeared (the answer is read next by assistive technology),
+  // which also keeps the grade shortcuts inside the dialog.
   useLayoutEffect(() => {
     if (!current) return;
-    (step.revealed ? dialog.current : showAnswer.current)?.focus({ preventScroll: true });
+    (step.revealed ? answer.current : showAnswer.current)?.focus({ preventScroll: true });
   }, [current?.id, step.revealed]);
 
   function reveal() {
@@ -168,7 +170,7 @@ export default function ReviewDeck({ onClose }: { onClose: () => void }) {
           <div className="review-cover" aria-hidden={step.revealed || undefined}>
             <p className="review-prompt">{t('review.prompt')}</p>
           </div>
-          <div className="review-answer" role="region" aria-label={t('review.answer')}
+          <div className="review-answer" role="region" aria-label={t('review.answer')} ref={answer} tabIndex={-1}
             aria-hidden={!step.revealed || undefined} inert={!step.revealed || undefined}>
             {current.summaryZh && <p className="review-meaning" dir="auto">{current.summaryZh}</p>}
             {current.contextualNote && <p className="review-note" dir="auto">{current.contextualNote}</p>}

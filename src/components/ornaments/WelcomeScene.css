@@ -1,6 +1,7 @@
 .welcome-empty-art > .ornament { width: 100%; color: var(--muted); }
 
-/* The large drawings keep their authored stroke width and scale with their canvas. */
+/* The large drawings keep their authored 2px master line and scale with their canvas. The shell's
+   `svg { stroke-width: 1.75 }` (app.css) would otherwise override the drawing's own attribute. */
 .welcome-empty-art :is([data-ornament="desk-hero"], [data-ornament="hero-night"]) > svg { stroke-width: 2; }
 
 @media (forced-colors: active) {

@@ -3,14 +3,13 @@ import { pauseAutoScroll } from '../components/viewer/autoScrollState';
 import { subscribeScrollActivity } from '../components/viewer/scrollActivity';
 import { readingStatsStorage } from '../core/storage/db';
 import {
-  appendSession, createEyeRestClock, createSessionTracker, dailyProgress, DEFAULT_GOAL, END_CARD_MIN_SECONDS,
+  appendSession, createEyeRestClock, createSessionTracker, dailyProgress, DEFAULT_GOAL, END_CARD_MIN_SECONDS, FINISH_MIN_PAGES,
   goalRatio, localDayKey, mergeSessions, MIN_SAVED_ACTIVE_SECONDS, sanitizeGoal,
 } from '../core/reading/session';
 import type { LiveSession, SessionEndReason, SessionTracker } from '../core/reading/session';
 import { normalizeVocabWord } from '../core/text/normalizeVocabWord';
 import type { ReadingGoal, ReadingSession, RhythmPreferences } from '../types';
 import { haptic } from '../utils/haptics';
-import { useOptionalReaderSelector } from './useReaderStore';
 import { recordPageDwell } from './readingPace';
 import type { useAnnotationActions } from './useAnnotationStore';
 import type { useVocabActions } from './useVocabStore';
@@ -214,20 +213,27 @@ interface TrackerOptions {
   annotations: ReturnType<typeof useAnnotationActions>;
   vocab: ReturnType<typeof useVocabActions>;
   rhythm: RhythmPreferences;
+  /** See `firstFinishPage`. */
+  finishPage?: number;
 }
 
 /**
  * Feeds the reading session tracker from the reader: which document is in front, input activity, page visibility,
  * new annotations and saved words. Also runs the eye-rest clock. Everything stays on this device.
  */
+/**
+ * The last page that would count as a first finish of this document, from its stored progress before this visit, or
+ * undefined when it can't be finished for the first time (already finished, or too short to "finish", §WP4).
+ * The caller reads the meta: importing the reader store here would make the two stores import each other, which
+ * splits the shell into an extra preloaded chunk.
+ */
+export function firstFinishPage(meta: { lastPage: number; numPages: number } | undefined) {
+  return meta && meta.numPages >= FINISH_MIN_PAGES && meta.lastPage < meta.numPages ? meta.numPages : undefined;
+}
+
 export function useReadingSessionTracker({
-  readerOpen, documentId, documentName, page, openDocumentIds, annotations, vocab, rhythm,
+  readerOpen, documentId, documentName, page, finishPage, openDocumentIds, annotations, vocab, rhythm,
 }: TrackerOptions) {
-  const finishPage = useOptionalReaderSelector((reader) => {
-    if (!reader || !documentId) return;
-    const meta = reader.recents.find((entry) => entry.id === documentId) ?? reader.state.opened?.docMeta;
-    if (meta?.id === documentId && meta.lastPage < meta.numPages) return meta.numPages;
-  });
   const tracker = useRef<SessionTracker>(null);
   const eyeRestClock = useRef<ReturnType<typeof createEyeRestClock> | null>(null);
   const rhythmRef = useRef(rhythm);

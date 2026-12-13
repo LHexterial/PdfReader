@@ -119,15 +119,19 @@ export function WorkspaceCloudSync({ syncing, onSync }: {
 
   return (
     <>
-      <div className="backup-plate">
-        {isSyncing ? <Ornament svg={loopSync} name="loop-sync" />
-          : syncOff ? <Ornament svg={spotLocal} name="spot-local" still />
-          : draft && <Ornament svg={spotSync} name="spot-sync" still />}
-        {syncOff && <p className="backup-plate-caption">{t('sync.off')}</p>}
-      </div>
       <section className="translation-setting-section">
-        <p>{t('sync.description')}</p>
-        <p>{t('sync.deletions')}</p>
+        <div className="backup-lead">
+          <div className="backup-lead-text">
+            {syncOff && <p className="backup-plate-caption">{t('sync.off')}</p>}
+            <p>{t('sync.description')}</p>
+            <p>{t('sync.deletions')}</p>
+          </div>
+          <div className="backup-plate">
+            {isSyncing ? <Ornament svg={loopSync} name="loop-sync" data-fixed-stroke="" />
+              : syncOff ? <Ornament svg={spotLocal} name="spot-local" still data-fixed-stroke="" />
+              : draft && <Ornament svg={spotSync} name="spot-sync" still data-fixed-stroke="" />}
+          </div>
+        </div>
         {draft ? <>
           <fieldset className="sync-fields" disabled={busy}>
             <label className="translation-field">

@@ -26,8 +26,12 @@ function deferred<T>() {
 
 function expectPlate(name: 'Cloud sync' | 'Local backup') {
   const panel = screen.getByRole('tabpanel', { name });
-  const plate = panel.querySelector('.backup-plate')!;
-  expect(panel.firstElementChild).toBe(plate);
+  // One plate per tab, beside the tab's opening text rather than above it.
+  const lead = panel.querySelector('.translation-setting-section > .backup-lead')!;
+  const plate = lead.querySelector(':scope > .backup-plate')!;
+  expect(panel.querySelectorAll('.backup-plate')).toHaveLength(1);
+  expect(lead.firstElementChild).toHaveClass('backup-lead-text');
+  expect(lead.lastElementChild).toBe(plate);
   return plate;
 }
 

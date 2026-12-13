@@ -25,7 +25,7 @@ import { getRenderBudget, isMobileViewport, isNarrowReaderViewport, subscribeRun
 import { clampSidebarWidth, resolveAmbience, resolveBufferBarMode, shouldShowBufferBar } from './store/readerState';
 import { useReadingPace } from './store/readingPace';
 import {
-  closeEyeRest, dismissSessionEndCard, reloadReadingRhythm, useReadingEndCard, useReadingEyeRest, useReadingSessionTracker,
+  closeEyeRest, dismissSessionEndCard, firstFinishPage, reloadReadingRhythm, useReadingEndCard, useReadingEyeRest, useReadingSessionTracker,
 } from './store/useReadingSessionStore';
 import { stopAutoScroll, toggleAutoScroll, useAutoScrollActive } from './components/viewer/autoScrollState';
 import { TouchDimmer } from './components/viewer/TouchDimmer';
@@ -301,8 +301,11 @@ function Workspace() {
   const openedInstance = opened?.instance;
   const currentPage = useReaderSelector(({ state }) => state.currentPage);
   const openDocumentIds = useMemo(() => [...new Set(tabs.map(({ documentId }) => documentId))], [tabs]);
+  const finishPage = useReaderSelector(({ recents, state }) => firstFinishPage(openedId
+    ? recents.find(({ id }) => id === openedId) ?? (state.opened?.docMeta.id === openedId ? state.opened.docMeta : undefined)
+    : undefined));
   useReadingSessionTracker({
-    readerOpen: readerOpen && Boolean(opened), documentId: openedId, documentName: opened?.docMeta.name,
+    readerOpen: readerOpen && Boolean(opened), documentId: openedId, documentName: opened?.docMeta.name, finishPage,
     page: opened ? currentPage : undefined, openDocumentIds, annotations: annotationActions, vocab, rhythm: ambience.rhythm,
   });
   useEffect(() => {
