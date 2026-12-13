@@ -65,6 +65,7 @@ function sanitizeContext(item: VocabContext): VocabContext[] {
 
 function snapshotEntry(entry: VocabEntry): VocabEntry {
   const { contexts, ...rest } = entry;
+  if (rest.lemma !== undefined && !/^[\p{Script=Latin}][\p{Script=Latin}'’-]{0,47}$/u.test(rest.lemma)) delete rest.lemma;
   if (rest.contextSentence) rest.contextSentence = rest.contextSentence.slice(0, 400);
   if (!Array.isArray(contexts)) return rest;
   const clean = contexts.flatMap(sanitizeContext);
@@ -76,7 +77,8 @@ function knownMap(records: readonly KnownWordRecord[]) {
   return Object.fromEntries(records.map((record) => [record.lemma, record]));
 }
 
-function importedWords(raw: unknown[]): KnownWordRecord[] {
+function importedWords(raw: unknown): KnownWordRecord[] {
+  if (!Array.isArray(raw)) return [];
   const records = raw.flatMap((item) => isObject(item) && typeof item.lemma === 'string'
     ? Object.values(sanitizeKnownWords({ [item.lemma]: item })) : []);
   return mergeKnownWords(records, []);

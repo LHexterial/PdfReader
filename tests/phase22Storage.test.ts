@@ -223,11 +223,12 @@ it('bounds imported text and preferences and discards malformed fields', async (
   const raw = snapshot({
     documents: [{ ...doc, glossary: { ...glossary, items: [item], edits: { changed: { t: item }, changedAt: { t: Infinity } } } }],
     readerPreferences: { ...DEFAULT_PREFERENCES, glossary: Array(201).fill(item) },
-    vocab: [{ ...entry, contexts: [{ ...saved, sentence: long, wordStart: 499 }, { ...seen, addedAt: NaN }] }],
+    vocab: [{ ...entry, lemma: '字', contexts: [{ ...saved, sentence: long, wordStart: 499 }, { ...seen, addedAt: NaN }] }],
     knownWords: [word, { ...word, lemma: '字' }, { ...word, lemma: long }],
   });
   const { data } = parseWorkspaceBackup(JSON.stringify(raw));
   expect(data.knownWords).toEqual([word]);
+  expect(data.vocab[0]).not.toHaveProperty('lemma');
   expect(data.vocab[0].contexts).toHaveLength(1);
   expect(data.vocab[0].contextSentence).toHaveLength(400);
   expect(data.vocab[0].contexts?.[0].wordStart).toBe(-1);
