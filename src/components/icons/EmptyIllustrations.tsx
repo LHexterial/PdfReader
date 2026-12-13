@@ -87,3 +87,19 @@ export function EmptyBuffersIllustration() {
     <path d="M100 70c-4 6-10 10-16 12" strokeDasharray="1 4" opacity=".6" />
   </Illustration>;
 }
+
+export function EmptyGlossaryIllustration() {
+  return <Illustration name="glossary">
+    <path d="M40 22h72a4 4 0 0 1 4 4v72a4 4 0 0 1-4 4H40a4 4 0 0 1-4-4V26a4 4 0 0 1 4-4z" fill={paper} />
+    <path d="M46 34h22" strokeWidth="2.5" opacity=".8" />
+    <path d="M46 48h12" strokeWidth="2.5" />
+    <path d="M66 48h40" opacity=".5" />
+    <path d="M46 62h16" strokeWidth="2.5" />
+    <path d="M66 62h32" opacity=".5" />
+    <path d="M46 76h10" strokeWidth="2.5" />
+    <path d="M66 76h40" opacity=".5" />
+    <path d="M46 90h14" strokeWidth="2.5" />
+    <path d="M66 90h28" opacity=".5" />
+    <path d="M116 40h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5" fill={accent} stroke={accent} />
+  </Illustration>;
+}
