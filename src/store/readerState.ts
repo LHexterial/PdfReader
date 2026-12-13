@@ -1,3 +1,4 @@
+import { DEFAULT_VOCABULARY } from '../core/vocab/vocabularyPreferences';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { LocalizedMessage } from '../i18n';
 import type { IndexedMatch } from '../core/pdf/search';
@@ -47,6 +48,7 @@ export function clampSidebarWidth(side: keyof typeof SIDEBAR_WIDTHS, width?: num
 }
 
 export const DEFAULT_PREFERENCES: ReaderPreferences = {
+  vocabulary: DEFAULT_VOCABULARY,
   theme: 'light',
   viewMode: 'single',
   doublePageCover: false,
@@ -722,9 +724,9 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
     case 'doc-meta': {
       const tabs = state.tabs.map((tab) => {
         if (tab.documentId !== action.id) return tab;
-        const docMeta = { ...tab.docMeta, ...action.patch };
+        const docMeta = applyMetaPatch(tab.docMeta, action.patch);
         // Patch the displayed copy rather than replacing it: it may hold back synced fields while the page is shown.
-        const runtime = tab.runtime && { ...tab.runtime, docMeta: { ...tab.runtime.docMeta, ...action.patch } };
+        const runtime = tab.runtime && { ...tab.runtime, docMeta: applyMetaPatch(tab.runtime.docMeta, action.patch) };
         return {
           ...tab, docMeta,
           runtime: runtime && Object.hasOwn(action.patch, 'inferredOutline')
@@ -831,4 +833,10 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
       );
     }
   }
+}
+
+export function applyMetaPatch(meta: PdfDocumentMeta, patch: Partial<PdfDocumentMeta>): PdfDocumentMeta {
+  const result = { ...meta, ...patch };
+  if (result.level === undefined) delete result.level;
+  return result;
 }

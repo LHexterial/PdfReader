@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
-import type { CSSProperties, DragEvent, FormEvent } from 'react';
+import type { ComponentType, CSSProperties, DragEvent, FormEvent } from 'react';
 import { ArrowLeft, FileDown, FileText, LoaderCircle, RefreshCw, TriangleAlert, Upload, X } from 'lucide-react';
 import { AnnotationPill, annotationToolLabels } from './components/annotations/AnnotationTools';
 import { resolveToolbarItems } from './components/annotations/toolbarRegistry';
@@ -53,6 +53,7 @@ import { ReviewHost } from './components/vocab/ReviewHost';
 
 const themeColors = { light: '#f6f4ee', sepia: '#ece4d3', dark: '#1f1e1c' };
 
+const LearningRuntime = lazy<ComponentType>(() => import('./components/learning/LearningRuntime').catch(() => ({ default: () => null })));
 const LeftSidebar = lazy(() => import('./components/layout/LeftSidebar')
   .then(({ LeftSidebar }) => ({ default: LeftSidebar })));
 const RightInspector = lazy(() => import('./components/layout/RightInspector')
@@ -620,9 +621,13 @@ function Workspace() {
   }), [openPicker, openSearch, openSettings, openCommandPalette, openBufferList, openToolbarEditor,
     focused, toggleFocusMode, toggleLamp, toggleRuler, setTheme, toggleDesk, switchDeskTab]);
 
+  const [learningReady, setLearningReady] = useState(false);
   useEffect(() => registerServiceWorker((handle) => setPwaUpdate(handle)), []);
   useEffect(() => {
-    const pruneCache = () => { void translationStorage.pruneCache().catch(() => {}); };
+    const pruneCache = () => {
+      setLearningReady(true);
+      void translationStorage.pruneCache().catch(() => {});
+    };
     if (typeof window.requestIdleCallback === 'function') {
       const id = window.requestIdleCallback(pruneCache);
       return () => window.cancelIdleCallback(id);
@@ -828,6 +833,7 @@ function Workspace() {
       </Suspense>}</Presence>
       <LaunchSync readerReady={preferencesReady} runSync={runSync} />
       <ReviewHost />
+      {learningReady && <Suspense fallback={null}><LearningRuntime /></Suspense>}
       <SettingsHost category={settingsCategory} onCategory={setSettingsCategory}
         backup={{ onRestored: refreshWorkspace, onSync: runSync, syncing: syncCount > 0 }} />
       <Presence show={paletteOpen}><Suspense fallback={null}>

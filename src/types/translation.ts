@@ -57,6 +57,8 @@ export interface PageParagraph {
 }
 
 export interface ParagraphTranslation {
+  outdated?: boolean;
+  glossaryTerms?: string[];
   paragraphId: string;
   translatedText: string;
   source: 'ai' | 'online-mt' | 'cache';
@@ -97,6 +99,8 @@ export interface TranslationMeaning {
 }
 
 export interface TranslationResult {
+  glossaryTerms?: string[];
+  glossaryHash?: string;
   query: string;
   cleanedText: string;
   lemma?: string;

@@ -5,3 +5,5 @@ export type * from './vocab';
 export type * from './backup';
 export type * from './sync';
 export type * from './reading';
+export type * from './glossary';
+export type * from './text';

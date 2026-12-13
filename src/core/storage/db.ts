@@ -3,13 +3,14 @@ import type { DBSchema, IDBPDatabase, IDBPTransaction } from 'idb';
 import type {
   AnnotationRecord, BookmarkRecord, DictEntry, InferredOutline, NormalizedRect, OutlineItem, PdfDocumentMeta,
   ReaderPreferences, ReadingGoal, ReadingSession, SyncSettings, SyncTombstones, TranslationResult, TranslationSettings,
-  VocabEntry,
+  KnownWordRecord, VocabEntry,
 } from '../../types';
 import type { StorageAdapter } from '../../platform/storage';
 import { sanitizeToolbarPreferences } from '../../components/annotations/toolbarRegistry';
 import { annotationColors, annotationLabels } from '../pdf/annotationStyles';
 import { normalizeVocabWord } from '../text/normalizeVocabWord';
-import { mergeInferredOutlines } from './syncMerge';
+import { learningPreferences } from '../vocab/vocabularyPreferences';
+import { primaryContext } from '../vocab/contextsRead';
 import { pruneTombstones } from './tombstones';
 import { anchorsClose, isReadingAnchor } from '../reading/anchor';
 import { isReadingPace } from '../reading/pace';
@@ -36,9 +37,9 @@ interface LexiDatabase extends DBSchema {
   translationCache: { key: string; value: TranslationResult };
   customDict: { key: string; value: DictEntry };
   settings: {
-    key: 'reader' | 'translation' | 'sync' | 'tombstones' | 'readingPace' | 'glossExposure' | 'readingSessions' | 'readingGoal';
+    key: 'reader' | 'translation' | 'sync' | 'tombstones' | 'readingPace' | 'glossExposure' | 'readingSessions' | 'readingGoal' | 'knownWords' | 'clozeRotation';
     value: ReaderPreferences | TranslationSettings | LocalSyncSettings | SyncTombstones | ReadingPace | GlossExposureMap
-      | ReadingSession[] | ReadingGoal;
+      | ReadingSession[] | ReadingGoal | Record<string, KnownWordRecord> | Record<string, string>;
   };
 }
 
@@ -296,13 +297,49 @@ export function isInferredOutline(value: unknown, numPages = Infinity): value is
     && (edits === undefined || isOutlineEdits(edits));
 }
 
+export function sanitizeKnownWords(raw: unknown): Record<string, KnownWordRecord> {
+  const records: Record<string, KnownWordRecord> = {};
+  if (!isRecord(raw)) return records;
+  for (const [lemma, item] of Object.entries(raw)) {
+    if (!/^[a-z][a-z'-]{1,47}$/.test(lemma) || !isRecord(item) || item.lemma !== lemma
+      || (item.source !== 'reader' && item.source !== 'import') || typeof item.at !== 'number' || !Number.isFinite(item.at)
+      || (item.removedAt !== undefined && !Number.isFinite(item.removedAt))) continue;
+    records[lemma] = { lemma, source: item.source, at: item.at,
+      ...(typeof item.removedAt === 'number' ? { removedAt: item.removedAt } : {}) };
+  }
+  return records;
+}
+
+function sanitizeRotation(raw: unknown): Record<string, string> {
+  if (!isRecord(raw)) return {};
+  return Object.fromEntries(Object.entries(raw).filter((pair): pair is [string, string] =>
+    Boolean(pair[0]) && typeof pair[1] === 'string' && Boolean(pair[1])));
+}
+
+function mapStorage<T extends Record<string, string> | Record<string, KnownWordRecord>>(
+  key: 'knownWords' | 'clozeRotation', sanitize: (raw: unknown) => T,
+) {
+  return {
+    async get(): Promise<T> {
+      return sanitize(await (await getDatabase()).get('settings', key));
+    },
+    async put(map: T): Promise<void> {
+      await (await getDatabase()).put('settings', sanitize(map), key);
+    },
+  };
+}
+
+export const knownWordsStorage = mapStorage('knownWords', sanitizeKnownWords);
+export const clozeRotationStorage = mapStorage('clozeRotation', sanitizeRotation);
+
 function sanitizeStoredPreferences(raw: ReaderPreferences | undefined): ReaderPreferences | undefined {
   if (!raw) return;
-  const { ambience, bufferBar, keepFigureColors, toolbar, trimMargins, ...rest } = raw;
+  const { ambience, bufferBar, keepFigureColors, toolbar, trimMargins, vocabulary, glossary, ...rest } = raw;
   const cleanAmbience = sanitizeAmbience(ambience);
   const cleanToolbar = sanitizeToolbarPreferences(toolbar);
   return {
     ...rest,
+    ...learningPreferences({ vocabulary, glossary }),
     ...(cleanAmbience ? { ambience: cleanAmbience } : {}),
     ...(isBufferBarMode(bufferBar) ? { bufferBar } : {}),
     ...(cleanToolbar ? { toolbar: cleanToolbar } : {}),
@@ -347,7 +384,11 @@ async function enforceBlobBudget(
   }
 }
 
-export const readerStorage: StorageAdapter = {
+type MetaPatch = Parameters<StorageAdapter['updateDocumentMeta']>[1] & Partial<Pick<PdfDocumentMeta, 'glossary' | 'level'>>;
+
+export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
+  updateDocumentMeta(id: string, patch: MetaPatch): Promise<PdfDocumentMeta | undefined>;
+} = {
   async listDocuments() {
     const db = await getDatabase();
     return (await db.getAllFromIndex('documents', 'byLastOpened')).reverse().map(sanitizeDocumentMeta);
@@ -457,11 +498,14 @@ export const readerStorage: StorageAdapter = {
         ? mergeImportedIds(existing.importedPdfAnnotIds, patch.importedPdfAnnotIds)
         : existing.importedPdfAnnotIds,
     });
+    if (updated.level === undefined) delete updated.level;
     await Promise.all([tx.store.put(updated), tx.done]);
     return updated;
   },
 
   async mergeDocuments(metas) {
+    const { mergeInferredOutlines } = await import('./syncMerge');
+    const { mergeGlossary } = await import('../vocab/mergePhase22');
     const valid = metas.filter(isDocumentMeta).map(sanitizeDocumentMeta);
     const db = await getDatabase();
     const tx = db.transaction('documents', 'readwrite');
@@ -485,6 +529,9 @@ export const readerStorage: StorageAdapter = {
       const inferredOutline = mergeInferredOutlines(existing.inferredOutline, incoming.inferredOutline,
         existing.lastOpenedAt, incoming.lastOpenedAt);
       if (inferredOutline) merged.inferredOutline = inferredOutline;
+      const glossary = mergeGlossary(existing.glossary, incoming.glossary, existing.lastOpenedAt, incoming.lastOpenedAt);
+      if (glossary) merged.glossary = glossary;
+      if (existing.level) merged.level = existing.level;
       await tx.store.put(merged);
       count++;
     }
@@ -504,8 +551,21 @@ export const readerStorage: StorageAdapter = {
 
   async removeDocument(id) {
     const db = await getDatabase();
-    const tx = db.transaction(['documents', 'documentBlobs'], 'readwrite');
+    const tx = db.transaction(['documents', 'documentBlobs', 'vocab'], 'readwrite');
+    const unlink = async () => {
+      for (let cursor = await tx.objectStore('vocab').openCursor(); cursor; cursor = await cursor.continue()) {
+        const entry = cursor.value;
+        if (!Array.isArray(entry.contexts) || !entry.contexts.some((context) => context?.documentId === id)) continue;
+        const contexts = entry.contexts.map((context) => {
+          if (context?.documentId !== id) return context;
+          const { documentId: _, rects: _rects, ...unlinked } = context;
+          return unlinked;
+        });
+        await cursor.update({ ...entry, contexts });
+      }
+    };
     await Promise.all([
+      unlink(),
       tx.objectStore('documents').delete(id),
       tx.objectStore('documentBlobs').delete(id),
       tx.done,
@@ -710,6 +770,7 @@ export const vocabStorage = {
         !latest || record.updatedAt > latest.updatedAt ? record : latest, undefined);
     const updated = { ...existing, ...entry, normalized, id: existing?.id ?? entry.id,
       createdAt: existing?.createdAt ?? entry.createdAt };
+    if (updated.contexts) updated.contextSentence = primaryContext(updated.contexts)?.sentence;
     await Promise.all([
       ...matches.filter((record) => record.id !== updated.id).map((record) => store.delete(record.id)),
       updateTombstones(tx.objectStore('settings'), 'vocab', (group) => {
@@ -721,6 +782,7 @@ export const vocabStorage = {
     return updated;
   },
   async mergeMany(entries: readonly VocabEntry[]) {
+    const { mergeEntryContexts } = await import('../vocab/mergePhase22');
     const valid = entries.filter(isVocabEntryRecord);
     const tx = (await getDatabase()).transaction('vocab', 'readwrite');
     const existingAll = (await tx.store.getAll()).filter(isVocabEntryRecord);
@@ -736,9 +798,9 @@ export const vocabStorage = {
       const norm = normalizeVocabWord(incoming.word);
       if (!norm) continue;
       const current = byNorm.get(norm);
-      if (!current || incoming.updatedAt >= current.updatedAt) {
+      if (!current || incoming.updatedAt >= current.updatedAt || incoming.contexts || incoming.contextSentence) {
         const merged: VocabEntry = {
-          ...incoming,
+          ...(current ? mergeEntryContexts(incoming.updatedAt >= current.updatedAt ? incoming : current, current, incoming) : incoming),
           normalized: norm,
           id: current?.id ?? incoming.id,
           createdAt: current ? Math.min(current.createdAt, incoming.createdAt) : incoming.createdAt,
@@ -752,13 +814,15 @@ export const vocabStorage = {
     return count;
   },
   async replaceAll(entries: readonly VocabEntry[]) {
+    const { mergeEntryContexts } = await import('../vocab/mergePhase22');
     const valid = entries.filter(isVocabEntryRecord);
     const unique = new Map<string, VocabEntry>();
     for (const entry of valid) {
       const norm = normalizeVocabWord(entry.word);
       if (!norm) continue;
       const prev = unique.get(norm);
-      if (!prev || entry.updatedAt >= prev.updatedAt) unique.set(norm, { ...entry, normalized: norm });
+      const winner = !prev || entry.updatedAt >= prev.updatedAt ? { ...entry, normalized: norm } : prev;
+      unique.set(norm, prev ? mergeEntryContexts(winner, prev, entry) : winner);
     }
     const tx = (await getDatabase()).transaction('vocab', 'readwrite');
     await tx.store.clear();
