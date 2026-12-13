@@ -2,7 +2,7 @@ import type { SyncTombstones } from './sync';
 import type { AnnotationRecord } from './annotation';
 import type { BookmarkRecord, PdfDocumentMeta, ReaderPreferences } from './pdf';
 import type { TranslationSettings } from './translation';
-import type { VocabEntry } from './vocab';
+import type { KnownWordRecord, VocabEntry } from './vocab';
 import type { ReadingStatsBackup } from './reading';
 
 export type BackupTranslationSettings = Omit<TranslationSettings, 'ai'> & {
@@ -19,6 +19,7 @@ export interface WorkspaceBackupV1 {
     documents: PdfDocumentMeta[];
     annotations: AnnotationRecord[];
     vocab: VocabEntry[];
+    knownWords?: KnownWordRecord[];
     tombstones?: SyncTombstones;
     bookmarks?: BookmarkRecord[];
     readerPreferences?: ReaderPreferences;

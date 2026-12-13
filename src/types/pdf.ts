@@ -1,3 +1,5 @@
+import type { DocumentGlossary, GlossaryTerm } from './glossary';
+import type { ReadingLevel, VocabularyPreferences } from './vocab';
 export type ReadingTheme = 'light' | 'sepia' | 'dark';
 export type DarkPaperMode = 'invert' | 'dim' | 'white';
 export type ViewMode = 'single' | 'double';
@@ -156,6 +158,8 @@ export interface SearchMatch {
 }
 
 export interface PdfDocumentMeta {
+  glossary?: DocumentGlossary;
+  level?: ReadingLevel;
   id: string;
   name: string;
   size: number;
@@ -183,6 +187,8 @@ export interface ToolbarPreferences {
 }
 
 export interface ReaderPreferences {
+  vocabulary?: VocabularyPreferences;
+  glossary?: GlossaryTerm[];
   theme: ReadingTheme;
   viewMode: ViewMode;
   doublePageCover?: boolean;
