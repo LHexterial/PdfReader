@@ -6,6 +6,9 @@ work items W0–W5 below refer to it. Rules come from [design/STYLE_GUIDE.md](..
 illustration, §12 motion, §14 contrast, §16 assets) and the Phase 16–18 kits. Nothing here ships as is: files are
 either exported by a script or folded into the named `src/` file during integration.
 
+**Implementing it:** read [brief.md](brief.md) first. It turns the plan and this kit into work orders
+([work-orders.md](work-orders.md)), and its rulings (§2) settle where the plan and the kit disagree.
+
 **Open the board:** start the `phase17-board` preview (repository root on port 5299), then go to
 <http://127.0.0.1:5299/design/phase22/mockups/index.html>. It shows Paper, Sepia and Dark side by side, using the
 real `tokens.css`, `motion.css`, `ReviewDeck.css` and `EmptyIllustrations.css`. The header toggles are **Slow ×4**
@@ -208,5 +211,5 @@ Each `components/*.next.css` file opens with its integration target and markup. 
 
 ## 8. Not in this kit
 
-The plan’s non-visual design files (`copy/strings.md`, `corpus/sentences.txt`, `corpus/terms.txt`) belong to
-work item W0 and are written with the code. Speech and sound are excluded by owner decision. Android is on hold.
+`copy/strings.md` (every new string) was written with the implementation brief. The test corpora
+(`corpus/sentences.txt`, `corpus/terms.txt`) are written with the code, by WP2 and WP5. Speech and sound are excluded by owner decision. Android is on hold.

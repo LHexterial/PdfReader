@@ -1,6 +1,6 @@
 # Phase 22 plan: learn what you read — living contexts, known words and the document glossary (v0.13.0)
 
-> **Status: draft for the owner's review, 2026-12-11.** Nothing is built. Decisions marked *assumed* follow the recommendations of `plans/proposal-functional-features.md` (revision 2), which the owner accepted in direction. They can be changed in review (§6).
+> **Status: ready for implementation, 2026-12-12.** Nothing is built yet. Implementation follows [design/phase22/brief.md](../design/phase22/brief.md), whose rulings (§2) take precedence over this plan where they differ, with work packages in [work-orders.md](../design/phase22/work-orders.md). Decisions marked *assumed* follow the recommendations of `plans/proposal-functional-features.md` (revision 2), which the owner accepted in direction. They can be changed in review (§6).
 > **Where it comes from:** proposal features F1, F2 and F3, plus the shared page text model (proposal §4).
 > **Scope: desktop first.** `android-port/` stays paused, and nothing here is designed for phones. The mobile web layout must not regress: new surfaces stay usable at `≤ 760px` with the simpler fallbacks named in each section.
 > **Constraints unchanged:** Local-First; main entry `< 500 kB`; entry CSS ≤ 132,960 B; zero extra `PdfPage` canvas redraws; en / zh-CN aligned with no Chinese full stops; `prefers-reduced-motion` and Settings › Motion respected; **no sound, ambience or speech features** (the existing single-word pronunciation stays as it is); no built-in sample document; durations and curves only from `motion.css`, colours only from `tokens.css`, sizes from `--control-*`, gaps from `--space-*`, layers from `--z-*`. Layout stays stable (style guide §4 *Stable layout*): nothing here inserts rows or columns into the shell grid.
@@ -468,18 +468,11 @@ timing and integration targets, and `design/phase22/manifest.json` for the same 
 | `tokens/phase22.next.css`, `tokens/contrast.md` | New tokens per theme and per paper mode; 47 contrast pairs, all passing |
 | `motion/phase22.next.css` | All §4 motion with reduced-motion fallbacks (replaces the planned `motion/cloze-reveal.html`: the board's Motion section shows it) |
 | `components/*.next.css` | Word marks, cloze, thumb index, level rule, glossary, each naming its `src/` target |
-| `copy/strings.md`, `corpus/sentences.txt`, `corpus/terms.txt` | Still to write, with W0 (§9) |
+| `copy/strings.md` | Every new en / zh-CN string, written ahead of implementation (2026-12-12) |
+| `corpus/sentences.txt`, `corpus/terms.txt` | Written with the code, by WP2 and WP5 (brief §3.1) |
 
 `thumb-index` (reserved in the Phase 18 kit) is the source of the thumb cut. Three new margin drawings join the
 Phase 17–18 family; no other illustration is unlocked.
-
---- | --- |
-| `mockups/index.html` | Review board: cloze front/back and typed answer (three themes), card detail with contexts, A–Z thumb index, suggested vs saved glosses on a real paper page at 100 % and 150 %, the lookup popover footer, Document details with reading level, Glossary panel (read, edit, empty), term peek |
-| `motion/cloze-reveal.html` | Frame strip of the gap fill and the meaning rise |
-| `copy/strings.md` | Every new en / zh-CN string, reviewed before implementation (§9) |
-| `corpus/sentences.txt`, `corpus/terms.txt` | The test corpora with expected results |
-
-No new illustration. `thumb-index` (reserved) is the only kit asset this phase unlocks.
 
 ---
 
