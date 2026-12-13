@@ -11,9 +11,13 @@ No surface consumes the additions yet. The R18 manifest entry limits WordContext
 | Brief §4.11 calls 16 and 20 px icon-sm and icon-md | Rendered at the requested 16 and 20 px without changing the icon scale | Existing tokens and style guide §7 map those sizes to icon-md and icon-lg. |
 
 ## Open questions
-Can the guard allow the existing App.tsx themeColors line, TranslationCard.tsx AI Sparkles import, ReviewDeck.css reduced-motion 0s and annotations.css sync-pulse 1.5s, and allow hex in tokens.css as required by §4.6? The literal WP0 step 8 guard fails on these five files. The four existing consumers belong to other work orders.
+**Which existing source patterns may the guard exempt?** The architect approved only the following exceptions in `tests/phase22Guards.test.ts`.
 
-May tests/firstSteps.test.tsx exempt only level.sampled from its /sample/i check? WP8 requires that key for the page count used to estimate reading level. The test is outside the WP0 file list. No sample document was added. Both questions await a ruling.
+- The hex check skips `src/styles/tokens.css` because it defines the tokens (brief §4.6). In `src/App.tsx` it removes only the exact existing `const themeColors = { light: '#f6f4ee', sepia: '#ece4d3', dark: '#1f1e1c' };` line.
+- The Sparkles import check skips only `src/components/translation/TranslationCard.tsx` for its existing AI context action (kit README §2.1).
+- The duration check exempts one `--review-cover-exit: 0s;` in `src/components/vocab/ReviewDeck.css` and one `sync-pulse 1.5s` in `src/styles/annotations.css`. All other durations remain checked.
+
+**May the firstSteps key check exempt `level.sampled`?** The architect approved this key alone under brief §5.3. It reports how many pages WP8 samples to estimate reading level. The sample document remains removed.
 
 ## Contracts
 Consumed createLucideIcon, the Illustration wrapper and its paper and accent variables, the existing theme and paper selectors, and the enMessages and zhCNMessages catalogues keyed by MessageKey. No changes to consumer APIs. WP11 owns both whatsNew values.
@@ -40,14 +44,14 @@ Not applicable.
 
 ## Tests
 - tests/phase22Assets.test.ts — “%s inherits the current colour at both sizes” (six icons), “%s is clean inline art” (five drawings), “hides the glossary illustration from assistive technology”, “matches kit values for every theme, paper mode and contrast override”, “matches every non-release copy row in both catalogues”.
-- tests/phase22Guards.test.ts — “checks Phase 22 source rules in <path>” for brief §3.1 sources. WP11 removes skipIf.
-- Older tests edited: None. phase18Ornaments passed all 13 tests unchanged and phase5I18n passed all six. No .txt files remain under src/.
+- tests/phase22Guards.test.ts — “checks Phase 22 source rules in <path>” for brief §3.1 sources. The hex check covers 3, 4, 6 and 8 digits. WP11 removes skipIf.
+- Edited tests/firstSteps.test.tsx to exclude only `level.sampled` from the `/sample/i` check in both dictionaries. phase18Ornaments passed all 13 tests unchanged and phase5I18n passed all six. No .txt files remain under src/.
 - TypeScript and production build passed. Contrast passed for Phase 22 (47/47), Phase 16 (221/221) and Phase 17 (45/45). Spacing audit found 38 optical values and no unmarked declarations.
 
-- Three full runs green: no. The first full run had 1,535 passed, 41 skipped and six failed. Five failures are the source conflicts above. The sixth is the firstSteps key check. Stopped at these deterministic conflicts.
+- Three full runs green: yes. Each consecutive `npx vitest run` passed all 111 test files with 1,541 passed, 41 skipped and 0 failed (1,582 total).
 
 ## Temporary edits for evidence
-No application edits for evidence. Vite needed a writable cache, so verification used a temporary copy of the installed dependencies. Headless Firefox exited 139 on the scratch HTML. Rendered SVG markup from the React exports with ReactDOMServer, rasterized with rsvg-convert and composed with Pillow at 1× using DM Sans and the theme colours. The linked worktree metadata was mounted read-only. Commits used a temporary Git index, commit-tree and a checked update of the WP0 branch. The original index still reflects 5bbb8234. Refresh it against HEAD when writable before staging further changes. The temporary index, dependency copy and rendering files were removed and the original dependency link restored. No scratch files committed.
+No application edits for evidence. For this verification, `node_modules` is a writable directory with symlinked entries so Vite can write its cache. The earlier evidence run used a temporary dependency copy. Headless Firefox exited 139 on the scratch HTML. Rendered SVG markup from the React exports with ReactDOMServer, rasterized with rsvg-convert and composed with Pillow at 1× using DM Sans and the theme colours. During the earlier run the linked worktree metadata was mounted read-only. Those commits used a temporary Git index, commit-tree and a checked update of the WP0 branch. The original index still reflects 5bbb8234. Refresh it against HEAD when writable before staging further changes. The earlier run removed the temporary index, dependency copy and rendering files. No commit was made during this verification. No scratch files committed.
 
 ## Evidence index
 - icons--paper--en.png — all six icons at 16 and 20 px, stroke 1.75, on Paper and Dark at 1440 × 900.

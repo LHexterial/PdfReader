@@ -99,7 +99,8 @@ describe('the built-in sample is gone', () => {
     expect(existsSync(new URL('../src/core/pdf/samplePdf.ts', import.meta.url))).toBe(false);
     expect(existsSync(new URL('../src/core/pdf/sampleTitle.ts', import.meta.url))).toBe(false);
     for (const messages of [enMessages, zhCNMessages]) {
-      expect(Object.keys(messages).filter((key) => /sample/i.test(key))).toEqual([]);
+      // level.sampled counts pages statistically sampled for reading level, not a sample document.
+      expect(Object.keys(messages).filter((key) => key !== 'level.sampled' && /sample/i.test(key))).toEqual([]);
     }
     const onboarding = (messages: Record<string, string>) => Object.keys(messages).filter((key) => key.startsWith('onboarding.'));
     expect(onboarding(zhCNMessages)).toEqual(onboarding(enMessages));

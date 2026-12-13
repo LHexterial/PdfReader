@@ -48,9 +48,20 @@ for (const path of sources) {
   it.skipIf(!existsSync(path))(`checks Phase 22 source rules in ${path}`, () => {
     const source = readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\/|<!--[^]*?-->/g, '');
     const code = /\.[jt]sx?$|\.mjs$/.test(path) ? source.replace(/(^|\s)\/\/.*$/gm, '') : source;
-    expect(code).not.toMatch(/#(?:[a-f\d]{3}|[a-f\d]{6}|[a-f\d]{8})\b/i);
-    expect(code).not.toMatch(/\bimport\b[^;]*\bSparkles\b/);
+    const colors = path === 'src/App.tsx'
+      ? code.replace(/^const themeColors = \{ light: '#f6f4ee', sepia: '#ece4d3', dark: '#1f1e1c' \};$/m, '')
+      : code;
+    if (path !== 'src/styles/tokens.css') expect(colors).not.toMatch(/#(?:[a-f\d]{3,4}|[a-f\d]{6}|[a-f\d]{8})\b/i);
+    if (path !== 'src/components/translation/TranslationCard.tsx')
+      expect(code).not.toMatch(/\bimport\b[^;]*\bSparkles\b/);
     expect(code).not.toMatch(/speechSynthesis|SpeechRecognition|\bnew\s+Audio\s*\(/);
-    if (path.endsWith('.css')) expect(code).not.toMatch(/\d(?:ms|s)\b/i);
+    if (path.endsWith('.css')) {
+      let durations = code;
+      if (path === 'src/components/vocab/ReviewDeck.css')
+        durations = code.replace(/(?<![\w-])--review-cover-exit: 0s;/, '');
+      if (path === 'src/styles/annotations.css')
+        durations = code.replace(/(?<![\w-])sync-pulse 1\.5s\b/, '');
+      expect(durations).not.toMatch(/\d(?:ms|s)\b/i);
+    }
   });
 }
