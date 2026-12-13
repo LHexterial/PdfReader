@@ -13,10 +13,10 @@ import pageRenderCache from '../core/pdf/pageRenderCache';
 import { nextMatchIndex, searchDocument } from '../core/pdf/search';
 import type { LocalizedMessage } from '../i18n';
 import { getRenderBudget, isMobileViewport, isNarrowReaderViewport, subscribeRuntimeViewport } from '../platform/runtime';
-import type { InferredOutline, NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences, ReadingAnchor } from '../types';
+import type { DocumentGlossary, ReadingLevel, InferredOutline, NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences, ReadingAnchor } from '../types';
 import { synchronizeDarkPaperPreferences } from '../utils/darkPaperMode';
 import { canGoBack, canGoForward } from './navigationHistory';
-import { clampPage, DEFAULT_PREFERENCES, initialState, readerReducer, resolveAmbience, resolveNavigationWindow } from './readerState';
+import { applyMetaPatch, clampPage, DEFAULT_PREFERENCES, initialState, readerReducer, resolveAmbience, resolveNavigationWindow } from './readerState';
 import { useInferredOutline } from './inferredOutline';
 import { storedInferredOutline } from '../core/pdf/inferOutline';
 import type { LeftTab, PageTarget, RightTab, ViewportSnapshot, WindowPreferencesPatch } from './readerState';
@@ -602,6 +602,8 @@ function useReaderController() {
         lastOpenedAt: Date.now(),
         lastPage: clampPage(previous?.lastPage ?? 1, pdfDoc.numPages),
         scale: previous?.scale,
+        ...(previous?.glossary ? { glossary: previous.glossary } : {}),
+        ...(previous?.level ? { level: previous.level } : {}),
         ...(previous?.importedPdfAnnotIds ? { importedPdfAnnotIds: previous.importedPdfAnnotIds } : {}),
         ...(previous?.pdfAnnotationsSuppressed ? { pdfAnnotationsSuppressed: previous.pdfAnnotationsSuppressed } : {}),
         ...(isReadingAnchor(previous?.lastAnchor, pdfDoc.numPages) ? { lastAnchor: previous.lastAnchor } : {}),
@@ -982,6 +984,14 @@ function useReaderController() {
       if (!tab || tab.docMeta.inferredOutline === record) pendingOutlineEdits.current.delete(id);
     }
   }, [state.tabs]);
+  const patchDocumentMeta = useCallback((documentId: string, patch: { glossary?: DocumentGlossary; level?: ReadingLevel | null }) => {
+    const fields: Partial<PdfDocumentMeta> = {};
+    if (patch.glossary) fields.glossary = patch.glossary;
+    if (patch.level !== undefined) fields.level = patch.level ?? undefined;
+    dispatch({ type: 'doc-meta', id: documentId, patch: fields });
+    setRecents((entries) => entries.map((entry) => entry.id === documentId ? applyMetaPatch(entry, fields) : entry));
+    void queueWrite(() => readerStorage.updateDocumentMeta(documentId, fields));
+  }, [queueWrite]);
   const saveInferredOutline = useCallback((id: string, inferredOutline: InferredOutline) => {
     pendingOutlineEdits.current.set(id, inferredOutline);
     dispatch({ type: 'doc-meta', id, patch: { inferredOutline } });
@@ -1067,7 +1077,7 @@ function useReaderController() {
     setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
     reportViewport, getWindowViewport, registerViewportReader, registerProgressReader, saveViewportSnapshot,
     setVisiblePage, setEffectiveScale, setLeftTab, setRightTab,
-    changeQuery, selectMatch, updateOpenedDocMeta, reloadFromStorage, getOpenedDocument, flushProgress, editInferredOutline,
+    changeQuery, selectMatch, updateOpenedDocMeta, reloadFromStorage, getOpenedDocument, flushProgress, editInferredOutline, patchDocumentMeta,
     submitSearch: () => {
       const { isSearching, searchError, searchQuery, activeMatchIndex, searchMatches } = stateRef.current;
       if (isSearching || searchError) {
@@ -1102,7 +1112,7 @@ function useReaderController() {
     setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
     reportViewport, getWindowViewport, registerViewportReader, registerProgressReader, saveViewportSnapshot,
     setVisiblePage, setEffectiveScale, setLeftTab, setRightTab,
-    changeQuery, selectMatch, updateOpenedDocMeta, reloadFromStorage, getOpenedDocument, flushProgress, editInferredOutline,
+    changeQuery, selectMatch, updateOpenedDocMeta, reloadFromStorage, getOpenedDocument, flushProgress, editInferredOutline, patchDocumentMeta,
   ]);
   const store = useMemo(() => ({
     ...actions, state, recents, cachedRecentIds, storageStatus, passwordPrompt,

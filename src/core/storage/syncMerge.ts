@@ -1,3 +1,5 @@
+import { mergeEntryContexts, mergeGlossary, mergeKnownWords } from '../vocab/mergePhase22';
+import { withContexts } from '../vocab/contextsRead';
 import type { InferredOutline, PdfDocumentMeta, WorkspaceBackupV1 } from '../../types';
 import { mergeTombstones } from './tombstones';
 
@@ -34,8 +36,9 @@ function mergeRecords<T extends { updatedAt: number }>(
   records: readonly T[],
   keyOf: (record: T) => string,
   tombstones: Record<string, number>,
+  combine: (a: T, b: T) => T = (a, b) => newer(a, b, a.updatedAt, b.updatedAt),
 ): T[] {
-  return collect(records, keyOf, (a, b) => newer(a, b, a.updatedAt, b.updatedAt)).flatMap(([key, record]) => {
+  return collect(records, keyOf, combine).flatMap(([key, record]) => {
     if (Object.hasOwn(tombstones, key) && tombstones[key] > record.updatedAt) return [];
     delete tombstones[key];
     return [record];
@@ -87,13 +90,15 @@ export function mergeInferredOutlines(
 }
 
 function mergeDocument(a: PdfDocumentMeta, b: PdfDocumentMeta): PdfDocumentMeta {
-  const { importedPdfAnnotIds: aIds, pdfAnnotationsSuppressed: aSuppressed, inferredOutline: aOutline, ...aProgress } = a;
-  const { importedPdfAnnotIds: bIds, pdfAnnotationsSuppressed: bSuppressed, inferredOutline: bOutline, ...bProgress } = b;
+  const { importedPdfAnnotIds: aIds, pdfAnnotationsSuppressed: aSuppressed, inferredOutline: aOutline, glossary: aGlossary, ...aProgress } = a;
+  const { importedPdfAnnotIds: bIds, pdfAnnotationsSuppressed: bSuppressed, inferredOutline: bOutline, glossary: bGlossary, ...bProgress } = b;
   const winner = newer(aProgress, bProgress, a.lastOpenedAt, b.lastOpenedAt);
   const importedIds = [...new Set([...(aIds ?? []), ...(bIds ?? [])])].sort();
+  const glossary = mergeGlossary(aGlossary, bGlossary, a.lastOpenedAt, b.lastOpenedAt);
   const inferredOutline = mergeInferredOutlines(aOutline, bOutline, a.lastOpenedAt, b.lastOpenedAt);
   return {
     ...winner,
+    ...(glossary ? { glossary } : {}),
     ...(inferredOutline ? { inferredOutline } : {}),
     ...(aIds || bIds ? { importedPdfAnnotIds: importedIds } : {}),
     ...(aSuppressed !== undefined || bSuppressed !== undefined
@@ -131,9 +136,12 @@ export function mergeWorkspaceSnapshots(
     appVersion: newer(local.appVersion, remote.appVersion, local.exportedAt, remote.exportedAt),
     includesApiKey: false,
     data: {
-      documents: collect([...a.documents, ...b.documents], (doc) => doc.id, mergeDocument).map(([, doc]) => doc),
+      documents: collect([...a.documents, ...b.documents].map(({ level: _, ...doc }) => doc), (doc) => doc.id, mergeDocument).map(([, doc]) => doc),
       annotations: mergeRecords([...a.annotations, ...b.annotations], (note) => note.id, tombstones.annotations),
-      vocab: mergeRecords([...a.vocab, ...b.vocab], (entry) => entry.normalized, tombstones.vocab),
+      vocab: mergeRecords([...a.vocab, ...b.vocab], (entry) => entry.normalized, tombstones.vocab,
+        (x, y) => mergeEntryContexts(newer(x, y, x.updatedAt, y.updatedAt), x, y))
+        .map((entry) => entry.contexts ? withContexts(entry, entry.contexts) : entry),
+      ...(a.knownWords || b.knownWords ? { knownWords: mergeKnownWords(a.knownWords ?? [], b.knownWords ?? []) } : {}),
       bookmarks: mergeRecords([...(a.bookmarks ?? []), ...(b.bookmarks ?? [])], (mark) => mark.id, tombstones.bookmarks),
       tombstones,
       ...(readerPreferences ? { readerPreferences } : {}),

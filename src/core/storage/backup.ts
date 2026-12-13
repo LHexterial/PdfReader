@@ -1,3 +1,7 @@
+import type { DocumentGlossary, KnownWordRecord, PdfDocumentMeta, VocabContext, VocabEntry } from '../../types';
+import { withContexts } from '../vocab/contextsRead';
+import { mergeContexts, mergeEntryContexts, mergeKnownWords } from '../vocab/mergePhase22';
+import { learningPreferences, sanitizeTermFields, sanitizeTerms } from '../vocab/vocabularyPreferences';
 import { version as APP_VERSION } from '../../../package.json';
 import type {
   BackupImportMode, BackupImportSummary, ReaderPreferences, ReadingStatsBackup, TranslationSettings, WorkspaceBackupV1,
@@ -11,7 +15,7 @@ import { normalizeVocabWord } from '../text/normalizeVocabWord';
 import {
   annotationStorage, bookmarkStorage, defaultSyncSettings, getDatabase, isAnnotationRecord, isBookmarkRecord,
   isDocumentMeta, isVocabEntryRecord, readerStorage, readingStatsStorage, sanitizeDocumentMeta, translationStorage,
-  vocabStorage,
+  knownWordsStorage, sanitizeKnownWords, vocabStorage,
 } from './db';
 import { sanitizeGoal, sanitizeSessions } from '../reading/session';
 import type { LocalSyncSettings } from './db';
@@ -20,10 +24,68 @@ import { pruneTombstones } from './tombstones';
 
 const workspaceStores = ['documents', 'annotations', 'vocab', 'bookmarks', 'settings'] as const;
 
+function snapshotDocument(meta: PdfDocumentMeta): PdfDocumentMeta {
+  const { level: _, glossary, ...doc } = sanitizeDocumentMeta(meta);
+  if (!glossary || !Number.isInteger(glossary.algorithm) || glossary.algorithm < 0 || !Array.isArray(glossary.items)) return doc;
+  const { edits } = glossary;
+  const clean: DocumentGlossary = { algorithm: glossary.algorithm, items: sanitizeTerms(glossary.items) };
+  if (edits && isObject(edits)) {
+    const { changed, removed, changedAt } = edits;
+    clean.edits = {};
+    if (isObject(changed)) clean.edits.changed = Object.fromEntries(Object.entries(changed)
+      .filter(([id, patch]) => id && isObject(patch)).map(([id, patch]) => [id, sanitizeTermFields(patch)]));
+    if (isObject(changedAt)) clean.edits.changedAt = Object.fromEntries(Object.entries(changedAt)
+      .filter(([id, at]) => id && Number.isFinite(at)));
+    if (Array.isArray(removed)) clean.edits.removed = removed.filter((id) => typeof id === 'string' && id);
+  }
+  return { ...doc, glossary: clean };
+}
+
+function sanitizeContext(item: VocabContext): VocabContext[] {
+  if (!item || typeof item.id !== 'string' || !item.id || typeof item.sentence !== 'string' || !item.sentence.trim()
+    || typeof item.documentName !== 'string' || !Number.isInteger(item.pageNumber) || item.pageNumber < 1
+    || !Number.isFinite(item.addedAt) || !['saved', 'manual', 'lookup', 'seen'].includes(item.source)) return [];
+  const sentence = item.sentence.slice(0, 400);
+  const { wordStart, wordLength, documentId, rects } = item;
+  const located = Number.isInteger(wordStart) && wordStart >= 0 && Number.isInteger(wordLength)
+    && wordLength > 0 && wordStart + wordLength <= sentence.length;
+  const context: VocabContext = {
+    id: item.id, sentence, source: item.source, addedAt: item.addedAt,
+    wordStart: located ? wordStart : -1, wordLength: located ? wordLength : 0,
+    documentName: item.documentName, pageNumber: item.pageNumber,
+    ...(item.primary === true ? { primary: true } : {}),
+  };
+  if (typeof documentId === 'string' && documentId) {
+    context.documentId = documentId;
+    if (Array.isArray(rects)) context.rects = rects.filter((r) => r && [r.x, r.y, r.width, r.height]
+      .every((n) => typeof n === 'number' && n >= 0 && n <= 1)).map(({ x, y, width, height }) => ({ x, y, width, height }));
+  }
+  return [context];
+}
+
+function snapshotEntry(entry: VocabEntry): VocabEntry {
+  const { contexts, ...rest } = entry;
+  if (rest.contextSentence) rest.contextSentence = rest.contextSentence.slice(0, 400);
+  if (!Array.isArray(contexts)) return rest;
+  const clean = contexts.flatMap(sanitizeContext);
+  if (!clean.length && contexts.length) return rest;
+  return withContexts(rest, clean.length > 5 || clean.filter((c) => c.primary).length > 1 ? mergeContexts(clean, []) : clean);
+}
+
+function knownMap(records: readonly KnownWordRecord[]) {
+  return Object.fromEntries(records.map((record) => [record.lemma, record]));
+}
+
+function importedWords(raw: unknown[]): KnownWordRecord[] {
+  const records = raw.flatMap((item) => isObject(item) && typeof item.lemma === 'string'
+    ? Object.values(sanitizeKnownWords({ [item.lemma]: item })) : []);
+  return mergeKnownWords(records, []);
+}
+
 async function readWorkspace(now: number, sync: boolean) {
   const tx = (await getDatabase()).transaction(workspaceStores, 'readwrite');
   const settings = tx.objectStore('settings');
-  const [documents, annotations, vocab, bookmarks, reader, translation, tombstones, config] = await Promise.all([
+  const [documents, annotations, vocab, bookmarks, reader, translation, tombstones, config, known] = await Promise.all([
     tx.objectStore('documents').getAll(),
     tx.objectStore('annotations').getAll(),
     tx.objectStore('vocab').getAll(),
@@ -32,6 +94,7 @@ async function readWorkspace(now: number, sync: boolean) {
     settings.get('translation') as Promise<TranslationSettings | undefined>,
     settings.get('tombstones'),
     settings.get('sync') as Promise<LocalSyncSettings | undefined>,
+    settings.get('knownWords'),
   ]);
   const cleanReader = reader ? sanitizeReaderPreferences(reader) : undefined;
   const snapshot: WorkspaceBackupV1 = {
@@ -41,11 +104,12 @@ async function readWorkspace(now: number, sync: boolean) {
     appVersion: APP_VERSION,
     includesApiKey: Boolean(translation?.ai.apiKey),
     data: {
-      documents: documents.filter(isDocumentMeta).map(sanitizeDocumentMeta),
+      documents: documents.filter(isDocumentMeta).map(snapshotDocument),
+      ...(known ? { knownWords: mergeKnownWords(Object.values(sanitizeKnownWords(known)), []) } : {}),
       annotations: annotations.filter(isAnnotationRecord),
       vocab: vocab.filter(isVocabEntryRecord).flatMap((entry) => {
         const normalized = normalizeVocabWord(entry.word);
-        return normalized ? [{ ...entry, normalized }] : [];
+        return normalized ? [{ ...snapshotEntry(entry), normalized }] : [];
       }),
       bookmarks: bookmarks.filter(isBookmarkRecord),
       ...(cleanReader ? { readerPreferences: cleanReader } : {}),
@@ -53,7 +117,7 @@ async function readWorkspace(now: number, sync: boolean) {
       tombstones: pruneTombstones(tombstones, now),
     },
   };
-  return { tx, snapshot, config, tombstones };
+  return { tx, snapshot, config, tombstones, levels: new Map(documents.filter(isDocumentMeta).map((doc) => [doc.id, doc.level])) };
 }
 
 function withApiKey(settings: WorkspaceBackupV1['data']['translationSettings'], apiKey: string): TranslationSettings | undefined {
@@ -104,7 +168,8 @@ export async function createWorkspaceBackup(
   const uniqueVocab = new Map<string, typeof data.vocab[number]>();
   for (const entry of data.vocab) {
     const previous = uniqueVocab.get(entry.normalized);
-    if (!previous || entry.updatedAt > previous.updatedAt) uniqueVocab.set(entry.normalized, entry);
+    uniqueVocab.set(entry.normalized, previous
+      ? mergeEntryContexts(entry.updatedAt > previous.updatedAt ? entry : previous, previous, entry) : entry);
   }
   return {
     ...snapshot,
@@ -148,6 +213,7 @@ function sanitizeReaderPreferences(raw: unknown): ReaderPreferences | undefined 
   const toolbar = sanitizeToolbarPreferences(raw.toolbar);
   if (!theme || !viewMode || !fitMode || rotation === undefined) return undefined;
   return {
+    ...learningPreferences(raw),
     theme,
     viewMode,
     ...(typeof raw.doublePageCover === 'boolean' ? { doublePageCover: raw.doublePageCover } : {}),
@@ -203,9 +269,9 @@ export function parseWorkspaceBackup(rawText: string): WorkspaceBackupV1 {
     throw new Error('Unsupported or invalid LexiPDF backup format.');
   }
   const { data } = parsed;
-  const documents = Array.isArray(data.documents) ? data.documents.filter(isDocumentMeta).map(sanitizeDocumentMeta) : [];
+  const documents = Array.isArray(data.documents) ? data.documents.filter(isDocumentMeta).map(snapshotDocument) : [];
   const annotations = Array.isArray(data.annotations) ? data.annotations.filter(isAnnotationRecord) : [];
-  const vocab = Array.isArray(data.vocab) ? data.vocab.filter(isVocabEntryRecord) : [];
+  const vocab = Array.isArray(data.vocab) ? data.vocab.filter(isVocabEntryRecord).map(snapshotEntry) : [];
   const bookmarks = Array.isArray(data.bookmarks) ? data.bookmarks.filter(isBookmarkRecord) : [];
   const readerPreferences = sanitizeReaderPreferences(data.readerPreferences);
   const translationSettings = sanitizeTranslationSettings(data.translationSettings);
@@ -222,6 +288,7 @@ export function parseWorkspaceBackup(rawText: string): WorkspaceBackupV1 {
       documents,
       annotations,
       vocab,
+      ...(Array.isArray(data.knownWords) ? { knownWords: importedWords(data.knownWords) } : {}),
       bookmarks,
       ...(tombstones ? { tombstones } : {}),
       ...(readerPreferences ? { readerPreferences } : {}),
@@ -234,7 +301,7 @@ export function parseWorkspaceBackup(rawText: string): WorkspaceBackupV1 {
 // Sync reads and applies the merge in the same transaction so edits made during
 // the remote pull are included. PDF bytes and locally stored credentials stay put.
 export async function applyWorkspaceSync(remote: WorkspaceBackupV1 | null, now: number, signal?: AbortSignal) {
-  const { tx, snapshot: local, config, tombstones } = await readWorkspace(now, true);
+  const { tx, snapshot: local, config, tombstones, levels } = await readWorkspace(now, true);
   const settings = tx.objectStore('settings');
   try {
     signal?.throwIfAborted();
@@ -247,7 +314,10 @@ export async function applyWorkspaceSync(remote: WorkspaceBackupV1 | null, now: 
     const bookmarks = tx.objectStore('bookmarks');
     const writes: Promise<unknown>[] = [];
     if (stableJson(sortedById(before.documents)) !== stableJson(sortedById(after.documents))) {
-      writes.push(documents.clear(), ...after.documents.map((doc) => documents.put(doc)));
+      writes.push(documents.clear(), ...after.documents.map((doc) => {
+        const level = levels.get(doc.id);
+        return documents.put(level ? { ...doc, level } : doc);
+      }));
     }
     if (stableJson(sortedById(before.annotations)) !== stableJson(sortedById(after.annotations))) {
       writes.push(annotations.clear(), ...after.annotations.map((note) => annotations.put(note, note.id)));
@@ -257,6 +327,9 @@ export async function applyWorkspaceSync(remote: WorkspaceBackupV1 | null, now: 
     }
     if (stableJson(sortedById(before.bookmarks ?? [])) !== stableJson(sortedById(after.bookmarks ?? []))) {
       writes.push(bookmarks.clear(), ...(after.bookmarks ?? []).map((mark) => bookmarks.put(mark, mark.id)));
+    }
+    if (after.knownWords && stableJson(before.knownWords) !== stableJson(after.knownWords)) {
+      writes.push(settings.put(knownMap(after.knownWords), 'knownWords'));
     }
     if (after.readerPreferences && stableJson(before.readerPreferences) !== stableJson(after.readerPreferences)) {
       writes.push(settings.put(after.readerPreferences, 'reader'));
@@ -283,7 +356,10 @@ export async function restoreWorkspaceBackup(
   backup: WorkspaceBackupV1,
   mode: BackupImportMode = 'merge',
 ): Promise<BackupImportSummary> {
-  const { documents, annotations, vocab, bookmarks = [], readerPreferences, translationSettings } = backup.data;
+  const { annotations, bookmarks = [], translationSettings } = backup.data;
+  const documents = backup.data.documents.filter(isDocumentMeta).map(snapshotDocument);
+  const vocab = backup.data.vocab.filter(isVocabEntryRecord).map(snapshotEntry);
+  const readerPreferences = sanitizeReaderPreferences(backup.data.readerPreferences);
 
   const [docCount, noteCount, vocabCount, bookmarkCount] = mode === 'replace'
     ? await Promise.all([
@@ -299,6 +375,10 @@ export async function restoreWorkspaceBackup(
       bookmarkStorage.mergeMany(bookmarks),
     ]);
 
+  if (backup.data.knownWords || mode === 'replace') {
+    const existing = mode === 'merge' ? Object.values(await knownWordsStorage.get()) : [];
+    await knownWordsStorage.put(knownMap(mergeKnownWords(existing, importedWords(backup.data.knownWords ?? []))));
+  }
   let settingsApplied = false;
   if (readerPreferences) {
     await readerStorage.writePreferences(readerPreferences);
