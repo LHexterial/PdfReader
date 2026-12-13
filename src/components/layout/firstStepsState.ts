@@ -1,3 +1,5 @@
+import { resetOnceHints } from '../../store/onceHints';
+
 /**
  * First steps (the welcome-desk onboarding): shown once to a new reader, then never again unless asked for from the
  * command palette. The flag lives in localStorage beside the other UI flags; the backup format does not carry it.
@@ -43,6 +45,7 @@ export function finishFirstSteps() {
 }
 
 export function replayFirstSteps() {
+  resetOnceHints();
   replay = true;
   try {
     window.localStorage.removeItem(SELECTION_HINT_KEY);
