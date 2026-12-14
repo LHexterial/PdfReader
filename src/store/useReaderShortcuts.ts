@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { isSingleWord, wordQuery } from '../core/text/cleanPdfText';
+import { getLemmaCandidates } from '../core/text/lemmatizer';
+import { normalizeVocabWord } from '../core/text/normalizeVocabWord';
 import { peekPageLayout } from '../core/pdf/paragraphCache';
 import { normalizeRotation, stepScale } from '../core/pdf/zoom';
 import type { useI18n } from '../i18n';
 import type { ReaderPreferences, Rotation } from '../types';
 import { getSelectionReader } from '../utils/readerDom';
 import { pdfSelectionSignature, readPdfSelection } from '../utils/selection';
+import { announceKnown, getWordMarkInputs } from './wordMarkSources';
 import { getReaderShortcut, isWindowChordModifier } from '../utils/shortcuts';
 import { getAutoScroll, stopAutoScroll, toggleAutoScrollPlaying } from '../components/viewer/autoScrollState';
 import { requestFitColumn } from '../components/viewer/columnView';
@@ -98,7 +102,11 @@ export function useReaderShortcuts({
   });
 
   const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
-    const shortcut = getReaderShortcut(event);
+    const transSnap = translations.getSnapshot();
+    const selWord = transSnap.popoverOpen && transSnap.activeSelection?.isSingleWord
+      ? wordQuery(transSnap.activeSelection.cleanedText) : '';
+    const lookupWordOpen = Boolean(selWord && isSingleWord(selWord) && /^[a-z][a-z'\u2019-]{1,47}$/i.test(selWord));
+    const shortcut = getReaderShortcut(event, false, lookupWordOpen);
     if (!shortcut) return;
     const { command } = shortcut;
     if (command === 'window-prefix') {
@@ -221,6 +229,38 @@ export function useReaderShortcuts({
         currentPage,
         t('bookmarks.defaultTitle', { page: currentPage }),
       );
+    } else if (command === 'know-word' || command === 'save-word') {
+      if (!lookupWordOpen) return;
+      const { activeSelection, result } = translations.getSnapshot();
+      if (!activeSelection) return;
+      const normalized = normalizeVocabWord(selWord);
+      if (command === 'save-word') {
+        if (!vocab.isSaved(selWord)) {
+          void vocab.save({
+            word: selWord, lemma: result?.lemma, phonetic: result?.phonetic, audioUrl: result?.audioUrl,
+            summaryZh: result?.summaryZh ?? '', contextualNote: result?.contextualNote,
+            contextSentence: activeSelection.contextSentence, documentId: opened.docMeta.id,
+            documentName: opened.docMeta.name, pageNumber: activeSelection.pageNumber,
+            rects: activeSelection.normalizedRects,
+          });
+        }
+      } else {
+        const candidates = getLemmaCandidates(normalized);
+        const lemma = normalizeVocabWord(result?.lemma ?? '') || candidates[0] || normalized;
+        void import('./useKnownWords').then(async ({ loadKnownWords, markKnown, markUnknown }) => {
+          await loadKnownWords();
+          const { known } = getWordMarkInputs(opened.docMeta.id);
+          if (known.has(lemma) || candidates.some((c) => known.has(c))) {
+            await markUnknown(lemma);
+          } else {
+            await markKnown(lemma, 'reader');
+            announceKnown({
+              lemma, documentId: opened.docMeta.id, pageNumber: activeSelection.pageNumber,
+              rects: activeSelection.normalizedRects,
+            });
+          }
+        });
+      }
     } else if (command === 'gloss') {
       vocab.setInlineGloss(!vocab.getSnapshot().showInlineGloss);
     } else if (command === 'toggle-focus-mode') {

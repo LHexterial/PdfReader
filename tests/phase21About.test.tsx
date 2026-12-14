@@ -37,9 +37,9 @@ describe('Phase 21 About', () => {
       expect(dialog).toHaveAttribute('data-view', 'list');
     }
     const tabs = settings.getAllByRole('tab');
-    expect(tabs).toHaveLength(8);
-    expect(tabs[7]).toHaveAccessibleName('About');
-    fireEvent.click(tabs[7]);
+    expect(tabs).toHaveLength(9);
+    expect(tabs[8]).toHaveAccessibleName('About');
+    fireEvent.click(tabs[8]);
     const heading = await settings.findByRole('heading', { name: 'About LexiPDF' });
     expect(dialog).toHaveAttribute('data-view', 'detail');
     expect(dialog).toHaveAttribute('aria-labelledby', heading.id);

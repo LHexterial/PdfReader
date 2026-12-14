@@ -10,6 +10,7 @@ import { formatBytes } from '../../utils/format';
 import { TranslatePanel } from '../translation/TranslatePanel';
 import { AnnotationsPanel } from '../annotations/AnnotationsPanel';
 import { VocabPanel } from '../vocab/VocabPanel';
+import { ReadingLevelRow } from './ReadingLevel';
 import { IconButton, IndexTabs } from './controls';
 import './RightInspector.css';
 
@@ -53,13 +54,14 @@ export const RightInspector = memo(function RightInspector({ opened, hidden, res
         {rightTab === 'annotations' && <AnnotationsPanel opened={opened} />}
         {rightTab === 'vocab' && <VocabPanel document={opened.docMeta} />}
       </div>
-      <DocumentDetails document={opened.docMeta} />
+      <DocumentDetails opened={opened} />
       {resizeHandle}
     </aside>
   );
 });
 
-function DocumentDetails({ document: { name, size, numPages } }: { document: OpenDocument['docMeta'] }) {
+function DocumentDetails({ opened }: { opened: OpenDocument }) {
+  const { name, size, numPages } = opened.docMeta;
   const { t } = useI18n();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const currentPage = useReaderSelector(({ state }) => state.currentPage);
@@ -76,6 +78,7 @@ function DocumentDetails({ document: { name, size, numPages } }: { document: Ope
     <div id="document-details-body" hidden={!detailsOpen}>
       <dl><dt>{t('inspector.pages')}</dt><dd>{numPages}</dd><dt>{t('inspector.fileSize')}</dt><dd>{fileSize}</dd></dl>
       <p className="reading-progress">{t('inspector.progressText', { current: currentPage, total: numPages, percent })}</p>
+      <ReadingLevelRow opened={opened} open={detailsOpen} />
     </div>
   </section>;
 }
