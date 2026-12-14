@@ -66,6 +66,9 @@ it('caches independent packs and resolves the easiest tier and inflections', asy
   expect(source.above('adroit')).toBe(true);
   expect(source.above('acclaim')).toBe(false);
   expect(source.above('stochastic')).toBe(false);
+  // Band 1 (top 2,000 most frequent words) counts as known and is never suggested above level.
+  expect(source.above('well')).toBe(false);
+  expect(createTierSource('cet6', tiers, meanings).above('book')).toBe(false);
   expect(source.meaning('adroit')).toBe('灵巧的');
 });
 

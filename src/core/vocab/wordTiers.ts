@@ -49,5 +49,7 @@ export function loadTierMeanings(): Promise<TierMeanings> {
 }
 
 export function createTierSource(level: TierLevel, tiers: WordTiers, meanings: TierMeanings): TierSource {
-  return { level, above: lemma => tiers.above(lemma, level), meaning: lemma => meanings.get(lemma) };
+  // Band 1 (top 2,000 words) counts as known in readingLevel.ts; never suggest them as above-level words
+  // even when ECDICT lists an exam tag (e.g. "well" or "book") without a cet4 tag.
+  return { level, above: lemma => tiers.band(lemma) !== 1 && tiers.above(lemma, level), meaning: lemma => meanings.get(lemma) };
 }
