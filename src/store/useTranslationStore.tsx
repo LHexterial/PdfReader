@@ -1,3 +1,4 @@
+import { useOptionalReaderActions } from './useReaderStore';
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import type { PDFPageProxy } from 'pdfjs-dist';
@@ -54,7 +55,7 @@ type AreaRequest = {
   annotationId?: string;
 };
 
-export function createTranslationStore() {
+export function createTranslationStore(getDocumentId?: () => string | undefined) {
   let state: TranslationState = {
     popoverOpen: false, settingsOpen: false, settingsReady: false, pending: false, query: '',
     history: [], settings: defaultTranslationSettings, studyTurns: [], studyPending: false,
@@ -227,6 +228,7 @@ export function createTranslationStore() {
 
   const run = (request: Lookup, selection?: SelectionPayload, open?: boolean, useAi = false, refresh = false) => {
     if (!cleanPdfText(request.text)) return;
+    const documentId = getDocumentId?.();
     lookup = request;
     const id = ++requestId;
     router.cancel();
@@ -244,7 +246,7 @@ export function createTranslationStore() {
       const report = (error: LocalizedMessage) => {
         if (id === requestId) patch({ error });
       };
-      void router.translate({ ...request, settings, useAi, refresh }, {
+      void router.translate({ ...request, documentId, settings, useAi, refresh }, {
         onResult(result) {
           if (id !== requestId) return;
           const history = id > historyClearedThrough ? [{ id, result, targetLang: settings.targetLang },
@@ -419,7 +421,8 @@ type TranslationStore = ReturnType<typeof createTranslationStore>;
 const StoreContext = createContext<TranslationStore | null>(null);
 
 export function TranslationProvider({ children }: { children: ReactNode }) {
-  const [store] = useState(createTranslationStore);
+  const reader = useOptionalReaderActions();
+  const [store] = useState(() => createTranslationStore(() => reader?.getReaderState().opened?.docMeta.id));
   useEffect(() => store.initialize(), [store]);
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
 }

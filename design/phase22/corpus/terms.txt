@@ -1,0 +1,100 @@
++ Our Large Language Model (LLM) speaks softly. => LLM | Large Language Model
++ We tried reinforcement learning from human feedback (RLHF) on bells. => RLHF | reinforcement learning from human feedback
++ The river mapping unit (RMU) floated away. => RMU | river mapping unit
++ Each silent clock array (SCA) has a lid. => SCA | silent clock array
++ Two virtual garden plots (VGPs) dried out. => VGP | virtual garden plots
++ These amber light sensors (ALSs) blink twice. => ALS | amber light sensors
++ A new network of buoys (NB) went live. => NB | network of buoys
++ Our guide to optics (GO) fits here. => GO | guide to optics
++ Measure the time of flight (TOF) indoors. => TOF | time of flight
++ Use a digital-to-analog converter (DAC) here. => DAC | digital-to-analog converter
++ Select the high-speed link (HSL) now. => HSL | high-speed link
++ A test and repair station (TRS) is near. => TRS | test and repair station
++ An archive for rare seeds (ARS) opened today. => ARS | archive for rare seeds
++ Monitor total energy use (TEU) daily. => TEU | total energy use
++ We designed a quiet zone (QZ) downtown. => QZ | quiet zone
++ The oscillating wave reader (OWR) failed. => OWR | oscillating wave reader
++ The ridge line index (RLI) rose again. => RLI | ridge line index
++ One canopy height estimate (CHE) was missing. => CHE | canopy height estimate
++ Air and water quality (AWQ) improved. => AWQ | Air and water quality
++ Export the daily rainfall map (DRM). => DRM | daily rainfall map
++ Try LLM (large language model) on this. => LLM | large language model
++ Our GPI (garden path index) is low. => GPI | garden path index
++ The FDs (flow detectors) cracked. => FD | flow detectors
++ A PR (pressure regulator) hums. => PR | pressure regulator
++ TMS (thermal mapping system) runs offline. => TMS | thermal mapping system
++ The CTT (center for textile testing) moved. => CTT | center for textile testing
++ Use BOW (bag of words) here. => BOW | bag of words
++ HN (heat and noise) matters. => HN | heat and noise
++ Open the BB (blue box) carefully. => BB | blue box
++ Compare MAP (mean air pressure) readings. => MAP | mean air pressure
++ Each RGB (red green blue) channel varies. => RGB | red green blue
++ The NLS (night light survey) ends soon. => NLS | night light survey
++ A TPC (two-phase controller) starts. => TPC | two-phase controller
++ Refit the WFS (water filtration system). => WFS | water filtration system
++ We saw SVs (solar vehicles) race. => SV | solar vehicles
++ 大语言模型（LLM）可以写诗。 => LLM | 大语言模型
++ 河流地图（RM）已更新。 => RM | 河流地图
++ 温度传感器（TS）安装完毕。 => TS | 温度传感器
++ 新工具：数字时钟（DC）已启动。 => DC | 数字时钟
++ 短期记忆（STM）需要测试。 => STM | 短期记忆
++ 机器翻译（MT）用于标牌。 => MT | 机器翻译
++ 图像分类（IC）完成了。 => IC | 图像分类
++ 电动汽车（EV）停在门外。 => EV | 电动汽车
++ 自然语言处理（NLP）课程开始了。 => NLP | 自然语言处理
++ 样本：降雨量（RF）很低。 => RF | 降雨量
++ RL, or reinforcement learning, guides the cart. => RL | reinforcement learning
++ Our IT, or ice tracker, drifted. => IT | ice tracker
++ The CT, or color table, vanished. => CT | color table
++ Use RR, or recovery rate, instead. => RR | recovery rate
++ GCs, or ground cameras, run nightly. => GC | ground cameras
++ Consider EP, or energy periphery. => EP | energy periphery
++ We use FQ, or frequency of queries, here. => FQ | frequency of queries
++ The MSL, or mean sea level, rose. => MSL | mean sea level
++ Read PV, i.e. pulse velocity, aloud. => PV | pulse velocity
++ Save the SD, i.e. seed density. => SD | seed density
++ Here is VC, i.e., volume control. => VC | volume control
++ LTs, i.e. light towers, line the road. => LT | light towers
++ Check ACR, i.e. average cooling rate, twice. => ACR | average cooling rate
++ The AS, i.e. archive of sounds, grew. => AS | archive of sounds
++ We recorded BL, i.e. battery life. => BL | battery life
+- The old ledger (2019) has no title.
+- Compare snow depth (1998) with today.
+- Rain peaked (2024–2025) near home.
+- Return to the chart (see §3).
+- A small gap remains (§4).
+- Check our note (Section 7).
+- Read the method (see Appendix A).
+- Compare the routes (Fig. 3).
+- The test failed (p < 0.05).
+- We found no change (P = 0.9).
+- Depth varied (n = 40).
+- Nearly all survived (95% CI).
+- The range (2.5 ± 0.7) widened.
+- The new gate (G) opened.
+- This is the length (L).
+- Actual temperature (T) fell.
+- Rainfall (42) is high.
+- The tag (00000) faded.
+- 数字（123）不变。
+- 温度（A）很低。
+- The red apple (RB) rolled.
+- A noisy motor (MN) broke.
+- Local routing system (LR) failed.
+- The source region (src) is small.
+- No related words (ABC) occur.
+- The mixed case (Mc) is wrong.
+- A thin film (TF2) cracked.
+- We heard (WOW) twice.
+- (LLM) comes first.
+- The frame (optional) is steel.
+- ABC (another brown dog) ran.
+- PR (pressure) fell.
+- XY (xylophone) sounds sweet.
+- ST (see table 2) was omitted.
+- The map, or chart, was blue.
+- GQ, or general remarks, follows.
+- DB, i.e. dry leaves, fell.
+- Out of the fog (OF) emerged a boat.
+- 红色（见图三）较深。
+- See page six (pp. 2–4).

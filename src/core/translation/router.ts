@@ -9,6 +9,7 @@ import { customDictionary } from './customDict';
 import { fetchMachineTranslation, fetchOnlineDictionary } from './onlineProviders';
 
 export interface TranslationRequest {
+  documentId?: string;
   text: string;
   contextSentence?: string;
   settings: TranslationSettings;
@@ -190,11 +191,14 @@ export class TranslationRouter {
           if (useAi) reportAiIssue({ key: 'translate.aiConfigHint' });
           return;
         }
+        const { passageGlossary } = await import('../glossary/glossaryPrompt');
+        const { hash, block, ids } = passageGlossary(request.documentId, cleanedText + '\n' + (contextSentence ?? ''));
         const key = JSON.stringify(['ai-v1', settings.targetLang, aiEndpoint(settings.ai.baseUrl),
-          settings.ai.model.trim(), cleanedText, contextSentence ?? '']);
+          settings.ai.model.trim(), cleanedText, contextSentence ?? '', ...(hash ? [hash] : [])]);
         ai = await resolveTier(key, true, async () => ({
           ...common, ...await translateWithAi(settings.ai, cleanedText, contextSentence ?? '', settings.targetLang, signal,
-            observer.onStreamPreview),
+            observer.onStreamPreview, block),
+          ...(ids.length && { glossaryTerms: ids }),
           source: 'ai',
         }));
         if (ai) publish();
