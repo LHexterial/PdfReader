@@ -1084,8 +1084,8 @@ export const enMessages = {
   'cmd.readingLamp': 'Reading lamp',
   'cmd.readingRuler': 'Reading ruler',
   'cmd.theme': 'Theme: {theme}',
-  'whatsNew.title': 'A few more drawings on the desk',
-  'whatsNew.body': 'Reading aids show what they do before you turn them on, a finished document gets its seal, and Settings › About lists the fonts and software LexiPDF is made with',
+  'whatsNew.title': 'Words that follow you',
+  'whatsNew.body': 'Saved words keep the sentences you meet them in and come back as cloze cards. Words you know step aside, harder ones get a quiet gloss, and each document keeps a glossary of its terms',
   'whatsNew.dismiss': 'Got it',
   'shortcuts.commandPalette': 'Open the command palette',
 

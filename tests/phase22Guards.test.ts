@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 
-// Brief §3.1, grouped by directory. WP11 removes skipIf once all waves land.
+// Brief §3.1, grouped by directory. WP11 removed skipIf: every Phase 22 file must exist and pass.
 const inDir = (dir: string, files: string) => files.trim().split(/\s+/).map((file) => `src/${dir}/${file}`);
 const sources = [
   'src/App.tsx',
@@ -45,7 +45,8 @@ const sources = [
 ];
 
 for (const path of sources) {
-  it.skipIf(!existsSync(path))(`checks Phase 22 source rules in ${path}`, () => {
+  it(`checks Phase 22 source rules in ${path}`, () => {
+    expect(existsSync(path), `${path} must exist`).toBe(true);
     const source = readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\/|<!--[^]*?-->/g, '');
     const code = /\.[jt]sx?$|\.mjs$/.test(path) ? source.replace(/(^|\s)\/\/.*$/gm, '') : source;
     const colors = path === 'src/App.tsx'

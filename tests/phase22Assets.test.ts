@@ -61,12 +61,13 @@ it('matches kit values for every theme, paper mode and contrast override', () =>
   }
 });
 
-it('matches every non-release copy row in both catalogues', () => {
+it('matches every copy row in both catalogues including release notes', () => {
   const rows = read('design/phase22/copy/strings.md').split('\n')
-    .filter((line) => line.startsWith('| `') && !line.includes('*(WP11)*'));
+    .filter((line) => line.startsWith('| `'));
   expect(rows.length).toBeGreaterThan(0);
   for (const row of rows) {
-    const [, key, en, zh] = row.split('|').map((cell) => cell.trim());
+    const [, rawKey, en, zh] = row.split('|').map((cell) => cell.trim());
+    const key = rawKey.replace(/\s*\*\(WP11\)\*$/, '');
     expect(key).toMatch(/^`[\w.]+`$/);
     const id = key.slice(1, -1) as keyof typeof enMessages;
     expect(enMessages[id], id).toBe(en);

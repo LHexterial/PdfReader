@@ -109,7 +109,7 @@ describe('Phase 16 welcome composer', () => {
 describe('WhatsNewCard', () => {
   it('marks the version seen without a card on a new install', async () => {
     render(<WhatsNewCard />);
-    await waitFor(() => expect(localStorage.getItem('lexipdf-whats-new')).toBe('0.12'));
+    await waitFor(() => expect(localStorage.getItem('lexipdf-whats-new')).toBe('0.13'));
     expect(screen.queryByRole('complementary', { name: 'A few more drawings on the desk' })).toBeNull();
   });
 
@@ -117,11 +117,11 @@ describe('WhatsNewCard', () => {
     const db = await getDatabase();
     await db.put('documents', docMeta);
     const view = render(<WhatsNewCard />);
-    expect(await screen.findByRole('complementary', { name: 'A few more drawings on the desk' })).toBeVisible();
+    expect(await screen.findByRole('complementary', { name: 'Words that follow you' })).toBeVisible();
     expect(localStorage.getItem('lexipdf-whats-new')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
-    expect(screen.queryByRole('complementary', { name: 'A few more drawings on the desk' })).toBeNull();
-    expect(localStorage.getItem('lexipdf-whats-new')).toBe('0.12');
+    expect(screen.queryByRole('complementary', { name: 'Words that follow you' })).toBeNull();
+    expect(localStorage.getItem('lexipdf-whats-new')).toBe('0.13');
     view.unmount();
 
     const listDocuments = vi.spyOn(readerStorage, 'listDocuments');
