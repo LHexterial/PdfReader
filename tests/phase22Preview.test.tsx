@@ -61,6 +61,7 @@ it('filters local meanings, saves the first sentence and marks known without cha
   expect(document.querySelector('.review-grades')).toBeNull();
   press('s');
   expect(await screen.findByRole('button', { name: 'Saved' })).toBeDisabled();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).not.toBeDisabled());
   const saved = (await vocabStorage.list()).find(e => e.word === 'result');
   expect(saved?.contexts?.[0]).toMatchObject({ source: 'saved', sentence, documentId: 'paper', documentName: 'Paper',
     pageNumber: 2, wordStart: 10, wordLength: 6, rects: [rect] });
@@ -70,7 +71,10 @@ it('filters local meanings, saves the first sentence and marks known without cha
   expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled();
   expect(document.querySelector('.review-sentence')).toBeNull();
   press('K');
-  await waitFor(() => expect(screen.getByRole('button', { name: 'I know this' })).toHaveAttribute('aria-pressed', 'true'));
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name: 'I know this' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Next' })).not.toBeDisabled();
+  });
   expect((await knownWordsStorage.get()).ability.source).toBe('reader');
   press(' ');
   expect(screen.getByText('Short meaning from the word list')).toBeVisible();
