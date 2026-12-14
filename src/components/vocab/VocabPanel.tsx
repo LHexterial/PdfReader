@@ -1,3 +1,4 @@
+import { VocabContexts } from './VocabContexts';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Check, Download, Pencil, Search, Trash2, Volume2, X } from 'lucide-react';
 import { exportVocabAnkiTsv, exportVocabCsv, exportVocabMarkdown } from '../../core/storage/exporters';
@@ -17,6 +18,8 @@ import { IconButton, Popover } from '../layout/controls';
 import spotVocabulary from '../ornaments/art/spot-vocabulary.svg?raw';
 import { Ornament } from '../ornaments/Ornament';
 import '../ornaments/ornaments.css';
+import { AlphaList } from './AlphaList';
+import './VocabList.css';
 
 const exportFormats = [
   { label: 'vocab.formatAnki', extension: 'tsv', mime: 'text/tab-separated-values', format: exportVocabAnkiTsv },
@@ -136,8 +139,32 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
     }
   }
 
+  function card(entry: VocabEntry) {
+    return <li key={entry.id} className="study-card vocab-card" data-focused={focusedEntryId === entry.id}
+      ref={focusedEntryId === entry.id ? focusedCard : undefined}>
+      <div className="study-card-head">
+        <div className="vocab-word"><h3>{entry.word}</h3>{entry.phonetic && <span>{entry.phonetic}</span>}</div>
+        <IconButton label={t('vocab.pronounce', { word: entry.word })} onClick={() => {
+          setFeedback(undefined);
+          void pronounce(entry.lemma ?? entry.word, entry.audioUrl)
+            .catch(() => setFeedback({ key: 'translate.speechUnavailable' }));
+        }}><Volume2 /></IconButton>
+        <IconButton label={t('vocab.edit', { word: entry.word })} aria-expanded={editingId === entry.id}
+          onClick={() => setEditingId(editingId === entry.id ? undefined : entry.id)}><Pencil /></IconButton>
+        <IconButton label={t('vocab.delete', { word: entry.word })} onClick={() => void actions.remove(entry)}><Trash2 /></IconButton>
+      </div>
+      {editingId === entry.id ? <VocabEditor entry={entry}
+        onClose={() => setEditingId((current) => current === entry.id ? undefined : current)} /> : <>
+        {entry.summaryZh && <p className="vocab-meaning" dir="auto">{entry.summaryZh}</p>}
+        {entry.contextualNote && <p className="vocab-context" dir="auto">{entry.contextualNote}</p>}
+      </>}
+      <VocabContexts entry={entry} />
+      {sourceBadge(entry)}
+    </li>;
+  }
+
   const status = error ?? feedback;
-  return <div className="study-panel">
+  return <div className="study-panel" data-alpha={sort === 'alpha' || undefined}>
     <div className="study-filters">
       <label className="gloss-setting">
         <span>{t('annot.inlineGloss')}</span>
@@ -186,28 +213,8 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
         <Ornament svg={spotVocabulary} name="spot-vocabulary" />
         <p className="study-status">{t('vocab.emptyInitial')}</p>
       </div>)}
-    {filtered.length > 0 && <ul className="study-cards">
-      {filtered.map((entry) => <li key={entry.id} className="study-card vocab-card" data-focused={focusedEntryId === entry.id}
-        ref={focusedEntryId === entry.id ? focusedCard : undefined}>
-        <div className="study-card-head">
-          <div className="vocab-word"><h3>{entry.word}</h3>{entry.phonetic && <span>{entry.phonetic}</span>}</div>
-          <IconButton label={t('vocab.pronounce', { word: entry.word })} onClick={() => {
-            setFeedback(undefined);
-            void pronounce(entry.lemma ?? entry.word, entry.audioUrl)
-              .catch(() => setFeedback({ key: 'translate.speechUnavailable' }));
-          }}><Volume2 /></IconButton>
-          <IconButton label={t('vocab.edit', { word: entry.word })} aria-expanded={editingId === entry.id}
-            onClick={() => setEditingId(editingId === entry.id ? undefined : entry.id)}><Pencil /></IconButton>
-          <IconButton label={t('vocab.delete', { word: entry.word })} onClick={() => void actions.remove(entry)}><Trash2 /></IconButton>
-        </div>
-        {editingId === entry.id ? <VocabEditor entry={entry}
-          onClose={() => setEditingId((current) => current === entry.id ? undefined : current)} /> : <>
-          {entry.summaryZh && <p className="vocab-meaning" dir="auto">{entry.summaryZh}</p>}
-          {entry.contextualNote && <p className="vocab-context" dir="auto">{entry.contextualNote}</p>}
-        </>}
-        {entry.contextSentence && <blockquote className="study-quote">{entry.contextSentence}</blockquote>}
-        {sourceBadge(entry)}
-      </li>)}
-    </ul>}
+    {filtered.length > 0 && (sort === 'alpha'
+      ? <AlphaList entries={filtered}>{card}</AlphaList>
+      : <ul className="study-cards">{filtered.map(card)}</ul>)}
   </div>;
 }
