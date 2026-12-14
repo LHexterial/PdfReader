@@ -11,7 +11,7 @@ import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
 import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
 import { useVocabActions, useVocabStore } from '../../store/useVocabStore';
-import type { PdfDocumentMeta, VocabEntry } from '../../types';
+import type { VocabEntry } from '../../types';
 import { useModalDialog } from '../../utils/presence';
 import { pronounce } from '../../utils/speech';
 import { IconButton, onDialogBackdropClick } from '../layout/controls';
@@ -21,6 +21,13 @@ import spotVocabulary from '../ornaments/art/spot-vocabulary.svg?raw';
 import { Ornament } from '../ornaments/Ornament';
 import '../ornaments/ornaments.css';
 import { formatWait } from './formatWait';
+import { clozeRotationStorage } from '../../core/storage/db';
+import { useOnceHint } from '../../store/onceHints';
+import clozeIcon from '../../../design/phase22/icons/svg/cloze.svg?raw';
+import { chooseFace, eligibleContexts, suggestedGrade, surface } from './clozeFace';
+import { ClozeCard } from './ClozeCard';
+import { PreviewDeck } from './PreviewDeck';
+import { getReviewDeckOptions } from './reviewDeckState';
 import './ReviewDeck.css';
 
 const LEARNING_WINDOW = 10 * 60_000;
@@ -41,16 +48,24 @@ function MarkedSentence({ sentence, word }: { sentence: string; word: string }) 
 interface Step {
   queue: string[];
   revealed: boolean;
+  contextId?: string;
+  suggestion?: 1 | 2 | 3;
 }
 
 export default function ReviewDeck({ onClose }: { onClose: () => void }) {
+  const options = getReviewDeckOptions();
+  return options.mode === 'preview' ? <PreviewDeck {...options} onClose={onClose} /> : <ScheduledDeck onClose={onClose} />;
+}
+
+function ScheduledDeck({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useModalDialog(dialog);
   const { locale, t } = useI18n();
   const { entries } = useVocabStore();
   const vocab = useVocabActions();
   const { goToPage, openRecent } = useReaderActions();
-  const { openedId, recents, cachedRecentIds } = useReaderSelector(({ state, recents, cachedRecentIds }) => ({
+  const { openedId, recents, cachedRecentIds, typing, tabs } = useReaderSelector(({ state, recents, cachedRecentIds }) => ({
+    typing: !!state.preferences.vocabulary?.clozeTyping, tabs: state.tabs,
     openedId: state.deskOpen ? undefined : state.opened?.docMeta.id, recents, cachedRecentIds,
   }), shallowEqual);
   const byId = useMemo(() => new Map(entries.map((entry) => [entry.id, entry])), [entries]);
@@ -69,8 +84,28 @@ export default function ReviewDeck({ onClose }: { onClose: () => void }) {
   const now = Date.now();
   const card = current && readReview(current.review);
   const waits = current && card ? previewIntervals(card, now, current.id) : undefined;
-  const source = current?.documentId && current.pageNumber ? (current.documentId === openedId ? 'open'
-    : cachedRecentIds.has(current.documentId) ? recents.find(({ id }) => id === current.documentId) : undefined) : undefined;
+  const hint = useOnceHint('cloze');
+  const [rotation, setRotation] = useState<Record<string, string>>();
+  useLayoutEffect(() => {
+    let live = true;
+    void clozeRotationStorage.get().catch(() => ({})).then(map => { if (live) setRotation(map); });
+    return () => { live = false; };
+  }, []);
+  const face = current && chooseFace(current, rotation ?? {});
+  const contexts = current && face?.face === 'cloze' ? eligibleContexts(current) : [];
+  const context = face?.face === 'cloze' ? (contexts.find(c => c.id === step.contextId) ?? face.context) : undefined;
+  const location = context ?? current;
+  const docId = location?.documentId;
+  const source = docId && location.pageNumber ? (docId === openedId ? 'open'
+    : tabs.find(tab => tab.documentId === docId && tab.runtime)?.docMeta
+      ?? (cachedRecentIds.has(docId) ? recents.find(({ id }) => id === docId) : undefined)) : undefined;
+  const loading = !!context && !rotation;
+
+  function nextContext() {
+    if (!context || step.revealed || contexts.length < 2) return;
+    const next = contexts[(contexts.findIndex(item => item.id === context.id) + 1) % contexts.length];
+    setStep({ ...step, contextId: next.id });
+  }
 
   const showAnswer = useRef<HTMLButtonElement>(null);
   const answer = useRef<HTMLDivElement>(null);
@@ -78,16 +113,24 @@ export default function ReviewDeck({ onClose }: { onClose: () => void }) {
   // A hidden control loses focus. Move it to what just appeared (the answer is read next by assistive technology),
   // which also keeps the grade shortcuts inside the dialog.
   useLayoutEffect(() => {
-    if (!current) return;
-    (step.revealed ? answer.current : showAnswer.current)?.focus({ preventScroll: true });
-  }, [current?.id, step.revealed]);
+    if (!current || loading) return;
+    const input = dialog.current?.querySelector<HTMLInputElement>('.cloze-field');
+    (step.revealed ? answer.current : input ?? showAnswer.current)?.focus({ preventScroll: true });
+  }, [current?.id, step.revealed, loading, reviewed, step.contextId]);
 
-  function reveal() {
-    setStep((value) => ({ ...value, revealed: true }));
+  function reveal(typed = '') {
+    setStep({ ...step, revealed: true, contextId: context?.id,
+      suggestion: context ? suggestedGrade(surface(context), typed) : undefined });
   }
 
   function grade(value: ReviewGrade) {
     if (!current || !card || !step.revealed) return;
+    if (context && rotation) {
+      hint.spend();
+      const updated = { ...rotation, [current.id]: context.id };
+      setRotation(updated);
+      void clozeRotationStorage.put(updated).catch(() => undefined);
+    }
     const next = schedule(card, value, Date.now(), current.id);
     setHistory((past) => [...past.slice(-19), { step, entry: current }]);
     setReviewed((count) => count + 1);
@@ -110,15 +153,18 @@ export default function ReviewDeck({ onClose }: { onClose: () => void }) {
   }
 
   async function jump() {
-    if (!current?.pageNumber || !source) return;
-    const rect = current.rects?.[0];
+    if (!current || !location?.pageNumber || !source) return;
+    const rect = location.rects?.[0];
     onClose();
-    if (source === 'open') goToPage(current.pageNumber, rect);
-    else if (!await openRecent(source as PdfDocumentMeta, { page: current.pageNumber, rect })) return;
+    const page = location.pageNumber;
+    if (source !== 'open' && !await openRecent(source, { page, rect })) return;
+    if (context) goToPage(page, rect, true);
+    else if (source === 'open') goToPage(page, rect);
     vocab.focus(current.id);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDialogElement>) {
+    if (loading || event.repeat) return;
     if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && history.length) {
         event.preventDefault();
@@ -126,8 +172,16 @@ export default function ReviewDeck({ onClose }: { onClose: () => void }) {
       }
       return;
     }
-    if (!current) return;
-    if (!step.revealed && (event.key === ' ' || event.key === 'Enter')) {
+    if (!current || event.target instanceof HTMLInputElement) return;
+    if (context && event.key.toLowerCase() === 'j') {
+      event.preventDefault();
+      void jump();
+    } else if (context && event.key.toLowerCase() === 'c') {
+      event.preventDefault();
+      nextContext();
+    } else if (context && event.target instanceof HTMLButtonElement && event.target !== showAnswer.current && event.key === 'Enter') {
+      return;
+    } else if (!step.revealed && (event.key === ' ' || event.key === 'Enter')) {
       event.preventDefault();
       reveal();
     } else if (step.revealed && /^[1-4]$/.test(event.key)) {
@@ -148,56 +202,64 @@ export default function ReviewDeck({ onClose }: { onClose: () => void }) {
     </div>
     <header className="review-head">
       <h2 id="review-title">{t('review.title')}</h2>
+      {context && <span className="cloze-icon" role="img" aria-label={t('review.cloze')} dangerouslySetInnerHTML={{ __html: clozeIcon }} />}
       {current && <span className="review-count" aria-live="polite">{t('review.position', { position, total })}</span>}
       <IconButton label={t('review.undo')} disabled={!history.length} aria-keyshortcuts="Control+Z Meta+Z"
         onClick={undo}><Undo2 /></IconButton>
       <IconButton className="review-close" label={t('prefs.close')} onClick={onClose}><X /></IconButton>
     </header>
 
+    <span className="visually-hidden" role="status">{step.suggestion && t(
+      step.suggestion === 3 ? 'review.verdictRight' : step.suggestion === 2 ? 'review.verdictClose' : 'review.verdictMissed',
+      { grade: t(grades[step.suggestion - 1].key) })}</span>
     {current && card ? <>
-      <section key={`${current.id}:${reviewed}`} className="review-card" aria-labelledby="review-word">
-        <div className="review-word-row">
-          <h3 id="review-word" className="review-word" lang="en">{current.word}</h3>
-          {current.phonetic && <span className="review-phonetic">{current.phonetic}</span>}
-          <IconButton label={t('vocab.pronounce', { word: current.word })} onClick={() => {
-            setSpeechFailed(false);
-            void pronounce(current.lemma ?? current.word, current.audioUrl).catch(() => setSpeechFailed(true));
-          }}><Volume2 /></IconButton>
-          {card.state === 'new' && <span className="review-tag">{t('review.new')}</span>}
-        </div>
-        {speechFailed && <p className="review-note" role="status">{t('translate.speechUnavailable')}</p>}
-        <div className="review-answer-space" data-revealed={step.revealed || undefined}>
-          <div className="review-cover" aria-hidden={step.revealed || undefined}>
-            <p className="review-prompt">{t('review.prompt')}</p>
+      <section key={`${current.id}:${reviewed}`} className="review-card" aria-labelledby="review-word" aria-hidden={loading || undefined} aria-busy={loading || undefined} inert={loading || undefined}>
+        {context ? <ClozeCard entry={current} context={context} contexts={contexts} revealed={step.revealed}
+          hint={hint.show} typing={typing} answer={answer} check={reveal} next={nextContext}
+          jump={source ? jump : undefined} /> : <>
+          <div className="review-word-row">
+            <h3 id="review-word" className="review-word" lang="en">{current.word}</h3>
+            {current.phonetic && <span className="review-phonetic">{current.phonetic}</span>}
+            <IconButton label={t('vocab.pronounce', { word: current.word })} onClick={() => {
+              setSpeechFailed(false);
+              void pronounce(current.lemma ?? current.word, current.audioUrl).catch(() => setSpeechFailed(true));
+            }}><Volume2 /></IconButton>
+            {card.state === 'new' && <span className="review-tag">{t('review.new')}</span>}
           </div>
-          <div className="review-answer" role="region" aria-label={t('review.answer')} ref={answer} tabIndex={-1}
-            aria-hidden={!step.revealed || undefined} inert={!step.revealed || undefined}>
-            {current.summaryZh && <p className="review-meaning" dir="auto">{current.summaryZh}</p>}
-            {current.contextualNote && <p className="review-note" dir="auto">{current.contextualNote}</p>}
-            {current.contextSentence && <blockquote className="review-sentence" dir="auto">
-              <MarkedSentence sentence={current.contextSentence} word={current.word} />
-            </blockquote>}
-            {current.pageNumber && (source
-              ? <button type="button" className="study-jump review-source" onClick={() => void jump()}>
-                {[current.documentName, t('vocab.pageShort', { page: current.pageNumber })].filter(Boolean).join(' · ')}
-                <ArrowUpRight />
-              </button>
-              : <p className="review-source">
-                {[current.documentName, t('vocab.pageShort', { page: current.pageNumber })].filter(Boolean).join(' · ')}
-              </p>)}
+          {speechFailed && <p className="review-note" role="status">{t('translate.speechUnavailable')}</p>}
+          <div className="review-answer-space" data-revealed={step.revealed || undefined}>
+            <div className="review-cover" aria-hidden={step.revealed || undefined}>
+              <p className="review-prompt">{t('review.prompt')}</p>
+            </div>
+            <div className="review-answer" role="region" aria-label={t('review.answer')} ref={answer} tabIndex={-1}
+              aria-hidden={!step.revealed || undefined} inert={!step.revealed || undefined}>
+              {current.summaryZh && <p className="review-meaning" dir="auto">{current.summaryZh}</p>}
+              {current.contextualNote && <p className="review-note" dir="auto">{current.contextualNote}</p>}
+              {current.contextSentence && <blockquote className="review-sentence" dir="auto">
+                <MarkedSentence sentence={current.contextSentence} word={current.word} />
+              </blockquote>}
+              {current.pageNumber && (source
+                ? <button type="button" className="study-jump review-source" onClick={() => void jump()}>
+                  {[current.documentName, t('vocab.pageShort', { page: current.pageNumber })].filter(Boolean).join(' · ')}
+                  <ArrowUpRight />
+                </button>
+                : <p className="review-source">
+                  {[current.documentName, t('vocab.pageShort', { page: current.pageNumber })].filter(Boolean).join(' · ')}
+                </p>)}
+            </div>
           </div>
-        </div>
+        </>}
       </section>
-      <footer className="review-actions" data-revealed={step.revealed || undefined}>
+      <footer className="review-actions" inert={loading || undefined} data-revealed={step.revealed || undefined}>
         {waits && <div className="review-grades" role="group" aria-label={t('review.gradeGroup')}
           aria-hidden={!step.revealed || undefined} inert={!step.revealed || undefined}>
-          {grades.map(({ grade: value, key }) => <button key={value} type="button" className="review-grade"
+          {grades.map(({ grade: value, key }) => <button key={value} type="button" className={step.suggestion === value ? 'review-grade cloze-verdict' : 'review-grade'}
             data-grade={value} aria-keyshortcuts={String(value)} onClick={() => grade(value)}>
             <span>{t(key)}</span>
             <small>{formatWait(waits[value], locale)}</small>
           </button>)}
         </div>}
-        <button type="button" className="button primary review-show" ref={showAnswer} onClick={reveal}
+        <button type="button" className="button primary review-show" ref={showAnswer} onClick={() => reveal()}
           aria-hidden={step.revealed || undefined} inert={step.revealed || undefined} aria-keyshortcuts="Space Enter">
           {t('review.show')}<kbd>{t('review.spaceKey')}</kbd>
         </button>
