@@ -17,6 +17,7 @@ import { createBilingualActions, initialBilingualState } from './bilingualTransl
 import type { BilingualState } from './bilingualTranslation';
 import { noteGlossLookup } from './glossExposure';
 import { createId } from '../utils/id';
+import { notifyLookupContext } from './useVocabStore';
 
 interface HistoryEntry {
   id: number;
@@ -299,6 +300,7 @@ export function createTranslationStore() {
     },
     select(selection: SelectionPayload) {
       noteGlossLookup(selection.text);
+      notifyLookupContext(selection);
       clearStudyThread();
       clearVision();
       run({ text: selection.text, contextSentence: selection.contextSentence || undefined }, selection);
