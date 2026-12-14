@@ -1,0 +1,211 @@
+# Figures and equations
+Fig. 1 maps the inlet. ⟂ Arrows indicate flow.
+The ridge in Fig. 2 is artificial. ⟂ Its width equals one pixel.
+Compare Fig. 3 with the raw scan. ⟂ The rim persists.
+Fig. 4 shows both orbits. ⟂ Neither closes.
+The scale in Fig. 5 is logarithmic. ⟂ Minor ticks are absent.
+Figs. 6 and 7 share a legend. ⟂ Gray denotes missing data.
+Figs. 8–10 trace the front. ⟂ Motion stops at noon.
+See Figs. 11 and 12 for residuals. ⟂ Both tails are short.
+The points in Figs. 13 and 14 overlap. ⟂ We jitter them for clarity.
+Contours in Fig. 15 start at zero. ⟂ Negative levels are dashed.
+Eq. 1 defines drift. ⟂ Its sign follows the wind.
+We solve Eq. 2 twice. ⟂ The second pass fixes the boundary.
+Eq. 3 requires positive mass. ⟂ Empty cells are excluded.
+In Eq. 4 the bias vanishes. ⟂ Symmetry explains this cancellation.
+Substituting Eq. 5 gives a cubic. ⟂ Only one root is real.
+Eqs. 6 and 7 commute. ⟂ Order is immaterial.
+Eqs. 8–9 impose continuity. ⟂ The derivative can jump.
+Combining Eqs. 10 and 11 eliminates time. ⟂ Distance remains explicit.
+The units in Eqs. 12 and 13 agree. ⟂ We report seconds.
+Integrate Eq. 14 over depth. ⟂ Surface terms cancel.
+# Abbreviations
+Sec. 2 introduces notation. ⟂ Proofs follow in the appendix.
+We revisit Sec. 3 below. ⟂ Its assumptions are restrictive.
+The test in Sec. 4 uses ranks. ⟂ Ties receive equal weight.
+Sec. 5 details the calibration. ⟂ We repeat it each morning.
+Run No. 16 stalled. ⟂ The belt slipped.
+Core No. 17 contains ash. ⟂ Its base is clay.
+Sample No. 18 fractured early. ⟂ A visible flaw preceded failure.
+Plate No. 19 rotated clockwise. ⟂ We corrected the scan.
+Sensor No. 20 saturated. ⟂ A backup recorded the peak.
+We read Vol. 3 independently. ⟂ The tables disagree.
+We consider two sites, e.g. Lima and Quito. ⟂ Elevation varies sharply.
+Common metals, e.g. Cu and Zn, interfere. ⟂ Glass does not.
+High loads, e.g. 90 kg, deform the pad. ⟂ Recovery takes minutes.
+We retained rare tags, e.g. AUX. ⟂ Case was preserved.
+Use the median, i.e. the middle rank. ⟂ Outliers then matter less.
+Only one solvent remained, i.e. water. ⟂ Evaporation was slow.
+The reference clock, i.e. UTC, stayed fixed. ⟂ We adjusted local times.
+We used the smaller mesh, i.e. 32 cells. ⟂ Refinement had little effect.
+For a counterexample cf. Table 6. ⟂ The last row violates monotonicity.
+For notation cf. Sec. 8. ⟂ Indices begin at one.
+# Initials and comparisons
+J. Smith measured the radius. ⟂ We inferred area.
+A. B. Lin supplied the labels. ⟂ The raters worked separately.
+M. Costa inspected each cast. ⟂ Two showed pores.
+The archive of R. Chen lacks dates. ⟂ We inferred years from stamps.
+L. K. Roy proposed a correction. ⟂ It halves the discrepancy.
+Dr. Patel checked the alignment. ⟂ The offset was negligible.
+Prof. Park repeated the count. ⟂ Agreement reached 98%.
+N. Wu et al. report higher flux. ⟂ Their window was shorter.
+Reed et al. used a prism. ⟂ We used a grating.
+Ito et al. fit a line. ⟂ Curvature appears near the origin.
+We contrast North vs. South in winter. ⟂ Only coastal stations remain.
+The comparison of FFT vs. DCT depends on padding. ⟂ We pad symmetrically.
+Yield was higher indoors (14 vs. 9 units). ⟂ Variance also increased.
+The two arms differ in size (31 vs. 42). ⟂ We weight equally.
+Spacing was approx. 2 mm. ⟂ Edges were irregular.
+We logged approx. 500 events. ⟂ Duplicates were rare.
+Transit took approx. 3 hours. ⟂ Rain delayed the return.
+The limits are resp. 4 and 8. ⟂ Both are inclusive.
+The axes represent resp. X and Y coordinates. ⟂ Units are metres.
+We use red and blue for resp. April and June. ⟂ Shading marks uncertainty.
+# Citations
+The baseline [12] uses depth alone. ⟂ We include width.
+Earlier surveys [2, 5] omit islands. ⟂ Our mask includes them.
+The correction [14–16] reduces bias. ⟂ It increases scatter.
+Two independent records [8] and [9] agree. ⟂ Dates differ slightly.
+We adopted the grid in [27]. ⟂ Its origin lies offshore.
+The estimate is bounded [13]. ⟂ Equality requires identical inputs.
+Following [33], we subtract the mean. ⟂ The intercept vanishes.
+The scheme of [7] converges slowly. ⟂ Momentum helps.
+Our error agrees with [3]. ⟂ The sample sizes differ.
+The original table [19] lists percentages. ⟂ We converted to fractions.
+A smaller effect was reported (Smith et al., 2019). ⟂ We observe a reversal.
+The northern transect (Lee et al., 2020) crosses ice. ⟂ No trees occur there.
+Using prior maps (Diaz, 2008), we select valleys. ⟂ Slopes above 30 degrees are excluded.
+The null model (Khan et al., 2011) assumes independence. ⟂ We test this assumption.
+One record predates the flood (Yang, 1992). ⟂ Its datum is uncertain.
+The two cores (Fox et al., 2018) differ in age. ⟂ We align the ash layers.
+Pore size predicts uptake (Li and Yu, 2021). ⟂ Temperature adds little.
+A benchmark (Zhou et al., 2016) provides exact roots. ⟂ All errors are absolute.
+The label set follows Moss (2004). ⟂ We add an unknown class.
+Both estimates lie within the interval of Bell et al. (2017). ⟂ Precision remains limited.
+# Decimal quantities
+Mean depth was 3.5 m. ⟂ The pool floor was flat.
+The slope fell from 1.2 to 0.8. ⟂ The intercept rose.
+We retained 99.95% of samples. ⟂ Only blanks were lost.
+The ratio was 0.04 at dawn. ⟂ It doubled by noon.
+A 2.75 mm slit isolated the beam. ⟂ Stray light persisted.
+Frequency peaked at 18.6 Hz. ⟂ No harmonic appeared.
+We set the gain to 1.05. ⟂ The output remained linear.
+Resolution was 0.001 s. ⟂ Faster events were unresolved.
+The median age was 6.4 years. ⟂ The oldest tree was twelve.
+Loss declined by 0.33 points. ⟂ Accuracy barely changed.
+Version 2.1.4 exports arrays. ⟂ Earlier builds use lists.
+The interval spans 1.25–2.50 days. ⟂ We sample hourly.
+A 4.8 kg mass provided tension. ⟂ Friction was small.
+Porosity reached 12.7%. ⟂ Drying enlarged the voids.
+We chose a threshold of 0.50. ⟂ Lower values merge peaks.
+The scale factor is 10.0. ⟂ We apply it once.
+Mean delay was 17.3 ms. ⟂ Variability was low.
+The lens moves 0.4 mm per step. ⟂ Hysteresis limits precision.
+Our fit gives 2.0 ± 0.3. ⟂ The uncertainty includes drift.
+The coefficient rounded to 0.00. ⟂ We retained full precision internally.
+# Inline mathematics
+Let x = 3.5 and y = 2. ⟂ Their product is seven.
+For n > 1 the sequence decreases. ⟂ Its limit is zero.
+We require p < 0.05. ⟂ No test passes after adjustment.
+When t = 0 the gate opens. ⟂ We ignore the transient.
+The fit y = ax + b is unique. ⟂ Both coefficients are positive.
+Set r = d/2. ⟂ The disk then touches both walls.
+The constraint 0 ≤ q ≤ 1 is active. ⟂ We project after each step.
+For k = 2 the matrix is singular. ⟂ A ridge penalty restores rank.
+Write f(x) = x² + 1. ⟂ Its minimum occurs at zero.
+We observe ΔT = 0.6 K across the film. ⟂ The gradient is uniform.
+The sum a + b remains constant. ⟂ Each term varies.
+At θ = 90° the signal disappears. ⟂ A small tilt restores it.
+The bound O(n log n) holds in expectation. ⟂ Worst cases are quadratic.
+With α = 0.1 training oscillates. ⟂ Smaller steps converge.
+We minimize |u − v| over shifts. ⟂ Ties favor the earliest frame.
+The identity sin²(x) + cos²(x) = 1 closes the system. ⟂ No approximation is needed.
+Assume x ≠ 0 throughout. ⟂ Division is then valid.
+We obtain R² = 0.81. ⟂ Residuals cluster near the boundary.
+For λ → 0 the prior weakens. ⟂ Data dominate the fit.
+The recursion ends when i ≥ n. ⟂ This prevents overflow.
+# Cleaned compounds and joined line breaks
+The high-level model ignores pores. ⟂ Local simulations resolve them.
+Real-time estimates lag the reference. ⟂ Buffering adds delay.
+A well-known artifact appears near corners. ⟂ Padding suppresses it.
+Our open-source tool reads binary files. ⟂ Headers specify byte order.
+The self-contained module weighs little. ⟂ Batteries account for most mass.
+A context-aware parser recovers missing fields. ⟂ It rejects ambiguous rows.
+The command-line interface accepts paths. ⟂ Relative paths share a root.
+Criterion-based sampling favors extremes. ⟂ Random sampling restores balance.
+We quantify the trade-off between speed and accuracy. ⟂ Both depend on depth.
+Low-level features preserve texture. ⟂ Color is lost.
+The algorithm terminates after ten passes. ⟂ Subsequent updates are negligible.
+Nonlinear interpolation preserves peaks. ⟂ Linear interpolation smooths them.
+The dataset includes failed trials. ⟂ Excluding failures inflates performance.
+An independent estimate confirms the trend. ⟂ Confidence intervals overlap.
+Information accumulates slowly. ⟂ The final block contributes most.
+We initialize the offset at zero. ⟂ The estimate stabilizes quickly.
+The interface separates two phases. ⟂ Diffusion broadens it.
+A preliminary analysis suggested seasonality. ⟂ Longer records confirm it.
+The interaction term is small. ⟂ We omit it below.
+Precision improves with integration time. ⟂ Drift eventually dominates.
+# Questions, quotations and lists
+Does the tail decay exponentially? ⟂ We test three alternatives.
+Can a single mode explain the peak? ⟂ Two modes fit better.
+Which samples drive the shift? ⟂ Removing coastal sites eliminates it.
+Is scale invariance plausible? ⟂ The slopes differ by decade.
+What limits throughput? ⟂ Profiling identifies disk access.
+We label this state "dry". ⟂ Moisture is below detection.
+The prompt read "Which line is longer?" ⟂ Response time was recorded.
+Observers selected "same" or "different". ⟂ No feedback followed.
+The file ends with "STOP". ⟂ Trailing bytes are ignored.
+We asked "Is motion visible?" ⟂ Four observers answered yes.
+We varied three factors: depth, speed and tilt. ⟂ Each had two levels.
+The protocol has two steps: wash and dry. ⟂ We repeat both.
+Three colors occur (red, blue and green). ⟂ Red is rare.
+We sampled four months (May through August). ⟂ July was warmest.
+The estimator has two inputs (age and size). ⟂ Both are standardized.
+Two outcomes were possible: growth or collapse. ⟂ Neither was reversible.
+The first trial failed (see Fig. 8). ⟂ We replaced the seal.
+We used ranks (cf. Eq. 9). ⟂ The result is dimensionless.
+Three runs were excluded (Nos. 1, 4 and 6). ⟂ Each lacked a timestamp.
+One exception remains: the polar cap. ⟂ Coverage there is sparse.
+# Longer passages
+The horizon brightened. ⟂ Clouds dispersed. ⟂ Irradiance rose within minutes.
+We fixed the sample. ⟂ The stage moved instead. ⟂ This reduced vibration.
+Two bands overlap. ⟂ Their centers differ by 0.2 nm. ⟂ We fit both jointly.
+The lake drained in May. ⟂ Sediment remained wet. ⟂ Cracks appeared in June.
+We averaged five scans. ⟂ Noise declined. ⟂ The stripe remained visible.
+The valve closed slowly. ⟂ Pressure rose upstream. ⟂ No leak was detected.
+We doubled the grid density. ⟂ Cost quadrupled. ⟂ Error fell by half.
+The sample cooled overnight. ⟂ Its length decreased. ⟂ Mass remained constant.
+One camera faced east. ⟂ Another faced west. ⟂ The fields overlapped at zenith.
+We sorted the records. ⟂ Equal timestamps were merged. ⟂ Order was otherwise preserved.
+A gap opens at noon. ⟂ Fig. 18 shows its extent. ⟂ It closes by dusk.
+We omit the first epoch. ⟂ Loss then falls to 0.6. ⟂ The next epoch adds little.
+The probe drifted offshore. ⟂ Wind speed reached 7.2 knots. ⟂ Recovery was delayed.
+A plateau follows the peak. ⟂ Eq. 3 predicts this shape. ⟂ Its duration is uncertain.
+We used a blind test. ⟂ J. Kim held the key. ⟂ Scores were frozen before disclosure.
+The first orbit is circular. ⟂ The second is eccentric. ⟂ Both share a focus.
+The reference is noisy. ⟂ Can we still infer phase? ⟂ Replication resolves the ambiguity.
+The lower layer is porous. ⟂ Water enters rapidly. ⟂ Clay slows further transport.
+We measured the blank. ⟂ Its signal was nonzero. ⟂ All reported values subtract it.
+The two models agree at low speed. ⟂ Above 3.5 m/s they diverge. ⟂ Drag explains the difference.
+# Single sentences
+Fig. 21 summarizes all runs, including No. 7.
+A. Singh et al. used the same threshold of 0.25.
+The dashed trace represents the high-level prediction [24].
+For x > 2.5 we substitute Eq. 12 into Eq. 13.
+The transport time (approx. 8 minutes) exceeds the sampling interval.
+We report both metrics, i.e. recall and precision, at fixed cost.
+Calibration follows the protocol of J. Hall (2009).
+The final column lists differences (wet vs. dry) in percent.
+Results in Sec. 6 remain valid for nonuniform grids.
+The two-tailed test [11] accounts for repeated observations.
+# CJK and mixed
+温度上升。 ⟂ 压力保持不变。
+图中显示两组数据。 ⟂ 蓝线代表均值。
+样本是否稳定？ ⟂ 我们重复了实验。
+模型采用三个参数。 ⟂ 误差逐渐减小。
+観測を開始した。 ⟂ 雨は弱かった。
+濃度を測定した。 ⟂ 差は小さい。
+실험을 반복했다. ⟂ 결과는 같았다.
+采用 FFT 分析信号。 ⟂ 主峰位于低频区。
+平均值为 3.5 mm。 ⟂ 标准差较小。
+The scan ended. ⟂ 数据已保存。
