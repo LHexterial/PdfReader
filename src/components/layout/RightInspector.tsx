@@ -1,4 +1,4 @@
-import { memo, useEffect, useState, useSyncExternalStore } from 'react';
+import { lazy, memo, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
@@ -10,9 +10,10 @@ import { formatBytes } from '../../utils/format';
 import { TranslatePanel } from '../translation/TranslatePanel';
 import { AnnotationsPanel } from '../annotations/AnnotationsPanel';
 import { VocabPanel } from '../vocab/VocabPanel';
-import { ReadingLevelRow } from './ReadingLevel';
 import { IconButton, IndexTabs } from './controls';
 import './RightInspector.css';
+
+const ReadingLevelRow = lazy(() => import('./ReadingLevel').then(({ ReadingLevelRow: Component }) => ({ default: Component })));
 
 export const RightInspector = memo(function RightInspector({ opened, hidden, resizeHandle }: {
   opened: OpenDocument; hidden?: boolean; resizeHandle?: ReactNode;
@@ -78,7 +79,7 @@ function DocumentDetails({ opened }: { opened: OpenDocument }) {
     <div id="document-details-body" hidden={!detailsOpen}>
       <dl><dt>{t('inspector.pages')}</dt><dd>{numPages}</dd><dt>{t('inspector.fileSize')}</dt><dd>{fileSize}</dd></dl>
       <p className="reading-progress">{t('inspector.progressText', { current: currentPage, total: numPages, percent })}</p>
-      <ReadingLevelRow opened={opened} open={detailsOpen} />
+      {detailsOpen && <Suspense fallback={null}><ReadingLevelRow opened={opened} open={detailsOpen} /></Suspense>}
     </div>
   </section>;
 }
