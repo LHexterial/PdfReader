@@ -1,4 +1,4 @@
-import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import {
   Bookmark, BookmarkPlus, Check, ChevronDown, ChevronRight, ChevronUp, ChevronsDownUp, ChevronsUpDown, FileText,
@@ -12,28 +12,44 @@ import { formatLocalizedMessage, useI18n } from '../../i18n';
 import { isMobileViewport, isNarrowReaderViewport } from '../../platform/runtime';
 import { useBookmarkActions, useBookmarkStore } from '../../store/useBookmarkStore';
 import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
+import { setOutlineMode, useOutlineMode } from '../../store/glossaryView';
 import { useOutlineScanProgress } from '../../store/inferredOutline';
 import type { OpenDocument } from '../../store/readerState';
 import type { BookmarkRecord, OutlineItem } from '../../types';
 import { getActiveReader } from '../../utils/readerDom';
 import { EmptyBookmarksIllustration, EmptyOutlineIllustration, EmptySearchIllustration, EmptyState } from '../icons/EmptyIllustrations';
 import { Thumbnails } from '../viewer/Thumbnails';
-import { IconButton, IndexTabs } from './controls';
+import { IconButton, IndexTabs, TextSwitcher } from './controls';
 import searchSweep from '../ornaments/art/search-sweep.svg?raw';
 import { Ornament } from '../ornaments/Ornament';
 import { useWaitingArt } from '../useWaitingArt';
 import '../ornaments/ornaments.css';
 import './LeftSidebar.css';
 
+const GlossaryPanel = lazy(() => import('./GlossaryPanel'));
+
 export const LeftSidebar = memo(function LeftSidebar({ opened, hidden, resizeHandle }: {
   opened: OpenDocument; hidden?: boolean; resizeHandle?: ReactNode;
 }) {
   const { setLeftTab, goToPage, setPreferences, editInferredOutline } = useReaderActions();
   const inferOutline = useReaderSelector(({ state }) => resolveAmbience(state.preferences).paper.inferOutline);
+  const deskGlossary = useReaderSelector(({ state }) => state.preferences.glossary);
   const inferredHidden = inferOutline && Boolean(opened.docMeta.inferredOutline?.hidden);
   const inferred = opened.outline.some(({ source }) => source === 'inferred');
   const detected = opened.docMeta.inferredOutline?.algorithm === INFER_OUTLINE_ALGORITHM && !inferredHidden;
   const leftTab = useReaderSelector(({ state }) => state.leftTab);
+  const outlineMode = useOutlineMode(opened.docMeta.id);
+  const hasGlossaryTerms = useMemo(() => {
+    const removed = new Set(opened.docMeta.glossary?.edits?.removed);
+    const items = opened.docMeta.glossary?.items ?? [];
+    const desk = deskGlossary ?? [];
+    return items.some((item) => !removed.has(item.id)) || desk.some((item) => !removed.has(item.id));
+  }, [opened.docMeta.glossary, deskGlossary]);
+  const showGlossarySwitcher = hasGlossaryTerms || outlineMode === 'glossary';
+  const activeOutlineMode = showGlossarySwitcher ? outlineMode : 'contents';
+  useEffect(() => {
+    if (showGlossarySwitcher) void import('./glossary.css');
+  }, [showGlossarySwitcher]);
   const { t } = useI18n();
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const tabs = [
@@ -62,19 +78,52 @@ export const LeftSidebar = memo(function LeftSidebar({ opened, hidden, resizeHan
       </div>
       <div className="sidebar-content scroll-area" role="tabpanel" id="navigation-panel"
         aria-labelledby={`navigation-tab-${leftTab}`} key={leftTab}>
-        {leftTab === 'outline' && !hidden && inferOutline && <OutlineScanStatus key={opened.docMeta.id}
-          documentId={opened.docMeta.id} inferred={inferred} detected={detected} />}
-        {leftTab === 'outline' && (opened.outline.length > 0
-          ? <OutlinePanel items={opened.outline} hidden={hidden} goToPage={jumpToPage}
-              collapsed={collapsed} setCollapsed={setCollapsed} editable={inferred && detected} />
-          : <EmptyState illustration={<EmptyOutlineIllustration />}
-              title={t('nav.noOutlineTitle')} body={t('nav.noOutlineBody')} actions={<>
-                {inferredHidden && <button type="button" className="button secondary"
-                  onClick={() => editInferredOutline({ hidden: false })}>{t('nav.inferredShow')}</button>}
-                <button type="button" className="button secondary" onClick={() => setLeftTab('thumbnails')}>
-                  {t('nav.browsePages')}
-                </button>
-              </>} />)}
+        {leftTab === 'outline' && showGlossarySwitcher && <div className="outline-glossary-switcher">
+          <TextSwitcher name="outline-view" ariaLabel={t('glossary.switcher')}
+            options={[
+              { id: 'contents', label: t('glossary.contents') },
+              { id: 'glossary', label: t('glossary.tab') },
+            ]}
+            active={activeOutlineMode}
+            setMode={(mode) => setOutlineMode(opened.docMeta.id, mode)} />
+        </div>}
+        {leftTab === 'outline' && activeOutlineMode === 'glossary' ? (
+          <div className="outline-mode-pane" key="glossary">
+            <Suspense fallback={null}>
+              <GlossaryPanel opened={opened} goToPage={jumpToPage} />
+            </Suspense>
+          </div>
+        ) : leftTab === 'outline' && (showGlossarySwitcher ? (
+          <div className="outline-mode-pane" key="contents">
+            {!hidden && inferOutline && <OutlineScanStatus key={opened.docMeta.id}
+              documentId={opened.docMeta.id} inferred={inferred} detected={detected} />}
+            {opened.outline.length > 0
+              ? <OutlinePanel items={opened.outline} hidden={hidden} goToPage={jumpToPage}
+                  collapsed={collapsed} setCollapsed={setCollapsed} editable={inferred && detected} />
+              : <EmptyState illustration={<EmptyOutlineIllustration />}
+                  title={t('nav.noOutlineTitle')} body={t('nav.noOutlineBody')} actions={<>
+                    {inferredHidden && <button type="button" className="button secondary"
+                      onClick={() => editInferredOutline({ hidden: false })}>{t('nav.inferredShow')}</button>}
+                    <button type="button" className="button secondary" onClick={() => setLeftTab('thumbnails')}>
+                      {t('nav.browsePages')}
+                    </button>
+                  </>} />}
+          </div>
+        ) : <>
+          {!hidden && inferOutline && <OutlineScanStatus key={opened.docMeta.id}
+            documentId={opened.docMeta.id} inferred={inferred} detected={detected} />}
+          {opened.outline.length > 0
+            ? <OutlinePanel items={opened.outline} hidden={hidden} goToPage={jumpToPage}
+                collapsed={collapsed} setCollapsed={setCollapsed} editable={inferred && detected} />
+            : <EmptyState illustration={<EmptyOutlineIllustration />}
+                title={t('nav.noOutlineTitle')} body={t('nav.noOutlineBody')} actions={<>
+                  {inferredHidden && <button type="button" className="button secondary"
+                    onClick={() => editInferredOutline({ hidden: false })}>{t('nav.inferredShow')}</button>}
+                  <button type="button" className="button secondary" onClick={() => setLeftTab('thumbnails')}>
+                    {t('nav.browsePages')}
+                  </button>
+                </>} />}
+        </>)}
         {leftTab === 'thumbnails' && <ThumbnailsPanel key={opened.instance} opened={opened} goToPage={(page) => jumpToPage(page, undefined, false)} />}
         {leftTab === 'bookmarks' && <BookmarksPanel opened={opened} goToPage={jumpToPage} />}
         {leftTab === 'search' && <SearchPanel hidden={hidden} />}

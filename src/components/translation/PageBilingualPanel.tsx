@@ -9,6 +9,7 @@ import { useTranslationActions, useTranslationState } from '../../store/useTrans
 import type { AnnotationRecord, PageParagraph } from '../../types';
 import pilcrow from '../ornaments/art/pilcrow.svg?raw';
 import { Ornament } from '../ornaments/Ornament';
+import { GlossaryUsedNote } from './GlossaryUsedNote';
 
 // extractPageLayout uses rotation 0. AnnotationRecord.rects are already in the same
 // top-left fractions of the unrotated page, independent of the current viewer rotation.
@@ -33,6 +34,7 @@ export function PageBilingualPanel({ opened, pageNumber: requestedPage }: { open
   const { t, locale } = useI18n();
   const { goToPage, setPreferences } = useReaderActions();
   const pageNumber = useReaderSelector(({ state }) => requestedPage ?? state.currentPage);
+  const deskGlossary = useReaderSelector(({ state }) => state.preferences.glossary);
   const { annotations } = useAnnotationStore();
   const pageNotes = useMemo(() => annotations.filter((note) =>
     note.documentId === opened.docMeta.id && note.pageNumber === pageNumber), [annotations, opened.docMeta.id, pageNumber]);
@@ -54,7 +56,40 @@ export function PageBilingualPanel({ opened, pageNumber: requestedPage }: { open
   }, [opened, pageNumber, store]);
   useEffect(() => store.stopBilingual, [store]);
 
+  const glossaryRef = useRef({ doc: opened.docMeta.glossary, desk: deskGlossary });
+  useEffect(() => {
+    const prev = glossaryRef.current;
+    if (prev.doc === opened.docMeta.glossary && prev.desk === deskGlossary) return;
+    glossaryRef.current = { doc: opened.docMeta.glossary, desk: deskGlossary };
+    let cancelled = false;
+    void (async () => {
+      const snap = store.getSnapshot();
+      if (snap.bilingualLoading || !snap.paragraphs.length) return;
+      const targets = snap.paragraphs.filter((p) => {
+        const item = snap.paragraphTranslations[p.id];
+        return item && !item.pending && !item.error && (item.source === 'ai' || item.source === 'cache');
+      });
+      if (!targets.length) return;
+      const { readCachedParagraphTranslation } = await import('../../core/translation/paragraphTranslation');
+      const hits = await Promise.all(targets.map((p) => readCachedParagraphTranslation(p, opened.docMeta.id, snap.settings)));
+      if (cancelled) return;
+      hits.forEach((hit, index) => {
+        if (!hit) return;
+        const id = targets[index].id;
+        const existing = store.getSnapshot().paragraphTranslations[id];
+        if (existing && Boolean(hit.outdated) !== Boolean(existing.outdated)) {
+          store.patchParagraphTranslation(id, { outdated: hit.outdated || undefined });
+        }
+      });
+    })();
+    return () => { cancelled = true; };
+  }, [opened.docMeta.id, opened.docMeta.glossary, deskGlossary, store]);
+
   const loading = !isCurrentPage || bilingualLoading;
+  const hasOutdated = !loading && paragraphs.some(({ id }) => Boolean(paragraphTranslations[id]?.outdated));
+  useEffect(() => {
+    if (hasOutdated) void import('../layout/glossary.css');
+  }, [hasOutdated]);
   const complete = paragraphs.every(({ id }) => paragraphTranslations[id] && !paragraphTranslations[id].error);
   return <section className="page-bilingual" aria-busy={loading}>
     <header className="study-section-head">
@@ -96,6 +131,17 @@ export function PageBilingualPanel({ opened, pageNumber: requestedPage }: { open
             <ArrowUpRight aria-hidden="true" />
           </button>
           {translation?.translatedText && <p className="paragraph-translation" dir="auto">{translation.translatedText}</p>}
+          {translation && !translation.pending && !translation.error && Boolean(translation.glossaryTerms?.length) && (
+            <GlossaryUsedNote documentId={opened.docMeta.id} termIds={translation.glossaryTerms!} />
+          )}
+          {translation?.outdated && !translation.pending && <p className="glossary-outdated">
+            <span>{t('glossary.outdated')}</span>
+            <span aria-hidden="true">·</span>
+            <button type="button" className="text-button hit"
+              onClick={() => void store.translateParagraph(paragraph, true)}>
+              {t('glossary.translateAgain')}
+            </button>
+          </p>}
           {translation?.error && <p className="translation-feedback" role="status">{t(translation.error === 'stopped'
             ? 'phase7.stopped' : translation.error === 'unavailable' ? 'phase7.translationUnavailable' : 'phase7.paragraphFailed')}</p>}
           <div className="paragraph-status">

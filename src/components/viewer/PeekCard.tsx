@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import { ArrowUpRight, ExternalLink, Pin, X } from 'lucide-react';
 import type { DestinationTarget } from '../../core/pdf/outline';
@@ -20,6 +20,8 @@ import { TornPage } from './TornPage';
 import '../layout/PopoverTail.css';
 import './peek.css';
 
+const TermPeek = lazy(() => import('./TermPeek'));
+const TERM_PEEK_WIDTH = 280;
 const HEADER_HEIGHT = 40;
 const HINT_HEIGHT = 28;
 const VIEWPORT_MARGIN = 8;
@@ -29,6 +31,7 @@ const NARROW_VIEWPORT = 600;
 const PINNED_BODY_RATIO = 0.66;
 
 type InternalSubject = Extract<PeekSubject, { kind: 'internal' }>;
+type TermSubject = Extract<PeekSubject, { kind: 'term' }>;
 
 /** Places the card below the link when it fits, otherwise above, always inside the viewport. */
 export function placeHoverCard(anchor: AnchorRect, card: { width: number; height: number }, viewport: { width: number; height: number }) {
@@ -195,8 +198,46 @@ function HoverCard({ hover, opened, windowId, paper, compact, onJump }: {
     return <ExternalCard url={hover.subject.url} anchor={hover.anchor} narrow={narrow} width={width} windowId={windowId}
       cardRef={card} {...pointerHandlers} />;
   }
+  if (hover.subject.kind === 'term') {
+    return <TermHoverCard hover={hover} subject={hover.subject} windowId={windowId} narrow={narrow}
+      cardRef={card} onJump={(target) => { close(); onJump(target); }} onClose={close} {...pointerHandlers} />;
+  }
   return <InternalHoverCard hover={hover} subject={hover.subject} opened={opened} windowId={windowId} paper={paper}
     narrow={narrow} width={width} cardRef={card} onJump={(target) => { close(); onJump(target); }} {...pointerHandlers} />;
+}
+
+function TermHoverCard({ hover, subject, windowId, narrow, cardRef, onJump, onClose, onPointerEnter, onPointerLeave }: {
+  hover: HoverPeek; subject: TermSubject; windowId: string; narrow: boolean;
+  cardRef: RefObject<HTMLDivElement | null>;
+  onJump: (target: DestinationTarget) => void;
+  onClose: () => void;
+  onPointerEnter?: () => void; onPointerLeave?: (event: ReactPointerEvent) => void;
+}) {
+  const closing = usePresenceClosing();
+  const labelId = useId();
+  const width = narrow ? Math.round(viewportSize().width * 0.92) : TERM_PEEK_WIDTH;
+  const [measured, setMeasured] = useState<number>();
+  const place = placeHoverCard(hover.anchor, { width, height: measured ?? 148 }, viewportSize());
+  useLayoutEffect(() => {
+    const actual = cardRef.current?.offsetHeight;
+    if (actual && Math.abs(actual - (measured ?? 0)) > 1) setMeasured(actual);
+  });
+  const pin = () => {
+    const box = cardRef.current?.getBoundingClientRect();
+    pinPeek({ x: box?.left ?? place.left, y: box?.top ?? place.top, width: TERM_PEEK_WIDTH });
+  };
+  return <div ref={cardRef} id={closing ? undefined : peekCardDomId(windowId)}
+    className={narrow ? 'peek-card term-peek' : 'peek-card term-peek float-rise'}
+    role="dialog" aria-labelledby={labelId}
+    data-narrow={narrow || undefined} data-placement={place.placement} tabIndex={-1}
+    style={narrow ? { width } : hoverPosition(hover.anchor, place)}
+    onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
+    {!narrow && <span className="popover-tail" aria-hidden="true" />}
+    <Suspense fallback={null}>
+      <TermPeek termId={subject.termId} documentId={subject.documentId} labelId={labelId}
+        hoverId={closing ? undefined : hover.id} onJump={onJump} onPin={pin} onClose={onClose} />
+    </Suspense>
+  </div>;
 }
 
 function ExternalCard({ url, anchor, narrow, width, windowId, cardRef, onPointerEnter, onPointerLeave }: {
@@ -296,20 +337,68 @@ function InternalHoverCard({ hover, subject, opened, windowId, paper, narrow, wi
   </div>;
 }
 
+function PinnedTermCard({ pinned, subject, onJump }: {
+  pinned: PinnedPeek; subject: TermSubject; onJump: (target: DestinationTarget) => void;
+}) {
+  const labelId = useId();
+  const drag = useRef<{ x: number; y: number; start: PinnedPeek } | null>(null);
+  const begin = (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.button !== 0 || (event.target as Element).closest('button')) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    drag.current = { x: event.clientX, y: event.clientY, start: pinned };
+  };
+  const move = (event: ReactPointerEvent<HTMLElement>) => {
+    const current = drag.current;
+    if (!current) return;
+    const { width: vw, height: vh } = viewportSize();
+    updatePinned(pinned.id, {
+      x: Math.max(VIEWPORT_MARGIN - current.start.width + 80, Math.min(vw - 80, current.start.x + event.clientX - current.x)),
+      y: Math.max(VIEWPORT_MARGIN, Math.min(vh - HEADER_HEIGHT, current.start.y + event.clientY - current.y)),
+    });
+  };
+  const end = () => { drag.current = null; };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      unpinPeek(pinned.id);
+    }
+  };
+  return <section className="peek-card peek-pinned term-peek float-rise"
+    aria-labelledby={labelId} tabIndex={-1}
+    style={{ left: pinned.x, top: pinned.y, width: Math.min(pinned.width, TERM_PEEK_WIDTH) }}
+    onPointerDown={begin} onPointerMove={move} onPointerUp={end} onPointerCancel={end}
+    onKeyDown={onKeyDown}>
+    <Suspense fallback={null}>
+      <TermPeek termId={subject.termId} documentId={subject.documentId} labelId={labelId} pinned
+        onJump={onJump} onClose={() => unpinPeek(pinned.id)} />
+    </Suspense>
+  </section>;
+}
+
 function PinnedCard({ pinned, opened, paper, onJump }: {
   pinned: PinnedPeek; opened: OpenDocument; paper: string; onJump: (target: DestinationTarget) => void;
 }) {
+  if (pinned.subject.kind === 'term') {
+    return <PinnedTermCard pinned={pinned} subject={pinned.subject} onJump={onJump} />;
+  }
+  return <PinnedInternalCard pinned={pinned} subject={pinned.subject} opened={opened} paper={paper} onJump={onJump} />;
+}
+
+function PinnedInternalCard({ pinned, subject, opened, paper, onJump }: {
+  pinned: PinnedPeek; subject: InternalSubject; opened: OpenDocument; paper: string; onJump: (target: DestinationTarget) => void;
+}) {
   const { t } = useI18n();
   const titleId = useId();
-  const page = pinned.subject.target.pageNumber;
+  const page = subject.target.pageNumber;
   const section = useSection(opened, page);
   // Re-render the page only once a resize ends; while dragging the drawn page is scaled by CSS.
   const [renderWidth, setRenderWidth] = useState(pinned.width);
-  const { crop, target, pageRatio } = useCropFor(opened, pinned.subject, renderWidth, 1, true);
+  const { crop, target, pageRatio } = useCropFor(opened, subject, renderWidth, 1, true);
   const bodyHeight = Math.round(pinned.width * PINNED_BODY_RATIO);
   // Open scrolled to the same window the hover card showed.
   const scrollTo = peekCrop(target, pinned.width / bodyHeight, {
-    pageRatio, sourcePage: pinned.subject.sourcePage, captionBelow: pinned.subject.captionBelow,
+    pageRatio, sourcePage: subject.sourcePage, captionBelow: subject.captionBelow,
   }).top;
   const drag = useRef<{ kind: 'move' | 'resize'; x: number; y: number; start: PinnedPeek } | null>(null);
 
@@ -345,10 +434,10 @@ function PinnedCard({ pinned, opened, paper, onJump }: {
       unpinPeek(pinned.id);
     } else if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) {
       event.preventDefault();
-      onJump(pinned.subject.target);
+      onJump(subject.target);
     }
   };
-  const label = pinned.subject.label ? `${pinned.subject.label} · ${t('peek.page', { page })}` : t('peek.page', { page });
+  const label = subject.label ? `${subject.label} · ${t('peek.page', { page })}` : t('peek.page', { page });
   return <section className="peek-card peek-pinned float-rise" aria-labelledby={titleId} data-paper={paper} tabIndex={-1}
     style={{ left: pinned.x, top: pinned.y, width: pinned.width }} onKeyDown={onKeyDown}>
     <header className="peek-head" onPointerDown={begin('move')} onPointerMove={move} onPointerUp={end}
@@ -357,7 +446,7 @@ function PinnedCard({ pinned, opened, paper, onJump }: {
         <strong>{label}</strong>
         {section && <span className="peek-section" title={section}>{section}</span>}
       </div>
-      <button type="button" className="peek-action" onClick={() => onJump(pinned.subject.target)}>
+      <button type="button" className="peek-action" onClick={() => onJump(subject.target)}>
         <ArrowUpRight aria-hidden="true" />{t('peek.jump')}
       </button>
       <button type="button" className="peek-icon hit" aria-label={t('peek.close')} title={t('peek.close')}

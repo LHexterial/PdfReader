@@ -19,6 +19,7 @@ import { pronounce } from '../../utils/speech';
 import { useTransientState } from '../../utils/useTransientState';
 import { WordKnown } from '../icons';
 import { CopyStateIcon, IconButton, useCopyConfirmation } from '../layout/controls';
+import { GlossaryUsedNote } from './GlossaryUsedNote';
 
 const LATIN_WORD = /^[a-z][a-z'\u2019-]{1,47}$/i;
 
@@ -237,5 +238,6 @@ export function TranslationCard({ query, result, pending, error, streamPreview, 
     {result?.sentenceTranslation && <section className="translation-context">
       <h4>{t('translate.sentenceTranslation')}</h4><p dir="auto">{result.sentenceTranslation}</p>
     </section>}
+    {Boolean(result?.glossaryTerms?.length) && <GlossaryUsedNote termIds={result!.glossaryTerms!} />}
   </div>;
 }

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { DestinationTarget } from '../core/pdf/outline';
 import type { AnchorRect } from '../types';
 
-/** What a peek shows: a spot in this document, or (without rendering anything) an external URL. */
+/** What a peek shows: a spot in this document, an external URL, or a glossary term. */
 export type PeekSubject =
   | {
     kind: 'internal';
@@ -14,7 +14,8 @@ export type PeekSubject =
     /** The target is a figure caption printed under its figure: the preview ends at the caption instead. */
     captionBelow?: boolean;
   }
-  | { kind: 'external'; url: string };
+  | { kind: 'external'; url: string }
+  | { kind: 'term'; termId: string; documentId: string };
 
 export type PeekTrigger = 'pointer' | 'touch' | 'focus';
 
@@ -33,7 +34,7 @@ export interface PinnedPeek {
   id: string;
   windowId: string;
   docInstance: number;
-  subject: Extract<PeekSubject, { kind: 'internal' }>;
+  subject: Extract<PeekSubject, { kind: 'internal' | 'term' }>;
   /** Viewport position of the floating window's top-left corner. */
   x: number;
   y: number;
@@ -83,12 +84,15 @@ export function usePeekState(): PeekState {
 }
 
 export function sameSubject(a: PeekSubject, b: PeekSubject) {
-  if (a.kind === 'external' || b.kind === 'external') {
-    return a.kind === 'external' && b.kind === 'external' && a.url === b.url;
+  if (a.kind !== b.kind) return false;
+  if (a.kind === 'external' && b.kind === 'external') return a.url === b.url;
+  if (a.kind === 'term' && b.kind === 'term') return a.termId === b.termId && a.documentId === b.documentId;
+  if (a.kind === 'internal' && b.kind === 'internal') {
+    return a.target.pageNumber === b.target.pageNumber && a.target.top === b.target.top
+      && a.target.left === b.target.left && a.sourcePage === b.sourcePage && a.label === b.label
+      && a.captionBelow === b.captionBelow;
   }
-  return a.target.pageNumber === b.target.pageNumber && a.target.top === b.target.top
-    && a.target.left === b.target.left && a.sourcePage === b.sourcePage && a.label === b.label
-    && a.captionBelow === b.captionBelow;
+  return false;
 }
 
 /** Opens or retargets the hover card, keeping its identity when only the trigger or anchor changes. */
@@ -135,7 +139,7 @@ export function closePeek(id?: string) {
  */
 export function pinPeek(position: { x: number; y: number; width: number }, now = Date.now()) {
   const hover = state.hover;
-  if (!hover || hover.subject.kind !== 'internal') return undefined;
+  if (!hover || (hover.subject.kind !== 'internal' && hover.subject.kind !== 'term')) return undefined;
   cancelClose();
   const width = clampPinnedWidth(position.width);
   const pinned: PinnedPeek = {

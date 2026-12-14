@@ -10,6 +10,7 @@ import { annotationColorLabel, formatLocalizedMessage, useI18n } from '../../i18
 import type { MessageKey } from '../../i18n';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
 import { useAnnotationEditor } from '../../store/useAnnotationEditor';
+import { openGlossary } from '../../store/glossaryView';
 import { useTranslationActions } from '../../store/useTranslationStore';
 import { useVocabActions, useVocabStore } from '../../store/useVocabStore';
 import { resolveAmbience } from '../../store/readerState';
@@ -18,6 +19,7 @@ import type { ReaderStoreValue } from '../../store/useReaderStore';
 import { flyToVocab, isDelightsEnabled } from '../../utils/flyTo';
 import type { AnnotationColor, AnnotationKind, PdfDocumentMeta, SelectionPayload, TranslationResult } from '../../types';
 import { ColorDot } from '../annotations/ColorDot';
+import { Glossary } from '../icons';
 import { CopyStateIcon, IconButton, useCopyConfirmation } from '../layout/controls';
 
 const selectDelights = (store: ReaderStoreValue | null) => !store || resolveAmbience(store.state.preferences).delights;
@@ -66,6 +68,9 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
   const word = wordQuery(selection.cleanedText);
   const saved = selection.isSingleWord && vocab.isSaved(word);
   const canAnnotate = ready && selection.normalizedRects.length > 0 && !busy;
+  const glossaryDraft = selection.cleanedText.replace(/\s+/g, ' ').trim();
+  const glossaryWordCount = glossaryDraft ? glossaryDraft.split(' ').length : 0;
+  const canAddToGlossary = glossaryDraft.length > 0 && glossaryDraft.length <= 80 && glossaryWordCount <= 6;
 
   async function mark(kind: AnnotationKind, color: AnnotationColor, withComment = false) {
     if (!canAnnotate || saving.current) return;
@@ -148,6 +153,10 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
     <IconButton label={saved ? t('annot.removeWord') : t('annot.saveWord')} aria-pressed={saved}
       disabled={!selection.isSingleWord || !vocabReady || wordBusy || (!saved && pending && !result)}
       onClick={(event) => void bookmark(event.currentTarget)}><Bookmark fill={saved ? 'currentColor' : 'none'} /></IconButton>
+    {canAddToGlossary && <IconButton label={t('glossary.addSelection')} onClick={() => {
+      openGlossary({ documentId: documentMeta.id, addDraft: glossaryDraft });
+      dismiss();
+    }}><Glossary /></IconButton>}
     <IconButton label={t('annot.copyAsQuote')} onClick={() => void copyQuote()}>
       <CopyStateIcon copied={quoteCopied} icon={<TextQuote />} />
     </IconButton>

@@ -125,3 +125,43 @@
 .peek-card[data-paper="night"] .peek-body, .peek-card[data-paper="night"] .peek-skeleton { background: var(--paper-night); }
 .peek-card[data-paper="dim"] .peek-canvas { filter: brightness(.84) contrast(.96) sepia(.08); }
 .peek-card[data-paper="dim"] .peek-body { background: var(--paper-dim); }
+
+/* Phase 22 · Term peek (280px card using peek material, R9). */
+.term-peek {
+  width: 280px;
+  padding: var(--space-3) var(--space-4);
+  animation: float-rise var(--dur-2) var(--ease-enter) both;
+}
+.presence[data-presence="closing"] > .term-peek {
+  animation: float-away calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) both;
+}
+.term-peek-body { display: grid; gap: var(--space-1); }
+.term-peek-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.term-peek-term { font-size: var(--text-sm); font-weight: 560; color: var(--ink); overflow-wrap: anywhere; }
+.term-peek-actions { display: flex; align-items: center; gap: 0; flex: none; }
+.term-peek-expansion { margin: 0; font: var(--weight-serif) var(--text-md)/var(--leading-md) var(--serif); color: var(--ink); }
+.term-peek-translation { margin: 0; font: var(--weight-serif) var(--text-sm)/var(--leading-md) var(--serif); color: var(--muted); }
+.term-peek-folio {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--space-1);
+  min-height: var(--control-sm);
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--accent-ink);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.term-peek-folio:hover { background: var(--hover); }
+.term-peek-folio svg { width: var(--icon-xs); height: var(--icon-xs); }
+.term-peek-hint { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--text-xs); }
+.term-peek-keys { margin: var(--space-1) 0 0; padding-top: var(--space-1); border-top: var(--rule); color: var(--quiet); font-size: var(--text-xs); }
+html[data-motion="reduced"] .term-peek,
+html[data-motion="reduced"] .presence[data-presence="closing"] > .term-peek { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .term-peek,
+  html:not([data-motion="full"]) .presence[data-presence="closing"] > .term-peek { animation: none; }
+}
