@@ -187,13 +187,19 @@ export async function loadHashedPageParagraphs(doc: PDFDocumentProxy, docInstanc
 export const peekPageDrawings = drawings.peek;
 export const loadPageDrawings = drawings.load;
 
+// The lazy text model shares layout lifetime without a static dependency.
+let clearText: ((instance?: number) => void) | undefined;
+export function registerPageTextClear(clear: typeof clearText) { clearText = clear; }
+
 export function clearParagraphCache() {
+  clearText?.();
   layouts.clear();
   drawings.clear();
   scanning.clear();
 }
 
 export function clearDocumentParagraphCache(docInstance: number) {
+  clearText?.(docInstance);
   const prefix = `${docInstance}:`;
   layouts.clear(prefix);
   drawings.clear(prefix);
