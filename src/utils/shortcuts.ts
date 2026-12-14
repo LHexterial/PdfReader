@@ -10,7 +10,8 @@ type Command = 'open' | 'search' | 'previous' | 'next' | 'zoom-in' | 'zoom-out'
   | 'prev-tab' | 'next-tab' | 'window-prefix' | 'split-vertical' | 'split-horizontal'
   | 'window-left' | 'window-down' | 'window-up' | 'window-right' | 'window-next' | 'window-prev'
   | 'window-close' | 'window-only' | 'window-equalize' | 'toggle-lamp' | 'toggle-ruler'
-  | 'toggle-auto-scroll' | 'auto-scroll-space' | 'fit-column' | 'command-palette';
+  | 'toggle-auto-scroll' | 'auto-scroll-space' | 'fit-column' | 'command-palette'
+  | 'know-word' | 'save-word';
 
 export type ReaderShortcut =
   | { command: Command }
@@ -30,7 +31,7 @@ function isEditable(target: EventTarget | null) {
   return editor !== null && !editor.matches('[contenteditable="false" i]');
 }
 
-export function getReaderShortcut(event: KeyboardEvent, windowPrefix = false): ReaderShortcut | undefined {
+export function getReaderShortcut(event: KeyboardEvent, windowPrefix = false, lookupWordOpen = false): ReaderShortcut | undefined {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
   if (windowPrefix && isWindowChordModifier(event.key)) return;
   const dialog = Array.from(document.querySelectorAll('dialog[open]')).at(-1);
@@ -133,6 +134,14 @@ export function getReaderShortcut(event: KeyboardEvent, windowPrefix = false): R
     case 'b': return event.repeat ? undefined : { command: 'bookmark' };
     case 'r': return event.repeat ? undefined : { command: 'rotate-cw' };
     case 'l': return event.repeat ? undefined : { command: 'toggle-lamp' };
+    case 'k': {
+      const open = lookupWordOpen || Boolean(typeof document !== 'undefined' && document.querySelector('.selection-popover .vocab-lookup-footer'));
+      return !event.repeat && open ? { command: 'know-word' } : undefined;
+    }
+    case 's': {
+      const open = lookupWordOpen || Boolean(typeof document !== 'undefined' && document.querySelector('.selection-popover .vocab-lookup-footer'));
+      return !event.repeat && open ? { command: 'save-word' } : undefined;
+    }
   }
   if (!event.repeat && /^[1-5]$/.test(key)) {
     return { command: 'highlight', color: annotationColorOptions[Number(key) - 1] };

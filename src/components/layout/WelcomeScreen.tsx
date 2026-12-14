@@ -187,6 +187,12 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
               const progress = Math.min(1, Math.max(0, meta.lastPage / Math.max(1, meta.numPages)));
               const finished = meta.numPages > 0 && meta.lastPage >= meta.numPages;
               const when = lastOpenedLabel(meta.lastOpenedAt, now, locale);
+              const vp = state.preferences.vocabulary;
+              const level = (vp?.showReadingLevel ?? true) && meta.level && meta.level.recognised >= 300
+                && meta.level.tier === (vp?.glossTier ?? 'cet4') ? meta.level : undefined;
+              const bandKey: MessageKey | undefined = level
+                ? (level.band === 'easy' ? 'level.easy' : level.band === 'comfortable' ? 'level.comfortable' : 'level.demanding')
+                : undefined;
               return <li key={meta.id} className="recent-row">
                 <button type="button" className="recent-open" onClick={() => open(meta)}
                   aria-label={t('welcome.resumeAria', { name: meta.name, page: meta.lastPage })}>
@@ -194,7 +200,8 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
                   <span className="recent-text">
                     <strong title={meta.name}><MiddleEllipsisText name={meta.name} /></strong>
                     <small>{t('welcome.pageOf', { page: meta.lastPage, total: meta.numPages })}
-                      {meta.size > MAX_CACHED_PDF_SIZE && t('welcome.originalRequired')}</small>
+                      {meta.size > MAX_CACHED_PDF_SIZE && t('welcome.originalRequired')}
+                      {bandKey && <span className="recent-level"> · {t(bandKey)}</span>}</small>
                   </span>
                   {finished
                     ? <span className="recent-finished"><Check aria-hidden="true" />{t('welcome.finished')}</span>
