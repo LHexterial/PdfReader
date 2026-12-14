@@ -160,6 +160,7 @@ export const PdfPage = memo(function PdfPage(props: PageProps) {
       {active && <>
         <AnnotationLayer documentId={documentId} pageNumber={number} rotation={effectiveRotation} />
         <GlossLayer documentId={documentId} pageNumber={number} rotation={effectiveRotation}
+          doc={doc} docInstance={docInstance} windowId={paneScrollKey} isVisible={isVisible}
           fading={Boolean(props.fadingGloss)} />
         <BookmarkRibbon documentId={documentId} pageNumber={number} />
       </>}

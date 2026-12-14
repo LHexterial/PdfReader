@@ -153,6 +153,61 @@
   font-size: var(--text-xs);
   line-height: 1.15;
 }
+
+.word-mark, .term-mark {
+  position: absolute;
+  pointer-events: none;
+  transform: translateY(1px);
+}
+.word-mark[data-kind="suggest"] { border-bottom: 1px dotted var(--mark-suggest-underline); }
+.gloss-chip.gloss-suggest {
+  color: var(--gloss-suggest-ink);
+  background: var(--gloss-suggest-fill);
+  border-color: transparent;
+  font-family: var(--serif);
+  opacity: calc(var(--gloss-opacity, 1) * var(--gloss-suggest-opacity));
+}
+.term-mark {
+  display: none;
+  border-bottom: 1px dashed var(--mark-term-underline);
+}
+[data-terms="on"] .term-mark {
+  display: block;
+  pointer-events: auto;
+  cursor: help;
+}
+[data-terms="on"] .term-mark::before {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+.known-tick {
+  position: absolute;
+  width: 16px;
+  height: 12px;
+  color: var(--known-tick-ink);
+  pointer-events: none;
+}
+.word-mark[data-kind="suggest"][data-saved] { display: none; }
+@media (forced-colors: active) {
+  .gloss-chip.gloss-suggest { border: 1px solid CanvasText; forced-color-adjust: none; }
+}
+@keyframes p22-fade-in { from { opacity: 0; } }
+@keyframes p22-fade-out { to { opacity: 0; } }
+.gloss-suggest[data-state="entering"], .term-mark[data-state="entering"] {
+  animation: p22-fade-in var(--dur-3) var(--ease-standard) both;
+}
+.gloss-suggest[data-state="known"], .word-mark[data-state="known"], .known-tick {
+  animation: p22-fade-out calc(var(--dur-3) * var(--exit-factor)) var(--ease-exit) calc(var(--dur-3) * 2) forwards;
+}
+.known-tick path { animation: m-draw var(--dur-3) var(--ease-enter) both; }
+html[data-motion="reduced"] :is(.gloss-suggest,.word-mark,.known-tick,.known-tick path,.term-mark) { animation: none; }
+html[data-motion="reduced"] :is(.known-tick,.gloss-suggest[data-state="known"],.word-mark[data-state="known"]) { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) :is(.gloss-suggest,.word-mark,.known-tick,.known-tick path,.term-mark) { animation: none; }
+  html:not([data-motion="full"]) :is(.known-tick,.gloss-suggest[data-state="known"],.word-mark[data-state="known"]) { opacity: 0; }
+}
+
 .overlay-pulse {
   position: absolute;
   inset: -2px; /* optical */
