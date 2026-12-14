@@ -2,6 +2,12 @@
 
 LexiPDF is a browser-based PDF reading desk for close reading and vocabulary study, with full **English and Simplified Chinese (简体中文)** UI support and offline PWA installation. Open a local PDF or drop one onto the desk. On a first visit, four short **First steps** cover the essentials (you can bring them back from the command palette with *Show first steps again*); the rest is yours to find.
 
+## New in v0.13 — learn what you read
+
+- **Living contexts and cloze review.** Saved words keep up to five sentences where you met them—across pages and documents—and show inline glosses at their first occurrence on every page while **G** is on. Reviewing cards in `review` state shows cloze sentences two times out of three, rotating through your captured contexts (press **C** for another sentence, **J** to jump to the exact passage, or enable optional typed answers in **Settings → Vocabulary**). The Vocabulary list groups words A–Z with a vertical thumb index when long.
+- **Known words, suggested glosses and reading level.** Press **K** in a lookup popover (or **I know this**) to mark words you already know so they step aside immediately with a quiet pencil tick and Undo. Choose a target level (CET-6, IELTS, TOEFL, GRE) in **Settings → Vocabulary** to show quiet dotted-underline suggested glosses for harder words while **G** is on. **Document details** estimates each document's reading level (*Easy*, *Comfortable*, *Demanding*), surfaces *Words to know first*, and opens **Preview them** (offline, no FSRS writes) before you dive in.
+- **Document glossary and term peek.** Acronyms and terms a document defines (such as `Large Language Model (LLM)`) are gathered automatically into **Outline → Glossary** (stopping before References) and underlined with a quiet dashed line while **G** is on. Hovering a term opens a 280px term peek (**Enter** jump to definition, **P** pin, **E** edit, **Esc** close). AI Lookup and Page Bilingual automatically follow your glossary, note *Using your glossary*, and mark affected cached bilingual paragraphs *Glossary changed · Translate again* without retranslating on their own.
+
 ## New in v0.11 — a steady desk
 
 - **Words that come back.** Open **Review words** from the Vocabulary tab or the command palette to review saved words one card at a time: the word first, then its meaning and the sentence you found it in. Grade each card **Again**, **Hard**, **Good** or **Easy** (keys **1–4**); each button shows when the word will come back, scheduled with FSRS so words return just as they start to fade. Review state is stored with each word, so backup and sync carry it.
@@ -185,7 +191,15 @@ Press **?** or choose **Keyboard shortcuts** from the **⋯** menu for the full 
 - **Enter** / **P** / **Esc** (link preview open): Jump to the target / pin the preview / close it
 - **1–5** (with selection popover open): Apply Amber, Mint, Sky, Rose, or Violet highlight
 - **Space** / **1–4** / **Ctrl/⌘ + Z** (Review words open): Show the answer / grade Again, Hard, Good or Easy / undo the last grade
+- **C** / **J** (Review cloze open): Show another sentence / jump to the card’s source sentence
+- **K** / **S** (Lookup popover open): Mark the looked-up word as known / save the looked-up word
+- **E** (Term peek open): Edit the glossary term
 - **Esc**: Dismiss active dialog/popover or exit an annotation placement tool
+
+## Credits and data sources
+
+- Word difficulty tiers and short meanings used for reading levels and suggested glosses are derived from **ECDICT** (MIT License; see [NOTICE](NOTICE)).
+- Open-source fonts and runtime dependencies are listed in **Settings → About**.
 
 ## Project layout
 

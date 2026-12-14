@@ -1,6 +1,6 @@
 # LexiPDF UI style guide and visual design specification
 
-**Version** 1.5 · 2026-12-12 · matches app v0.12.0 (Phase 21 "the rest of the kit, in its places")
+**Version** 1.6 · 2026-12-14 · matches app v0.13.0 (Phase 22 "learn what you read")
 **For:** designers, illustrators, front-end contributors and AI agents creating LexiPDF interfaces or visual assets.
 **Language:** English. All interface copy is bilingual (English and Simplified Chinese); §13 has the rules.
 **Shareable copy:** the "LexiPDF Design System" artifact (https://claude.ai/artifact/FPHvZCQMjBct8WLXHXb52T) holds this guide plus the tokens, fonts, logo, icons and illustrations in browsable form. It is private until you share it; keep it in step when this file changes.
@@ -402,9 +402,12 @@ Use these shared tokens for `z-index` across component boundaries. Local stackin
 
 ### 7.3 LexiPDF's own icons
 
-Twelve concept icons for features lucide doesn't cover: Reading lamp, Reading ruler, Inline gloss, Link peek, Margin map, Auto-scroll, Focus mode, Parallel text, Region recognition, Fit column, Trim margins, Auto outline. There are also four **state-morph** icons: bookmark (off/on), sidebar toggle (closed/open), theme (light/sepia/dark) and play/pause.
+Eighteen concept icons for features lucide doesn't cover:
+- Phase 16 (12): Reading lamp, Reading ruler, Inline gloss, Link peek, Margin map, Auto-scroll, Focus mode, Parallel text, Region recognition, Fit column, Trim margins, Auto outline.
+- Phase 22 (6): Cloze (`Cloze` 挖空卡), Word contexts (`WordContexts` 语境), Suggested gloss (`GlossSuggest` 建议注音), Known word (`WordKnown` 我认识), Reading level (`ReadingLevel` 阅读难度), Glossary (`Glossary` 术语表).
+- There are also four **state-morph** icons: bookmark (off/on), sidebar toggle (closed/open), theme (light/sepia/dark) and play/pause.
 
-- Source of truth: `design/phase16/icons/icons.mjs` (lucide IconNode data). `node design/phase16/icons/build.mjs` regenerates the SVGs and `LexiIcons.tsx`, which becomes `src/components/icons/index.tsx`.
+- Sources of truth: `design/phase16/icons/icons.mjs` and `design/phase22/icons/icons.mjs` (lucide IconNode data, compiled into `src/components/icons/index.tsx` with `/* @__PURE__ */` annotations).
 - Phase 17 icon references (buffers, mini page, customize toolbar, drag grip, add to toolbar, resize handle, menu switch) live in `design/phase17/assets/icons/`.
 
 ### 7.4 Drawing a new icon
@@ -503,6 +506,9 @@ Composition, top to bottom: the illustration (about 132 × 99 on screen), a **ti
 | Review deck | Last card graded | `finished` plays once |
 | Review deck | Words saved, none due | `spot-hourglass` above the next review time |
 | Review deck | No saved words | `spot-vocabulary` |
+| Review deck (preview) | Words to know first intro | `words-first` plays once (`spot-words-first` under reduced motion) |
+| Outline › Glossary | No terms yet | `empty-glossary` (`EmptyGlossaryIllustration`) with **Add term** action |
+| Settings › Vocabulary | Known words empty | `spot-known-words` beside the empty known-words hint |
 | Cloud sync | No provider | `spot-local` with the sync-off caption |
 | Cloud sync | Configured and idle | `spot-sync` |
 | Cloud sync | Sync in progress | `loop-sync` only while work runs |
@@ -569,6 +575,7 @@ LexiPDF borrows its ornament from the **book and print trade**: endpapers, laid 
 | Settings | Laid paper under the category list; an Oxford rule (thick over thin) under each pane title |
 | Settings › About | Four corner flourishes, page mark and version spine label (§10.5) |
 | Toasts, loading, syncing, empty vocabulary | Drawn check, writing loop, travelling seed, vocabulary spot drawing |
+| Vocabulary contexts, page glosses, Glossary & Preview (Phase 22) | `context-primary` ribbon notch before the main context chip; `known-tick` pencil stroke beside a newly marked-known word; `empty-glossary` in Outline › Glossary; `spot-known-words` in Settings › Vocabulary › Known words; `words-first` / `spot-words-first` in Preview intro |
 
 ---
 
@@ -670,6 +677,16 @@ Use native `title` tooltips with the format `Label (Shortcut)`, for example `Hid
 | Reading progress | Line under the active document tab | The top-edge line takes over when the tab line is unavailable, including in Focus mode. Expanded Document details reports progress in text |
 | Page number | Page pill | Folio beside the page during scrolling |
 | Open documents count | Tab row | Rail badge and ⋯ switch-document row when the tab row is hidden |
+
+### 10.14 Learning surfaces (Phase 22, v0.13)
+
+All Phase 22 learning surfaces stay **quiet by default**: nothing new is drawn on PDF pages unless inline glosses (**G**) are on, and detection always proposes while the reader decides.
+
+- **Word marks.** Every mark on the page comes from one per-page word map (`computeWordMarks`). Saved words use clay (`--gloss-saved-*`) on the saved spot on their origin page and at the first occurrence on other pages. Suggested glosses (when `suggestGlosses` is on) use a quiet muted label (`--gloss-suggest-ink`, ≥ 4.5:1 on every paper mode) with a 1px **dotted** underline (`--mark-suggest-underline`). Glossary terms use a 1px **dashed** underline (`--mark-term-underline`) and never mark inside their own defining sentence. Density cap: at most one mark per word per page; pages with > 25 candidate marks show saved marks only. Marking a word known plays the 16 × 12 `known-tick` pencil stroke (`--known-tick-ink`), holds, and fades gloss, underline and tick together (~650 ms; immediate under reduced motion).
+- **Cloze face.** Shown on two of three `review`-state cards when contexts exist, rotating across up to five captured contexts per word. The gap keeps the exact width of the target word with `visibility: hidden` (no JS measurement) and carries `role="img"` until revealed; revealing inks the word in left to right (`ink-stroke`) and raises the meaning card (`p22-rise`). Optional typed input checks spelling (accepting inflections) and suggests a grade with a clay underline (`cloze-verdict::after`) without grading automatically. **C** cycles sentences without moving the gap; **J** jumps to the exact source sentence.
+- **Thumb index.** Vertical A–Z jump bar along the right edge of the Vocabulary list (`VocabList.css`), with a clay notch (`--cut-y`) that tracks scroll position via `translateY`. Hidden when the list has fewer than 30 words, when the inspector is narrower than 280px, or when the full list fits its viewport.
+- **Level rule.** A 120 × 12 hairline rule (`role="meter"`, 85–100%, ticks at *Comfortable from* and *Easy from*) with a clay marker that slides in once per document session (`ReadingLevel.css`). Documents with fewer than 300 recognised words show a dotted rule with no marker. Desk cards show only the quiet band text (*Easy* / *Comfortable* / *Demanding*) when coverage is available.
+- **Glossary row and term peek.** Outline › Glossary (`glossary.css`) renders back-of-book index entries under `A–Z` / `#` letter headings: term in serif 500 `--text-md`, full form and translation (or `—`) in sans `--muted` `--text-sm`, tabular page reference on the right, and `from p. N` on detected rows. Inline editing (✎, double-click, or **E** from peek) turns the row into three stacked `.glossary-field` inputs (Term, Full form, Translation; **Enter** saves, **Esc** cancels, **Tab** navigates). Hovering a term mark while **G** is on opens a 280px peek card after `PEEK_HOVER_DELAY_MS` (350 ms) with **Enter** jump, **P** pin (max 3 per window), **E** edit, and **Esc** close.
 
 ---
 
@@ -778,6 +795,11 @@ Calm, plain, helpful, a little warm. We speak like a good librarian: brief, spec
 | Paper · Sepia · Dark (themes) | 纸张 · 护眼 · 深色 | |
 | Draw area annotation · Place sticky note | 区域框选标注 · 添加便利贴批注 | |
 | Lookup | 查词与追问 | Inspector tab |
+| Glossary | 术语表 | Document glossary (tab label: Glossary / 术语) |
+| Known word | 认识的词 | Words marked known by the reader, import, or maturity |
+| Suggested gloss | 建议注音 | Level-aware gloss for above-tier unknown words |
+| Cloze card | 挖空卡 | Review card showing a saved word as a gap in its source sentence |
+| Reading level | 阅读难度 | Coverage band and meter in Document details and on desk cards |
 
 When a term is missing, search `src/i18n/en.ts` and `src/i18n/zh-CN.ts` before inventing one. Every new key must exist in both files.
 
@@ -905,10 +927,16 @@ A design or asset is done when it passes the checklist above, has been viewed at
 | Phase 16 design kit (tokens, 41 refinement details, icons, logo, copy, review board) | `design/phase16/` (start with `README.md` and `details.md`) |
 | Phase 17 kit (layered desk tokens, board, illustrations, icons, textures) | `design/phase17/README.md` |
 | Phase 21 placements, triggers and reserved artwork | [Design brief and asset inventory](phase21/README.md) |
-| Plans and decisions | `plans/16-phase16-visual-redesign.md`, `plans/17-phase17-motion-buffers-and-toolbar.md`, `resolutions/16-phase16-resolution.md` |
-| Interface copy | `src/i18n/en.ts`, `src/i18n/zh-CN.ts`, `design/phase16/copy.md` |
+| Phase 22 learning surfaces, tokens, icons, artwork and review board | [Design kit](phase22/README.md), [brief](phase22/brief.md), [resolution](../resolutions/22-phase22-resolution.md) |
+| Plans and decisions | `plans/16-phase16-visual-redesign.md`, `plans/17-phase17-motion-buffers-and-toolbar.md`, `plans/22-phase22-learn-what-you-read.md`, `resolutions/16-phase16-resolution.md`, `resolutions/22-phase22-resolution.md` |
+| Interface copy | `src/i18n/en.ts`, `src/i18n/zh-CN.ts`, `design/phase16/copy.md`, `design/phase22/copy/strings.md` |
 | App icons and favicon | `public/favicon.svg`, `public/icons/`, `public/manifest.webmanifest` |
 | Concept and morph icons in code | `src/components/icons/index.tsx`, `src/components/icons/morph.tsx` |
 | Annotation colors | `src/core/pdf/annotationStyles.ts` |
 
-*Maintainers: update this guide whenever tokens, components or rules change. Bump the version line at the top, and note Phase 17 items as "current" once that phase lands.*
+## Changelog
+
+- **v1.6 (2026-12-14 · app v0.13.0, Phase 22):** Added the six Phase 22 concept icons (§7.3), three margin drawings and two glyphs (§9.3, §9.7), learning surface specifications for word marks, cloze face, thumb index, level rule, and glossary rows / term peek (§10.14), and five bilingual terminology rows (§13.5).
+- **v1.5 (2026-12-12 · app v0.12.0, Phase 21):** Added remaining Phase 18 illustrations, reading-aid previews, finish seal, shareable session print rule, and Settings › About colophon.
+
+*Maintainers: update this guide whenever tokens, components or rules change. Bump the version line at the top.*

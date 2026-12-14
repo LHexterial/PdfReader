@@ -1,5 +1,7 @@
 # Phase 22 · Learn what you read · design assets
 
+> **Status: implemented in v0.13.0 (2026-12-14).** See [brief.md](brief.md) for the binding implementation rulings and [resolutions/22-phase22-resolution.md](../../resolutions/22-phase22-resolution.md) for the implementation summary, verification results and frozen contracts.
+
 Every icon, glyph, drawing, token, component style and motion that Phase 22 needs, drawn and specified ahead of
 implementation. The plan is [plans/22-phase22-learn-what-you-read.md](../../plans/22-phase22-learn-what-you-read.md);
 work items W0–W5 below refer to it. Rules come from [design/STYLE_GUIDE.md](../STYLE_GUIDE.md) (§7 icons, §9
