@@ -1,0 +1,281 @@
+{
+  "$comment": "Phase 23 asset manifest. Machine-readable twin of README.md §2–§5. Paths are relative to design/phase23/. target is where the asset goes in src/; wo is the work order in work-orders.md that integrates or uses it.",
+  "phase": 23,
+  "version": "0.14.0",
+  "icons": [
+    {
+      "name": "PinMark",
+      "en": "Pin",
+      "zh": "置顶",
+      "file": "icons/svg/pin-mark.svg",
+      "target": "src/components/icons/index.tsx",
+      "integrate": "WP0",
+      "wo": "WP6",
+      "placement": [
+        "Library card menu “Pin” / “Unpin”",
+        "the Pinned tab",
+        "the selection bar"
+      ]
+    },
+    {
+      "name": "Collections",
+      "en": "Collections",
+      "zh": "分组",
+      "file": "icons/svg/collections.svg",
+      "target": "src/components/icons/index.tsx",
+      "integrate": "WP0",
+      "wo": "WP7",
+      "placement": [
+        "Library card menu “Collections…”",
+        "the selection bar",
+        "palette “Library › <collection>” rows"
+      ]
+    },
+    {
+      "name": "KeepOnDevice",
+      "en": "Keep on this device",
+      "zh": "保留在本机",
+      "file": "icons/svg/keep-on-device.svg",
+      "target": "src/components/icons/index.tsx",
+      "integrate": "WP0",
+      "wo": "WP6",
+      "placement": [
+        "Library card menu “Keep on this device” (a checked menu item)",
+        "the card’s kept note"
+      ]
+    },
+    {
+      "name": "NotOnDevice",
+      "en": "Not on this device",
+      "zh": "不在本机",
+      "file": "icons/svg/not-on-device.svg",
+      "target": "src/components/icons/index.tsx",
+      "integrate": "WP0",
+      "wo": "WP6, WP9",
+      "placement": [
+        "Library filter “Not on this device”",
+        "the desk-search preview for a result whose file isn’t here"
+      ]
+    },
+    {
+      "name": "ReadingLog",
+      "en": "Reading log",
+      "zh": "阅读记录",
+      "file": "icons/svg/reading-log.svg",
+      "target": "src/components/icons/index.tsx",
+      "integrate": "WP0",
+      "wo": "WP6",
+      "placement": [
+        "Library card menu “Reading log”",
+        "the log’s heading"
+      ]
+    },
+    {
+      "name": "DeskSearch",
+      "en": "Search the desk",
+      "zh": "全桌搜索",
+      "file": "icons/svg/desk-search.svg",
+      "target": "src/components/icons/index.tsx",
+      "integrate": "WP0",
+      "wo": "WP9, WP10",
+      "placement": [
+        "Palette command “Search everything” (Ctrl/⌘ + Shift + F)",
+        "Settings › Shortcuts row",
+        "the first-use hint"
+      ]
+    },
+    {
+      "name": "TextIndex",
+      "en": "Full-text index",
+      "zh": "全文索引",
+      "file": "icons/svg/text-index.svg",
+      "target": "src/components/icons/index.tsx",
+      "integrate": "WP0",
+      "wo": "WP2, WP9",
+      "placement": [
+        "Settings › Reading › “Index the full text of cached documents”",
+        "the Full text scope’s status line"
+      ]
+    }
+  ],
+  "lucide": [
+    "LibraryBig",
+    "LayoutGrid",
+    "List",
+    "ArrowUpDown",
+    "Ellipsis",
+    "Plus",
+    "Columns2",
+    "Check",
+    "X"
+  ],
+  "glyphs": [
+    {
+      "name": "pin-lozenge",
+      "file": "assets/glyphs/pin-lozenge.svg",
+      "target": "src/components/ornaments/art/pin-lozenge.svg",
+      "integrate": "WP0",
+      "wo": "WP6",
+      "size": "10 × 10",
+      "placement": [
+        "Library card (list: beside ⋯; grid: top-left)"
+      ],
+      "rule": "The card's one clay mark (brief R6)"
+    },
+    {
+      "name": "ghost-thumb",
+      "file": "assets/glyphs/ghost-thumb.svg",
+      "target": null,
+      "wo": "WP6",
+      "placement": [
+        "Reference only: built in CSS from .recent-thumb"
+      ]
+    }
+  ],
+  "artwork": [
+    {
+      "name": "empty-collection",
+      "file": "assets/artwork/empty-collection.svg",
+      "target": "src/components/icons/EmptyIllustrations.tsx (EmptyCollectionIllustration)",
+      "integrate": "WP0",
+      "wo": "WP6",
+      "size": "132 × 99",
+      "placement": [
+        "Library panel, empty collection tab"
+      ],
+      "trigger": "still"
+    },
+    {
+      "name": "spot-text-index",
+      "file": "assets/artwork/spot-text-index.svg",
+      "target": "src/components/ornaments/art/spot-text-index.svg",
+      "integrate": "WP0",
+      "wo": "WP2",
+      "size": "120 × 90",
+      "placement": [
+        "Settings › Reading › Search index"
+      ],
+      "trigger": "still"
+    }
+  ],
+  "animated": [
+    {
+      "name": "library-shelf",
+      "file": "assets/animated/anim-library-shelf.svg",
+      "target": "src/components/ornaments/art/library-shelf.svg",
+      "integrate": "WP0",
+      "wo": "WP6",
+      "size": "640 × 240",
+      "placement": [
+        "Library hero: All tab, ≥ 760px, ≥ 1 document"
+      ],
+      "trigger": "Once ever, first open with ≥ 3 documents (ornament memory library-shelf); still otherwise",
+      "supersedes": "design/phase18 anim-shelf-arrange (brief R4)"
+    }
+  ],
+  "motifs": [
+    {
+      "name": "crosshatch",
+      "source": "design/phase18/tokens/motifs.next.css",
+      "target": "src/components/ornaments/motifs/crosshatch.css",
+      "integrate": "WP0",
+      "wo": "WP6, WP9",
+      "lazy": true,
+      "meaning": "A file that is not on this device (brief R31)"
+    }
+  ],
+  "reused": [
+    "hero-library-shelf geometry (Phase 18)",
+    "loop-writing (indexing status, 16px)",
+    "DropZoneArt (ghost card drop)",
+    "float-rise / float-away",
+    "useFlipItems",
+    "useSlidingIndicator",
+    "RollingDigits",
+    "deskCommit View Transition (lexipdf-doc-hero)"
+  ],
+  "tokens": {
+    "file": "tokens/phase23.next.css",
+    "target": "src/styles/tokens.css",
+    "integrate": "WP0",
+    "budget": "≤ 1,792 B entry CSS",
+    "contrast": {
+      "tool": "tools/contrast.py",
+      "pairs": 69
+    }
+  },
+  "components": [
+    {
+      "file": "components/desk-link.next.css",
+      "target": "src/styles/app.css",
+      "wo": "WP6",
+      "lazy": false
+    },
+    {
+      "file": "components/library-view.next.css",
+      "target": "src/components/library/library.css",
+      "wo": "WP6",
+      "lazy": true
+    },
+    {
+      "file": "components/library-card.next.css",
+      "target": "src/components/library/library.css",
+      "wo": "WP6",
+      "lazy": true,
+      "except": {
+        ".library-card-crops": "src/components/library/LibraryCardDrop.css (WP8)",
+        ".collections-popover": "src/components/library/CollectionTabs.css (WP7)"
+      }
+    },
+    {
+      "file": "components/collection-tabs.next.css",
+      "target": "src/components/library/CollectionTabs.css",
+      "wo": "WP7",
+      "lazy": true
+    },
+    {
+      "file": "components/desk-search.next.css",
+      "target": {
+        "Part A": "src/components/layout/CommandPalette.css",
+        "Part B": "src/components/layout/deskSearch.css"
+      },
+      "wo": "WP9",
+      "lazy": true
+    }
+  ],
+  "motion": {
+    "file": "motion/phase23.next.css",
+    "rule": "Copy each block into the file its header names, with its reduced-motion block",
+    "boardOnly": "motion/existing-keyframes.board.css"
+  },
+  "copy": {
+    "file": "copy/strings.md",
+    "target": [
+      "src/i18n/en.ts",
+      "src/i18n/zh-CN.ts"
+    ],
+    "integrate": "WP0",
+    "keys": 155
+  },
+  "board": {
+    "index": "mockups/index.html",
+    "frame": "mockups/frame.html?scene=<id>&theme=<light|sepia|dark>&locale=<en|zh-CN>",
+    "scenes": [
+      "desk",
+      "library",
+      "library-grid",
+      "library-search",
+      "library-select",
+      "library-log",
+      "library-tabs",
+      "library-ghost",
+      "library-empty",
+      "palette-commands",
+      "palette-everything",
+      "palette-expanded",
+      "palette-ghost",
+      "palette-empty",
+      "palette-recent"
+    ]
+  }
+}

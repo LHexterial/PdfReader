@@ -1,0 +1,173 @@
+/*
+ * Phase 23 motion ("a library that remembers"). Each block names the src/ file it folds into on integration.
+ * Most rules belong to lazy chunks (library.css, CollectionTabs.css, deskSearch.css). Only the desk link (`.library-link`) goes to the
+ * entry CSS (app.css).
+ *
+ * Rules kept (style guide §12.2): opacity, transform and clip-path only, plus a transition on the drop-rule
+ * opacity; tokens only (no literal durations or curves, so tests/phase15MotionTokens.test.ts stays green); every
+ * effect explains a change and plays once, on a cause; enter with --ease-enter, leave with --ease-exit at
+ * --exit-factor; a reduced-motion fallback for each (at the end, in the ReviewDeck / Phase 22 pattern).
+ *
+ * Reused, not redefined:
+ *   float-rise / float-away     src/styles/app.css           (group expand rows)
+ *   useFlipItems (WAAPI)        src/utils/slidingIndicator.ts (card reflow on sort / filter; duration 2)
+ *   useSlidingIndicator         src/utils/slidingIndicator.ts (palette scope indicator; duration 2)
+ *   RollingDigits               src/components/layout/RollingDigits.tsx (collection tab counts)
+ *   .drop-crop / .drop-hatch    src/components/ornaments/ornaments.css (O4 crop marks on a ghost card under a file)
+ *   m-* drawn vocabulary        src/components/ornaments/ornaments.css (the hero shelf, the indexing loop)
+ *   the desk → reader View Transition (App.tsx `deskCommit`, view-transition-name `lexipdf-doc-hero` on
+ *   `.recent-thumb[data-document-id]`), which Library cards inherit by keeping that element (brief R5).
+ * The review board loads copies of the reused keyframes from motion/existing-keyframes.board.css.
+ */
+
+/* ── Desk ↔ Library (library.css) ────────────────────────────────────────────────────────────────────────── */
+
+/* The incoming view fades in; the outgoing one is removed at once, so two views never overlap and nothing shifts. */
+.library-view[data-state="entering"],
+.welcome-shell[data-state="entering"] {
+  animation: p23-fade-in var(--dur-3) var(--ease-standard) both;
+}
+
+/* The hero slot fades with the view; the drawing inside plays its own m-* classes the first time only. */
+.library-hero {
+  animation: p23-fade-in var(--dur-3) var(--ease-standard) both;
+}
+
+/* ── Desk link (app.css, entry) ──────────────────────────────────────────────────────────────────────────── */
+
+.library-link-arrow {
+  transition: transform var(--dur-1) var(--ease-standard);
+}
+.library-link:is(:hover, :focus-visible) .library-link-arrow {
+  transform: translateX(2px);
+}
+
+/* ── Cards (library.css) ─────────────────────────────────────────────────────────────────────────────────── */
+
+/* Pin: the lozenge is set, turning a quarter into place. Unpin: it shrinks away. */
+.library-pin[data-state="setting"] {
+  animation: p23-pin-set var(--dur-3) var(--ease-enter) both;
+}
+.library-pin[data-state="leaving"] {
+  animation: p23-pin-away calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) both;
+}
+
+/* A ghost card gets its file back: the crosshatch lifts off the drawn thumbnail. */
+.library-card[data-state="reattached"] .library-thumb-hatch {
+  animation: p23-fade-out var(--dur-3) var(--ease-exit) both;
+}
+
+/* The selection bar takes the toolbar's place (same height): it fades in, the toolbar is swapped out at once. */
+.library-selection-bar[data-state="entering"] {
+  animation: p23-fade-in var(--dur-2) var(--ease-standard) both;
+}
+
+/* Cards removed with Undo pending leave quickly; the rest FLIP into place (useFlipItems). */
+.library-card[data-state="leaving"] {
+  animation: float-away calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) both;
+}
+
+/* ── Collection tabs (CollectionTabs.css) ───────────────────────────────────────────────────────────────────────── */
+
+/* A dragged card over a tab that accepts it: the 2px clay rule fades in under the label. */
+.collection-tab-drop {
+  opacity: 0;
+  transition: opacity var(--dur-1) var(--ease-standard);
+}
+.collection-tab[data-drop="valid"] .collection-tab-drop {
+  opacity: 1;
+}
+
+/* New collection: the field unrolls to the right from the + tab. */
+.collection-tab-new[data-state="entering"] {
+  animation: p23-unroll var(--dur-2) var(--ease-enter) both;
+}
+
+/* ── Popovers: Collections… (CollectionTabs.css) and Reading log (library.css) ───────────────────────────────────── */
+
+/* Both use the app's popover presence (float-rise in, float-away out); the log's rows then unroll downwards. */
+.reading-log-rows[data-state="entering"] {
+  animation: p23-unroll-down var(--dur-3) var(--ease-enter) both;
+}
+
+/* ── Desk search in the palette (deskSearch.css, CommandPalette.css) ─────────────────────────────────────── */
+
+/* Scope change: the width swaps at once (never animated, so nothing moves under the pointer); the list fades in. */
+.palette-results[data-scope-changed] {
+  animation: p23-fade-in var(--dur-2) var(--ease-standard) both;
+}
+
+/* The preview crop or snippet appears once the selection has settled for 120 ms. */
+.desk-preview-body[data-state="ready"] {
+  animation: p23-fade-in var(--dur-2) var(--ease-standard) both;
+}
+
+/* Show all N: the new rows rise in, up to six staggers (JS sets --row-index, capped at 5). */
+.desk-row[data-state="entering"] {
+  animation: float-rise var(--dur-2) var(--ease-enter) both;
+  animation-delay: calc(var(--row-index, 0) * var(--stagger));
+}
+
+/* ── Keyframes ───────────────────────────────────────────────────────────────────────────────────────────── */
+
+@keyframes p23-fade-in { from { opacity: 0; } }
+@keyframes p23-fade-out { to { opacity: 0; } }
+@keyframes p23-pin-set { from { opacity: 0; transform: scale(.4) rotate(-45deg); } }
+@keyframes p23-pin-away { to { opacity: 0; transform: scale(.6); } }
+@keyframes p23-unroll { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes p23-unroll-down { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+
+/* ── Reduced motion ──────────────────────────────────────────────────────────────────────────────────────── */
+/* Enter effects don't run; leave effects end hidden at once (the component removes the node immediately). */
+
+html[data-motion="reduced"] .library-view[data-state="entering"],
+html[data-motion="reduced"] .welcome-shell[data-state="entering"],
+html[data-motion="reduced"] .library-hero,
+html[data-motion="reduced"] .library-pin[data-state],
+html[data-motion="reduced"] .library-card[data-state="reattached"] .library-thumb-hatch,
+html[data-motion="reduced"] .library-selection-bar[data-state="entering"],
+html[data-motion="reduced"] .library-card[data-state="leaving"],
+html[data-motion="reduced"] .collection-tab-new[data-state="entering"],
+html[data-motion="reduced"] .reading-log-rows[data-state="entering"],
+html[data-motion="reduced"] .palette-results[data-scope-changed],
+html[data-motion="reduced"] .desk-preview-body[data-state="ready"],
+html[data-motion="reduced"] .desk-row[data-state="entering"] {
+  animation: none;
+}
+html[data-motion="reduced"] .library-link-arrow,
+html[data-motion="reduced"] .collection-tab-drop {
+  transition: none;
+}
+html[data-motion="reduced"] .library-link:is(:hover, :focus-visible) .library-link-arrow { transform: none; }
+html[data-motion="reduced"] .library-pin[data-state="leaving"],
+html[data-motion="reduced"] .library-card[data-state="leaving"],
+html[data-motion="reduced"] .library-card[data-state="reattached"] .library-thumb-hatch {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .library-view[data-state="entering"],
+  html:not([data-motion="full"]) .welcome-shell[data-state="entering"],
+  html:not([data-motion="full"]) .library-hero,
+  html:not([data-motion="full"]) .library-pin[data-state],
+  html:not([data-motion="full"]) .library-card[data-state="reattached"] .library-thumb-hatch,
+  html:not([data-motion="full"]) .library-selection-bar[data-state="entering"],
+  html:not([data-motion="full"]) .library-card[data-state="leaving"],
+  html:not([data-motion="full"]) .collection-tab-new[data-state="entering"],
+  html:not([data-motion="full"]) .reading-log-rows[data-state="entering"],
+  html:not([data-motion="full"]) .palette-results[data-scope-changed],
+  html:not([data-motion="full"]) .desk-preview-body[data-state="ready"],
+  html:not([data-motion="full"]) .desk-row[data-state="entering"] {
+    animation: none;
+  }
+  html:not([data-motion="full"]) .library-link-arrow,
+  html:not([data-motion="full"]) .collection-tab-drop {
+    transition: none;
+  }
+  html:not([data-motion="full"]) .library-link:is(:hover, :focus-visible) .library-link-arrow { transform: none; }
+  html:not([data-motion="full"]) .library-pin[data-state="leaving"],
+  html:not([data-motion="full"]) .library-card[data-state="leaving"],
+  html:not([data-motion="full"]) .library-card[data-state="reattached"] .library-thumb-hatch {
+    opacity: 0;
+  }
+}

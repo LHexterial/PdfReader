@@ -1,0 +1,92 @@
+/* Review board only. Loads the real app.css, so this file only lays the board out and undoes app.css's full-screen
+ * body. Nothing here ships. */
+html, body { height: auto; overflow: auto; }
+/* Board wrappers carry .app-shell for the theme tokens; undo the app's full-window shell layout on them. */
+.board-head.app-shell, .theme.app-shell { height: auto; min-height: 0; overflow: visible; grid-template: none; }
+.board-head.app-shell { position: sticky; display: flex; }
+.theme.app-shell { position: relative; display: grid; }
+body { margin: 0; background: #e4e0d6; color: #1f1d1a; font: 420 14px/20px "DM Sans Variable", sans-serif; }
+.board-head { position: sticky; top: 0; z-index: 80; display: flex; align-items: center; gap: 16px; padding: 12px 32px;
+  background: var(--frame); background-image: var(--frame-grain); border-bottom: 1px solid var(--line); }
+.board-head h1 { font: 500 20px/28px "Newsreader Variable", serif; }
+.board-head .sub { color: var(--frame-ink-soft); font-size: 13px; }
+.board-head .spacer { flex: 1; }
+.board-head nav { display: flex; gap: 4px; }
+.board-head nav a { padding: 6px 10px; border-radius: 8px; color: var(--muted); text-decoration: none; font-size: 13px; }
+.board-head nav a:hover { background: var(--hover); color: var(--ink); }
+.toggle { display: flex; align-items: center; gap: 8px; min-height: 32px; color: var(--muted); font-size: 13px; cursor: pointer; }
+.toggle input { width: 16px; height: 16px; accent-color: var(--accent); }
+.board { display: grid; gap: 56px; padding: 32px 32px 96px; max-width: 1520px; margin: 0 auto; }
+.section-head { display: grid; gap: 4px; margin-bottom: 16px; }
+.section-head h2 { font: 500 28px/34px "Newsreader Variable", serif; letter-spacing: -.005em; }
+.section-head h2 small { margin-left: 8px; color: #736e67; font: 420 16px "DM Sans Variable", sans-serif; }
+.section-head p { max-width: 92ch; color: #5c5852; }
+
+/* Screens: iframes of frame.html at a real width, scaled to the card. */
+.screen-controls { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-bottom: 16px; color: #5c5852; font-size: 13px; }
+.screen-controls fieldset { display: flex; gap: 4px; border: 0; padding: 0; margin: 0; }
+.screen-controls legend { float: left; margin-right: 8px; color: #736e67; }
+.screen-controls label { padding: 4px 10px; border-radius: 8px; background: #f6f4ee; cursor: pointer; }
+.screen-controls input { position: absolute; opacity: 0; }
+.screen-controls label:has(input:checked) { background: #1f1d1a; color: #f6f4ee; }
+.screens { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 20px; }
+.screen { display: grid; gap: 8px; align-content: start; }
+.screen-viewport { position: relative; overflow: hidden; border-radius: 12px; box-shadow: 0 1px 2px rgb(60 42 20 / .12), 0 8px 24px -8px rgb(60 42 20 / .18); background: #ddd8cc; }
+.screen-viewport iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; }
+.screen h3 { font-size: 14px; font-weight: 560; }
+.screen p { color: #5c5852; font-size: 13px; line-height: 18px; }
+.screen a { color: #a24e2e; font-size: 12px; }
+
+/* Three themes side by side. */
+.themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.theme { border-radius: 16px; padding: 16px; background: var(--desk); background-image: var(--desk-light); color: var(--ink);
+  box-shadow: var(--elev-1); display: grid; gap: 12px; align-content: start; font-size: var(--text-sm); min-width: 0; }
+.theme > * { min-width: 0; }
+.theme-label { color: var(--quiet); font-size: 12px; letter-spacing: .02em; }
+.grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; }
+.card { background: #f6f4ee; border-radius: 16px; padding: 16px; display: grid; gap: 10px; align-content: start; box-shadow: 0 1px 2px rgb(60 42 20 / .08); }
+.card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.card-head h3 { font-size: 14px; font-weight: 560; }
+.card-head code { color: #736e67; font-size: 12px; }
+.card p.note, .card dl { color: #5c5852; font-size: 13px; line-height: 18px; }
+.card dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 0; }
+.card dt { color: #736e67; }
+.card dd { margin: 0; }
+.replay { justify-self: start; padding: 4px 10px; border: 1px solid #d6d1c6; border-radius: 8px; background: #fffdf9; color: #5c5852; font-size: 12px; cursor: pointer; }
+.replay:hover { background: #fff; color: #1f1d1a; }
+.wide { grid-column: 1 / -1; }
+
+.icon-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; color: var(--muted); }
+.icon-row span { display: inline-grid; }
+.icon-row .i14 svg { width: 14px; height: 14px; }
+.icon-row .i16 svg { width: 16px; height: 16px; }
+.icon-row .i24 svg { width: 24px; height: 24px; }
+.icon-row .i48 svg { width: 48px; height: 48px; }
+.icon-chip { display: inline-flex !important; grid-auto-flow: column; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--radius-sm); background: var(--raised); color: var(--muted); }
+.icon-chip svg { width: 14px; height: 14px; }
+
+.art { overflow: hidden; color: var(--muted); --illus-paper: var(--sheet); --illus-accent: var(--accent); --illus-shadow: var(--line);
+  --ornament-paper: var(--sheet); --ornament-accent: var(--accent); --ornament-shadow: var(--line); display: grid; place-items: center; min-height: 140px; }
+.art svg { max-width: 100%; height: auto; }
+.art.x4 svg { width: 10px; height: auto; transform: scale(4); margin: 24px; }
+.art.x3 svg { transform: scale(3); margin: 40px; }
+
+/* Motion demos: small live components inside each theme. */
+.demo { position: relative; display: grid; gap: 8px; padding: 12px; border-radius: var(--radius-md); background: var(--sheet); box-shadow: var(--elev-2); min-height: 96px; align-content: start; }
+.demo .library-card { height: 64px; }
+.demo .collection-tabs-row { padding-top: 4px; }
+.demo .palette-results { max-height: none; overflow: visible; }
+
+/* Slow ×4: stretch the motion tokens on the whole board. */
+body.slow .app-shell, body.slow { --dur-1: 400ms; --dur-2: 640ms; --dur-3: 960ms; --dur-4: 1440ms; --stagger: 160ms; }
+
+table { width: 100%; border-collapse: collapse; font-size: 13px; background: #f6f4ee; border-radius: 12px; overflow: hidden; }
+th, td { padding: 6px 10px; text-align: left; border-bottom: 1px solid #e4e0d6; }
+th { color: #736e67; font-weight: 560; }
+td.sw { white-space: nowrap; }
+td.sw i { display: inline-block; vertical-align: -2px; margin-right: 6px; width: 14px; height: 14px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .12); }
+td.fail { color: #a3322a; font-weight: 560; }
+
+/* Motion demos hold real-size components: give each theme room for a full card. */
+#motion .grid-cards { grid-template-columns: 1fr; }
+.theme { overflow: hidden; }

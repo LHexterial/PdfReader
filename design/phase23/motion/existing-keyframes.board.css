@@ -1,0 +1,8 @@
+/*
+ * Review board only. Copies of keyframes and rules that already exist in the app, so the board can play Phase 23
+ * motion without loading app.css or ornaments.css. Do NOT copy this file into src/: the originals live in
+ *   float-rise, float-away   src/styles/app.css
+ *   m-* (drawn vocabulary)   src/components/ornaments/ornaments.css (the kit SVGs embed their own copy)
+ */
+@keyframes float-rise { from { opacity: 0; transform: translateY(4px) scale(.98); } }
+@keyframes float-away { to { opacity: 0; transform: translateY(4px) scale(.98); } }

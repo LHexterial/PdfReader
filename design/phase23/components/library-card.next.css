@@ -1,0 +1,150 @@
+/*
+ * Phase 23 · Library cards, ghost cards, and the two card popovers. → src/components/library/library.css (lazy, WP6),
+ * except two blocks with their own owners (brief §3.1): `.library-card-crops` → LibraryCardDrop.css (WP8) and the
+ * Collections… popover → CollectionTabs.css (WP7).
+ *
+ * A card is one listbox option (brief §4.7): focus moves between cards with the arrows (roving tabindex),
+ * aria-selected is the multi-selection, and nothing inside the card takes Tab focus. The ⋯ button is for the
+ * pointer; the keyboard opens the same menu with the ContextMenu key or Shift + F10.
+ *
+ *   <div class="library-card" role="option" id="lib-<id>" aria-selected="false" tabindex="-1"
+ *        data-flip-key="<id>" data-pinned? data-ghost? data-kept? data-state? data-drop? draggable="true"
+ *        aria-describedby="lib-<id>-meta lib-<id>-counts">
+ *     <span class="recent-thumb" data-document-id="<id>" data-sheets="2|3" aria-hidden="true">   ← reused as is
+ *       <span class="recent-thumb-front"><i/><i/><i/></span>
+ *       <span class="library-thumb-hatch"></span>                                ← ghost cards only
+ *     </span>
+ *     <span class="library-card-text">
+ *       <strong class="library-card-title"><MiddleEllipsisText name=…/></strong>
+ *       <span class="library-card-meta" id="lib-<id>-meta">62% · 1 h 40 min on this device · last Tuesday</span>
+ *       <span class="library-card-counts" id="lib-<id>-counts">14 notes · 9 words · 3 due · Comfortable</span>
+ *       <span class="library-card-snippet">…apply <mark>label smoothing</mark> of value…</span>   ← content match only
+ *     </span>
+ *     <svg class="library-pin" aria-hidden="true">pin-lozenge</svg>                ← pinned only; label is in the name
+ *     <button class="icon-button library-card-menu" tabindex="-1" aria-label="More for …"><Ellipsis/></button>
+ *     <span class="library-card-crops" aria-hidden="true"><DropZoneArt/></span>        ← ghost card with a PDF over it
+ *   </div>
+ *
+ * The thumbnail element is the desk's .recent-thumb with data-document-id, so the existing desk → reader View
+ * Transition (App.tsx deskCommit) finds it with no new code (brief R5).
+ */
+
+.library-card {
+  --focus-gap: var(--library-card-bg);
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 16px var(--control-sm);
+  align-items: center;
+  column-gap: var(--space-3);
+  height: 76px;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--library-card-bg);
+  outline: none;
+  cursor: default;
+  user-select: none;
+}
+.library-card:has(.library-card-snippet) { height: 96px; }
+.library-card:hover { background: var(--library-card-hover), var(--library-card-bg); }
+.library-card[aria-selected="true"] { background: linear-gradient(var(--library-selected), var(--library-selected)), var(--library-card-bg); }
+.library-card:focus-visible { box-shadow: 0 0 0 2px var(--focus-ring); z-index: 1; }
+.library-card:is(:hover, [aria-selected="true"]) { --library-count-ink: var(--library-count-ink-washed); }
+.library-card[data-dragging] { opacity: .5; }
+
+.library-card .recent-thumb { justify-self: center; }
+.library-card-text { display: grid; gap: 2px; min-width: 0; }
+.library-card-text > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.library-card-title { color: var(--library-title-ink); font: var(--weight-serif) var(--text-lg)/var(--leading-md) var(--serif); }
+.library-card-meta { color: var(--library-meta-ink); font-size: var(--text-sm); line-height: var(--leading-sm); }
+.library-card-counts { color: var(--library-count-ink); font-size: var(--text-xs); line-height: var(--leading-xs); }
+/* app.css's preflight makes every svg a block: inline glyphs inside a text line must say so, or the line breaks. */
+.library-card-text svg { display: inline-block; }
+.library-card-counts svg { width: var(--icon-xs); height: var(--icon-xs); vertical-align: -2px; color: var(--kept-ink); }
+.library-card-meta .library-finished svg { width: var(--icon-xs); height: var(--icon-xs); vertical-align: -1px; }
+/* The finished tick is ink here, not clay: the pin is the card's one clay mark (style guide §9.7, brief R7). */
+.library-card-snippet { color: var(--muted); font: var(--weight-serif) var(--text-md)/var(--leading-md) var(--serif); }
+.library-card-snippet mark, .desk-row mark { background: var(--search-mark-bg); color: var(--search-mark-ink); border-radius: var(--radius-xs); }
+
+.library-pin { width: 10px; height: 10px; justify-self: center; color: var(--pin-ink); }
+.library-pin path { fill: currentColor; }
+.library-card-menu { opacity: 0; }
+.library-card:is(:hover, :focus-visible, [aria-selected="true"]) .library-card-menu,
+.library-card-menu[aria-expanded="true"] { opacity: 1; }
+@media (hover: none) { .library-card-menu { opacity: .72; } }
+
+/* Ghost card: the file isn't on this device. The card is the sheet at 55 % (the desk shows through), flat, and the
+ * drawn thumbnail's front sheet is filled with the engraved crosshatch (Phase 18 motif, unlocked here, brief R6). */
+.library-card[data-ghost] { background: var(--ghost-card-bg); box-shadow: none; }
+.library-card[data-ghost]:hover { background: var(--library-card-hover), var(--ghost-card-bg); }
+.library-card[data-ghost] .recent-thumb::before { border-style: dashed; box-shadow: none; }
+/* No text lines on a ghost's front sheet: the text isn't here. The hatch takes their place. */
+.library-card[data-ghost] .recent-thumb-front i { visibility: hidden; }
+.library-thumb-hatch {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ghost-hatch-ink);
+  mask-image: var(--motif-crosshatch);
+  mask-size: 10px 10px;
+  pointer-events: none;
+}
+/* → LibraryCardDrop.css (WP8). A PDF dragged over a ghost card: the desk's own drop signal (DropZoneArt without its sheet: hatched field, crop
+ * marks closing in), scaled to the card. Mounted per drag-enter, so it plays once each time (O4). */
+.library-card-crops { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; isolation: isolate; --crop-inset: 4px; }
+.library-card-crops .drop-crop { width: 14px; }
+
+/* Grid view: the same card, stacked. The drawn thumbnail is scaled up; the counts line is dropped (brief §5.3). */
+.library-view[data-view="grid"] .library-card {
+  grid-template-columns: minmax(0, 1fr) var(--control-sm);
+  grid-template-rows: 120px auto;
+  align-items: start;
+  height: 196px;
+  padding: var(--space-3);
+  row-gap: var(--space-2);
+}
+.library-view[data-view="grid"] .library-card .recent-thumb { grid-column: 1 / -1; align-self: center; width: 72px; height: 94px; }
+.library-view[data-view="grid"] .library-card .recent-thumb-front { padding: var(--space-3) var(--space-2); gap: var(--space-2); }
+.library-view[data-view="grid"] .library-card-counts { display: none; }
+.library-view[data-view="grid"] .library-card-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.library-view[data-view="grid"] .library-pin { position: absolute; top: var(--space-3); left: var(--space-3); }
+.library-view[data-view="grid"] .library-card-menu { position: absolute; top: var(--space-2); right: var(--space-2); }
+
+/* ── Collections… popover (→ CollectionTabs.css, WP7) ────────────────────────────────────────────────────────────── */
+/*
+ *   <div class="collections-popover popover" role="dialog" aria-label="Collections for 3 documents">
+ *     <ul class="collections-options">
+ *       <li><label><input type="checkbox" checked|indeterminate> Thesis <small>8</small></label></li> …
+ *     </ul>
+ *     <button class="text-button collections-new"><Plus/> New collection…</button>
+ *   </div>
+ * Checkbox changes apply at once (no Save). Indeterminate = some selected documents are in it; clicking makes it
+ * checked for all, then unchecked for all (brief §5.5).
+ */
+.collections-popover { width: 260px; padding: var(--space-2); border-radius: var(--radius-md); background: var(--raised); box-shadow: var(--elev-3), var(--edge-light); }
+.collections-options { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow-y: auto; }
+.collections-options label { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); padding: 0 var(--space-2); border-radius: var(--radius-sm); font-size: var(--text-md); }
+.collections-options label:hover { background: var(--hover); }
+.collections-options small { margin-left: auto; color: var(--quiet); font-size: var(--text-xs); }
+.collections-options input { width: 16px; height: 16px; accent-color: var(--accent); }
+.collections-new { display: flex; align-items: center; gap: var(--space-1); width: 100%; min-height: var(--control-md); margin-top: var(--space-1); padding: 0 var(--space-2); border-top: var(--rule); color: var(--muted); font-size: var(--text-sm); }
+.collections-new svg { width: var(--icon-sm); height: var(--icon-sm); }
+
+/* ── Reading log popover ──────────────────────────────────────────────────────────────────────────────────── */
+/*
+ *   <div class="reading-log popover" role="dialog" aria-labelledby="log-title">
+ *     <h3 id="log-title"><ReadingLog/> Reading log</h3>
+ *     <ol class="reading-log-rows" data-state="entering">
+ *       <li><time>Tue 9 Dec</time><span>21:40</span><span>38 min</span><span>12 pages</span></li> …
+ *     </ol>
+ *     <button class="text-button">Show all 34</button>
+ *     <p class="reading-log-note">Reading sessions stay on this device</p>
+ *   </div>
+ */
+.reading-log { width: 340px; max-height: 380px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; padding: var(--space-3); border-radius: var(--radius-md); background: var(--raised); box-shadow: var(--elev-3), var(--edge-light); }
+.reading-log h3 { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: var(--text-sm); font-weight: 560; color: var(--ink); }
+.reading-log h3 svg { width: var(--icon-md); height: var(--icon-md); color: var(--muted); }
+.reading-log-rows { list-style: none; margin: 0; padding: 0 0 0 var(--space-4); overflow-y: auto; border-left: var(--hairline) solid var(--log-rule); }
+.reading-log-rows li { position: relative; display: grid; grid-template-columns: 1fr auto auto auto; gap: var(--space-3); align-items: baseline; min-height: 28px; font-size: var(--text-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+.reading-log-rows li::before { content: ""; position: absolute; left: calc(-1 * var(--space-4) - 3px); top: 11px; width: 5px; height: 5px; border-radius: 50%; background: var(--log-dot); }
+.reading-log-rows time { color: var(--ink); }
+.reading-log-note { margin-top: var(--space-2); color: var(--quiet); font-size: var(--text-xs); }

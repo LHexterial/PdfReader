@@ -1,0 +1,16 @@
+/* Board only: lets one screen of the app render outside App.tsx. Nothing here ships. */
+html, body { height: 100%; margin: 0; overflow: hidden; }
+#shell { display: block; position: relative; height: 100%; overflow: hidden; color: var(--ink); font-family: var(--sans, "DM Sans Variable", sans-serif); }
+#shell > .welcome-scroll { position: absolute; inset: 0; overflow-y: auto; }
+/* The palette is a modal <dialog> in the app; here it is a static box over a dimmed desk. */
+.frame-scrim { position: absolute; inset: 0; background: var(--scrim-dialog); }
+.frame-palette.command-palette { display: flex; position: absolute; background: var(--raised); box-shadow: var(--elev-3), var(--edge-light); color: var(--ink); }
+/* Popovers placed by hand where the app's positioning would put them. */
+.frame-pop { position: absolute; z-index: 40; }
+/* A dragged card under the pointer. */
+.frame-drag { position: absolute; z-index: 50; width: 320px; transform: rotate(-2deg); box-shadow: var(--elev-3); pointer-events: none; opacity: .92; }
+/* The desk preview crop, standing in for a peekRender canvas. */
+.frame-crop { padding: 14px 16px; background: var(--paper-white, #fff); color: #222; font: 400 13px/1.55 "Newsreader Variable", serif; border-radius: var(--radius-sm); box-shadow: var(--elev-1); }
+.frame-crop h5 { margin: 0 0 6px; font: 600 12px/1.3 "Newsreader Variable", serif; }
+.frame-crop mark { background: var(--pdf-match); color: inherit; box-shadow: var(--match-edge-shadow); border-radius: 2px; }
+.app-shell[data-theme="dark"] .frame-crop { background: var(--paper-night, #1a1a1a); color: #d6d2ca; }

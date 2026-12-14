@@ -1,0 +1,623 @@
+[
+ {
+  "group": "Paper theme",
+  "pair": "Card title (--ink on --sheet)",
+  "fg": "#1f1d1a",
+  "bg": "#fdfcf9",
+  "ratio": 16.39,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Card meta line (--muted on --sheet)",
+  "fg": "#5c5852",
+  "bg": "#fdfcf9",
+  "ratio": 6.89,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Card counts line (--quiet on --sheet)",
+  "fg": "#736e67",
+  "bg": "#fdfcf9",
+  "ratio": 4.93,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Card counts on hover (--library-count-ink-washed = --muted)",
+  "fg": "#5c5852",
+  "bg": "#f2f0ec",
+  "ratio": 6.21,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Card counts when selected (--muted on --library-selected)",
+  "fg": "#5c5852",
+  "bg": "#edeae6",
+  "ratio": 5.89,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Card title when selected",
+  "fg": "#1f1d1a",
+  "bg": "#edeae6",
+  "ratio": 14.02,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Pin lozenge (--accent on --sheet)",
+  "fg": "#c0603c",
+  "bg": "#fdfcf9",
+  "ratio": 4.11,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Pin lozenge when selected",
+  "fg": "#c0603c",
+  "bg": "#edeae6",
+  "ratio": 3.52,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Ghost card title (--ink on --ghost-card-bg over --desk)",
+  "fg": "#1f1d1a",
+  "bg": "#faf8f4",
+  "ratio": 15.85,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Ghost card note (--muted on --ghost-card-bg over --desk)",
+  "fg": "#5c5852",
+  "bg": "#faf8f4",
+  "ratio": 6.66,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Collection tab (--muted on --desk)",
+  "fg": "#5c5852",
+  "bg": "#f6f4ee",
+  "ratio": 6.42,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Collection tab count (--quiet on --desk)",
+  "fg": "#736e67",
+  "bg": "#f6f4ee",
+  "ratio": 4.6,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Drop rule (--accent on --desk)",
+  "fg": "#c0603c",
+  "bg": "#f6f4ee",
+  "ratio": 3.83,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Library link at rest (--quiet on --desk)",
+  "fg": "#736e67",
+  "bg": "#f6f4ee",
+  "ratio": 4.6,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Library link on hover (--accent-ink on --desk)",
+  "fg": "#a24e2e",
+  "bg": "#f6f4ee",
+  "ratio": 5.21,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Search match (--ink on --pdf-match over --raised)",
+  "fg": "#1f1d1a",
+  "bg": "#fdedb4",
+  "ratio": 14.37,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Folio chip (--muted on --hover over --raised)",
+  "fg": "#5c5852",
+  "bg": "#f4f1ec",
+  "ratio": 6.27,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Your-note prefix (--accent-ink on --raised)",
+  "fg": "#a24e2e",
+  "bg": "#fffdf9",
+  "ratio": 5.64,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Row meaning / comment (--muted on --raised)",
+  "fg": "#5c5852",
+  "bg": "#fffdf9",
+  "ratio": 6.95,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Index status (--index-status-ink on --raised)",
+  "fg": "#736e67",
+  "bg": "#fffdf9",
+  "ratio": 4.97,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Preview column text (--muted on --surface)",
+  "fg": "#5c5852",
+  "bg": "#faf9f5",
+  "ratio": 6.71,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Scope chip (--muted on --raised)",
+  "fg": "#5c5852",
+  "bg": "#fffdf9",
+  "ratio": 6.95,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Paper theme",
+  "pair": "Scope indicator (--accent on --raised)",
+  "fg": "#c0603c",
+  "bg": "#fffdf9",
+  "ratio": 4.15,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Card title (--ink on --sheet)",
+  "fg": "#2f261c",
+  "bg": "#f7f1e4",
+  "ratio": 13.19,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Card meta line (--muted on --sheet)",
+  "fg": "#5f5242",
+  "bg": "#f7f1e4",
+  "ratio": 6.73,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Card counts line (--quiet on --sheet)",
+  "fg": "#6e604e",
+  "bg": "#f7f1e4",
+  "ratio": 5.41,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Card counts on hover (--library-count-ink-washed = --muted)",
+  "fg": "#5f5242",
+  "bg": "#ece4d6",
+  "ratio": 6.0,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Card counts when selected (--muted on --library-selected)",
+  "fg": "#5f5242",
+  "bg": "#e7dfd0",
+  "ratio": 5.72,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Card title when selected",
+  "fg": "#2f261c",
+  "bg": "#e7dfd0",
+  "ratio": 11.21,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Pin lozenge (--accent on --sheet)",
+  "fg": "#a8542f",
+  "bg": "#f7f1e4",
+  "ratio": 4.69,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Pin lozenge when selected",
+  "fg": "#a8542f",
+  "bg": "#e7dfd0",
+  "ratio": 3.99,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Ghost card title (--ink on --ghost-card-bg over --desk)",
+  "fg": "#2f261c",
+  "bg": "#f2ebdc",
+  "ratio": 12.5,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Ghost card note (--muted on --ghost-card-bg over --desk)",
+  "fg": "#5f5242",
+  "bg": "#f2ebdc",
+  "ratio": 6.38,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Collection tab (--muted on --desk)",
+  "fg": "#5f5242",
+  "bg": "#ece4d3",
+  "ratio": 5.99,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Collection tab count (--quiet on --desk)",
+  "fg": "#6e604e",
+  "bg": "#ece4d3",
+  "ratio": 4.82,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Drop rule (--accent on --desk)",
+  "fg": "#a8542f",
+  "bg": "#ece4d3",
+  "ratio": 4.18,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Library link at rest (--quiet on --desk)",
+  "fg": "#6e604e",
+  "bg": "#ece4d3",
+  "ratio": 4.82,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Library link on hover (--accent-ink on --desk)",
+  "fg": "#8c4425",
+  "bg": "#ece4d3",
+  "ratio": 5.59,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Search match (--ink on --pdf-match over --raised)",
+  "fg": "#2f261c",
+  "bg": "#fae9ab",
+  "ratio": 12.23,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Folio chip (--muted on --hover over --raised)",
+  "fg": "#5f5242",
+  "bg": "#efe8db",
+  "ratio": 6.22,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Your-note prefix (--accent-ink on --raised)",
+  "fg": "#8c4425",
+  "bg": "#faf5ea",
+  "ratio": 6.51,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Row meaning / comment (--muted on --raised)",
+  "fg": "#5f5242",
+  "bg": "#faf5ea",
+  "ratio": 6.97,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Index status (--index-status-ink on --raised)",
+  "fg": "#6e604e",
+  "bg": "#faf5ea",
+  "ratio": 5.6,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Preview column text (--muted on --surface)",
+  "fg": "#5f5242",
+  "bg": "#f4eddf",
+  "ratio": 6.5,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Scope chip (--muted on --raised)",
+  "fg": "#5f5242",
+  "bg": "#faf5ea",
+  "ratio": 6.97,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Sepia theme",
+  "pair": "Scope indicator (--accent on --raised)",
+  "fg": "#a8542f",
+  "bg": "#faf5ea",
+  "ratio": 4.86,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Card title (--ink on --sheet)",
+  "fg": "#ece9e2",
+  "bg": "#2a2926",
+  "ratio": 12.0,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Card meta line (--muted on --sheet)",
+  "fg": "#b5b0a7",
+  "bg": "#2a2926",
+  "ratio": 6.74,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Card counts line (--quiet on --sheet)",
+  "fg": "#97928a",
+  "bg": "#2a2926",
+  "ratio": 4.71,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Card counts on hover (--library-count-ink-washed = --muted)",
+  "fg": "#b5b0a7",
+  "bg": "#373532",
+  "ratio": 5.67,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Card counts when selected (--muted on --library-selected)",
+  "fg": "#b5b0a7",
+  "bg": "#3d3b37",
+  "ratio": 5.18,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Card title when selected",
+  "fg": "#ece9e2",
+  "bg": "#3d3b37",
+  "ratio": 9.22,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Pin lozenge (--accent on --sheet)",
+  "fg": "#d9805c",
+  "bg": "#2a2926",
+  "ratio": 4.98,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Pin lozenge when selected",
+  "fg": "#d9805c",
+  "bg": "#3d3b37",
+  "ratio": 3.83,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Ghost card title (--ink on --ghost-card-bg over --desk)",
+  "fg": "#ece9e2",
+  "bg": "#252422",
+  "ratio": 12.79,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Ghost card note (--muted on --ghost-card-bg over --desk)",
+  "fg": "#b5b0a7",
+  "bg": "#252422",
+  "ratio": 7.19,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Collection tab (--muted on --desk)",
+  "fg": "#b5b0a7",
+  "bg": "#1f1e1c",
+  "ratio": 7.72,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Collection tab count (--quiet on --desk)",
+  "fg": "#97928a",
+  "bg": "#1f1e1c",
+  "ratio": 5.39,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Drop rule (--accent on --desk)",
+  "fg": "#d9805c",
+  "bg": "#1f1e1c",
+  "ratio": 5.71,
+  "target": 3,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Library link at rest (--quiet on --desk)",
+  "fg": "#97928a",
+  "bg": "#1f1e1c",
+  "ratio": 5.39,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Library link on hover (--accent-ink on --desk)",
+  "fg": "#e79a7a",
+  "bg": "#1f1e1c",
+  "ratio": 7.38,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Search match (--ink on --pdf-match over --raised)",
+  "fg": "#ece9e2",
+  "bg": "#645535",
+  "ratio": 5.99,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Folio chip (--muted on --hover over --raised)",
+  "fg": "#b5b0a7",
+  "bg": "#3b3935",
+  "ratio": 5.34,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Your-note prefix (--accent-ink on --raised)",
+  "fg": "#e79a7a",
+  "bg": "#2e2d2a",
+  "ratio": 6.1,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Row meaning / comment (--muted on --raised)",
+  "fg": "#b5b0a7",
+  "bg": "#2e2d2a",
+  "ratio": 6.38,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Index status (--index-status-ink on --raised)",
+  "fg": "#b5b0a7",
+  "bg": "#2e2d2a",
+  "ratio": 6.38,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Preview column text (--muted on --surface)",
+  "fg": "#b5b0a7",
+  "bg": "#262523",
+  "ratio": 7.1,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Scope chip (--muted on --raised)",
+  "fg": "#b5b0a7",
+  "bg": "#2e2d2a",
+  "ratio": 6.38,
+  "target": 4.5,
+  "pass": true
+ },
+ {
+  "group": "Dark theme",
+  "pair": "Scope indicator (--accent on --raised)",
+  "fg": "#d9805c",
+  "bg": "#2e2d2a",
+  "ratio": 4.72,
+  "target": 3,
+  "pass": true
+ }
+]

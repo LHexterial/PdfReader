@@ -1,0 +1,85 @@
+/*
+ * Phase 23 · Library and desk search · design tokens (draft; folds into src/styles/tokens.css in WP0).
+ *
+ * Interface tokens live on .app-shell per theme, next to the existing Phase 22 ones. Almost all alias existing
+ * tokens: the Library is the welcome desk's paper and ink, not a new palette. New values are only:
+ *   · --ghost-card-bg      a card for a document whose file isn't here: the sheet at 55 %, so the desk shows through
+ *   · --library-selected   the wash on a selected card (between --hover and --hover × 2)
+ * Three aliases are switched to --muted where --quiet would miss 4.5:1: the counts line on a washed card, the folio
+ * chip, and the index status line in Dark.
+ * Values are mirrored in tools/contrast.py; change both. Every pair that carries text or meaning is checked there.
+ *
+ * Where each token is used is listed in README §4 and in the component files.
+ */
+
+.app-shell {
+  /* Library cards (components/library-card.next.css) */
+  --library-card-bg: var(--sheet);
+  --library-card-hover: linear-gradient(var(--hover), var(--hover));
+  --library-selected: rgb(70 55 35 / .09);
+  --library-title-ink: var(--ink);
+  --library-meta-ink: var(--muted);          /* progress · time on this device · last read, --text-sm */
+  --library-count-ink: var(--quiet);         /* notes · words · due · level, --text-xs, at rest */
+  --library-count-ink-washed: var(--muted);  /* the same line on hover and when selected: --quiet drops below 4.5:1 on a wash */
+  --pin-ink: var(--accent);                  /* the lozenge: the card's one clay mark */
+  --ghost-card-bg: rgb(253 252 249 / .55);
+  /* The crosshatch is painted through --motif-crosshatch. On a ghost thumbnail it sits on the drawn sheet, which is
+   * light paper in every theme (--sample-front-bg), so its ink is a fixed warm brown; the strip in the palette's preview
+   * sits on the theme's own surface and takes the theme's motif ink. */
+  --ghost-hatch-ink: rgb(70 55 35 / .26);
+  --ghost-strip-ink: var(--motif-ink-strong);
+  --ghost-sheet-edge: var(--sample-page-border);
+  --kept-ink: var(--quiet);                  /* the KeepOnDevice glyph in the count line */
+
+  /* Collection tabs (components/collection-tabs.next.css) */
+  --tab-ink: var(--muted);
+  --tab-current-ink: var(--ink);
+  --tab-count-ink: var(--quiet);
+  --tab-drop-rule: var(--accent);            /* the 2px underline while a card is dragged over a tab */
+
+  /* Library header and reading log */
+  --library-link-ink: var(--quiet);          /* “Library · 23 →” on the desk, at rest */
+  --library-link-hover: var(--accent-ink);
+  --log-rule: var(--line);
+  --log-dot: var(--quiet);
+
+  /* Desk search (components/desk-search.next.css) */
+  --search-mark-bg: var(--pdf-match);        /* the same yellow as page search, so a match looks like a match */
+  --search-mark-ink: var(--ink);
+  --folio-chip-bg: var(--hover);
+  --folio-chip-ink: var(--muted);            /* --quiet on the chip's wash measures 4.49:1 in Paper, 3.73:1 in Dark */
+  --your-note-ink: var(--accent-ink);        /* the “your note:” prefix: the reader's own words, in clay ink */
+  --preview-bg: var(--surface);
+  --index-status-ink: var(--quiet);
+}
+
+.app-shell[data-theme="sepia"] {
+  --library-selected: rgb(90 60 25 / .10);
+  --ghost-card-bg: rgb(247 241 228 / .55);
+}
+
+.app-shell[data-theme="dark"] {
+  --library-selected: rgb(255 245 230 / .09);
+  --ghost-card-bg: rgb(42 41 38 / .55);
+  --index-status-ink: var(--muted);          /* --quiet on --raised measures 4.46:1 in Dark (the Phase 22 cloze-hint case) */
+}
+
+/* High contrast: the wash and the ghost become solid, and the hatch keeps a visible ink. */
+@media (prefers-contrast: more) {
+  .app-shell, .app-shell[data-theme] {
+    --ghost-card-bg: var(--sheet);
+    --ghost-hatch-ink: rgb(70 55 35 / .45);
+    --ghost-strip-ink: var(--line);
+    --library-selected: var(--hover);
+  }
+}
+
+/* Forced colours: the system draws text and borders; the lozenge and the drop rule take system colours. */
+@media (forced-colors: active) {
+  .app-shell, .app-shell[data-theme] {
+    --pin-ink: CanvasText;
+    --tab-drop-rule: Highlight;
+    --search-mark-bg: Mark;
+    --search-mark-ink: MarkText;
+  }
+}

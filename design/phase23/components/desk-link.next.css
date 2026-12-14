@@ -1,0 +1,49 @@
+/*
+ * Phase 23 · the desk's way into the Library. → src/styles/app.css (entry CSS: keep it this small).
+ *
+ * Markup (WelcomeScreen.tsx, inside the existing .section-heading of “Recent reading”; replaces .recent-count when
+ * the library holds ≥ 4 documents, brief R2):
+ *
+ *   <div class="section-heading">
+ *     <h2 id="recents-title">Recent reading</h2>
+ *     <button type="button" class="library-link" aria-keyshortcuts="L">
+ *       Library · 23<svg class="library-link-arrow" aria-hidden="true">ArrowRight</svg>
+ *     </button>
+ *   </div>
+ *
+ * Below the list, when a desk query matches more documents than the desk shows (brief R2):
+ *
+ *   <button type="button" class="recent-more">12 more in the Library<svg aria-hidden="true">ArrowRight</svg></button>
+ */
+
+.library-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 24px;                           /* hit target ≥ 24 × 24 (style guide §8) */
+  margin-block: -4px;                         /* keeps the heading row's height: CLS 0 against the old count */
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-xs);
+  color: var(--library-link-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-sans);
+  letter-spacing: normal;
+}
+.library-link:hover { color: var(--library-link-hover); }
+.library-link-arrow { width: var(--icon-xs); height: var(--icon-xs); }
+
+.recent-more {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-md);
+  margin: var(--space-2) var(--space-2) 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.recent-more:hover { color: var(--library-link-hover); }
+.recent-more svg { width: var(--icon-xs); height: var(--icon-xs); }
+
+@media (forced-colors: active) {
+  .library-link, .recent-more { color: LinkText; }
+}

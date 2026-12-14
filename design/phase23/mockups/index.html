@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phase 23 · Library and desk search · asset board</title>
+  <link rel="icon" href="../../../public/favicon.svg">
+  <!-- Served from the repository root (phase17-board, port 5299): real tokens and app.css, local fonts, no network. -->
+  <link rel="stylesheet" href="../../../node_modules/@fontsource-variable/dm-sans/wght.css">
+  <link rel="stylesheet" href="../../../node_modules/@fontsource-variable/newsreader/wght.css">
+  <link rel="stylesheet" href="../../../src/styles/tokens.css">
+  <link rel="stylesheet" href="../../../src/styles/motion.css">
+  <link rel="stylesheet" href="../../../src/styles/app.css">
+  <link rel="stylesheet" href="../../../src/components/ornaments/ornaments.css">
+  <link rel="stylesheet" href="../../../src/components/icons/EmptyIllustrations.css">
+  <link rel="stylesheet" href="../../../src/components/layout/CommandPalette.css">
+  <link rel="stylesheet" href="../export/ornaments/motifs/crosshatch.css">
+  <link rel="stylesheet" href="../tokens/phase23.next.css">
+  <link rel="stylesheet" href="../components/desk-link.next.css">
+  <link rel="stylesheet" href="../components/library-view.next.css">
+  <link rel="stylesheet" href="../components/library-card.next.css">
+  <link rel="stylesheet" href="../components/collection-tabs.next.css">
+  <link rel="stylesheet" href="../components/desk-search.next.css">
+  <link rel="stylesheet" href="../motion/phase23.next.css">
+  <link rel="stylesheet" href="board.css">
+</head>
+<body>
+  <header class="board-head app-shell">
+    <h1>LexiPDF · Phase 23</h1>
+    <span class="sub">A library that remembers · 记得你读过什么的书架 · asset board</span>
+    <span class="spacer"></span>
+    <nav aria-label="Sections">
+      <a href="#screens">Screens</a><a href="#icons">Icons</a><a href="#art">Art</a><a href="#motion">Motion</a><a href="#contrast">Contrast</a>
+    </nav>
+    <label class="toggle"><input type="checkbox" id="slow"> Slow ×4</label>
+    <label class="toggle"><input type="checkbox" id="reduced"> Reduced motion</label>
+  </header>
+  <main class="board"></main>
+  <script type="module" src="board.js"></script>
+</body>
+</html>

@@ -1,0 +1,155 @@
+/*
+ * Phase 23 · the Library view: header, hero, toolbar, list and grid. → src/components/library/library.css
+ * (lazy: imported by LibraryView.tsx only, together with src/components/ornaments/motifs/crosshatch.css).
+ *
+ * The view replaces the welcome desk's content inside the same .welcome-scroll (brief R3): no new window, no new
+ * route, and the desk's background, endpaper and lamp stay put.
+ *
+ *   <main class="welcome-scroll scroll-area">                       (unchanged container)
+ *     <div class="library-view" data-view="list|grid" data-state="entering" aria-labelledby="library-title">
+ *       <header class="library-head">
+ *         <button class="chip-button library-back"><ArrowLeft/> Desk</button>
+ *         <h1 id="library-title" class="library-title">Library</h1>
+ *         <form role="search" class="library-search">
+ *           <Search/><input type="search" aria-label="Search the library" aria-keyshortcuts="/"> <kbd>/</kbd>
+ *         </form>
+ *         <div class="library-view-toggle" role="radiogroup" aria-label="View">
+ *           <button role="radio" aria-checked="true" aria-label="List"><List/></button>
+ *           <button role="radio" aria-checked="false" aria-label="Grid"><LayoutGrid/></button>
+ *         </div>
+ *       </header>
+ *       <div class="library-hero" aria-hidden="true"> <Ornament svg={libraryShelf} name="library-shelf" still=…/> </div>
+ *       <div class="collection-tabs-row"> …collection tabs (collection-tabs.next.css)… </div>
+ *       <div class="library-panel" role="tabpanel">
+ *         <div class="library-toolbar"> sort button · filter toggles · status </div>
+ *            — or, with ≥ 2 cards selected, in the same 40px row —
+ *         <div class="library-selection-bar" data-state="entering"> 3 selected · Pin · Collections… · Remove… · Clear </div>
+ *         <div class="library-list" role="listbox" aria-multiselectable="true" aria-label="Documents"> cards </div>
+ *       </div>
+ *     </div>
+ *   </main>
+ */
+
+.library-view {
+  width: min(1040px, calc(100% - 48px));
+  margin: 0 auto;
+  padding-block: var(--space-6) var(--space-9);
+}
+
+/* Header: one 40px row. The search field keeps its width in every state, so typing never moves the toggles. */
+.library-head {
+  display: grid;
+  grid-template-columns: auto 1fr minmax(200px, 320px) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-lg);
+  margin-bottom: var(--space-4);
+}
+.library-title {
+  font: var(--weight-serif) var(--text-2xl)/var(--leading-2xl) var(--serif);
+  color: var(--ink);
+}
+.library-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-md);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--raised);
+  box-shadow: var(--elev-1), var(--edge-light);
+}
+.library-search > svg { width: var(--icon-md); height: var(--icon-md); color: var(--muted); flex: none; }
+.library-search input { flex: 1; min-width: 0; color: var(--ink); background: none; border: 0; outline: none; font-size: var(--text-md); }
+.library-search input::placeholder { color: var(--quiet); }
+.library-search:focus-within { box-shadow: var(--elev-1), 0 0 0 2px var(--focus-ring); }
+.library-view-toggle { display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-sm); background: var(--hover); }
+.library-view-toggle button { display: grid; place-items: center; width: var(--control-sm); height: var(--control-sm); border-radius: var(--radius-xs); color: var(--muted); }
+.library-view-toggle button[aria-checked="true"] { color: var(--ink); background: var(--raised); box-shadow: var(--elev-1); }
+.library-view-toggle svg { width: var(--icon-md); height: var(--icon-md); }
+
+/* Hero: the Phase 18 shelf, only on the All tab, only ≥ 760px wide. Its height is reserved, so the tabs below never
+ * jump when the drawing arrives; on other tabs the slot is not rendered at all (a different view, not a shift). */
+.library-hero {
+  display: grid;
+  place-items: center;
+  height: 240px;
+  margin-bottom: var(--space-2);
+  color: var(--muted);
+  --ornament-paper: var(--sheet);
+  --ornament-accent: var(--accent);
+  --ornament-shadow: var(--line);
+}
+.library-hero .ornament { display: block; width: 640px; max-width: 100%; }
+.library-hero svg { display: block; width: 100%; height: auto; }
+@media (max-width: 760px) { .library-hero { display: none; } }
+
+/* The panel the tabs sit on: the same sheet as the sidebar's index panel, so the selected tab joins it. */
+.library-panel {
+  position: relative;
+  border-radius: 0 var(--radius-md) var(--radius-md) var(--radius-md);
+  background: var(--sheet);
+  box-shadow: var(--elev-2), var(--edge-light);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+}
+
+/* Toolbar and selection bar share one 40px row: swapping them never shifts the list. */
+.library-toolbar, .library-selection-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-lg);
+  margin-bottom: var(--space-2);
+  border-bottom: var(--rule);
+  font-size: var(--text-sm);
+}
+.library-sort { flex: none; white-space: nowrap; color: var(--muted); }
+.library-sort b { color: var(--ink); font-weight: 560; }
+.library-filters { display: flex; gap: var(--space-1); margin-left: var(--space-2); }
+.library-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-sm);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.library-filter:hover { color: var(--ink); background: var(--hover); }
+/* Pressed = the Phase 17 recessed state, the same as .study-filter (app.css). */
+.library-filter[aria-pressed="true"] { color: var(--pressed-ink); background: var(--pressed-fill); box-shadow: var(--pressed-shadow); }
+.library-filter svg { width: var(--icon-sm); height: var(--icon-sm); }
+.library-status { margin-left: auto; color: var(--quiet); font-size: var(--text-xs); white-space: nowrap; }
+.library-selection-bar .library-selection-count { color: var(--ink); font-weight: 560; margin-right: var(--space-2); }
+.library-selection-bar .chip-button { min-height: var(--control-sm); }
+.library-selection-bar .library-selection-clear { margin-left: auto; }
+
+/* List: fixed row heights for the virtualiser (brief §3.6): 76px, or 96px when a content snippet shows. */
+.library-list { position: relative; display: grid; gap: var(--space-1); outline: none; }
+.library-view[data-view="grid"] .library-list {
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: var(--space-3);
+}
+
+.library-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-4);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+.library-empty .empty-illustration { width: 132px; height: 99px; }
+
+/* Narrow windows: no hero (above), tabs scroll (collection-tabs), grid in two columns, the menu as a bottom sheet. */
+@media (max-width: 760px) {
+  .library-view { width: calc(100% - 24px); padding-top: var(--space-3); }
+  .library-head { grid-template-columns: auto 1fr auto; }
+  .library-head .library-title { display: none; }
+  .library-search { grid-column: 2; }
+  .library-view[data-view="grid"] .library-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .library-filters { overflow-x: auto; scrollbar-width: none; }
+  .library-status { display: none; }
+}

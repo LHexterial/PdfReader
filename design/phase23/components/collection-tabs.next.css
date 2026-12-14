@@ -1,0 +1,76 @@
+/*
+ * Phase 23 · collection tabs. → src/components/library/CollectionTabs.css (lazy, WP7).
+ *
+ * Built on the existing IndexTabs (controls.tsx) and its app.css styles, so they read as the sidebar's folder tabs
+ * (Phase 19 grammar): the selected tab joins the sheet panel below it and carries the clay top bar. Collections
+ * add three things: auto-width tabs that scroll, a count, and a drop target.
+ *
+ *   <div class="collection-tabs-row">
+ *     <div class="index-tabs collection-tabs" role="tablist" aria-label="Collections">
+ *       <button class="index-tab collection-tab" role="tab" aria-selected="true" data-drop? …>
+ *         <span class="index-tab-label">All</span><RollingDigits class="collection-tab-count" value=23/>
+ *         <i class="collection-tab-drop" aria-hidden="true"></i>
+ *       </button>
+ *       … Pinned · each collection …
+ *       <input class="collection-tab-new" data-state="entering" aria-label="New collection name" maxlength="40">  ← while adding
+ *     </div>
+ *     <IconButton class="collection-tab-add" label="New collection"><Plus/></IconButton>
+ *   </div>
+ *
+ * Keys on a focused tab: ← → move (existing), [ ] from anywhere in the view, F2 rename, Delete → Delete… confirm,
+ * Alt + ← → move the collection left / right. Right-click or ContextMenu opens the same menu.
+ */
+
+.collection-tabs-row { display: flex; align-items: flex-end; gap: var(--space-1); min-width: 0; }
+.collection-tabs {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: var(--tab-overflow-mask, none);
+}
+.collection-tabs::-webkit-scrollbar { display: none; }
+.collection-tab {
+  flex: 0 0 auto;
+  max-width: 200px;
+  padding-inline: var(--space-3);
+  color: var(--tab-ink);
+}
+.collection-tab[aria-selected="true"] { color: var(--tab-current-ink); }
+.collection-tab-count { color: var(--tab-count-ink); font-size: var(--text-xs); font-variant-numeric: tabular-nums; margin-left: var(--space-1); }
+.collection-tab[aria-selected="true"] .collection-tab-count { color: var(--muted); }
+
+/* The drop rule: 2px of clay under the label while a card that may join this collection is over the tab. */
+.collection-tab-drop {
+  position: absolute;
+  left: var(--space-3);
+  right: var(--space-3);
+  bottom: 3px;
+  height: 2px;
+  border-radius: var(--radius-full);
+  background: var(--tab-drop-rule);
+  pointer-events: none;
+}
+
+.collection-tab-new {
+  align-self: center;
+  width: 160px;
+  min-height: var(--control-sm);
+  margin: 0 var(--space-1) var(--space-1);
+  padding: 0 var(--space-2);
+  border: var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  outline: none;
+}
+.collection-tab-new:focus { box-shadow: 0 0 0 2px var(--focus-ring); }
+.collection-tab-add { flex: none; margin-bottom: var(--space-1); }
+
+@media (max-width: 760px) {
+  .collection-tab { max-width: 140px; }
+}
+@media (forced-colors: active) {
+  .collection-tab-drop { background: Highlight; }
+}
