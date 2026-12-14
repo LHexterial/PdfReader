@@ -25,7 +25,12 @@ export function createBilingualActions(
   let pageRequest = 0;
   let cacheRevision = 0;
   let documentId: string | undefined;
-  let run: { controller: AbortController; queue: PageParagraph[]; active?: string; promise?: Promise<void> } | undefined;
+  let run: {
+    controller: AbortController;
+    queue: { paragraph: PageParagraph; refresh: boolean }[];
+    active?: string;
+    promise?: Promise<void>;
+  } | undefined;
 
   const setTranslation = (value: ParagraphTranslation) => patch({
     paragraphTranslations: { ...getState().paragraphTranslations, [value.paragraphId]: value },
@@ -54,13 +59,14 @@ export function createBilingualActions(
     patch({ paragraphTranslations: {} });
   }
 
-  function enqueue(paragraphs: PageParagraph[]) {
+  function enqueue(paragraphs: PageParagraph[], refresh = false) {
     const current = getState();
     const id = documentId;
     if (!id || current.bilingualLoading) return;
     const next = paragraphs.filter((paragraph) => current.paragraphs.includes(paragraph) && (
-      !current.paragraphTranslations[paragraph.id] || current.paragraphTranslations[paragraph.id].error
-    ) && run?.active !== paragraph.id && !run?.queue.includes(paragraph));
+      refresh || !current.paragraphTranslations[paragraph.id] || current.paragraphTranslations[paragraph.id].error
+    ) && run?.active !== paragraph.id && !run?.queue.some((item) => item.paragraph === paragraph))
+      .map((paragraph) => ({ paragraph, refresh }));
     if (!next.length) return run?.promise;
     if (run) {
       run.queue.push(...next);
@@ -75,18 +81,24 @@ export function createBilingualActions(
     job.promise = (async () => {
       await loadSettings();
       while (!signal.aborted && job.queue.length) {
-        const paragraph = job.queue.shift()!;
-        const { settings } = getState();
+        const { paragraph, refresh: forceRefresh } = job.queue.shift()!;
+        const { settings, paragraphTranslations } = getState();
+        const existing = paragraphTranslations[paragraph.id];
         const source = settings.ai.enabled && isAiConfigured(settings.ai) ? 'ai' : 'online-mt';
         job.active = paragraph.id;
-        const pending: ParagraphTranslation = { paragraphId: paragraph.id, source, translatedText: '', pending: true };
+        // On retranslate, keep the previous translation visible until new text streams in.
+        const preservedText = forceRefresh ? (existing?.translatedText ?? '') : '';
+        const pending: ParagraphTranslation = {
+          paragraphId: paragraph.id, source, translatedText: preservedText, pending: true,
+          ...(forceRefresh && existing?.glossaryTerms ? { glossaryTerms: existing.glossaryTerms } : {}),
+        };
         setTranslation(pending);
         try {
           const { translatePageParagraph } = await import('../core/translation/paragraphTranslation');
           if (signal.aborted) break;
           const translation = await translatePageParagraph(paragraph, id, settings, (translatedText) => {
             if (!signal.aborted) setTranslation({ ...pending, translatedText });
-          }, signal);
+          }, signal, forceRefresh ? { refresh: true } : undefined);
           if (!signal.aborted) setTranslation(translation);
         } catch {
           if (!signal.aborted) setTranslation({
@@ -142,11 +154,16 @@ export function createBilingualActions(
         if (request === pageRequest) patch({ bilingualLoading: false, bilingualError: true });
       }
     },
-    translateParagraph(paragraph: PageParagraph) {
-      return enqueue([paragraph]);
+    translateParagraph(paragraph: PageParagraph, refresh = false) {
+      return enqueue([paragraph], refresh);
     },
     translateAllParagraphs() {
       return enqueue(getState().paragraphs);
+    },
+    patchParagraphTranslation(paragraphId: string, change: Partial<ParagraphTranslation>) {
+      const existing = getState().paragraphTranslations[paragraphId];
+      if (!existing || existing.pending || existing.error) return;
+      setTranslation({ ...existing, ...change });
     },
     stopBilingual,
   };
