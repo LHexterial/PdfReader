@@ -1,6 +1,7 @@
 import { lazy, Suspense, useLayoutEffect, useRef } from 'react';
 import type { KeyboardEvent } from 'react';
 import { ChevronLeft, DatabaseBackup, FileText, Info, Keyboard, Languages, Settings, SlidersHorizontal, BookOpen, X } from 'lucide-react';
+import { GlossSuggest } from '../icons';
 import { useSlidingIndicator } from '../../utils/slidingIndicator';
 import { useI18n } from '../../i18n';
 import type { SyncResult, SyncSettings } from '../../types';
@@ -22,18 +23,19 @@ const WorkspaceBackupContent = lazy(() => import('./WorkspaceBackupModal')
 const ShortcutsContent = lazy(() => import('./ShortcutsModal')
   .then(({ ShortcutsContent }) => ({ default: ShortcutsContent })));
 
+const VocabularySettings = lazy(() => import('./VocabularySettings'));
 const AboutPane = lazy(() => import('./AboutPane'));
 
 const categoryIcons = {
   general: Settings, reading: BookOpen, ambience: SlidersHorizontal, papers: FileText,
-  translation: Languages, backup: DatabaseBackup, shortcuts: Keyboard, about: Info,
+  translation: Languages, vocabulary: GlossSuggest, backup: DatabaseBackup, shortcuts: Keyboard, about: Info,
 } as const;
 
 /** The id of each pane's title; the dialog takes its accessible name from the pane it shows. */
 export const settingsTitleIds: Record<SettingsCategory, string> = {
   general: 'settings-general-title', reading: 'settings-reading-title', ambience: 'ambience-panel-title',
-  papers: 'settings-papers-title', translation: 'translation-settings-title', backup: 'backup-dialog-title',
-  shortcuts: 'shortcuts-title', about: 'settings-about-title',
+  papers: 'settings-papers-title', translation: 'translation-settings-title', vocabulary: 'settings-vocabulary-title',
+  backup: 'backup-dialog-title', shortcuts: 'shortcuts-title', about: 'settings-about-title',
 };
 
 export interface BackupPaneProps {
@@ -112,6 +114,8 @@ export default function SettingsDialog({ category, detail, onCategory, onBack, o
         {(category === 'general' || category === 'reading' || category === 'ambience' || category === 'papers')
           && <PreferencesContent category={category} onClose={onClose} />}
         {category === 'translation' && <TranslationSettingsContent onClose={onClose} />}
+        {category === 'vocabulary' && <VocabularySettings titleId={settingsTitleIds.vocabulary}
+          onOpenAmbience={() => onCategory('ambience')} />}
         {category === 'backup' && <WorkspaceBackupContent onClose={onClose} {...backup} />}
         {category === 'shortcuts' && <ShortcutsContent />}
         {category === 'about' && <AboutPane titleId={settingsTitleIds.about} />}

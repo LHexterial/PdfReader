@@ -25,9 +25,9 @@ import { replayFirstSteps } from './firstStepsState';
 import { sessionQueue } from '../../core/vocab/fsrs';
 import { openReviewDeck } from '../vocab/reviewDeckState';
 
-export type SettingsCategory = 'general' | 'reading' | 'ambience' | 'papers' | 'translation' | 'backup' | 'shortcuts' | 'about';
+export type SettingsCategory = 'general' | 'reading' | 'ambience' | 'papers' | 'translation' | 'vocabulary' | 'backup' | 'shortcuts' | 'about';
 export const settingsCategories = [
-  'general', 'reading', 'ambience', 'papers', 'translation', 'backup', 'shortcuts', 'about',
+  'general', 'reading', 'ambience', 'papers', 'translation', 'vocabulary', 'backup', 'shortcuts', 'about',
 ] as const satisfies readonly SettingsCategory[];
 
 /** App-level commands the shell can't reach through a store. Provided once by the workspace. */
