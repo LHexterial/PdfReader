@@ -31,7 +31,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const categories = ['General', 'Reading', 'Ambience', 'Papers', 'Translation & AI', 'Backup & sync', 'Shortcuts', 'About'];
+const categories = ['General', 'Reading', 'Ambience', 'Papers', 'Translation & AI', 'Vocabulary', 'Backup & sync', 'Shortcuts', 'About'];
 
 describe('Phase 16 unified settings', () => {
   it('lists every category in a vertical tablist with arrow, Home and End keys', async () => {
