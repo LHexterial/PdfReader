@@ -2,8 +2,12 @@ import { createContext, useContext, useEffect, useState, useSyncExternalStore } 
 import type { ReactNode } from 'react';
 import { vocabStorage } from '../core/storage/db';
 import { normalizeVocabWord } from '../core/text/normalizeVocabWord';
+import { cleanPdfText } from '../core/text/cleanPdfText';
+import { entryContexts, withContexts } from '../core/vocab/contextsRead';
 import type { LocalizedMessage } from '../i18n';
-import type { VocabEntry } from '../types';
+import { useOptionalReaderActions } from './useReaderStore';
+import { subscribeSavedGlossSeen, type SavedGlossSeen } from './wordMarkSources';
+import type { SelectionPayload, VocabEntry, NormalizedRect } from '../types';
 import { createExternalState } from './externalState';
 import { createId } from '../utils/id';
 import { useOptionalHistoryActions } from './useHistoryStore';
@@ -21,10 +25,18 @@ interface VocabState {
   focusSequence: number;
 }
 
-type NewWord = Omit<VocabEntry, 'id' | 'normalized' | 'createdAt' | 'updatedAt'>;
+type ContextLocation = { documentId: string; pageNumber: number; rects?: NormalizedRect[] };
+type NewWord = Omit<VocabEntry, 'contexts' | 'id' | 'normalized' | 'createdAt' | 'updatedAt'>;
 type VocabChange = Partial<Pick<VocabEntry, 'summaryZh' | 'contextualNote' | 'review'>>;
 
-export function createVocabStore(history?: HistoryActions) {
+const rules = () => import('../core/vocab/contexts');
+let lookup: typeof notifyLookupContext | undefined;
+
+export function notifyLookupContext(selection: SelectionPayload, documentId?: string): void {
+  lookup?.(selection, documentId);
+}
+
+export function createVocabStore(history?: HistoryActions, reader?: ReturnType<typeof useOptionalReaderActions>) {
   let showInlineGloss = false;
   try {
     showInlineGloss = typeof window !== 'undefined' && window.localStorage.getItem(glossKey) === 'true';
@@ -65,22 +77,49 @@ export function createVocabStore(history?: HistoryActions) {
     }
   }
 
+  function documentName(id: string) {
+    const snapshot = reader?.getSnapshot();
+    const opened = snapshot?.state.opened?.docMeta;
+    if (opened?.id === id) return opened.name;
+    return snapshot?.state.tabs.find(tab => tab.documentId === id)?.docMeta.name
+      ?? snapshot?.recents.find(doc => doc.id === id)?.name ?? '';
+  }
+
   async function save(draft: NewWord) {
     const normalized = normalizeVocabWord(draft.word);
     if (!normalized) return;
     const now = Date.now();
-    return restoreRecord({ ...draft, id: createId(), normalized, createdAt: now, updatedAt: now });
+    const entry = { ...draft, id: createId(), normalized, createdAt: now, updatedAt: now };
+    const existing = normalizedWords.get(normalized);
+    if (existing) return restoreRecord({ ...existing, ...draft, contexts: entryContexts(existing), updatedAt: now });
+    if (entry.documentId) entry.documentName ??= documentName(entry.documentId);
+    const contexts = entryContexts({ ...entry, contexts: undefined });
+    if (contexts.length) {
+      const { locateWord, trimSentence } = await rules();
+      const sentence = cleanPdfText(contexts[0].sentence);
+      const { wordStart, wordLength } = locateWord(sentence, entry);
+      contexts[0] = { ...contexts[0], ...trimSentence(sentence, wordStart, wordLength) };
+    }
+    return restoreRecord({ ...entry, contexts });
   }
 
   async function restoreRecord(record: VocabEntry) {
-    const entry = await vocabStorage.save(record);
+    const entry = await vocabStorage.save(withContexts(record, entryContexts(record)));
     setEntries([entry, ...getSnapshot().entries.filter((item) =>
       item.id !== entry.id && item.normalized !== entry.normalized)]);
     return entry;
   }
 
-  function editRecord(entry: VocabEntry, change: VocabChange) {
-    return restoreRecord({ ...entry, ...change, updatedAt: Math.max(Date.now(), entry.updatedAt + 1) });
+  async function editRecord(entry: VocabEntry, change: VocabChange & Pick<VocabEntry, 'contexts'>) {
+    // Document deletion unlinks stored contexts independently of the vocabulary queue.
+    const stored = entry.contexts?.some(item => item.documentId) ? await vocabStorage.get(entry.id) : undefined;
+    const contexts = (change.contexts ?? entryContexts(entry)).map(item => {
+      const previous = stored?.contexts?.find(context => context.id === item.id);
+      if (!item.documentId || !previous || previous.documentId) return item;
+      const { documentId: _, rects: _rects, ...unlinked } = item;
+      return unlinked;
+    });
+    return restoreRecord({ ...entry, ...change, contexts, updatedAt: Math.max(Date.now(), entry.updatedAt + 1) });
   }
 
   async function remove(entry: VocabEntry) {
@@ -108,7 +147,79 @@ export function createVocabStore(history?: HistoryActions) {
     }, { toast: { key: 'history.deletedWord', undoable: true } });
   }
 
+  function current(entry: VocabEntry) {
+    const saved = normalizedWords.get(entry.normalized);
+    if (saved?.id !== entry.id) throw new Error('Saved word is missing.');
+    return saved;
+  }
+
+  function capture(target: string | VocabEntry, source: 'seen' | 'lookup' | 'manual', sentence: string,
+    location: ContextLocation | SavedGlossSeen) {
+    const { documentId, pageNumber, rects } = location;
+    const name = documentName(documentId);
+    const now = Date.now();
+    return write(async () => {
+      const entry = typeof target === 'string' ? normalizedWords.get(target) : current(target);
+      if (!entry || !sentence.trim()) return;
+      const { captureContext, locateWord } = await rules();
+      // Seen offsets refer to the exact, already cleaned page-model string.
+      const text = source === 'seen' ? sentence : cleanPdfText(sentence);
+      const { wordStart, wordLength } = 'wordStart' in location ? location : locateWord(text, entry);
+      if (source === 'manual' && wordStart < 0) return;
+      const before = entryContexts(entry);
+      const { contexts, result } = captureContext(before, {
+        id: createId(), source, sentence: text, wordStart, wordLength, documentId, documentName: name, pageNumber, rects,
+      }, now);
+      if (contexts !== before) await editRecord(entry, { contexts });
+      if (source === 'manual' && result !== 'duplicate') history?.showToast({
+        key: result === 'full' ? 'vocab.contextFull' : 'vocab.contextAdded', params: { word: entry.word },
+      });
+    });
+  }
+
+  let unsubscribe: (() => void) | undefined;
+  function onLookup(selection: SelectionPayload, documentId = reader?.getSnapshot().state.opened?.docMeta.id) {
+    if (selection.isSingleWord && documentId) {
+      void capture(normalizeVocabWord(selection.text), 'lookup', selection.contextSentence,
+        { documentId, pageNumber: selection.pageNumber, rects: selection.normalizedRects });
+    }
+  }
+
   return {
+    connect() {
+      lookup = onLookup;
+      unsubscribe ??= subscribeSavedGlossSeen(event => void capture(event.normalized, 'seen', event.sentence, event));
+    },
+    makeMainContext(entry: VocabEntry, contextId: string) {
+      return write(async () => {
+        const saved = current(entry);
+        const contexts = (await rules()).setPrimary(entryContexts(saved), contextId);
+        await editRecord(saved, { contexts });
+      });
+    },
+    removeContext(entry: VocabEntry, contextId: string) {
+      const recordHistory = history?.captureRecord(history.getSnapshot().activeDocumentId ?? entry.documentId);
+      return write(async () => {
+        const saved = current(entry);
+        const before = entryContexts(saved);
+        const { removeContext, restoreContext } = await rules();
+        const after = removeContext(before, contextId);
+        if (before === after) return;
+        await editRecord(saved, { contexts: after });
+        const replay = (undo: boolean) => enqueue(async () => {
+          const latest = current(entry);
+          const kept = entryContexts(latest);
+          const contexts = undo ? restoreContext(kept, before, contextId) : removeContext(kept, contextId);
+          await editRecord(latest, { contexts });
+        });
+        recordHistory?.({
+          labelKey: 'history.actionRemoveContext', undo: () => replay(true), redo: () => replay(false),
+        }, { toast: { key: 'vocab.contextRemoved', undoable: true } });
+      });
+    },
+    addManualContext(entry: VocabEntry, sentence: string, source: ContextLocation) {
+      return capture(entry, 'manual', sentence, source);
+    },
     subscribe: external.subscribe,
     getSnapshot,
     load,
@@ -125,8 +236,7 @@ export function createVocabStore(history?: HistoryActions) {
     update(entry: VocabEntry, change: VocabChange) {
       const recordHistory = history?.captureRecord(history.getSnapshot().activeDocumentId ?? entry.documentId);
       return write(async () => {
-        const saved = normalizedWords.get(entry.normalized);
-        if (saved?.id !== entry.id) throw new Error('Saved word is missing.');
+        const saved = current(entry);
         const previous: VocabChange = {};
         const next: VocabChange = {};
         for (const key of ['summaryZh', 'contextualNote'] as const) {
@@ -137,9 +247,7 @@ export function createVocabStore(history?: HistoryActions) {
         if (!Object.keys(next).length) return;
         await editRecord(saved, next);
         const replay = (patch: VocabChange) => enqueue(async () => {
-          const current = normalizedWords.get(entry.normalized);
-          if (current?.id !== entry.id) throw new Error('Saved word is missing.');
-          await editRecord(current, patch);
+          await editRecord(current(entry), patch);
         });
         recordHistory?.({ labelKey: 'history.actionEditWord', undo: () => replay(previous), redo: () => replay(next) });
       });
@@ -179,8 +287,7 @@ export function createVocabStore(history?: HistoryActions) {
      */
     setReview(entry: VocabEntry, review: VocabEntry['review']) {
       return write(async () => {
-        const saved = normalizedWords.get(entry.normalized);
-        if (saved?.id !== entry.id) throw new Error('Saved word is missing.');
+        const saved = current(entry);
         await editRecord(saved, { review });
       });
     },
@@ -196,6 +303,9 @@ export function createVocabStore(history?: HistoryActions) {
       focusTimer = setTimeout(() => patch({ focusedEntryId: undefined }), 1800);
     },
     dispose() {
+      if (lookup === onLookup) lookup = undefined;
+      unsubscribe?.();
+      unsubscribe = undefined;
       clearTimeout(focusTimer);
     },
   };
@@ -205,8 +315,10 @@ const VocabContext = createContext(createVocabStore());
 
 export function VocabProvider({ children }: { children: ReactNode }) {
   const history = useOptionalHistoryActions();
-  const [store] = useState(() => createVocabStore(history));
+  const reader = useOptionalReaderActions();
+  const [store] = useState(() => createVocabStore(history, reader));
   useEffect(() => {
+    store.connect();
     void store.load();
     return store.dispose;
   }, [store]);
