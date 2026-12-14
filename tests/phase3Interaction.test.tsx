@@ -159,7 +159,7 @@ describe('Phase 3 reading workflow', () => {
     const viewer = await screen.findByRole('main', { name: 'PDF 页面' });
     expect(within(viewer).getByLabelText('第 1 页')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('tab', { name: '笔记' }));
+    fireEvent.click(await screen.findByRole('tab', { name: '笔记' }));
     const notes = screen.getByRole('tabpanel', { name: '笔记' });
     expect(await within(notes).findByText('无法加载批注')).toBeVisible();
 
