@@ -46,7 +46,7 @@
 }
 
 .vocab-fading-link {
-  min-height: var(--control-sm);
+  min-height: var(--control-md);
   padding: 0 var(--space-2);
   border-radius: var(--radius-sm);
   color: var(--accent-ink);

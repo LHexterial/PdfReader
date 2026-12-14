@@ -111,7 +111,7 @@
 }
 
 .level-preview-btn {
-  min-height: var(--control-sm);
+  min-height: var(--control-md);
   padding: 0 var(--space-2);
   border-radius: var(--radius-sm);
   color: var(--accent-ink);
@@ -136,8 +136,8 @@
 }
 
 .level-word-btn {
-  min-width: var(--control-sm);
-  min-height: var(--control-sm);
+  min-width: var(--control-md);
+  min-height: var(--control-md);
   padding: 0 var(--space-1);
   border-radius: var(--radius-xs);
   color: var(--muted);
