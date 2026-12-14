@@ -9,17 +9,18 @@ import type { MessageKey } from '../../i18n';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
 import { effectiveLampMode, useAmbienceRuntime } from '../../store/ambienceRuntime';
 import { resolveAmbience, resolveBufferBarMode, shouldShowBufferBar } from '../../store/readerState';
+import { resolveVocabulary } from '../../core/vocab/vocabularyPreferences';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
 import { useBookmarkActions, useBookmarkStore } from '../../store/useBookmarkStore';
 import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
-import { useTranslationActions } from '../../store/useTranslationStore';
+import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
 import { useVocabActions, useVocabStore } from '../../store/useVocabStore';
 import { countLeaves, MAX_WINDOWS } from '../../store/windowTree';
 import type { ReadingTheme, Rotation } from '../../types';
 import { normalizeRotation } from '../../core/pdf/zoom';
 import { toggleAutoScroll, useAutoScrollActive } from '../viewer/autoScrollState';
 import { requestFitColumn } from '../viewer/columnView';
-import { AutoScroll, FitColumn, FocusMode, InlineGloss, ReadingLamp, ReadingRuler, TrimMargins } from '../icons';
+import { AutoScroll, FitColumn, FocusMode, Glossary, GlossSuggest, InlineGloss, ReadingLamp, ReadingRuler, TrimMargins, WordKnown } from '../icons';
 import { Buffers, ToolbarCustomize } from '../icons/phase17';
 import { replayFirstSteps } from './firstStepsState';
 import { sessionQueue } from '../../core/vocab/fsrs';
@@ -89,6 +90,7 @@ export function useShellActions(forToolbar = false): ShellAction[] {
   const commands = useShellCommands();
   const reader = useReaderActions();
   const translations = useTranslationActions();
+  const { activeSelection } = useTranslationState();
   const bookmarks = useBookmarkActions();
   const { bookmarks: documentBookmarks } = useBookmarkStore();
   const annotations = useAnnotationActions();
@@ -113,6 +115,7 @@ export function useShellActions(forToolbar = false): ShellAction[] {
       splitDisabled: windowCount >= MAX_WINDOWS,
       otherWindowCount: Math.max(0, windowCount - 1), bufferBarMode: resolveBufferBarMode(preferences),
       tabCount: state.tabs.length,
+      suggestGlosses: Boolean(preferences.vocabulary?.suggestGlosses),
     };
   }, shallowEqual);
   const lampOn = effectiveLampMode(state.lampMode, runtime) !== 'off';
@@ -120,6 +123,9 @@ export function useShellActions(forToolbar = false): ShellAction[] {
   return useMemo(() => {
     const { opened } = state;
     const docOnly = !opened;
+    const rawDraft = (activeSelection?.cleanedText
+      ?? (typeof window !== 'undefined' ? window.getSelection()?.toString() : '') ?? '').replace(/\s+/g, ' ').trim();
+    const glossaryDraft = rawDraft.length > 0 && rawDraft.length <= 80 && rawDraft.split(' ').length <= 6 ? rawDraft : '';
     const tabsVisible = shouldShowBufferBar({
       tabCount: state.tabCount, deskOpen: state.deskOpen, focusMode: Boolean(commands?.focused),
       otherWindowCount: state.otherWindowCount, compactTouchUi, mode: state.bufferBarMode,
@@ -178,8 +184,42 @@ export function useShellActions(forToolbar = false): ShellAction[] {
       keys: 'Shift+A', needsDocument: true, disabled: docOnly, stateKind: 'toggle', pressed: autoScrollActive, run: () => toggleAutoScroll() });
     add({ id: 'gloss', group: 'reading', label: t('annot.inlineGloss'), Icon: InlineGloss, shortcut: 'G', keys: 'G',
       stateKind: 'toggle', pressed: showInlineGloss, run: () => vocab.setInlineGloss(!showInlineGloss) });
+    add({ id: 'suggested-glosses', group: 'reading', label: t('palette.suggestedGlosses'), Icon: GlossSuggest,
+      stateKind: 'toggle', pressed: state.suggestGlosses,
+      run: () => {
+        const current = resolveVocabulary(reader.getReaderState().preferences.vocabulary);
+        const nextOn = !current.suggestGlosses;
+        reader.setPreferences({
+          vocabulary: {
+            ...current,
+            suggestGlosses: nextOn,
+            ...(nextOn && !current.glossTier ? { glossTier: 'cet6' as const } : {}),
+          },
+        });
+      } });
     add({ id: 'review', group: 'reading', label: t('review.title'), Icon: GalleryVerticalEnd, dialog: true,
       badge: reviewDue || undefined, run: () => openReviewDeck() });
+    add({ id: 'preview-words', group: 'reading', label: t('palette.previewWords'), Icon: WordKnown,
+      needsDocument: true, disabled: docOnly, dialog: true,
+      run: () => {
+        if (!opened) return;
+        const documentId = opened.docMeta.id;
+        if (opened.docMeta.level) {
+          openReviewDeck({ mode: 'preview', documentId, lemmas: opened.docMeta.level.hardWords });
+          return;
+        }
+        void import('../learning/VocabularyRuntime').then(async ({ ensureReadingLevel }) => {
+          const level = await ensureReadingLevel(documentId);
+          if (reader.getReaderState().opened?.docMeta.id !== documentId) return;
+          openReviewDeck({ mode: 'preview', documentId, lemmas: level?.hardWords ?? [] });
+        });
+      } });
+    add({ id: 'open-glossary', group: 'reading', label: t('palette.openGlossary'), Icon: Glossary,
+      needsDocument: true, disabled: docOnly,
+      run: () => { if (opened) void import('../../store/glossaryView').then(({ openGlossary }) => openGlossary({ documentId: opened.docMeta.id })); } });
+    add({ id: 'add-to-glossary', group: 'reading', label: t('palette.addToGlossary'), Icon: Glossary,
+      needsDocument: true, disabled: docOnly || !glossaryDraft,
+      run: () => { if (opened && glossaryDraft) void import('../../store/glossaryView').then(({ openGlossary }) => openGlossary({ documentId: opened.docMeta.id, addDraft: glossaryDraft })); } });
     add({ id: 'focus', group: 'reading', label: t('shell.focusMode'), Icon: FocusMode, shortcut: 'Shift + F', keys: 'Shift+F',
       needsDocument: true, disabled: docOnly, stateKind: 'toggle', pressed: Boolean(commands?.focused),
       run: () => commands?.toggleFocusMode() });
@@ -209,6 +249,8 @@ export function useShellActions(forToolbar = false): ShellAction[] {
     add({ id: 'settings', group: 'app', label: t('topbar.settings'), Icon: Settings, dialog: true, run: settings('general') });
     add({ id: 'translation-settings', group: 'app', label: t('topbar.translationSettings'), Icon: Languages, dialog: true,
       run: () => translations.openSettings() });
+    add({ id: 'vocabulary-settings', group: 'app', label: t('palette.vocabularySettings'), Icon: GlossSuggest, dialog: true,
+      run: settings('vocabulary') });
     add({ id: 'backup', group: 'app', label: t('topbar.backupRestore'), Icon: DatabaseBackup, dialog: true, run: settings('backup') });
     add({ id: 'shortcuts', group: 'app', label: t('topbar.shortcuts'), Icon: Keyboard, shortcut: '?', keys: '?', dialog: true,
       run: settings('shortcuts') });
@@ -227,6 +269,6 @@ export function useShellActions(forToolbar = false): ShellAction[] {
         run: (origin) => commands?.setTheme(id, origin) });
     }
     return list;
-  }, [t, commands, reader, translations, annotations, annotationsReady, exporting, vocab, showInlineGloss, reviewDue, autoScrollActive,
-    compactTouchUi, forToolbar, state, lampOn, bookmarks]);
+  }, [t, commands, reader, translations, activeSelection, annotations, annotationsReady, exporting, vocab, showInlineGloss, reviewDue,
+    autoScrollActive, compactTouchUi, forToolbar, state, lampOn, bookmarks]);
 }
