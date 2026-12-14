@@ -217,7 +217,7 @@ describe('Phase 13 pinned previews', () => {
     showPeek({ windowId: 'b', docInstance: 2, subject: subject(50), anchor, trigger: 'pointer' });
     pinPeek({ x: 10, y: 10, width: 9999 }, 5000);
     const { pinned } = getPeekState();
-    expect(pinned.filter((item) => item.windowId === 'a').map((item) => item.subject.target.pageNumber)).toEqual([2, 3, 4]);
+    expect(pinned.filter((item) => item.windowId === 'a').map((item) => item.subject.kind === 'internal' ? item.subject.target.pageNumber : undefined)).toEqual([2, 3, 4]);
     expect(pinned.filter((item) => item.windowId === 'b')).toEqual([expect.objectContaining({ width: 640 })]);
     clearPeeks('a');
     expect(getPeekState().pinned.map((item) => item.windowId)).toEqual(['b']);
