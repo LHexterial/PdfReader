@@ -66,6 +66,11 @@ const sections: readonly {
     titleKey: 'shortcuts.sectionTranslate',
     rows: [
       { labelKey: 'shortcuts.toggleGloss', keys: ['G'] },
+      { labelKey: 'shortcuts.knowWord', keys: ['K'] },
+      { labelKey: 'shortcuts.saveWord', keys: ['S'] },
+      { labelKey: 'shortcuts.nextContext', keys: ['C'] },
+      { labelKey: 'shortcuts.jumpContext', keys: ['J'] },
+      { labelKey: 'shortcuts.termEdit', keys: ['E'] },
     ],
   },
   {
