@@ -148,7 +148,9 @@
 .glossary-pages {
   display: inline-flex;
   align-items: center;
-  min-height: var(--control-xs);
+  justify-content: center;
+  min-width: var(--control-md);
+  min-height: var(--control-md);
   padding: 0 var(--space-1);
   border: 0;
   border-radius: var(--radius-xs);
@@ -171,12 +173,18 @@ button.glossary-pages:hover { color: var(--accent-ink); background: var(--hover)
 .glossary-row:focus-within .glossary-row-actions {
   opacity: 1;
 }
-@media (hover: none) {
+@media (pointer: coarse) {
   .glossary-row-actions { opacity: .72; }
 }
 .glossary-row-actions .icon-button {
   width: var(--control-xs);
   height: var(--control-xs);
+}
+.glossary-row-actions .popover-trigger { position: relative; }
+.glossary-row-actions .popover-trigger::before {
+  content: "";
+  position: absolute;
+  inset: min(0px, calc((100% - var(--hit-min)) / 2));
 }
 .glossary-row-actions .icon-button svg { width: var(--icon-xs); height: var(--icon-xs); }
 
