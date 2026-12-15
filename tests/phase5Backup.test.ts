@@ -154,3 +154,15 @@ describe('Phase 5 Markdown export presets', () => {
     expect(outline).toContain('- **p.2** (Highlight) "Attention is all you need." — Classic quote');
   });
 });
+
+it('backs up library preferences and ignores a foreign cache flag even on replace', async () => {
+  const library = { sort: 'added', view: 'grid' } as const;
+  await readerStorage.writePreferences({ ...DEFAULT_PREFERENCES, library, indexFullText: false });
+  await readerStorage.saveDocument({ ...sampleDoc, keepCached: true }, new Uint8Array(1));
+  const backup = parseWorkspaceBackup(JSON.stringify(await createWorkspaceBackup()));
+  expect(backup.data.readerPreferences).toMatchObject({ library, indexFullText: false });
+  expect(backup.data.documents[0]).not.toHaveProperty('keepCached');
+  backup.data.documents[0].keepCached = false;
+  await restoreWorkspaceBackup(backup, 'replace');
+  expect((await readerStorage.getDocument(sampleDoc.id))?.keepCached).toBe(true);
+});
