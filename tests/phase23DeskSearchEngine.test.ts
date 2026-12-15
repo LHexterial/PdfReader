@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
+import 'fake-indexeddb/auto';
 import { createElement, type ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createDeskSearch } from '../src/core/search/deskSearch';
+import { createLibrary200, libraryNow } from './fixtures/library200';
+import { catalogueEngine, createCatalogueEngine } from '../src/core/search/catalogue';
+import { buildIndex, pageTokensFromText } from '../src/core/search/textIndex';
+import { createFullTextEngine, fullTextEngine } from '../src/core/search/textIndexClient';
+import { TEXT_INDEX_ALGORITHM, type DeskScope, type TextIndexRecord } from '../src/types/search';
+import { createDeskSearch, defaultEngines } from '../src/core/search/deskSearch';
 import { createDeskSearchController, useDeskSearch } from '../src/store/useDeskSearch';
 import { ReaderContext, type ReaderStoreValue } from '../src/store/useReaderStore';
 import type { CatalogueEngine, CatalogueKind, DeskResult, FullTextEngine, IndexProgress } from '../src/types/search';
@@ -203,6 +209,7 @@ it('tracks progress once and releases the catalogue and subscription on close', 
   await vi.advanceTimersByTimeAsync(120);
   expect(fullText.subscribe).toHaveBeenCalledTimes(1);
   expect(controller.getState().progress.done).toBe(1);
+  expect(controller.getState().fullTextDocuments).toBe(2);
   fullText.progress.mockReturnValue({ ...fullText.progress(), done: 2 });
   fullText.subscribe.mock.calls[0][0]();
   expect(controller.getState().progress.done).toBe(2);
@@ -210,7 +217,7 @@ it('tracks progress once and releases the catalogue and subscription on close', 
   expect(catalogue.search.mock.calls[0][3]?.aborted).toBe(true);
   expect(catalogue.release).toHaveBeenCalledTimes(1);
   expect(unsubscribe).toHaveBeenCalledTimes(1);
-  expect(controller.getState()).toMatchObject({ status: 'idle', groups: [] });
+  expect(controller.getState()).toMatchObject({ status: 'idle', groups: [], fullTextDocuments: 0 });
 });
 
 it('guards the document chip and cancels hook work on close and unmount', async () => {
@@ -267,4 +274,136 @@ it('exposes disabled progress without loading the index', async () => {
   expect(controller.getState().groups).toHaveLength(6);
   expect(deps.loadFullText).not.toHaveBeenCalled();
   controller.close();
+});
+
+it('loads the shared WP3 and WP2 engines by default', async () => {
+  expect(await defaultEngines.loadCatalogue?.()).toBe(catalogueEngine);
+  expect(await defaultEngines.loadFullText?.()).toBe(fullTextEngine);
+});
+
+it('connects live stores on the first catalogue query and disconnects on close', async () => {
+  const stop = vi.fn();
+  const subscribe = vi.fn(() => stop);
+  const note = createLibrary200().annotations[0];
+  const annotations = { subscribe, getSnapshot: () => ({
+    documentId: note.documentId, annotations: [{ ...note, comment: 'Live edit' }],
+  }) };
+  const controller = createDeskSearchController({ stores: { annotations }, debounceMs: 0 });
+  expect(subscribe).not.toHaveBeenCalled();
+  try {
+    controller.setQuery({ scope: 'notes', text: 'live' });
+    await vi.waitFor(() => expect(controller.getState().status).toBe('done'));
+    expect(controller.getState().groups[0].results[0].snippet).toBe('Live edit');
+    expect(subscribe).toHaveBeenCalledTimes(1);
+  } finally {
+    controller.close();
+  }
+  expect(stop).toHaveBeenCalledTimes(1);
+});
+
+it('searches library200 and 24 compressed indexes from doc-0 within the desk budgets', async () => {
+  const source = createLibrary200();
+  // Give every group a common, unambiguous probe without changing the fixture cardinalities.
+  const note = source.annotations.find(a => a.documentId === 'doc-5' && a.comment && a.quote)!;
+  note.quote = 'Ablation results';
+  note.comment = 'Replicate this ablation';
+  const context = source.vocab[150].contexts![0];
+  context.sentence += ' See the ablation.';
+  source.deskGlossary[0].expansion = 'Ablation study';
+  source.bookmarks[0].title = 'Ablation table';
+  source.documents[1].inferredOutline!.items[0].title = 'Ablation methods';
+  source.documents[2].name = 'Ablation results';
+  const cached = new Set(source.cachedIds);
+  const records = new Map<string, TextIndexRecord>();
+  for (const { id } of source.documents.slice(0, 24)) {
+    const pages = [
+      'Ablation in ' + id + '. ' + 'Experimental setup. '.repeat(6) + 'label smoothing ' + 'improves calibration. '.repeat(6),
+      'We compare label and feature smoothing.',
+    ];
+    const tokens = pages.map(pageTokensFromText);
+    const encoded = await buildIndex(tokens.map(t => t.terms), pages, tokens.map(t => t.length));
+    expect(encoded.texts.type).toBe('application/gzip');
+    records.set(id, { ...encoded, documentId: id, pdfHash: id, pages: pages.length,
+      builtAt: libraryNow, algorithm: TEXT_INDEX_ALGORITHM });
+  }
+  const storage = { ids: async () => [...records.keys()], get: async (id: string) => records.get(id) };
+  const catalogue = createCatalogueEngine({ source, now: () => libraryNow });
+  await catalogue.ready();
+  expect(catalogue.stats().records).toBe(25300);
+  let first = 0, catalogueMs = 0, start = 0, candidates = 0, textMs = 0, documents = 0;
+  const fullText = createFullTextEngine({ storage, onCandidates: () => { candidates = performance.now() - start; } });
+  const desk = createDeskSearch({
+    getCachedIds: async () => cached,
+    getDocumentNames: async () => new Map(source.documents.map(d => [d.id, d.name])),
+    onFullTextDocuments: count => { documents = count; },
+    loadCatalogue: async () => ({
+      ...catalogue,
+      async search(...args) {
+        first ||= performance.now();
+        const rows = await catalogue.search(...args);
+        catalogueMs = performance.now() - first;
+        return rows;
+      },
+    }),
+    loadFullText: async () => ({
+      ...fullText,
+      async search(...args) {
+        start = performance.now();
+        const result = await fullText.search(...args);
+        textMs = performance.now() - start;
+        return result;
+      },
+    }),
+  });
+  const timings: { scope: DeskScope; text: string; catalogueMs: number; candidates: number;
+    snippets: number; textMs: number; deskMs: number }[] = [];
+  async function query(scope: DeskScope, text: string) {
+    first = catalogueMs = candidates = textMs = documents = 0;
+    const before = performance.now();
+    const groups = await desk.search({ scope, text, activeDocumentId: 'doc-0' });
+    timings.push({ scope, text, catalogueMs, candidates, snippets: textMs - candidates, textMs,
+      deskMs: performance.now() - before });
+    return groups;
+  }
+
+  const [comments] = await query('notes', 'replicate');
+  expect(comments.results[0]).toMatchObject({ documentId: 'doc-5', secondary: note.comment, marks: [] });
+  const [notes] = await query('notes', 'replicate ablation');
+  expect(notes.id).toBe('notes');
+  expect(notes.results[0]).toMatchObject({ key: 'note:' + note.id, documentId: 'doc-5',
+    secondary: note.comment, snippet: note.quote, marks: [[0, 8]] });
+  const [words] = await query('words', 'ablation');
+  expect(words.id).toBe('words');
+  const offset = context.sentence.indexOf('ablation');
+  expect(words.results[0]).toMatchObject({ kind: 'context', documentId: 'doc-6', page: context.pageNumber,
+    snippet: context.sentence, marks: [[offset, offset + 8]] });
+  const terms = await query('everything', 'LLM');
+  expect(terms.find(g => g.id === 'terms')?.results[0]).toMatchObject({
+    kind: 'term', secondary: 'Large Language Model', marks: [[0, 3]],
+  });
+  const [pages] = await query('full-text', '"label smoothing"');
+  expect(pages).toMatchObject({ id: 'full-text', total: 24 });
+  expect(documents).toBe(24);
+  expect(new Set(pages.results.map(r => r.documentId))).toEqual(new Set(records.keys()));
+  for (const hit of pages.results) {
+    expect(hit.page).toBe(1);
+    expect(hit.cached).toBe(cached.has(hit.documentId!));
+    expect(hit.snippet.length).toBeLessThanOrEqual(160);
+    expect(hit.snippet).not.toMatch(/[<>]/);
+    expect(hit.snippet).toContain('label smoothing');
+    const at = hit.snippet.indexOf('label smoothing');
+    expect(hit.marks).toEqual([[at, at + 5], [at + 6, at + 15]]);
+  }
+  const all = await query('everything', 'ablation');
+  expect(all.map(g => g.id)).toEqual(['notes', 'words', 'terms', 'bookmarks', 'headings', 'documents', 'full-text']);
+  expect(all[0].results[0].secondary).toBe(note.comment);
+  expect(all[6].results).toHaveLength(3);
+  expect(documents).toBe(24);
+  console.table(timings);
+  for (const row of timings) {
+    expect(row.catalogueMs, row.text).toBeLessThanOrEqual(15);
+    expect(row.candidates, row.text).toBeLessThanOrEqual(60);
+    expect(row.snippets, row.text).toBeLessThanOrEqual(40);
+    expect(row.textMs, row.text).toBeLessThanOrEqual(100);
+  }
 });

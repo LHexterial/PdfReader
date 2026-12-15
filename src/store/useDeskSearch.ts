@@ -1,7 +1,11 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useContext, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { createDeskSearch, defaultEngines, type DeskSearchDeps } from '../core/search/deskSearch';
 import type { CatalogueEngine, DeskGroup, DeskQuery, DeskScope, FullTextEngine, IndexProgress } from '../types/search';
-import { useOptionalReaderSelector } from './useReaderStore';
+import type { CatalogueStoreHandles } from '../core/search/catalogue';
+import { useAnnotationActions } from './useAnnotationStore';
+import { useBookmarkActions } from './useBookmarkStore';
+import { useVocabActions } from './useVocabStore';
+import { ReaderStoreApiContext, useOptionalReaderSelector } from './useReaderStore';
 
 export interface DeskSearchState {
   scope: DeskScope;
@@ -10,10 +14,12 @@ export interface DeskSearchState {
   status: 'idle' | 'searching' | 'done';
   expanded: Set<DeskGroup['id']>;
   progress: IndexProgress;
+  fullTextDocuments: number;
 }
 
 export interface DeskSearchControllerOptions extends DeskSearchDeps {
   debounceMs?: number;
+  stores?: CatalogueStoreHandles;
 }
 
 export function createDeskSearchController(options: DeskSearchControllerOptions = {}) {
@@ -21,7 +27,7 @@ export function createDeskSearchController(options: DeskSearchControllerOptions 
   const enabled = () => options.isFullTextEnabled?.() ?? true;
   const listeners = new Set<() => void>();
   let state: DeskSearchState = {
-    scope: 'everything', text: '', groups: [], status: 'idle', expanded: new Set(),
+    scope: 'everything', text: '', groups: [], fullTextDocuments: 0, status: 'idle', expanded: new Set(),
     progress: { done: 0, total: 0, running: false, enabled: enabled(), partial: [], bytes: 0 },
   };
   let query: DeskQuery;
@@ -30,6 +36,7 @@ export function createDeskSearchController(options: DeskSearchControllerOptions 
   let catalogue: CatalogueEngine | undefined;
   let pendingCatalogue: Promise<CatalogueEngine> | undefined;
   let index: Promise<FullTextEngine> | undefined;
+  let disconnect: (() => void) | undefined;
   let unsubscribe: (() => void) | undefined;
 
   function update(patch: Partial<DeskSearchState>) {
@@ -39,7 +46,13 @@ export function createDeskSearchController(options: DeskSearchControllerOptions 
 
   function getCatalogue(load: () => Promise<CatalogueEngine>) {
     if (pendingCatalogue) return pendingCatalogue;
-    const request = load();
+    const { stores } = options;
+    const request = stores && !options.loadCatalogue
+      ? import('../core/search/catalogue').then(module => {
+        if (pendingCatalogue === request) disconnect = module.connectCatalogueStores(stores);
+        return module.catalogueEngine;
+      })
+      : load();
     pendingCatalogue = request;
     void request.then(engine => {
       if (pendingCatalogue === request) catalogue = engine;
@@ -69,6 +82,10 @@ export function createDeskSearchController(options: DeskSearchControllerOptions 
 
   const desk = createDeskSearch({
     ...options,
+    onFullTextDocuments: count => {
+      update({ fullTextDocuments: count });
+      options.onFullTextDocuments?.(count);
+    },
     loadCatalogue: loadCatalogue && (() => getCatalogue(loadCatalogue)),
     loadFullText: loadFullText && (() => getIndex(loadFullText)),
   });
@@ -90,7 +107,7 @@ export function createDeskSearchController(options: DeskSearchControllerOptions 
     query = { ...next };
     const { text, scope, activeDocumentId } = query;
     const idle = !text.trim() || scope === 'commands' || (scope === 'document' && !activeDocumentId);
-    update({ text, scope, expanded: new Set(), groups: [], status: idle ? 'idle' : 'searching' });
+    update({ text, scope, expanded: new Set(), groups: [], fullTextDocuments: 0, status: idle ? 'idle' : 'searching' });
     if (!enabled()) {
       stopWatching();
       update({ progress: { ...state.progress, enabled: false, running: false } });
@@ -105,7 +122,7 @@ export function createDeskSearchController(options: DeskSearchControllerOptions 
         const groups = await desk.search(query, signal);
         if (!signal.aborted) update({ groups, status: 'done' });
       } catch {
-        if (!signal.aborted) update({ groups: [], status: 'done' });
+        if (!signal.aborted) update({ groups: [], fullTextDocuments: 0, status: 'done' });
       }
     }, debounceMs);
   }
@@ -129,10 +146,12 @@ export function createDeskSearchController(options: DeskSearchControllerOptions 
   function close() {
     cancel();
     stopWatching();
+    disconnect?.();
+    disconnect = undefined;
     catalogue?.release();
     catalogue = undefined;
     pendingCatalogue = undefined;
-    update({ groups: [], text: '', status: 'idle', expanded: new Set() });
+    update({ groups: [], fullTextDocuments: 0, text: '', status: 'idle', expanded: new Set() });
   }
 
   return {
@@ -150,6 +169,10 @@ export interface DeskSearchOptions extends DeskQuery {
 }
 
 export function useDeskSearch({ open, scope, text, activeDocumentId, limitPerGroup }: DeskSearchOptions) {
+  const reader = useContext(ReaderStoreApiContext);
+  const annotations = useAnnotationActions();
+  const bookmarks = useBookmarkActions();
+  const vocab = useVocabActions();
   const opened = useOptionalReaderSelector(store => store?.state.opened);
   const enabled = useOptionalReaderSelector(store => store?.state.preferences.indexFullText !== false);
   const pdfDoc = opened?.pdfDoc;
@@ -157,10 +180,13 @@ export function useDeskSearch({ open, scope, text, activeDocumentId, limitPerGro
   const id = pdfDoc && opened && (!activeDocumentId || activeDocumentId === opened.docMeta.id)
     ? opened.docMeta.id : undefined;
   const controller = useMemo(() => createDeskSearchController({
+    stores: { reader: reader ?? undefined, annotations, bookmarks, vocab },
+    getCachedIds: reader ? async () => reader.getSnapshot().cachedRecentIds : undefined,
+    getDocumentNames: reader ? async () => new Map(reader.getSnapshot().recents.map(d => [d.id, d.name])) : undefined,
     isFullTextEnabled: () => enabled,
     getActiveDocument: documentId => pdfDoc && name !== undefined && id === documentId
       ? { pdfDoc, name } : undefined,
-  }), [pdfDoc, name, id, enabled]);
+  }), [pdfDoc, name, id, enabled, reader, annotations, bookmarks, vocab]);
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
 
   useEffect(() => controller.close, [controller]);

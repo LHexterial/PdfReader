@@ -8,13 +8,16 @@ export interface DeskSearchDeps {
   loadFullText?: () => Promise<FullTextEngine>;
   getCachedIds?: () => Promise<ReadonlySet<string>>;
   getDocumentNames?: () => Promise<ReadonlyMap<string, string>>;
+  onFullTextDocuments?: (documents: number) => void;
   isFullTextEnabled?: () => boolean;
   getActiveDocument?: (documentId: string) => { pdfDoc: PDFDocumentProxy; name: string } | undefined;
   searchActiveDocument?: typeof searchDocument;
 }
 
-// Phase B adds the two dynamic imports here when WP2 and WP3 land.
-export const defaultEngines: Pick<DeskSearchDeps, 'loadCatalogue' | 'loadFullText'> = {};
+export const defaultEngines: Pick<DeskSearchDeps, 'loadCatalogue' | 'loadFullText'> = {
+  loadCatalogue: () => import('./catalogue').then(m => m.catalogueEngine),
+  loadFullText: () => import('./textIndexClient').then(m => m.fullTextEngine),
+};
 
 const catalogueGroups = [
   ['notes', ['note', 'highlight']],
@@ -110,10 +113,12 @@ export function createDeskSearch(deps: DeskSearchDeps = {}) {
       return groups.filter(group => group.results.length);
     }
 
+    let documents = 0;
     async function fromText(engine: FullTextEngine): Promise<DeskGroup[]> {
       signal?.throwIfAborted();
-      const { hits, total } = await engine.search(text, limit, signal);
+      const { hits, total, documents: count } = await engine.search(text, limit, signal);
       signal?.throwIfAborted();
+      documents = count;
       const results = hits.slice(0, limit).map((hit): DeskResult => ({
         ...hit, ...excerpt(hit.snippet, hit.marks), key: `text:${hit.documentId}:${hit.page}`, kind: 'text',
         documentName: names?.get(hit.documentId), cached: cached.has(hit.documentId),
@@ -125,6 +130,7 @@ export function createDeskSearch(deps: DeskSearchDeps = {}) {
       catalogue ? fromCatalogue(catalogue) : [], fullText ? fromText(fullText) : [],
     ]);
     signal?.throwIfAborted();
+    if (fullText) deps.onFullTextDocuments?.(documents);
     return [...groups, ...pages];
   }
 
@@ -142,7 +148,7 @@ export async function search(query: DeskQuery, signal?: AbortSignal): Promise<De
   signal?.throwIfAborted();
   // Outside React there is no live reader context. Consult the persisted preference.
   const needsIndex = query.text.trim() && (query.scope === 'everything' || query.scope === 'full-text');
-  const enabled = !needsIndex || !defaultEngines.loadFullText || (await readerStorage.readPreferences())?.indexFullText !== false;
+  const enabled = !needsIndex || (await readerStorage.readPreferences())?.indexFullText !== false;
   signal?.throwIfAborted();
   const groups = await createDeskSearch({ isFullTextEnabled: () => enabled }).search(query, signal);
   signal?.throwIfAborted();
