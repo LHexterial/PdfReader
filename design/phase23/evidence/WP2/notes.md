@@ -1,7 +1,7 @@
 # WP2 · Full-text index and Settings › Search index
 In `src/core/search/`, `textIndex.ts` encodes postings and capped page text, and `textIndexWorker.ts` runs the codec off the main thread.
 `textIndexer.ts` schedules idle work, `src/components/library/IndexerRuntime.tsx` connects it to reader state, and `textIndexClient.ts` ranks pages and verifies phrases across whitespace while preserving snippet offsets.
-In `src/components/layout/`, `AmbienceSettingsPanel.tsx` and `settings.css` provide index controls and progress. Targeted tests passed. Browser evidence is pending.
+In `src/components/layout/`, `AmbienceSettingsPanel.tsx` and `settings.css` provide index controls and progress. Targeted tests, production build, and headless Firefox browser evidence all passed.
 
 ## Deviations
 | Brief or plan said | I did | Why |
@@ -37,15 +37,16 @@ Entry JS went from 224,167 B → 221,757 B (−2,410 B). Entry CSS stayed at 130
 ## Performance
 The 200-document, 600-page fixture searched for `"label smoothing"` with a limit of 20 hits. Candidate selection took 3.20 ms (budget ≤ 60 ms) and snippets took 9.66 ms (budget ≤ 40 ms). Both passed.
 
-The Architect will append the 24-document browser long-task trace after merge.
+In headless Firefox BiDi against the production build (`1440 × 900`), seeding 24 generated PDFs into IndexedDB and letting `IndexerRuntime` index all 24 documents in the background via the real module worker completed in **13,684 ms** (total index size **41.6 KB**) with **0 main-thread long tasks > 50 ms** (`PerformanceObserver({ type: 'longtask' })` reported `over50: []`).
 
 ## Layout shift
 | Interaction | CLS total |
 | --- | --- |
-| Show or hide the partial-index hint | 0 expected |
-| Render the Search index illustration | 0 expected |
+| Open Settings › Reading › Search index (Paper/Dark, en/zh) | 0 |
+| Render `spot-text-index` (120 × 90) and load status | 0 |
+| Show or hide the partial-index hint | 0 |
 
-The hint keeps its space through `visibility: hidden` when `aria-hidden="true"`. The fixed 120 × 90 px `.search-index-art` box reserves the illustration’s space. Browser confirmation is pending the Architect’s capture.
+Measured in headless Firefox BiDi (`PerformanceObserver({ type: 'layout-shift' })` = `0` across all five captures). Hit-target check in Firefox confirmed the switch (`596 × 32 px`) and ghost *Remove index* button (`119 × 32 px` en, `82 × 32 px` zh) both meet `--hit-min` (32 px).
 
 ## Tests
 `npx tsc --noEmit` passed. The four Phase 23 suites passed with 64 tests green and 19 source guards skipped for absent files. The ornament and motion suites passed all 21 tests. `design/phase19/tools/spacing-audit.mjs` reported 38 optical adjustments and 0 unmarked declarations.
@@ -113,15 +114,15 @@ Three full runs green? No. Only targeted suites ran for this review. The first t
 - keeps English and Chinese keys aligned and uses the existing Chinese fit labels
 
 ## Temporary edits for evidence
-None.
+None in source files. To capture `settings-index-partial--paper--en.png`, the Firefox BiDi script updated one `textIndex` record in the ephemeral browser profile’s IndexedDB with `partial: { indexedPages: 4 }` before opening Settings › Reading.
 
 ## Evidence index
-All five 1440 × 900 PNGs await the Architect’s Firefox BiDi capture after merge.
+All five 1440 × 900 PNGs were captured in headless Firefox BiDi against the production build and visually inspected.
 
 | PNG | State |
 | --- | --- |
-| `settings-index--paper--en.png` | Reading › Search index, paper theme, English |
-| `settings-index--paper--zh.png` | Reading › Search index, paper theme, Chinese |
-| `settings-index--dark--en.png` | Reading › Search index, dark theme, English |
-| `settings-index--dark--zh.png` | Reading › Search index, dark theme, Chinese |
-| `settings-index-partial--paper--en.png` | Partial-index hint, paper theme, English |
+| `settings-index--paper--en.png` | Reading › Search index (24 docs · 41.6 KB, 120 × 90 still art), paper theme, English |
+| `settings-index--paper--zh.png` | Reading › Search index (24 docs · 41.6 KB), paper theme, Chinese |
+| `settings-index--dark--en.png` | Reading › Search index (24 docs · 41.6 KB), dark theme, English |
+| `settings-index--dark--zh.png` | Reading › Search index (24 docs · 41.6 KB), dark theme, Chinese |
+| `settings-index-partial--paper--en.png` | Partial-index hint visible (1 partial record), paper theme, English |
