@@ -353,6 +353,3 @@ html[data-motion="reduced"] .settings-nav .sliding-indicator { display: none; }
 }
 .search-index-actions .button.ghost:hover { color: var(--ink); background: var(--hover); }
 .search-index-actions .button.ghost:disabled { opacity: .45; }
-@media (pointer: coarse) {
-  .search-index-group .ambience-toggle, .search-index-actions .button.ghost { min-height: var(--control-touch); }
-}
