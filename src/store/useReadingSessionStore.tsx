@@ -11,6 +11,7 @@ import { normalizeVocabWord } from '../core/text/normalizeVocabWord';
 import type { ReadingGoal, ReadingSession, RhythmPreferences } from '../types';
 import { haptic } from '../utils/haptics';
 import { recordPageDwell } from './readingPace';
+import type { useReaderActions } from './useReaderStore';
 import type { useAnnotationActions } from './useAnnotationStore';
 import type { useVocabActions } from './useVocabStore';
 
@@ -164,9 +165,18 @@ function showEndCard(session: ReadingSession) {
 }
 
 /** Stores a finished session (if long enough) and queues its summary card. */
-export function recordFinishedSession(session: ReadingSession, reason: SessionEndReason, showCard: boolean) {
+export function recordFinishedSession(
+  session: ReadingSession, reason: SessionEndReason, showCard: boolean, reader?: TrackerOptions['reader'],
+) {
   if (session.activeSeconds >= MIN_SAVED_ACTIVE_SECONDS) {
     patch({ sessions: appendSession(state.sessions, session) });
+    if (session.finishedDocument && reader) {
+      const { recents, state } = reader.getSnapshot();
+      const meta = recents.find(doc => doc.id === session.documentId)
+        ?? state.tabs.find(tab => tab.documentId === session.documentId)?.docMeta
+        ?? (state.opened?.docMeta.id === session.documentId ? state.opened.docMeta : undefined);
+      if (meta && meta.finishedAt === undefined) reader.patchDocumentMeta(session.documentId, { finishedAt: session.endedAt });
+    }
     void readingStatsStorage.addSessions([session]).catch(() => undefined);
   }
   if (showCard && session.activeSeconds >= END_CARD_MIN_SECONDS) {
@@ -204,6 +214,7 @@ function sameLive(a: LiveSession | undefined, b: LiveSession | undefined) {
 }
 
 interface TrackerOptions {
+  reader?: Pick<ReturnType<typeof useReaderActions>, 'patchDocumentMeta' | 'getSnapshot'>;
   readerOpen: boolean;
   documentId?: string;
   documentName?: string;
@@ -232,7 +243,7 @@ export function firstFinishPage(meta: { lastPage: number; numPages: number } | u
 }
 
 export function useReadingSessionTracker({
-  readerOpen, documentId, documentName, page, finishPage, openDocumentIds, annotations, vocab, rhythm,
+  reader, readerOpen, documentId, documentName, page, finishPage, openDocumentIds, annotations, vocab, rhythm,
 }: TrackerOptions) {
   const tracker = useRef<SessionTracker>(null);
   const eyeRestClock = useRef<ReturnType<typeof createEyeRestClock> | null>(null);
@@ -240,7 +251,7 @@ export function useReadingSessionTracker({
   rhythmRef.current = rhythm;
   const unloading = useRef(false);
   tracker.current ??= createSessionTracker({
-    onEnd: (session, reason) => recordFinishedSession(session, reason, rhythmRef.current.endCard && !unloading.current),
+    onEnd: (session, reason) => recordFinishedSession(session, reason, rhythmRef.current.endCard && !unloading.current, reader),
     onPageDwell: (seconds, at) => recordPageDwell(seconds, at),
   });
   // Only real changes reach subscribers, so the goal ring re-renders at most once per tick or page turn.

@@ -3,7 +3,7 @@ import type { DBSchema, IDBPDatabase, IDBPTransaction } from 'idb';
 import type {
   AnnotationRecord, BookmarkRecord, DictEntry, InferredOutline, NormalizedRect, OutlineItem, PdfDocumentMeta,
   ReaderPreferences, ReadingGoal, ReadingSession, SyncSettings, SyncTombstones, TranslationResult, TranslationSettings,
-  KnownWordRecord, VocabEntry,
+  KnownWordRecord, VocabEntry, TextIndexRecord, LibraryCollection, LibrarySort,
 } from '../../types';
 import type { StorageAdapter } from '../../platform/storage';
 import { sanitizeToolbarPreferences } from '../../components/annotations/toolbarRegistry';
@@ -18,7 +18,7 @@ import { mergeSessions, sanitizeGoal, sanitizeSessions } from '../reading/sessio
 import type { ReadingPace } from '../reading/pace';
 import { sanitizeExposureMap } from '../vocab/glossExposure';
 import type { GlossExposureMap } from '../vocab/glossExposure';
-import { isBufferBarMode, sanitizeAmbience } from '../../store/readerState';
+import { type DocumentMetaPatch, isBufferBarMode, sanitizeAmbience } from '../../store/readerState';
 
 export interface LocalSyncSettings extends SyncSettings {
   workspaceSettingsUpdatedAt?: number;
@@ -30,6 +30,7 @@ interface LexiDatabase extends DBSchema {
     value: PdfDocumentMeta;
     indexes: { byLastOpened: number };
   };
+  textIndex: { key: string; value: TextIndexRecord };
   documentBlobs: { key: string; value: Uint8Array<ArrayBuffer> };
   annotations: { key: string; value: AnnotationRecord; indexes: { byDocumentId: string } };
   vocab: { key: string; value: VocabEntry; indexes: { byNormalized: string } };
@@ -37,14 +38,14 @@ interface LexiDatabase extends DBSchema {
   translationCache: { key: string; value: TranslationResult };
   customDict: { key: string; value: DictEntry };
   settings: {
-    key: 'reader' | 'translation' | 'sync' | 'tombstones' | 'readingPace' | 'glossExposure' | 'readingSessions' | 'readingGoal' | 'knownWords' | 'clozeRotation';
+    key: 'reader' | 'translation' | 'sync' | 'tombstones' | 'readingPace' | 'glossExposure' | 'readingSessions' | 'readingGoal' | 'knownWords' | 'clozeRotation' | 'libraryCollections';
     value: ReaderPreferences | TranslationSettings | LocalSyncSettings | SyncTombstones | ReadingPace | GlossExposureMap
-      | ReadingSession[] | ReadingGoal | Record<string, KnownWordRecord> | Record<string, string>;
+      | ReadingSession[] | ReadingGoal | Record<string, KnownWordRecord> | Record<string, string> | Record<string, LibraryCollection>;
   };
 }
 
 export const DB_NAME = 'lexipdf-db';
-export const DB_VERSION = 4;
+export const DB_VERSION = 5;
 export const MAX_CACHED_PDF_SIZE = 40 * 1024 * 1024;
 export const MAX_TOTAL_CACHED_PDF_BYTES = 250 * 1024 * 1024;
 let connection: Promise<IDBPDatabase<LexiDatabase>> | undefined;
@@ -78,6 +79,7 @@ export function getDatabase() {
         if (!bookmarks.indexNames.contains('byDocumentId')) bookmarks.createIndex('byDocumentId', 'documentId');
         if (!vocab.indexNames.contains('byNormalized')) vocab.createIndex('byNormalized', 'normalized');
       }
+      if (oldVersion < 5) db.createObjectStore('textIndex', { keyPath: 'documentId' });
     },
     blocking() {
       void connection?.then((db) => db.close());
@@ -92,6 +94,48 @@ export function getDatabase() {
   });
   return connection;
 }
+
+function indexBytes(record: TextIndexRecord) {
+  return record.postings.byteLength + record.texts.size + record.vocabulary.reduce((s, w) => s + w.length * 2, 0);
+}
+
+async function indexSizes(tx: IDBPTransaction<LexiDatabase, ['textIndex'], 'readonly' | 'readwrite'>, except?: string) {
+  const sizes = { count: 0, bytes: 0, partial: [] as string[] };
+  for (let cursor = await tx.store.openCursor(); cursor; cursor = await cursor.continue()) {
+    if (cursor.key === except) continue;
+    sizes.count++;
+    sizes.bytes += indexBytes(cursor.value);
+    if (cursor.value.partial) sizes.partial.push(cursor.key);
+  }
+  return sizes;
+}
+
+export const textIndexStorage = {
+  async get(documentId: string) {
+    return (await getDatabase()).get('textIndex', documentId);
+  },
+  async put(record: TextIndexRecord) {
+    const bytes = indexBytes(record);
+    if (bytes > 2 * 1024 * 1024) throw new RangeError('text-index-cap');
+    // Check and write in one transaction so competing tabs cannot oversubscribe the cap.
+    const tx = (await getDatabase()).transaction('textIndex', 'readwrite');
+    const used = await indexSizes(tx, record.documentId);
+    if (used.bytes + bytes > 64 * 1024 * 1024) throw new RangeError('text-index-cap');
+    await Promise.all([tx.store.put(record), tx.done]);
+  },
+  async delete(documentId: string) {
+    await (await getDatabase()).delete('textIndex', documentId);
+  },
+  async clear() {
+    await (await getDatabase()).clear('textIndex');
+  },
+  async sizes() {
+    return indexSizes((await getDatabase()).transaction('textIndex'));
+  },
+  async ids() {
+    return (await getDatabase()).getAllKeys('textIndex');
+  },
+};
 
 /** Device-local reading statistics. Never part of backups or sync snapshots. */
 export const readingStatsStorage = {
@@ -252,14 +296,20 @@ function mergeImportedIds(a?: readonly string[], b?: readonly string[]) {
 }
 
 export function sanitizeDocumentMeta(meta: PdfDocumentMeta): PdfDocumentMeta {
-  let clean = meta;
+  const clean = { ...meta };
+  for (const key of ['pinned', 'keepCached'] as const) {
+    if (typeof clean[key] !== 'boolean') delete clean[key];
+  }
+  for (const key of ['pinnedAt', 'collectionsUpdatedAt', 'finishedAt', 'addedAt'] as const) {
+    if (!isEditTime(clean[key])) delete clean[key];
+  }
+  if (Array.isArray(clean.collections)) clean.collections = [...new Set(clean.collections.filter(collectionId))].slice(0, 12);
+  else delete clean.collections;
   if (clean.lastAnchor !== undefined && !isReadingAnchor(clean.lastAnchor, clean.numPages)) {
-    const { lastAnchor: _invalid, ...rest } = clean;
-    clean = rest;
+    delete clean.lastAnchor;
   }
   if (clean.inferredOutline !== undefined && !isInferredOutline(clean.inferredOutline, clean.numPages)) {
-    const { inferredOutline: _invalid, ...rest } = clean;
-    clean = rest;
+    delete clean.inferredOutline;
   }
   return clean;
 }
@@ -276,7 +326,7 @@ function isOutlineItems(value: unknown, numPages: number, depth = 0): value is O
     && isOutlineItems(item.items, numPages, depth + 1));
 }
 
-const isEditTime = (time: unknown) => typeof time === 'number' && Number.isFinite(time) && time >= 0;
+const isEditTime = (time: unknown): time is number => typeof time === 'number' && Number.isFinite(time) && time >= 0;
 
 function isOutlineEdits(value: unknown) {
   if (!isRecord(value)) return false;
@@ -316,8 +366,8 @@ function sanitizeRotation(raw: unknown): Record<string, string> {
     Boolean(pair[0]) && typeof pair[1] === 'string' && Boolean(pair[1])));
 }
 
-function mapStorage<T extends Record<string, string> | Record<string, KnownWordRecord>>(
-  key: 'knownWords' | 'clozeRotation', sanitize: (raw: unknown) => T,
+function mapStorage<T extends Record<string, string> | Record<string, KnownWordRecord> | Record<string, LibraryCollection>>(
+  key: 'knownWords' | 'clozeRotation' | 'libraryCollections', sanitize: (raw: unknown) => T,
 ) {
   return {
     async get(): Promise<T> {
@@ -332,13 +382,49 @@ function mapStorage<T extends Record<string, string> | Record<string, KnownWordR
 export const knownWordsStorage = mapStorage('knownWords', sanitizeKnownWords);
 export const clozeRotationStorage = mapStorage('clozeRotation', sanitizeRotation);
 
+function collectionId(id: unknown): id is string {
+  return typeof id === 'string' && /^c_[a-z0-9]{10}$/.test(id);
+}
+
+export function sanitizeCollections(raw: unknown): Record<string, LibraryCollection> {
+  const result: Record<string, LibraryCollection> = {};
+  if (!isRecord(raw)) return result;
+  let live = 0;
+  for (const [id, item] of Object.entries(raw)) {
+    if (!collectionId(id) || !isRecord(item) || item.id !== id) continue;
+    const { order, createdAt, updatedAt, removedAt } = item;
+    const name = typeof item.name === 'string' && item.name.trim();
+    if (!name || name.length > 40 || typeof order !== 'number' || !Number.isFinite(order)
+      || !isEditTime(createdAt) || !isEditTime(updatedAt)
+      || (removedAt !== undefined && !isEditTime(removedAt))) continue;
+    if (removedAt === undefined && ++live > 32) continue;
+    result[id] = { id, name, order, createdAt, updatedAt, ...(removedAt !== undefined ? { removedAt } : {}) };
+  }
+  return result;
+}
+
+export const collectionsStorage = /*#__PURE__*/ mapStorage('libraryCollections', sanitizeCollections);
+
+export function libraryPreferences(library: unknown, indexFullText: unknown): Pick<ReaderPreferences, 'library' | 'indexFullText'> {
+  const prefs: Pick<ReaderPreferences, 'library' | 'indexFullText'> = {};
+  if (typeof indexFullText === 'boolean') prefs.indexFullText = indexFullText;
+  if (isRecord(library)) {
+    const { sort, view } = library;
+    if ((view === 'list' || view === 'grid') && ['recent', 'progress', 'time', 'name', 'due', 'added'].includes(sort as string)) {
+      prefs.library = { sort: sort as LibrarySort, view };
+    }
+  }
+  return prefs;
+}
+
 function sanitizeStoredPreferences(raw: ReaderPreferences | undefined): ReaderPreferences | undefined {
   if (!raw) return;
-  const { ambience, bufferBar, keepFigureColors, toolbar, trimMargins, vocabulary, glossary, ...rest } = raw;
+  const { ambience, bufferBar, keepFigureColors, toolbar, trimMargins, vocabulary, glossary, library, indexFullText, ...rest } = raw;
   const cleanAmbience = sanitizeAmbience(ambience);
   const cleanToolbar = sanitizeToolbarPreferences(toolbar);
   return {
     ...rest,
+    ...libraryPreferences(library, indexFullText),
     ...learningPreferences({ vocabulary, glossary }),
     ...(cleanAmbience ? { ambience: cleanAmbience } : {}),
     ...(isBufferBarMode(bufferBar) ? { bufferBar } : {}),
@@ -349,8 +435,9 @@ function sanitizeStoredPreferences(raw: ReaderPreferences | undefined): ReaderPr
 }
 
 async function enforceBlobBudget(
-  tx: IDBPTransaction<LexiDatabase, ['documents', 'documentBlobs'], 'readwrite'>,
+  tx: IDBPTransaction<LexiDatabase, ['documents', 'documentBlobs', 'textIndex'], 'readwrite'>,
   savedId: string,
+  keepSaved: boolean,
   savedBytes: number,
   maxTotalBytes = MAX_TOTAL_CACHED_PDF_BYTES,
 ) {
@@ -365,23 +452,38 @@ async function enforceBlobBudget(
     total += bytes;
     candidates.push({ id: cursor.key, bytes });
   }
-  if (total <= budget) return;
+  const evicted: string[] = [];
+  let cache = true;
+  if (total <= budget) return { cache, evicted };
 
   const documents = await tx.objectStore('documents').getAll();
-  const lastOpened = new Map(documents.map(({ id, lastOpenedAt }) => [id, lastOpenedAt]));
+  const byId = new Map(documents.map(doc => [doc.id, doc]));
   candidates.sort((a, b) => {
-    const timeA = lastOpened.get(a.id);
-    const timeB = lastOpened.get(b.id);
-    if (timeA === undefined) return timeB === undefined ? 0 : -1;
-    if (timeB === undefined) return 1;
-    return timeA - timeB;
+    const left = byId.get(a.id);
+    const right = byId.get(b.id);
+    return Number(!!left?.keepCached) - Number(!!right?.keepCached)
+      || (left?.lastOpenedAt ?? -Infinity) - (right?.lastOpenedAt ?? -Infinity);
   });
-  // The incoming blob stays cached even when a custom budget is smaller than that blob alone.
+  // Prefer the incoming PDF among unkept files, but never displace a kept file for it.
   for (const { id, bytes } of candidates) {
     if (total <= budget) break;
-    await blobs.delete(id);
+    if (!keepSaved && cache && byId.get(id)?.keepCached) {
+      cache = false;
+      total -= savedBytes;
+      if (total <= budget) break;
+    }
+    await Promise.all([blobs.delete(id), tx.objectStore('textIndex').delete(id)]);
+    if (byId.get(id)?.keepCached) evicted.push(id);
     total -= bytes;
   }
+  return { cache, evicted };
+}
+
+const keptListeners = new Set<(ids: string[]) => void>();
+
+export function onKeptEvicted(listener: (ids: string[]) => void): () => void {
+  keptListeners.add(listener);
+  return () => keptListeners.delete(listener);
 }
 
 const documentRemovedListeners = new Set<(documentId: string) => void>();
@@ -408,7 +510,7 @@ export function unlinkDocument(entry: VocabEntry, id: string): VocabEntry {
   return next;
 }
 
-type MetaPatch = Parameters<StorageAdapter['updateDocumentMeta']>[1] & Partial<Pick<PdfDocumentMeta, 'glossary' | 'level'>>;
+type MetaPatch = Parameters<StorageAdapter['updateDocumentMeta']>[1] & Partial<Pick<PdfDocumentMeta, keyof DocumentMetaPatch>>;
 
 export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
   updateDocumentMeta(id: string, patch: MetaPatch): Promise<PdfDocumentMeta | undefined>;
@@ -437,21 +539,30 @@ export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
     const db = await getDatabase();
     const cacheable = bytes.byteLength <= MAX_CACHED_PDF_SIZE;
     const save = async (writeBlob: boolean) => {
-      const tx = db.transaction(['documents', 'documentBlobs'], 'readwrite');
+      const tx = db.transaction(['documents', 'documentBlobs', 'textIndex'], 'readwrite');
       const documents = tx.objectStore('documents');
       const blobs = tx.objectStore('documentBlobs');
+      let evicted: string[] = [];
       const write = async () => {
-        if (writeBlob && cacheable) {
-          await enforceBlobBudget(tx, clean.id, bytes.byteLength, options?.maxTotalBytes);
-          await blobs.put(bytes, clean.id);
-        } else if (writeBlob) {
-          await blobs.delete(clean.id);
-        }
         const stored = await documents.get(clean.id);
         const existing = stored && sanitizeDocumentMeta(stored);
+        const keepCached = clean.keepCached ?? existing?.keepCached;
+        if (writeBlob) {
+          const result = cacheable && await enforceBlobBudget(tx, clean.id, !!keepCached, bytes.byteLength, options?.maxTotalBytes);
+          if (result) evicted = result.evicted;
+          if (result && result.cache) await blobs.put(bytes, clean.id);
+          else await Promise.all([blobs.delete(clean.id), tx.objectStore('textIndex').delete(clean.id)]);
+        }
         const inferredOutline = existing?.inferredOutline ?? clean.inferredOutline;
         await documents.put({
           ...clean,
+          addedAt: existing?.addedAt ?? clean.addedAt ?? Date.now(),
+          pinned: clean.pinned ?? existing?.pinned,
+          pinnedAt: clean.pinnedAt ?? existing?.pinnedAt,
+          collections: clean.collections ?? existing?.collections,
+          collectionsUpdatedAt: clean.collectionsUpdatedAt ?? existing?.collectionsUpdatedAt,
+          keepCached,
+          finishedAt: clean.finishedAt ?? existing?.finishedAt,
           ...(clean.glossary === undefined && existing?.glossary ? { glossary: existing.glossary } : {}),
           ...(clean.level === undefined && existing?.level ? { level: existing.level } : {}),
           ...(existing && options?.preserveNativeAnnotationMetadata ? {
@@ -467,6 +578,9 @@ export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
       }), tx.done]);
       if (operation.status === 'rejected') throw operation.reason;
       if (completion.status === 'rejected') throw completion.reason;
+      if (evicted.length) for (const listener of keptListeners) {
+        try { listener([...evicted]); } catch { /* A subscriber cannot undo a committed eviction. */ }
+      }
     };
     try {
       await save(true);
@@ -525,11 +639,13 @@ export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
         : existing.importedPdfAnnotIds,
     });
     if (updated.level === undefined) delete updated.level;
+    if (updated.glossary === undefined) delete updated.glossary;
     await Promise.all([tx.store.put(updated), tx.done]);
     return updated;
   },
 
   async mergeDocuments(metas) {
+    const { mergeLibraryMeta } = await import('../library/mergeLibrary');
     const { mergeInferredOutlines } = await import('./syncMerge');
     const { mergeGlossary } = await import('../vocab/mergePhase22');
     const valid = metas.filter(isDocumentMeta).map(sanitizeDocumentMeta);
@@ -558,7 +674,9 @@ export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
       const glossary = mergeGlossary(existing.glossary, incoming.glossary, existing.lastOpenedAt, incoming.lastOpenedAt);
       if (glossary) merged.glossary = glossary;
       if (existing.level) merged.level = existing.level;
-      await tx.store.put(merged);
+      const result = mergeLibraryMeta(merged, existing, incoming);
+      if (existing.keepCached !== undefined) result.keepCached = existing.keepCached;
+      await tx.store.put(result);
       count++;
     }
     await tx.done;
@@ -569,15 +687,19 @@ export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
     const valid = metas.filter(isDocumentMeta).map(sanitizeDocumentMeta);
     const db = await getDatabase();
     const tx = db.transaction('documents', 'readwrite');
+    const local = new Map((await tx.store.getAll()).map(doc => [doc.id, doc.keepCached]));
     await tx.store.clear();
-    for (const meta of valid) await tx.store.put(meta);
+    for (const meta of valid) {
+      const keepCached = local.get(meta.id);
+      await tx.store.put(keepCached === undefined ? meta : { ...meta, keepCached });
+    }
     await tx.done;
     return valid.length;
   },
 
   async removeDocument(id) {
     const db = await getDatabase();
-    const tx = db.transaction(['documents', 'documentBlobs', 'vocab'], 'readwrite');
+    const tx = db.transaction(['documents', 'documentBlobs', 'textIndex', 'vocab'], 'readwrite');
     const unlink = async () => {
       for (let cursor = await tx.objectStore('vocab').openCursor(); cursor; cursor = await cursor.continue()) {
         const entry = cursor.value;
@@ -589,6 +711,7 @@ export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
       unlink(),
       tx.objectStore('documents').delete(id),
       tx.objectStore('documentBlobs').delete(id),
+      tx.objectStore('textIndex').delete(id),
       tx.done,
     ]);
     for (const listener of documentRemovedListeners) {
