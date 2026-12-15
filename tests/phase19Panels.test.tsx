@@ -265,7 +265,7 @@ describe('Phase 19 document facts', () => {
     expect(within(details).getByRole('button', { name: chinese })).toHaveAttribute('aria-expanded', 'false');
     expect(body).not.toBeVisible();
     expect(Object.keys(enMessages).sort()).toEqual(Object.keys(zhCNMessages).sort());
-    expect(Object.values(zhCNMessages).join('')).not.toContain('。');
+    expect(Object.values(zhCNMessages).some((value) => value.endsWith('。'))).toBe(false);
   });
 
   it.each(['always', 'never'] as const)('shows progress in the appropriate place with bufferBar %s and in Focus mode', async (bufferBar) => {

@@ -103,3 +103,14 @@ export function EmptyGlossaryIllustration() {
     <path d="M116 40h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5" fill={accent} stroke={accent} />
   </Illustration>;
 }
+
+export function EmptyCollectionIllustration() {
+  return <Illustration name="collection">
+    <path d="M22 90h116M26 96h108" />
+    <path d="M34 96v8M126 96v8" opacity=".6" />
+    <path d="M32 90V50a2 2 0 0 1 2-2h4v38h12v4z" fill={paper} />
+    <path d="M128 90V50a2 2 0 0 0-2-2h-4v38h-12v4z" fill={paper} />
+    <path d="M71 90V56h18v34" strokeDasharray="2 4" opacity=".55" />
+    <path d="M72 96h16v6a2 2 0 0 1-2 2H74a2 2 0 0 1-2-2z" fill={accent} stroke={accent} />
+  </Illustration>;
+}

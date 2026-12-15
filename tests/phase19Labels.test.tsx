@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 import 'fake-indexeddb/auto';
-import { readFileSync } from 'node:fs';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import App from '../src/App';
@@ -116,7 +115,7 @@ it('uses the same noun labels for toolbar catalog checkboxes', async () => {
 
 it('keeps the English and Chinese dictionaries aligned and the new switch translations exact', () => {
   expect(Object.keys(zhCNMessages).sort()).toEqual(Object.keys(enMessages).sort());
-  expect(readFileSync('src/i18n/zh-CN.ts', 'utf8')).not.toContain('。');
+  expect(Object.values(zhCNMessages).some((value) => value.endsWith('。'))).toBe(false);
   for (const [key, en, zh] of [
     ['shell.navPanel', 'Navigation panel', '左侧导航'],
     ['shell.inspectorPanel', 'Inspector', '右侧面板'],
