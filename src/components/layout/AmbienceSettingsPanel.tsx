@@ -1,4 +1,7 @@
-import { useId } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { useOptionalHistoryActions } from '../../store/useHistoryStore';
+import { formatBytes } from '../../utils/format';
+import { Ornament } from '../ornaments/Ornament';
 import type { ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import { useI18n } from '../../i18n';
@@ -294,6 +297,7 @@ export function PreferencesContent({ category, onClose }: {
         </Toggle>
         <p className="ambience-hint">{t('ambience.marginMap.hint')}</p>
       </section>
+      <SearchIndexGroup />
     </>}
 
     {category === 'ambience' && <>
@@ -399,4 +403,62 @@ export function PreferencesContent({ category, onClose }: {
       <p className="ambience-hint">{t('ambience.paper.hint')}</p>
     </section>}
   </div>;
+}
+
+function SearchIndexGroup() {
+  const { t } = useI18n();
+  const history = useOptionalHistoryActions();
+  const { setPreferences } = useReaderActions();
+  const indexFullText = useReaderSelector(s => s.state.preferences.indexFullText !== false);
+  const [progress, setProgress] = useState({ done: 0, bytes: 0, partial: [] as string[] });
+  const [spotTextIndexSvg, setArt] = useState('');
+  const [busy, setBusy] = useState(false);
+  const hint = useId();
+
+  useEffect(() => {
+    let live = true;
+    let unsubscribe: (() => void) | undefined;
+    void import('../ornaments/art/spot-text-index.svg?raw').then(({ default: art }) => {
+      if (live) setArt(art);
+    }).catch(() => undefined);
+    void import('../../core/search/textIndexClient').then(({ fullTextEngine, refreshFullTextProgress }) => {
+      if (!live) return;
+      const update = () => setProgress(fullTextEngine.progress());
+      unsubscribe = fullTextEngine.subscribe(update);
+      update();
+      return refreshFullTextProgress();
+    }).catch(() => undefined);
+    return () => { live = false; unsubscribe?.(); };
+  }, []);
+
+  async function handleRemove() {
+    setBusy(true);
+    try {
+      const { removeFullTextIndex } = await import('../../core/search/textIndexClient');
+      setPreferences({ indexFullText: false });
+      await removeFullTextIndex();
+      history?.showToast({ key: 'prefs.index.removed' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="ambience-group search-index-group" data-group="search-index">
+    <h3>{t('prefs.index.group')}</h3>
+    <div className="search-index-art" aria-hidden="true">
+      {spotTextIndexSvg && <Ornament svg={spotTextIndexSvg} name="spot-text-index" still />}
+    </div>
+    <Toggle pressed={indexFullText} disabled={busy} aria-describedby={hint}
+      onClick={() => setPreferences({ indexFullText: !indexFullText })}>{t('prefs.index.fullText')}</Toggle>
+    <p className="ambience-hint" id={hint}>{t('prefs.index.fullTextHint')}</p>
+    <p className="search-index-status">{t(progress.done === 1 ? 'prefs.index.statusOne' : 'prefs.index.status',
+      { count: progress.done, size: formatBytes(progress.bytes) })}</p>
+    <p className="ambience-hint" aria-hidden={!progress.partial.length || undefined}>
+      {t('prefs.index.partial', { count: progress.partial.length })}
+    </p>
+    <div className="search-index-actions">
+      <button type="button" className="button ghost" disabled={busy || (progress.done === 0 && progress.bytes === 0)}
+        onClick={handleRemove}>{t('prefs.index.remove')}</button>
+    </div>
+  </section>;
 }

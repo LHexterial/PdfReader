@@ -321,3 +321,38 @@ html[data-motion="reduced"] .settings-nav .sliding-indicator { display: none; }
 @media (max-width: 580px) {
   .provider-fields { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Reading · Search index */
+.search-index-art {
+  width: 120px;
+  height: 90px;
+  color: var(--ornament-ink);
+  --ornament-paper: var(--sheet);
+  --ornament-accent: var(--accent);
+  --ornament-shadow: var(--ornament-shadow-color, var(--line));
+}
+.search-index-art .ornament { width: 120px; height: 90px; }
+.search-index-status {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.search-index-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+.search-index-group .ambience-toggle { min-height: var(--control-md); }
+.search-index-actions .button.ghost {
+  min-height: var(--control-md);
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+}
+.search-index-actions .button.ghost:hover { color: var(--ink); background: var(--hover); }
+.search-index-actions .button.ghost:disabled { opacity: .45; }
+@media (pointer: coarse) {
+  .search-index-group .ambience-toggle, .search-index-actions .button.ghost { min-height: var(--control-touch); }
+}
