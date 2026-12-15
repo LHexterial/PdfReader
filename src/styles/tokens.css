@@ -312,6 +312,36 @@
   --level-band-tick: var(--quiet);
   --level-marker: var(--accent);
   --known-tick-ink: var(--quiet);
+
+  /* Phase 23 · Library and desk search */
+  --library-card-bg: var(--sheet);
+  --library-card-hover: linear-gradient(var(--hover), var(--hover));
+  --library-selected: rgb(70 55 35 / .09);
+  --library-title-ink: var(--ink);
+  --library-meta-ink: var(--muted);
+  --library-count-ink: var(--quiet);
+  --library-count-ink-washed: var(--muted);
+  --pin-ink: var(--accent);
+  --ghost-card-bg: rgb(253 252 249 / .55);
+  --ghost-hatch-ink: rgb(70 55 35 / .26);
+  --ghost-strip-ink: var(--motif-ink-strong);
+  --ghost-sheet-edge: var(--sample-page-border);
+  --kept-ink: var(--quiet);
+  --tab-ink: var(--muted);
+  --tab-current-ink: var(--ink);
+  --tab-count-ink: var(--quiet);
+  --tab-drop-rule: var(--accent);
+  --library-link-ink: var(--quiet);
+  --library-link-hover: var(--accent-ink);
+  --log-rule: var(--line);
+  --log-dot: var(--quiet);
+  --search-mark-bg: var(--pdf-match);
+  --search-mark-ink: var(--ink);
+  --folio-chip-bg: var(--hover);
+  --folio-chip-ink: var(--muted);
+  --your-note-ink: var(--accent-ink);
+  --preview-bg: var(--surface);
+  --index-status-ink: var(--quiet);
 }
 
 /* ── 3. Semantic tokens · sepia (eye-care paper, re-tuned to sit with ivory) ────────────────────────────── */
@@ -383,6 +413,10 @@
 
   /* Phase 22 · Learning */
   --gloss-suggest-fill: rgb(250 245 234 / .92);
+
+  /* Phase 23 · Library and desk search */
+  --library-selected: rgb(90 60 25 / .10);
+  --ghost-card-bg: rgb(247 241 228 / .55);
 }
 
 /* ── 4. Semantic tokens · dark (warm charcoal) ──────────────────────────────────────────────────────────── */
@@ -469,6 +503,11 @@
   /* Phase 22 · Learning */
   --gloss-suggest-fill: rgb(46 45 42 / .92);
   --cloze-hint-ink: var(--muted);
+
+  /* Phase 23 · Library and desk search */
+  --library-selected: rgb(255 245 230 / .09);
+  --ghost-card-bg: rgb(42 41 38 / .55);
+  --index-status-ink: var(--muted);
 }
 
 /* Resolve shadows that depend on a local surface, annotation color, or lamp dimmer. */
@@ -566,6 +605,12 @@
     --thumb-cut-stroke: var(--muted);
     --level-rule: var(--muted);
     --known-tick-ink: var(--muted);
+
+    /* Phase 23 · Library and desk search */
+    --ghost-card-bg: var(--sheet);
+    --ghost-hatch-ink: rgb(70 55 35 / .45);
+    --ghost-strip-ink: var(--line);
+    --library-selected: var(--hover);
   }
   [data-paper] {
     /* Phase 22 · Word marks */
@@ -622,6 +667,12 @@
     --cloze-gap-rule: CanvasText;
     --thumb-cut-current: Highlight;
     --level-marker: Highlight;
+
+    /* Phase 23 · Library and desk search */
+    --pin-ink: CanvasText;
+    --tab-drop-rule: Highlight;
+    --search-mark-bg: Mark;
+    --search-mark-ink: MarkText;
   }
   [data-paper] {
     /* Phase 22 · Word marks */
