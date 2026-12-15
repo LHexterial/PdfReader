@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { openDB } from 'idb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { annotationStorage, DB_NAME, getDatabase, readerStorage, vocabStorage } from '../src/core/storage/db';
+import { annotationStorage, DB_NAME, DB_VERSION, getDatabase, readerStorage, vocabStorage } from '../src/core/storage/db';
 import { exportAnnotationsMarkdown, exportVocabAnkiTsv, exportVocabCsv, exportVocabMarkdown } from '../src/core/storage/exporters';
 import { createAnnotationStore } from '../src/store/useAnnotationStore';
 import { createVocabStore } from '../src/store/useVocabStore';
@@ -74,7 +74,7 @@ describe('annotation and vocabulary persistence', () => {
       const migrated = await import('../src/core/storage/db');
       const db = await migrated.getDatabase();
       try {
-        expect(db.version).toBe(4);
+        expect(db.version).toBe(DB_VERSION);
         expect(db.transaction('annotations').store.keyPath).toBeNull();
         expect(db.transaction('vocab').store.keyPath).toBeNull();
         expect(await migrated.annotationStorage.list('paper')).toEqual([]);

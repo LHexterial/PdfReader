@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyWorkspaceSync, createWorkspaceBackup, parseWorkspaceBackup, restoreWorkspaceBackup } from '../src/core/storage/backup';
-import { annotationStorage, bookmarkStorage, defaultSyncSettings, getDatabase, syncStorage, translationStorage, vocabStorage } from '../src/core/storage/db';
+import { annotationStorage, bookmarkStorage, DB_VERSION, defaultSyncSettings, getDatabase, syncStorage, translationStorage, vocabStorage } from '../src/core/storage/db';
 import { mergeWorkspaceSnapshots, TOMBSTONE_TTL_MS } from '../src/core/storage/syncMerge';
 import { serializeSyncSnapshot } from '../src/core/sync/types';
 import { defaultTranslationSettings } from '../src/core/translation/settings';
@@ -108,7 +108,7 @@ describe('workspace sync merge', () => {
 describe('IndexedDB workspace snapshots', () => {
   it('records deletes, tolerates same-millisecond writes, and clears tombstones on re-save', async () => {
     const db = await getDatabase();
-    expect(db.version).toBe(4);
+    expect(db.version).toBe(DB_VERSION);
     await db.put('settings', { annotations: { expired: now - TOMBSTONE_TTL_MS - 1 }, vocab: {}, bookmarks: {} }, 'tombstones');
     await Promise.all([annotationStorage.save({ ...note, updatedAt: now }), vocabStorage.save(word), bookmarkStorage.save(bookmark)]);
     await Promise.all([annotationStorage.remove(note.id), vocabStorage.remove(word.id), bookmarkStorage.remove(bookmark.id)]);
@@ -174,4 +174,22 @@ describe('IndexedDB workspace snapshots', () => {
     expect(JSON.parse(payload)).toMatchObject({ includesApiKey: false, data: { translationSettings: { targetLang: 'fr' } } });
     expect(JSON.stringify(await createWorkspaceBackup({ includeApiKey: true }))).not.toMatch(/local-pat|local-dav-password/);
   });
+});
+
+it('syncs library clocks and collections but never uploads or overwrites local cache choices', async () => {
+  const db = await getDatabase();
+  const item = { id: 'c_1234567890', name: 'Paper', order: 0, ...times };
+  await db.put('documents', { ...doc, pinned: true, pinnedAt: now, keepCached: true, finishedAt: 3 });
+  await db.put('settings', { [item.id]: item }, 'libraryCollections');
+  const removed = { ...item, removedAt: now };
+  const remote = snapshot({ collections: [removed], documents: [
+    { ...doc, keepCached: false, lastOpenedAt: now, pinned: false, pinnedAt: 1, finishedAt: 5, collections: [item.id], collectionsUpdatedAt: now },
+    { ...doc, id: 'other', keepCached: true },
+  ] });
+  const result = await applyWorkspaceSync(remote, now);
+  expect(serializeSyncSnapshot(remote)).not.toContain('keepCached');
+  expect(JSON.stringify(result)).not.toContain('keepCached');
+  expect(await db.get('documents', doc.id)).toMatchObject({ keepCached: true, pinned: true, finishedAt: 3, collections: [item.id] });
+  expect(await db.get('documents', 'other')).not.toHaveProperty('keepCached');
+  expect(await db.get('settings', 'libraryCollections')).toEqual({ [item.id]: removed });
 });

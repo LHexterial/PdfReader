@@ -1,3 +1,4 @@
+import { mergeCollections, mergeLibraryMeta } from '../library/mergeLibrary';
 import { mergeEntryContexts, mergeGlossary, mergeKnownWords } from '../vocab/mergePhase22';
 import { withContexts } from '../vocab/contextsRead';
 import type { InferredOutline, PdfDocumentMeta, WorkspaceBackupV1 } from '../../types';
@@ -97,7 +98,7 @@ function mergeDocument(a: PdfDocumentMeta, b: PdfDocumentMeta): PdfDocumentMeta 
   const glossary = mergeGlossary(aGlossary, bGlossary, a.lastOpenedAt, b.lastOpenedAt);
   const inferredOutline = mergeInferredOutlines(aOutline, bOutline, a.lastOpenedAt, b.lastOpenedAt);
   return {
-    ...winner,
+    ...mergeLibraryMeta(winner, a, b),
     ...(glossary ? { glossary } : {}),
     ...(inferredOutline ? { inferredOutline } : {}),
     ...(aIds || bIds ? { importedPdfAnnotIds: importedIds } : {}),
@@ -136,7 +137,8 @@ export function mergeWorkspaceSnapshots(
     appVersion: newer(local.appVersion, remote.appVersion, local.exportedAt, remote.exportedAt),
     includesApiKey: false,
     data: {
-      documents: collect([...a.documents, ...b.documents].map(({ level: _, ...doc }) => doc), (doc) => doc.id, mergeDocument).map(([, doc]) => doc),
+      documents: collect([...a.documents, ...b.documents].map(({ level: _, keepCached: _keep, ...doc }) => doc), (doc) => doc.id, mergeDocument).map(([, doc]) => doc),
+      ...(a.collections || b.collections ? { collections: mergeCollections(a.collections ?? [], b.collections ?? [], now) } : {}),
       annotations: mergeRecords([...a.annotations, ...b.annotations], (note) => note.id, tombstones.annotations),
       vocab: mergeRecords([...a.vocab, ...b.vocab], (entry) => entry.normalized, tombstones.vocab,
         (x, y) => mergeEntryContexts(newer(x, y, x.updatedAt, y.updatedAt), x, y))
