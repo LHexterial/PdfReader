@@ -241,3 +241,22 @@ it('bounds imported text and preferences and discards malformed fields', async (
   expect(prefs?.glossary).toHaveLength(200);
   expect(prefs?.glossary?.[0].term).toHaveLength(80);
 });
+
+it('keeps a legacy sentence and source name after deleting its PDF', async () => {
+  await vocabStorage.save({ ...entry, contexts: undefined });
+  await readerStorage.removeDocument('a');
+  const record = (await vocabStorage.get(entry.id))!;
+  expect(record.documentId).toBeUndefined();
+  expect(record.rects).toBeUndefined();
+  const [context] = entryContexts(record);
+  expect(context).toMatchObject({ sentence: entry.contextSentence, documentName: 'A', pageNumber: 1 });
+  expect(context.documentId).toBeUndefined();
+  expect(context.rects).toBeUndefined();
+});
+
+it('retains glossary and level when re-saving metadata without them', async () => {
+  const bytes = new Uint8Array([1]);
+  await readerStorage.saveDocument(doc, bytes);
+  await readerStorage.saveDocument({ ...doc, name: 'Updated', glossary: undefined, level: undefined }, bytes);
+  expect(await readerStorage.getDocument(doc.id)).toMatchObject({ name: 'Updated', glossary, level: doc.level });
+});

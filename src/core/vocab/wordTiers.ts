@@ -51,5 +51,15 @@ export function loadTierMeanings(): Promise<TierMeanings> {
 export function createTierSource(level: TierLevel, tiers: WordTiers, meanings: TierMeanings): TierSource {
   // Band 1 (top 2,000 words) counts as known in readingLevel.ts; never suggest them as above-level words
   // even when ECDICT lists an exam tag (e.g. "well" or "book") without a cet4 tag.
-  return { level, above: lemma => tiers.band(lemma) !== 1 && tiers.above(lemma, level), meaning: lemma => meanings.get(lemma) };
+  return {
+    level,
+    lemmaFor: word => tiers.lemmaFor(word),
+    above: lemma => tiers.band(lemma) !== 1 && tiers.above(lemma, level),
+    meaning: lemma => meanings.get(lemma),
+  };
+}
+
+export async function lookupShortMeaning(normalized: string, canonicalLemma: string) {
+  const [tiers, meanings] = await Promise.all([loadWordTiers(), loadTierMeanings()]);
+  return meanings.get(tiers.lemmaFor(normalized)) ?? meanings.get(canonicalLemma) ?? meanings.get(normalized);
 }

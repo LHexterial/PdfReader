@@ -25,8 +25,8 @@ function fitProse(node: HTMLSpanElement, text: string, before: boolean) {
   node.textContent = crop(low);
 }
 
-function Sentence({ context, active, revealed, typing, check }: {
-  context: VocabContext; active: boolean; revealed: boolean; typing: boolean; check(value: string): void;
+function Sentence({ context, active, revealed, typing, input, check }: {
+  context: VocabContext; active: boolean; revealed: boolean; typing: boolean; input: Ref<HTMLInputElement>; check(): void;
 }) {
   const { t } = useI18n();
   const reduced = useReducedMotion();
@@ -61,12 +61,12 @@ function Sentence({ context, active, revealed, typing, check }: {
       role={!revealed && !typing ? 'img' : undefined}
       aria-label={!revealed && !typing ? t('review.clozeBlank', hint) : undefined}>
       <span className="cloze-fill">{word}</span>
-      {typing && active && !revealed && <label className="cloze-target"><input className="cloze-field" aria-label={t('review.typeAnswerLabel', hint)}
+      {typing && active && !revealed && <label className="cloze-target"><input ref={input} className="cloze-field" aria-label={t('review.typeAnswerLabel', hint)}
         autoComplete="off" autoCapitalize="off" spellCheck={false}
         onKeyDown={event => {
           if (event.key === 'Enter' && !event.nativeEvent.isComposing && !event.repeat) {
             event.preventDefault();
-            check(event.currentTarget.value);
+            check();
           }
         }} /></label>}
     </span>
@@ -74,9 +74,9 @@ function Sentence({ context, active, revealed, typing, check }: {
   </p>;
 }
 
-export function ClozeCard({ entry, contexts, context, revealed, typing, hint, answer, check, next, jump }: {
+export function ClozeCard({ entry, contexts, context, revealed, typing, input, hint, answer, check, next, jump }: {
   entry: VocabEntry; contexts: VocabContext[]; context: VocabContext; revealed: boolean; typing: boolean;
-  hint: boolean; answer: Ref<HTMLDivElement>; check(value: string): void; next(): void; jump?: () => void;
+  hint: boolean; answer: Ref<HTMLDivElement>; input: Ref<HTMLInputElement>; check(): void; next(): void; jump?: () => void;
 }) {
   const { t } = useI18n();
   const { documentName, pageNumber, primary } = context;
@@ -90,7 +90,7 @@ export function ClozeCard({ entry, contexts, context, revealed, typing, hint, an
     {hint && <p className="review-note">{t('review.hintCloze')}</p>}
     <div className="cloze-contexts">
       {contexts.map(item => <Sentence key={item.id} context={item} active={item.id === context.id}
-        revealed={revealed && item.id === context.id} typing={typing} check={check} />)}
+        revealed={revealed && item.id === context.id} typing={typing} input={input} check={check} />)}
     </div>
     <div className="context-chips">
       {jump ? <button className="context-chip review-source" onClick={jump} aria-keyshortcuts="J"

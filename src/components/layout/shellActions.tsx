@@ -123,8 +123,11 @@ export function useShellActions(forToolbar = false): ShellAction[] {
   return useMemo(() => {
     const { opened } = state;
     const docOnly = !opened;
-    const rawDraft = (activeSelection?.cleanedText
-      ?? (typeof window !== 'undefined' ? window.getSelection()?.toString() : '') ?? '').replace(/\s+/g, ' ').trim();
+    const selection = !activeSelection && typeof window !== 'undefined' ? window.getSelection() : null;
+    const anchor = selection?.anchorNode;
+    const element = anchor instanceof Element ? anchor : anchor?.parentElement;
+    const pdfText = element?.closest('.pdf-page, .textLayer') ? selection?.toString() : '';
+    const rawDraft = (activeSelection?.cleanedText ?? pdfText ?? '').replace(/\s+/g, ' ').trim();
     const glossaryDraft = rawDraft.length > 0 && rawDraft.length <= 80 && rawDraft.split(' ').length <= 6 ? rawDraft : '';
     const tabsVisible = shouldShowBufferBar({
       tabCount: state.tabCount, deskOpen: state.deskOpen, focusMode: Boolean(commands?.focused),
@@ -204,12 +207,14 @@ export function useShellActions(forToolbar = false): ShellAction[] {
       run: () => {
         if (!opened) return;
         const documentId = opened.docMeta.id;
-        if (opened.docMeta.level) {
-          openReviewDeck({ mode: 'preview', documentId, lemmas: opened.docMeta.level.hardWords });
-          return;
-        }
         void import('../learning/VocabularyRuntime').then(async ({ ensureReadingLevel }) => {
-          const level = await ensureReadingLevel(documentId);
+          const currentState = reader.getReaderState();
+          if (currentState.opened?.docMeta.id !== documentId || currentState.deskOpen) return;
+          const level = await ensureReadingLevel(documentId, {
+            opened: currentState.opened,
+            vocabulary: currentState.preferences.vocabulary,
+            patchDocumentMeta: reader.patchDocumentMeta,
+          });
           if (reader.getReaderState().opened?.docMeta.id !== documentId) return;
           openReviewDeck({ mode: 'preview', documentId, lemmas: level?.hardWords ?? [] });
         });

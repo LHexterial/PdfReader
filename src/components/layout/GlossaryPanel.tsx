@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { MoreHorizontal, Pencil, Plus, Search, X } from 'lucide-react';
 import { termId } from '../../core/glossary/glossaryPrompt';
@@ -170,7 +170,7 @@ function GlossaryRow({ item, documentId, editing, everywhere, onStartEdit, onSav
         </IconButton>
         <Popover className="glossary-menu" label={t('glossary.more', { term: item.term })}
           trigger={<MoreHorizontal aria-hidden="true" />}>
-          {(dismiss) => <>
+          {(dismiss) => <div role="menu" aria-label={t('glossary.more', { term: item.term })}>
             <button type="button" role="menuitemcheckbox" aria-checked={everywhere}
               onClick={() => { dismiss(); setUseEverywhere(item, !everywhere); }}>
               <MenuCheckSlot selected={everywhere} />
@@ -180,7 +180,7 @@ function GlossaryRow({ item, documentId, editing, everywhere, onStartEdit, onSav
               <MenuCheckSlot />
               <span>{t('glossary.remove')}</span>
             </button>
-          </>}
+          </div>}
         </Popover>
       </div>
     </div>
@@ -329,17 +329,17 @@ export default function GlossaryPanel({ opened, goToPage }: {
       <p className="panel-copy glossary-no-match" role="status">{t('glossary.noMatch')}</p>
     ) : (
       <>
-        {grouped.map(([letter, items]) => <div key={letter}>
-          <h3 className="glossary-letter">{letter}</h3>
-          <ul className="glossary-list">
+        <ul className="glossary-list">
+          {grouped.map(([letter, items]) => <Fragment key={letter}>
+            <li role="presentation"><h3 className="glossary-letter">{letter}</h3></li>
             {items.map((item) => <GlossaryRow key={item.id} item={item} documentId={documentId}
               editing={editingId === item.id} everywhere={deskIds.has(item.id)}
               onStartEdit={() => { setAdding(false); setEditingId(item.id); }}
               onSaveEdit={(draft) => submitEdit(item, draft)}
               onCancelEdit={() => setEditingId(null)}
               goToPage={goToPage} />)}
-          </ul>
-        </div>)}
+          </Fragment>)}
+        </ul>
         {hasUneditedDetected && <p className="glossary-detected-note">{t('glossary.detected')}</p>}
       </>
     )}

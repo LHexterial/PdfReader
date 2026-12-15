@@ -132,3 +132,18 @@ it('reads legacy entries without rewriting and keeps deleted-document text witho
   expect(await vocabStorage.get(entry.id)).toMatchObject({ contexts: [], contextSentence: undefined });
   store.dispose();
 });
+
+it('unlinks live entries and contexts as soon as removal commits', async () => {
+  const { result, unmount } = renderHook(useVocabActions, { wrapper: VocabProvider });
+  try {
+    await result.current.save(draft);
+    await readerStorage.removeDocument('a');
+    const [entry] = result.current.getSnapshot().entries;
+    for (const source of [entry, entry.contexts![0]]) {
+      expect(source.documentId).toBeUndefined();
+      expect(source.rects).toBeUndefined();
+      expect(source.documentName).toBe(draft.documentName);
+    }
+    expect(entry.contextSentence).toBe(draft.contextSentence);
+  } finally { unmount(); }
+});

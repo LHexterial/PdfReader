@@ -16,7 +16,8 @@ import {
 import { DEFAULT_PREFERENCES, initialState } from '../src/store/readerState';
 import type { OpenDocument, ReaderState } from '../src/store/readerState';
 import { AnnotationProvider } from '../src/store/useAnnotationStore';
-import { applyDetection, getGlossary, syncGlossary } from '../src/store/useGlossary';
+import { getWordMarkInputs } from '../src/store/wordMarkSources';
+import { addTerm, applyDetection, getGlossary, restoreDefinitionPositions, syncGlossary } from '../src/store/useGlossary';
 import { createHistoryStore, HistoryProvider } from '../src/store/useHistoryStore';
 import { ReaderContext } from '../src/store/useReaderStore';
 import type { ReaderStoreValue } from '../src/store/useReaderStore';
@@ -25,6 +26,7 @@ import { VocabProvider } from '../src/store/useVocabStore';
 import type { DocumentGlossary, GlossaryTerm, PageParagraph, ParagraphTranslation, PdfDocumentMeta, SelectionPayload } from '../src/types';
 
 vi.mock('../src/core/storage/db', () => ({
+  subscribeDocumentRemoved: () => () => {},
   translationStorage: {
     readSettings: vi.fn(async () => undefined),
     writeSettings: vi.fn(async () => {}),
@@ -234,6 +236,11 @@ describe('WP9 · Glossary panel, switcher, selection action and AI notes', () =>
     expect(screen.getByText('—')).toBeInTheDocument();
     expect(screen.getByText('from p. 3')).toBeInTheDocument();
 
+    const lists = document.querySelectorAll('ul.glossary-list');
+    expect(lists).toHaveLength(1);
+    expect([...lists[0].querySelectorAll('.glossary-letter')].map(node => node.textContent)).toEqual(['L', 'R']);
+    expect(lists[0].querySelectorAll(':scope > .glossary-row')).toHaveLength(2);
+
     // Page ref jumps
     fireEvent.click(screen.getByRole('button', { name: 'p. 3' }));
     expect(goToPage).toHaveBeenCalledWith(3, 0.25);
@@ -261,7 +268,9 @@ describe('WP9 · Glossary panel, switcher, selection action and AI notes', () =>
 
     // Use in all documents propagates to doc-2
     fireEvent.click(screen.getByRole('button', { name: 'More for “LLM”' }));
-    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Use in all documents' }));
+    const menu = screen.getByRole('menu', { name: 'More for “LLM”' });
+    expect(within(menu).getByRole('menuitem', { name: 'Remove' })).toBeVisible();
+    fireEvent.click(within(menu).getByRole('menuitemcheckbox', { name: 'Use in all documents' }));
     expect(getGlossary('doc-2').some((t) => t.term === 'LLM')).toBe(true);
 
     // Remove and undo
@@ -475,7 +484,48 @@ describe('WP9 · Glossary panel, switcher, selection action and AI notes', () =>
     expect(getOutlineMode('doc-1')).toBe('glossary');
   });
 
-  it('scans terms after 5 s via GlossaryRuntime, detects LLM/RLHF and skips References', async () => {
+  it.each(['failed', 'stopped'])('retains the outdated flag after a %s retranslation', async error => {
+    const paragraph: PageParagraph = {
+      id: 'p1', pageNumber: 1, index: 0, text: 'An LLM generates tokens.', rect: { x: 0, y: 0, width: 1, height: 1 },
+    };
+    const cache = await import('../src/core/pdf/paragraphCache');
+    vi.mocked(cache.loadHashedPageParagraphs).mockResolvedValueOnce([paragraph]);
+    const translation = await import('../src/core/translation/paragraphTranslation');
+    vi.spyOn(translation, 'readCachedParagraphTranslation').mockResolvedValueOnce({
+      paragraphId: paragraph.id, source: 'cache', translatedText: '旧译文', outdated: true,
+    });
+    const store = createTranslationStore();
+    await store.loadPageParagraphs(makeDoc('retry', 'Paper'), 1);
+    vi.spyOn(translation, 'translatePageParagraph').mockImplementationOnce(async (_, _id, _settings, delta) => {
+      delta('新');
+      if (error === 'stopped') store.stopBilingual();
+      throw new Error(error);
+    });
+    await store.translateParagraph(paragraph, true);
+    expect(store.getSnapshot().paragraphTranslations.p1).toMatchObject({ pending: false, error, outdated: true });
+  });
+
+  it('restores definition positions by id when a reader adds a term during page loading', async () => {
+    const id = 'restore';
+    const doc = makeDoc(id, 'Paper', { algorithm: 1, items: [{
+      id: termId('LLM'), term: 'LLM', expansion: 'Large Language Model', translation: '', source: 'detected', firstPage: 1,
+    }] });
+    syncGlossary(makeReader(doc).store, createHistoryStore(), [doc.docMeta]);
+    const text = 'A Large Language Model (LLM) processes sequences of tokens.';
+    await restoreDefinitionPositions(id, {
+      numPages: 1,
+      load: async pageNumber => {
+        addTerm(id, { term: 'RLHF', expansion: '', translation: '' });
+        return { pageNumber, paragraphs: [{ index: 0, text, sentences: [{ start: 0, end: text.length }],
+          tokens: [], rect: { x: 0, y: 0, width: 1, height: 1 } }] };
+      },
+    }, new AbortController().signal);
+    expect(getWordMarkInputs(id).terms).toMatchObject([
+      { term: 'LLM', definedAt: { page: 1, paragraph: 0, sentence: 0 } }, { term: 'RLHF' },
+    ]);
+  });
+
+  it('scans after 5 s despite a level update, detects LLM/RLHF and skips References', async () => {
     vi.useFakeTimers();
     const pageTextMod = await import('../src/core/pdf/pageText');
     const pages = new Map<number, string>([
@@ -512,8 +562,15 @@ describe('WP9 · Glossary panel, switcher, selection action and AI notes', () =>
       </HistoryProvider>,
     );
 
+    act(() => vi.advanceTimersByTime(3000));
+    act(() => patchDocumentMeta(doc.docMeta.id, { level: {
+      band: 'comfortable', computedAt: 1, coverage: 0.9, knownVersion: 1, tier: 'ielts',
+      sampled: false, hardWords: [], recognised: 500,
+    } }));
+    expect(pageTextMod.createPageTextSource).not.toHaveBeenCalled();
+    patchDocumentMeta.mockClear();
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(GLOSSARY_SCAN_DELAY_MS + 50);
+      await vi.advanceTimersByTimeAsync(GLOSSARY_SCAN_DELAY_MS - 3000);
     });
     vi.useRealTimers();
 

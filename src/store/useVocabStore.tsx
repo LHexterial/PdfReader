@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
-import { vocabStorage } from '../core/storage/db';
+import { subscribeDocumentRemoved, unlinkDocument, vocabStorage } from '../core/storage/db';
 import { normalizeVocabWord } from '../core/text/normalizeVocabWord';
 import { cleanPdfText } from '../core/text/cleanPdfText';
 import { entryContexts, withContexts } from '../core/vocab/contextsRead';
@@ -186,6 +186,11 @@ export function createVocabStore(history?: HistoryActions, reader?: ReturnType<t
   }
 
   return {
+    unlink(id: string) {
+      const { entries } = getSnapshot();
+      const next = entries.map(entry => unlinkDocument(entry, id));
+      if (next.some((entry, i) => entry !== entries[i])) setEntries(next);
+    },
     connect() {
       lookup = onLookup;
       unsubscribe ??= subscribeSavedGlossSeen(event => void capture(event.normalized, 'seen', event.sentence, event));
@@ -320,7 +325,11 @@ export function VocabProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     store.connect();
     void store.load();
-    return store.dispose;
+    const unsubscribe = subscribeDocumentRemoved(store.unlink);
+    return () => {
+      unsubscribe();
+      store.dispose();
+    };
   }, [store]);
   return <VocabContext.Provider value={store}>{children}</VocabContext.Provider>;
 }

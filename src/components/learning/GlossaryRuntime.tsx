@@ -79,9 +79,11 @@ export default function GlossaryRuntime() {
   const docInstance = opened?.instance;
   const glossaryAlgorithm = opened?.docMeta.glossary?.algorithm;
   useEffect(() => {
-    if (!opened || !docId || docInstance === undefined) return;
+    if (!docId || docInstance === undefined) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
+      const opened = activeRef.current.opened;
+      if (!opened) return;
       void (async () => {
         try {
           const { createPageTextSource } = await import('../../core/pdf/pageText');
@@ -106,7 +108,7 @@ export default function GlossaryRuntime() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [opened, docId, docInstance, glossaryAlgorithm]);
+  }, [docId, docInstance, glossaryAlgorithm]);
 
   return null;
 }

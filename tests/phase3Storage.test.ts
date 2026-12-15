@@ -37,7 +37,8 @@ describe('annotation and vocabulary persistence', () => {
       .toMatchObject({ ...highlight, comment: 'Updated 中文', color: 'violet', updatedAt: expect.any(Number) });
     await readerStorage.removeDocument('paper');
     expect(await readerStorage.getDocumentBytes('paper')).toBeUndefined();
-    expect(await vocabStorage.get(word.id)).toEqual(word);
+    const { documentId: _docId, rects: _rects, ...retainedWord } = word;
+    expect(await vocabStorage.get(word.id)).toEqual(retainedWord);
     expect((await annotationStorage.get('mark'))?.comment).toBe('Updated 中文');
     await annotationStorage.remove('mark');
     expect(await annotationStorage.update('mark', { comment: 'Late edit' })).toBeUndefined();

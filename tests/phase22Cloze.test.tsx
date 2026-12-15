@@ -145,3 +145,42 @@ it.each([['result', 3], ['Result', 3], ['results', 3], ['resukt', 2], ['resul', 
   expect(setReview).not.toHaveBeenCalled();
   expect(suggestedGrade('data', 'dta')).toBe(1);
 });
+
+it.each(['click', ' ', 'Enter'])('checks the active field when revealing via %j outside it', async key => {
+  mount(true);
+  const input = await screen.findByRole('textbox');
+  fireEvent.change(input, { target: { value: 'result' } });
+  const show = screen.getByRole('button', { name: /Show answer/ });
+  show.focus();
+  if (key === 'click') fireEvent.click(show);
+  else fireEvent.keyDown(show, { key });
+  expect(document.querySelector('.cloze-verdict')).toHaveAttribute('data-grade', '3');
+});
+
+it('leaves Another sentence to native activation and clears the previous answer', async () => {
+  mount(true);
+  const input = await screen.findByRole('textbox');
+  const icon = document.querySelector('.cloze-icon svg')!;
+  expect(icon).toHaveAttribute('aria-hidden', 'true');
+  expect(icon.querySelector('title')).toBeNull();
+  fireEvent.change(input, { target: { value: 'result' } });
+  const next = screen.getByRole('button', { name: 'Another sentence' });
+  next.focus();
+  expect(fireEvent.keyDown(next, { key: ' ' })).toBe(true);
+  expect(document.querySelector('.cloze-gap[data-revealed]')).toBeNull();
+  fireEvent.click(next);
+  expect(screen.getByRole('textbox')).toHaveValue('');
+  press(' ');
+  expect(document.querySelector('.cloze-verdict')).toBeNull();
+});
+
+it.each([' ', 'Enter'])('respects Close on the meaning face for %j', async key => {
+  entry.contexts = [];
+  mount();
+  const button = screen.getByRole('button', { name: /Close/ });
+  button.focus();
+  expect(fireEvent.keyDown(button, { key })).toBe(true);
+  expect(screen.getByRole('button', { name: /Show answer/ })).toBeVisible();
+  fireEvent.click(button);
+  expect(close).toHaveBeenCalledOnce();
+});

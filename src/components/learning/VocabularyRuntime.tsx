@@ -4,11 +4,11 @@ import { isStale, scanReadingLevel } from '../../core/vocab/readingLevel';
 import { resolveVocabulary } from '../../core/vocab/vocabularyPreferences';
 import { createTierSource, loadTierMeanings, loadWordTiers } from '../../core/vocab/wordTiers';
 import { useHistoryActions } from '../../store/useHistoryStore';
-import { attachKnownHistory, knownVersion, setKnownVocabulary, useKnownWords } from '../../store/useKnownWords';
+import { attachKnownHistory, knownVersion, loadKnownWords, setKnownVocabulary, useKnownWords } from '../../store/useKnownWords';
 import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
 import { useVocabStore } from '../../store/useVocabStore';
-import { setTierSource } from '../../store/wordMarkSources';
-import type { PdfDocumentMeta, ReadingLevel, TierLevel } from '../../types';
+import { getWordMarkInputs, setTierSource } from '../../store/wordMarkSources';
+import type { PdfDocumentMeta, ReadingLevel, TierLevel, VocabularyPreferences } from '../../types';
 
 export const READING_LEVEL_DELAY_MS = 10_000;
 export const SUGGEST_NEEDS_G_KEY = 'lexipdf:hint:suggest-needs-g';
@@ -72,15 +72,16 @@ async function runLevelScan(ctx: RuntimeContext, documentId: string): Promise<Re
       ]);
       if (controller.signal.aborted) return undefined;
       const source = createPageTextSource(pdfDoc, instance);
+      const current = runtimeContext?.opened?.docMeta.id === documentId ? runtimeContext : ctx;
       const level = await scanReadingLevel(source, {
-        known: runtimeContext?.known ?? ctx.known,
+        known: current.known,
         tiers,
-        tier: runtimeContext?.tier ?? ctx.tier,
-        comfortableFrom: runtimeContext?.comfortableFrom ?? ctx.comfortableFrom,
-        easyFrom: runtimeContext?.easyFrom ?? ctx.easyFrom,
+        tier: current.tier,
+        comfortableFrom: current.comfortableFrom,
+        easyFrom: current.easyFrom,
       }, controller.signal);
       if (controller.signal.aborted) return undefined;
-      (runtimeContext ?? ctx).patchDocumentMeta(documentId, { level });
+      ctx.patchDocumentMeta(documentId, { level });
       return level;
     } catch {
       return undefined;
@@ -98,10 +99,27 @@ async function runLevelScan(ctx: RuntimeContext, documentId: string): Promise<Re
 }
 
 /** Ensures a fresh ReadingLevel for `documentId`, sharing any in-flight scan. */
-export async function ensureReadingLevel(documentId: string): Promise<ReadingLevel | undefined> {
-  const ctx = runtimeContext;
-  if (!ctx?.opened || ctx.opened.docMeta.id !== documentId) return undefined;
-  const existing = ctx.opened.docMeta.level;
+export async function ensureReadingLevel(documentId: string, fallback?: {
+  opened: NonNullable<RuntimeContext['opened']>;
+  vocabulary?: Partial<VocabularyPreferences>;
+  patchDocumentMeta: RuntimeContext['patchDocumentMeta'];
+}): Promise<ReadingLevel | undefined> {
+  let ctx = runtimeContext;
+  if (ctx?.opened?.docMeta.id !== documentId) {
+    if (fallback?.opened.docMeta.id !== documentId) return undefined;
+    await loadKnownWords();
+    const prefs = resolveVocabulary(fallback.vocabulary);
+    ctx = {
+      opened: fallback.opened,
+      tier: prefs.glossTier ?? 'cet4',
+      comfortableFrom: prefs.comfortableFrom,
+      easyFrom: prefs.easyFrom,
+      showReadingLevel: prefs.showReadingLevel,
+      known: getWordMarkInputs(documentId).known,
+      patchDocumentMeta: fallback.patchDocumentMeta,
+    };
+  }
+  const existing = ctx.opened?.docMeta.level;
   if (existing && !isStale(existing, {
     knownVersion: knownVersion(),
     tier: ctx.tier,

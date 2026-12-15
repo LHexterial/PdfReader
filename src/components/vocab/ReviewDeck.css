@@ -99,6 +99,8 @@
 .review-answer-space:not([data-revealed]) .review-answer { visibility: hidden; }
 .review-dialog .review-word:focus,
 .review-dialog .review-word:focus-visible { outline: none; box-shadow: none; }
+.review-dialog .review-answer:focus,
+.review-dialog .review-answer:focus-visible { outline: none; box-shadow: none; }
 .review-answer {
   display: grid;
   outline: none; /* focus lands here only so assistive technology reads the answer; it is not a control */

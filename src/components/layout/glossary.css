@@ -188,6 +188,7 @@ button.glossary-pages:hover { color: var(--accent-ink); background: var(--hover)
 }
 .glossary-row-actions .icon-button svg { width: var(--icon-xs); height: var(--icon-xs); }
 
+.glossary-menu-panel [role="menu"] { display: grid; gap: 0; }
 .glossary-menu-panel button {
   display: flex;
   align-items: center;

@@ -231,27 +231,38 @@ export function useReaderShortcuts({
       );
     } else if (command === 'know-word' || command === 'save-word') {
       if (!lookupWordOpen) return;
-      const { activeSelection, result } = translations.getSnapshot();
+      const { activeSelection, result, pending } = translations.getSnapshot();
       if (!activeSelection) return;
       const normalized = normalizeVocabWord(selWord);
+      const candidates = getLemmaCandidates(normalized);
+      const lemma = normalizeVocabWord(result?.lemma ?? '') || candidates[0] || normalized;
+      const matchedKnownLemma = () => {
+        const { known } = getWordMarkInputs(opened.docMeta.id);
+        return known.has(lemma) ? lemma : candidates.find(c => known.has(c));
+      };
       if (command === 'save-word') {
-        if (!vocab.isSaved(selWord)) {
+        const canSave = () => vocab.getSnapshot().ready && !vocab.isSaved(selWord) && !matchedKnownLemma();
+        if ((pending && !result) || !canSave()) return;
+        const save = (summaryZh = '') => {
+          if (!canSave()) return;
           void vocab.save({
-            word: selWord, lemma: result?.lemma, phonetic: result?.phonetic, audioUrl: result?.audioUrl,
-            summaryZh: result?.summaryZh ?? '', contextualNote: result?.contextualNote,
-            contextSentence: activeSelection.contextSentence, documentId: opened.docMeta.id,
+            word: selWord, lemma, phonetic: result?.phonetic, audioUrl: result?.audioUrl,
+            summaryZh, contextualNote: result?.contextualNote,
+            contextSentence: activeSelection.contextSentence ?? result?.contextSentence, documentId: opened.docMeta.id,
             documentName: opened.docMeta.name, pageNumber: activeSelection.pageNumber,
             rects: activeSelection.normalizedRects,
           });
-        }
+        };
+        if (result?.summaryZh) save(result.summaryZh);
+        else void import('../core/vocab/wordTiers')
+          .then(({ lookupShortMeaning }) => lookupShortMeaning(normalized, lemma))
+          .then(save, () => save());
       } else {
-        const candidates = getLemmaCandidates(normalized);
-        const lemma = normalizeVocabWord(result?.lemma ?? '') || candidates[0] || normalized;
         void import('./useKnownWords').then(async ({ loadKnownWords, markKnown, markUnknown }) => {
           await loadKnownWords();
-          const { known } = getWordMarkInputs(opened.docMeta.id);
-          if (known.has(lemma) || candidates.some((c) => known.has(c))) {
-            await markUnknown(lemma);
+          const matchedKnown = matchedKnownLemma();
+          if (matchedKnown) {
+            await markUnknown(matchedKnown);
           } else {
             await markKnown(lemma, 'reader');
             announceKnown({

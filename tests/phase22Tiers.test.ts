@@ -63,6 +63,10 @@ it('caches independent packs and resolves the easiest tier and inflections', asy
   expect(tiers.atOrBelow('read', 'gre')).toBe(false);
   expect(tiers.atOrBelow('abstract', 'cet4')).toBe(true);
   const source = createTierSource('ielts', tiers, meanings);
+  expect(source.lemmaFor?.('aberrations')).toBe('aberration');
+  expect(source.above('aberration')).toBe(true);
+  expect(source.lemmaFor?.('interest')).toBe('interest');
+  expect(source.above('interest')).toBe(false);
   expect(source.above('adroit')).toBe(true);
   expect(source.above('acclaim')).toBe(false);
   expect(source.above('stochastic')).toBe(false);

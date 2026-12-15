@@ -106,3 +106,15 @@ it('shows the empty state when no local meaning exists', async () => {
   expect(await screen.findByText('No unfamiliar words found in this document')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
 });
+
+it('leaves Space on Save word to the focused button without advancing', async () => {
+  mount(['robust']);
+  fireEvent.click(await screen.findByRole('button', { name: 'Start' }));
+  const save = screen.getByRole('button', { name: 'Save word' });
+  save.focus();
+  expect(fireEvent.keyDown(save, { key: ' ' })).toBe(true);
+  fireEvent.keyUp(save, { key: ' ' });
+  fireEvent.click(save); // jsdom does not synthesize a button click on keyup.
+  expect(await screen.findByRole('button', { name: 'Saved' })).toBeDisabled();
+  expect(screen.getByText('robust')).toBeVisible();
+});

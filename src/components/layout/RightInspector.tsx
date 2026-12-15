@@ -76,10 +76,14 @@ function DocumentDetails({ opened }: { opened: OpenDocument }) {
         { pages: numPages, size: fileSize, current: currentPage })}</span>
       <ChevronDown aria-hidden="true" />
     </button>
-    <div id="document-details-body" hidden={!detailsOpen}>
+    <div id="document-details-body" className="document-details-body scroll-area" hidden={!detailsOpen}>
       <dl><dt>{t('inspector.pages')}</dt><dd>{numPages}</dd><dt>{t('inspector.fileSize')}</dt><dd>{fileSize}</dd></dl>
       <p className="reading-progress">{t('inspector.progressText', { current: currentPage, total: numPages, percent })}</p>
-      {detailsOpen && <Suspense fallback={null}><ReadingLevelRow opened={opened} open={detailsOpen} /></Suspense>}
+      {detailsOpen && <Suspense fallback={
+        <div className="level-row-placeholder" aria-hidden="true" style={{ minHeight: 'var(--control-lg)' }} />
+      }>
+        <ReadingLevelRow opened={opened} open={detailsOpen} />
+      </Suspense>}
     </div>
   </section>;
 }

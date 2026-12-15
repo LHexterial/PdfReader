@@ -5,12 +5,12 @@ import { expect, it } from 'vitest';
 const inDir = (dir: string, files: string) => files.trim().split(/\s+/).map((file) => `src/${dir}/${file}`);
 const sources = [
   'src/App.tsx',
-  ...inDir('types', 'vocab.ts glossary.ts text.ts pdf.ts backup.ts translation.ts'),
+  ...inDir('types', 'index.ts vocab.ts glossary.ts text.ts pdf.ts backup.ts translation.ts'),
   ...inDir('components/learning', 'LearningRuntime.tsx VocabularyRuntime.tsx GlossaryRuntime.tsx'),
   ...inDir('store', `
     useReaderStore.tsx readerState.ts wordMarkSources.ts onceHints.ts useWordMarks.ts
     useVocabStore.tsx useKnownWords.tsx useGlossary.ts usePeekStore.ts glossaryView.ts
-    useReaderShortcuts.ts useTranslationStore.tsx
+    useReaderShortcuts.ts useTranslationStore.tsx bilingualTranslation.ts
   `),
   'src/utils/shortcuts.ts',
   ...inDir('core/storage', 'db.ts syncMerge.ts backup.ts'),
@@ -25,10 +25,10 @@ const sources = [
   ...inDir('components/viewer', 'wordGeometry.ts GlossLayer.tsx PdfPage.tsx TermPeek.tsx peek.css PeekCard.tsx PeekHost.tsx'),
   ...inDir('components/vocab', `
     ReviewDeck.tsx ReviewDeck.css ClozeCard.tsx clozeFace.ts PreviewDeck.tsx
-    reviewDeckState.ts VocabPanel.tsx VocabList.css
+    reviewDeckState.ts VocabPanel.tsx VocabList.css AlphaList.tsx ContextDetails.tsx VocabContexts.tsx
   `),
   ...inDir('components/layout', `
-    firstStepsState.ts VocabularySettings.tsx ReadingLevel.tsx ReadingLevel.css KnownWordsImport.tsx
+    firstStepsState.ts VocabularySettings.tsx VocabularySettings.css WhatsNewCard.tsx ReadingLevel.tsx ReadingLevel.css KnownWordsImport.tsx
     SettingsDialog.tsx shellActions.tsx RightInspector.tsx WelcomeScreen.tsx GlossaryPanel.tsx
     glossary.css LeftSidebar.tsx ShortcutsModal.tsx
   `),

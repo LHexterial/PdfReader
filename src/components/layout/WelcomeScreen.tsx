@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } fro
 import type { CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { ArrowRight, Check, DatabaseBackup, FolderOpen, Search, X } from 'lucide-react';
+import { resolveVocabulary } from '../../core/vocab/vocabularyPreferences';
 import { MAX_CACHED_PDF_SIZE } from '../../core/storage/db';
 import { isMobileViewport, subscribeRuntimeViewport } from '../../platform/runtime';
 import { translate, useI18n } from '../../i18n';
@@ -89,6 +90,7 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
   useEffect(() => { entrancePlayed = true; }, []);
   const recentSearch = useRef<HTMLInputElement>(null);
   const needle = query.trim().toLowerCase();
+  const resolved = resolveVocabulary(state.preferences.vocabulary);
   const matchingRecents = recents.filter(({ name }) => name.toLowerCase().includes(needle));
   const now = useMinuteClock(hovering);
   const greeting = t(greetingKey(new Date().getHours()));
@@ -187,12 +189,11 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
               const progress = Math.min(1, Math.max(0, meta.lastPage / Math.max(1, meta.numPages)));
               const finished = meta.numPages > 0 && meta.lastPage >= meta.numPages;
               const when = lastOpenedLabel(meta.lastOpenedAt, now, locale);
-              const vp = state.preferences.vocabulary;
-              const level = (vp?.showReadingLevel ?? true) && meta.level && meta.level.recognised >= 300
-                && meta.level.tier === (vp?.glossTier ?? 'cet4') ? meta.level : undefined;
-              const bandKey: MessageKey | undefined = level
-                ? (level.band === 'easy' ? 'level.easy' : level.band === 'comfortable' ? 'level.comfortable' : 'level.demanding')
-                : undefined;
+              const level = resolved.showReadingLevel && meta.level && meta.level.recognised >= 300
+                && meta.level.tier === (resolved.glossTier ?? 'cet4') ? meta.level : undefined;
+              const pct = (level?.coverage ?? 0) * 100;
+              const bandKey: MessageKey | undefined = !level ? undefined : pct >= resolved.easyFrom
+                ? 'level.easy' : pct >= resolved.comfortableFrom ? 'level.comfortable' : 'level.demanding';
               return <li key={meta.id} className="recent-row">
                 <button type="button" className="recent-open" onClick={() => open(meta)}
                   aria-label={t('welcome.resumeAria', { name: meta.name, page: meta.lastPage })}>

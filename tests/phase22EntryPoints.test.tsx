@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
+import * as pageText from '../src/core/pdf/pageText';
 import CommandPalette from '../src/components/layout/CommandPalette';
 import { ShortcutsContent } from '../src/components/layout/ShortcutsModal';
 import { ShellCommandsProvider } from '../src/components/layout/shellActions';
@@ -21,6 +22,8 @@ import { VocabProvider } from '../src/store/useVocabStore';
 import type { PdfDocumentMeta, ReadingLevel, SelectionPayload, UiLocaleSetting } from '../src/types';
 
 vi.mock('../src/core/storage/db', () => ({
+  subscribeDocumentRemoved: () => () => {},
+  knownWordsStorage: { get: async () => ({ entropy: { lemma: 'entropy', at: 1, source: 'reader' } }) },
   translationStorage: {
     readSettings: vi.fn(async () => undefined),
     writeSettings: vi.fn(async () => {}),
@@ -36,11 +39,6 @@ vi.mock('../src/core/storage/db', () => ({
 
 vi.mock('../src/core/translation/customDict', () => ({
   customDictionary: { count: vi.fn(async () => 0), lookup: vi.fn(async () => undefined) },
-}));
-
-const ensureReadingLevelMock = vi.fn<() => Promise<ReadingLevel | undefined>>();
-vi.mock('../src/components/learning/VocabularyRuntime', () => ({
-  ensureReadingLevel: (...args: unknown[]) => ensureReadingLevelMock(...(args as [])),
 }));
 
 function makeDoc(id: string, level?: ReadingLevel): OpenDocument {
@@ -93,6 +91,7 @@ function makeReader(options: {
     canGoBack: false,
     canGoForward: false,
     setPreferences,
+    patchDocumentMeta: vi.fn(),
     goToPage: vi.fn(),
     switchTab: vi.fn(),
     openRecent: vi.fn(),
@@ -177,7 +176,6 @@ describe('WP10 · Entry points (Command palette & Shortcuts reference)', () => {
     window.localStorage.clear();
     resetGlossaryViewForTests();
     closeReviewDeck();
-    ensureReadingLevelMock.mockReset();
     HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) { this.setAttribute('open', ''); });
     HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) { this.removeAttribute('open'); });
   });
@@ -216,7 +214,25 @@ describe('WP10 · Entry points (Command palette & Shortcuts reference)', () => {
     expect(screen.getByRole('option', { name: /Add selection to glossary/ })).toHaveAttribute('aria-disabled', 'true');
   });
 
-  it('runs Preview words (cached and computed via lazy ensureReadingLevel), Open glossary, Add selection and Vocabulary settings', async () => {
+  it.each(['', 'textLayer', 'pdf-page'])('scopes browser selections to PDF content (class "%s")', async className => {
+    const paragraph = document.createElement('p');
+    paragraph.className = className;
+    paragraph.textContent = 'selected text';
+    document.body.append(paragraph);
+    try {
+      window.getSelection()!.selectAllChildren(paragraph);
+      renderPalette({ opened: makeDoc('doc-1') });
+      fireEvent.change(screen.getByRole('combobox'), { target: { value: 'add selection' } });
+      const option = screen.getByRole('option', { name: /Add selection to glossary/ });
+      if (!className) expect(option).toHaveAttribute('aria-disabled', 'true');
+      else {
+        fireEvent.click(option);
+        await waitFor(() => expect(getGlossaryRequest()?.addDraft).toBe('selected text'));
+      }
+    } finally { paragraph.remove(); }
+  });
+
+  it('refreshes stale and missing previews before runtime mount and opens glossary and settings', async () => {
     const level: ReadingLevel = {
       coverage: 0.94, band: 'demanding', computedAt: 1, knownVersion: 0,
       tier: 'cet4', sampled: false, hardWords: ['entropy', 'stochastic'], recognised: 500,
@@ -229,13 +245,26 @@ describe('WP10 · Entry points (Command palette & Shortcuts reference)', () => {
       normalizedRects: [{ x: 0.1, y: 0.1, width: 0.2, height: 0.02 }],
     };
 
-    // 1. Preview words with existing level
-    const { unmount } = renderPalette({ opened: makeDoc('doc-1', level), commands, selection });
+    // The palette is mounted without VocabularyRuntime. A stale list must be replaced by the scan.
+    const tokens = Array.from({ length: 300 }, (_, i) => {
+      const normalized = i % 2 ? 'ubiquitous' : 'entropy';
+      return { normalized, surface: normalized, lemmas: [normalized], sentence: 0, start: 0, end: normalized.length };
+    });
+    const createSource = vi.spyOn(pageText, 'createPageTextSource').mockReturnValue({
+      numPages: 1,
+      load: async () => ({ pageNumber: 1, paragraphs: [{
+        tokens, index: 0, text: '', sentences: [], rect: { x: 0, y: 0, width: 1, height: 1 },
+      }] }),
+    });
+    const { unmount, store } = renderPalette({ opened: makeDoc('doc-1', level), commands, selection });
     const input = screen.getByRole('combobox');
     fireEvent.change(input, { target: { value: 'preview words' } });
     fireEvent.click(screen.getByRole('option', { name: /Preview words in this document/ }));
     await waitFor(() => expect(getReviewDeckOpen()).toBe(true));
-    expect(getReviewDeckOptions()).toEqual({ mode: 'preview', documentId: 'doc-1', lemmas: ['entropy', 'stochastic'] });
+    expect(getReviewDeckOptions()).toEqual({ mode: 'preview', documentId: 'doc-1', lemmas: ['ubiquitous'] });
+    expect(store.patchDocumentMeta).toHaveBeenCalledWith('doc-1', {
+      level: expect.objectContaining({ knownVersion: 1, coverage: 0.5, hardWords: ['ubiquitous'] }),
+    });
     closeReviewDeck();
 
     // 2. Open glossary
@@ -258,11 +287,10 @@ describe('WP10 · Entry points (Command palette & Shortcuts reference)', () => {
     unmount();
 
     // 5. Preview words without level -> awaits lazy ensureReadingLevel
-    ensureReadingLevelMock.mockResolvedValue({ ...level, hardWords: ['ubiquitous'] });
     renderPalette({ opened: makeDoc('doc-2') });
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'preview words' } });
     fireEvent.click(screen.getByRole('option', { name: /Preview words in this document/ }));
-    await waitFor(() => expect(ensureReadingLevelMock).toHaveBeenCalledWith('doc-2'));
+    await waitFor(() => expect(createSource).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(getReviewDeckOptions()).toEqual({ mode: 'preview', documentId: 'doc-2', lemmas: ['ubiquitous'] }));
   });
 

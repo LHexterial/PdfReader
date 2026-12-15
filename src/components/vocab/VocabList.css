@@ -1,5 +1,4 @@
 .vocab-contexts {
-  container-type: inline-size;
   display: grid;
   justify-items: start;
   grid-template-columns: minmax(0, 1fr);
@@ -31,7 +30,10 @@
   color: var(--context-chip-ink);
   border-radius: var(--radius-sm);
 }
-.context-folio {
+.vocab-contexts .context-folio {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
   padding-inline: var(--space-2) var(--space-1);
   border-radius: inherit;
   white-space: nowrap;
@@ -40,13 +42,14 @@
 .context-chip .context-menu { flex: none; }
 .context-chip .ornament { flex: none; width: 10px; color: var(--context-primary-ink); }
 .vocab-contexts button:hover:not(:disabled, [aria-disabled="true"]) { background: var(--hover); }
+.vocab-card:has(.context-sentence) { position: relative; z-index: 2; }
 .context-sentence {
   position: absolute;
   z-index: var(--z-float);
   bottom: calc(100% + var(--space-1));
   left: 0;
   width: max-content;
-  max-width: min(320px, 100cqi);
+  max-width: min(320px, calc(100vw - var(--space-8)));
   padding: var(--space-2);
   background: var(--raised);
   color: var(--ink);
@@ -82,7 +85,7 @@
   padding-block: var(--space-1);
   color: var(--quiet);
   background: var(--sheet);
-  font: 560 var(--text-xs)/var(--leading-xs) system-ui, sans-serif;
+  font: 560 var(--text-xs)/var(--leading-xs) var(--sans);
 }
 
 /* The track centres the cuts when they fit and keeps every target reachable in short viewports. */
@@ -124,7 +127,7 @@
   right: 0;
   width: 8px;
   height: 16px;
-  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+  border-radius: var(--radius-full) 0 0 var(--radius-full);
 }
 .thumb-cut::before {
   content: "";
@@ -153,4 +156,4 @@ html[data-motion="reduced"] .thumb-index-current { transition: none; }
   html:not([data-motion="full"]) .context-chip[data-state="leaving"] { animation: none; opacity: 0; }
   html:not([data-motion="full"]) .thumb-index-current { transition: none; }
 }
-.context-toggle .ornament, .context-toggle .ornament svg { width: var(--icon-sm); height: var(--icon-sm); }
+.context-toggle svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; }

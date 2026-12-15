@@ -2,6 +2,7 @@ import type { NormalizedRect, TierLevel } from '../types';
 
 export interface TierSource {
   level: TierLevel;                              // the reader's glossTier
+  lemmaFor?(word: string): string;
   above(lemma: string): boolean;                 // lemma has a tier tag and its easiest tag is above `level`
   meaning(lemma: string): string | undefined;    // short meaning (≤ 10 characters)
 }

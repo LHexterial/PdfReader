@@ -23,7 +23,7 @@ import '../ornaments/ornaments.css';
 import { formatWait } from './formatWait';
 import { clozeRotationStorage } from '../../core/storage/db';
 import { useOnceHint } from '../../store/onceHints';
-import clozeIcon from '../../../design/phase22/icons/svg/cloze.svg?raw';
+import { Cloze } from '../icons';
 import { chooseFace, eligibleContexts, suggestedGrade, surface } from './clozeFace';
 import { ClozeCard } from './ClozeCard';
 import { PreviewDeck } from './PreviewDeck';
@@ -107,6 +107,7 @@ function ScheduledDeck({ onClose }: { onClose: () => void }) {
     setStep({ ...step, contextId: next.id });
   }
 
+  const input = useRef<HTMLInputElement>(null);
   const showAnswer = useRef<HTMLButtonElement>(null);
   const answer = useRef<HTMLDivElement>(null);
   const [completedHeight, setCompletedHeight] = useState<number>();
@@ -114,13 +115,12 @@ function ScheduledDeck({ onClose }: { onClose: () => void }) {
   // which also keeps the grade shortcuts inside the dialog.
   useLayoutEffect(() => {
     if (!current || loading) return;
-    const input = dialog.current?.querySelector<HTMLInputElement>('.cloze-field');
-    (step.revealed ? answer.current : input ?? showAnswer.current)?.focus({ preventScroll: true });
+    (step.revealed ? answer.current : input.current ?? showAnswer.current)?.focus({ preventScroll: true });
   }, [current?.id, step.revealed, loading, reviewed, step.contextId]);
 
-  function reveal(typed = '') {
+  function reveal() {
     setStep({ ...step, revealed: true, contextId: context?.id,
-      suggestion: context ? suggestedGrade(surface(context), typed) : undefined });
+      suggestion: context ? suggestedGrade(surface(context), input.current?.value ?? '') : undefined });
   }
 
   function grade(value: ReviewGrade) {
@@ -179,9 +179,8 @@ function ScheduledDeck({ onClose }: { onClose: () => void }) {
     } else if (context && event.key.toLowerCase() === 'c') {
       event.preventDefault();
       nextContext();
-    } else if (context && event.target instanceof HTMLButtonElement && event.target !== showAnswer.current && event.key === 'Enter') {
-      return;
     } else if (!step.revealed && (event.key === ' ' || event.key === 'Enter')) {
+      if (event.target instanceof HTMLButtonElement && event.target !== showAnswer.current) return;
       event.preventDefault();
       reveal();
     } else if (step.revealed && /^[1-4]$/.test(event.key)) {
@@ -202,7 +201,9 @@ function ScheduledDeck({ onClose }: { onClose: () => void }) {
     </div>
     <header className="review-head">
       <h2 id="review-title">{t('review.title')}</h2>
-      {context && <span className="cloze-icon" role="img" aria-label={t('review.cloze')} dangerouslySetInnerHTML={{ __html: clozeIcon }} />}
+      {context && <span className="cloze-icon" role="img" aria-label={t('review.cloze')}>
+        <Cloze size={16} aria-hidden="true" />
+      </span>}
       {current && <span className="review-count" aria-live="polite">{t('review.position', { position, total })}</span>}
       <IconButton label={t('review.undo')} disabled={!history.length} aria-keyshortcuts="Control+Z Meta+Z"
         onClick={undo}><Undo2 /></IconButton>
@@ -215,7 +216,7 @@ function ScheduledDeck({ onClose }: { onClose: () => void }) {
     {current && card ? <>
       <section key={`${current.id}:${reviewed}`} className="review-card" aria-labelledby="review-word" aria-hidden={loading || undefined} aria-busy={loading || undefined} inert={loading || undefined}>
         {context ? <ClozeCard entry={current} context={context} contexts={contexts} revealed={step.revealed}
-          hint={hint.show} typing={typing} answer={answer} check={reveal} next={nextContext}
+          hint={hint.show} typing={typing} input={input} answer={answer} check={reveal} next={nextContext}
           jump={source ? jump : undefined} /> : <>
           <div className="review-word-row">
             <h3 id="review-word" className="review-word" lang="en">{current.word}</h3>
@@ -259,7 +260,7 @@ function ScheduledDeck({ onClose }: { onClose: () => void }) {
             <small>{formatWait(waits[value], locale)}</small>
           </button>)}
         </div>}
-        <button type="button" className="button primary review-show" ref={showAnswer} onClick={() => reveal()}
+        <button type="button" className="button primary review-show" ref={showAnswer} onClick={reveal}
           aria-hidden={step.revealed || undefined} inert={step.revealed || undefined} aria-keyshortcuts="Space Enter">
           {t('review.show')}<kbd>{t('review.spaceKey')}</kbd>
         </button>

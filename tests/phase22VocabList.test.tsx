@@ -72,15 +72,32 @@ it('discloses folios, marks the main context and jumps with a pulse only for lin
   mount();
   expect(screen.getByLabelText('Show where you met desk')).toHaveAttribute('aria-expanded', 'false');
   await expand();
+  const icon = document.querySelector('.context-toggle svg')!;
+  expect(icon).toHaveAttribute('aria-hidden', 'true');
+  expect(icon.querySelector('title')).toBeNull();
   const main = screen.getByLabelText('Main context: Study, page 1');
   expect(main.querySelector('[data-ornament="context-primary"]')).toHaveAttribute('aria-hidden', 'true');
-  fireEvent.click(screen.getByLabelText('Removed document, page 3'));
+  const removed = screen.getByLabelText('Removed document, page 3');
+  expect(removed).toHaveTextContent(/Removed document\s*· p\. 3/);
+  expect(removed).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(removed);
   expect(goToPage).not.toHaveBeenCalled();
   fireEvent.click(main);
   expect(goToPage).toHaveBeenCalledWith(1, undefined, true);
   fireEvent.click(screen.getByLabelText('Book, page 3'));
   await waitFor(() => expect(goToPage).toHaveBeenCalledWith(3, undefined, true));
   expect(openRecent).toHaveBeenCalledWith({ id: 'b' }, { page: 3, rect: undefined });
+});
+
+it('disables linked folios when the document is unavailable locally', async () => {
+  entries = [{ ...entry, contexts: [first, { ...other, documentId: 'missing' }, entry.contexts![2]] }];
+  mount();
+  await expand();
+  const unavailable = screen.getByLabelText('Book, page 3');
+  expect(unavailable).toHaveAttribute('aria-disabled', 'true');
+  expect(unavailable).not.toHaveAttribute('title');
+  fireEvent.click(unavailable);
+  expect(openRecent).not.toHaveBeenCalled();
 });
 
 it('peeks on hover and focus after the shared delay', async () => {
@@ -180,7 +197,11 @@ it('groups A–Z before #, follows headings and jumps from cuts and list keys on
   expect(heading.scrollIntoView).toHaveBeenCalledTimes(2);
   act(() => intersect([{ target: heading.firstElementChild!, isIntersecting: true }]));
   expect(m).toHaveAttribute('aria-current', 'true');
-  resize(280, 624);
+  fireEvent.keyDown(list, { key: 'n' });
+  expect(heading.scrollIntoView).toHaveBeenCalledTimes(3);
+  resize(280, 831);
+  expect(nav.querySelectorAll('button')).toHaveLength(8);
+  resize(280, 832);
   expect(nav.querySelectorAll('button')).toHaveLength(26);
   resize(260, 624);
   expect(screen.queryByLabelText('Jump to letter')).toBeNull();

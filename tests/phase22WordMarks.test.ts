@@ -1,3 +1,4 @@
+import { createTierSource, loadTierMeanings, loadWordTiers } from '../src/core/vocab/wordTiers';
 import { expect, it } from 'vitest';
 import { splitSentences } from '../src/core/text/sentences';
 import { tokenize } from '../src/core/text/tokens';
@@ -45,4 +46,20 @@ it('keeps 25 candidates, falls back to saved only at 26 and caps saved marks at 
   expect(marks(words.slice(0, 25).join(' '), { tier })).toHaveLength(25);
   expect(marks(words.slice(0, 26).join(' '), { tier, saved: new Map([[words[0], entry(words[0])]]) })).toHaveLength(1);
   expect(marks(words.join(' '), { saved: new Map(words.map(w => [w, entry(w)])) })).toHaveLength(60);
+});
+
+it('uses only the dictionary lemma for IELTS suggestions', async () => {
+  const tier = createTierSource('ielts', await loadWordTiers(), await loadTierMeanings());
+  const common = 'interest finally mother cover river writer supply proper render honest imply eventually lonely';
+  expect(marks(common, { tier })).toEqual([]);
+  expect(marks('Aberrations', { tier })).toMatchObject([{ kind: 'suggested', key: 'aberration', label: '离开正路' }]);
+  expect(marks('Aberrations', { tier, known: new Set(['aberrations']) })).toEqual([]);
+  expect(marks('Aberrations', { tier, known: new Set(['aberration']) })).toEqual([]);
+});
+
+it('keeps a local saved spot from receiving a second single-word term mark', () => {
+  const terms = [{ id: 'm', term: 'mouse', tokens: ['mouse'], caseSensitive: false }];
+  const saved = new Map([['mouse', entry('mouse')]]);
+  expect(marks('Mice', { terms, saved, documentId: 'own' })).toMatchObject([{ kind: 'saved', spot: true }]);
+  expect(marks('Mice', { terms, saved })).toMatchObject([{ kind: 'term' }]);
 });

@@ -13,7 +13,7 @@ import { HistoryProvider } from '../src/store/useHistoryStore';
 import { loadKnownWords } from '../src/store/useKnownWords';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
 import type { OpenDocument } from '../src/store/readerState';
-import { ReaderProvider, useReaderActions } from '../src/store/useReaderStore';
+import { ReaderContext, ReaderProvider, useReaderActions, type ReaderStoreValue } from '../src/store/useReaderStore';
 import { VocabProvider } from '../src/store/useVocabStore';
 import type { PageTextModel, PdfDocumentMeta, ReadingLevel } from '../src/types';
 import { setMotionPreference } from '../src/utils/motion';
@@ -62,7 +62,7 @@ afterEach(() => {
 });
 
 describe('WP8 Reading level row, desk band and scheduler', () => {
-  it('renders computing, too-few, full meter, animation-once and preview actions', async () => {
+  it('selects a hard word in the active pane when two windows show the same page', async () => {
     const model: PageTextModel = {
       pageNumber: 1,
       paragraphs: [{
@@ -73,6 +73,23 @@ describe('WP8 Reading level row, desk band and scheduler', () => {
     };
     vi.spyOn(pageText, 'peekPageText').mockReturnValue(model);
 
+    const opened = makeOpened(sampleLevel);
+    const reader = {
+      state: { opened, preferences: DEFAULT_PREFERENCES, activeWindowId: 'right' },
+      goToPage: vi.fn(),
+    } as unknown as ReaderStoreValue;
+    const { container } = render(<ReaderContext.Provider value={reader}>
+      {['left', 'right'].map(id => <section key={id} className="window-pane" data-window-id={id}>
+        <div className="pdf-page" data-page-number="1"><div className="textLayer">The ablation study</div></div>
+      </section>)}
+      <ReadingLevelRow opened={opened} open />
+    </ReaderContext.Provider>);
+    fireEvent.click(screen.getByText('ablation'));
+    await waitFor(() => expect(window.getSelection()?.toString()).toBe('ablation'));
+    expect(window.getSelection()?.anchorNode?.parentElement).toBe(container.querySelector('[data-window-id="right"] .textLayer'));
+  });
+
+  it('renders computing, too-few, full meter, animation-once and preview actions', async () => {
     // Computing state when no level yet.
     const { rerender, container } = render(
       <ReaderProvider>
@@ -138,13 +155,19 @@ describe('WP8 Reading level row, desk band and scheduler', () => {
     expect(await screen.findByText(/Comfortable/)).toBeVisible();
     expect(screen.queryByText(/97%/)).toBeNull();
 
+    const prefs = reader.getReaderState().preferences.vocabulary!;
+    act(() => reader.setPreferences({ vocabulary: { ...prefs, comfortableFrom: 95, easyFrom: 97 } }));
+    expect(screen.getByText(/Easy/)).toBeVisible();
+    act(() => reader.setPreferences({ vocabulary: { ...prefs, comfortableFrom: 98, easyFrom: 99 } }));
+    expect(screen.getByText(/Demanding/)).toBeVisible();
+
     act(() => reader.setPreferences({
       vocabulary: {
         clozeTyping: false, suggestGlosses: false, matureAsKnown: true, showReadingLevel: false,
         comfortableFrom: 95, easyFrom: 98, describeGlosses: false,
       },
     }));
-    await waitFor(() => expect(screen.queryByText(/Comfortable/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/Comfortable|Demanding|Easy/)).toBeNull());
   });
 
   it('waits 10 seconds before scheduling a scan and exposes ensureReadingLevel', async () => {

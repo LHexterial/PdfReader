@@ -131,8 +131,15 @@ export async function restoreDefinitionPositions(
       if (!ids.size) break;
     }
   }
-  if (definitions.size && documents.get(documentId)?.items === doc.items) {
-    positions.set(documentId, definitions);
+  const current = documents.get(documentId);
+  if (!current || !definitions.size) return;
+  const restored = new Map(positions.get(documentId));
+  for (const { id, source } of current.items) {
+    const position = definitions.get(id);
+    if (source === 'detected' && position && !restored.has(id)) restored.set(id, position);
+  }
+  if (restored.size) {
+    positions.set(documentId, restored);
     publish(documentId);
   }
 }

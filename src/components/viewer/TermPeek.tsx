@@ -57,7 +57,7 @@ export default function TermPeek({
         event.preventDefault();
         event.stopPropagation();
         edit();
-      } else if (event.key === 'Enter' && !event.shiftKey && term.firstPage !== undefined) {
+      } else if (event.key === 'Enter' && !event.shiftKey && !(event.target instanceof HTMLButtonElement) && term.firstPage !== undefined) {
         event.preventDefault();
         event.stopPropagation();
         jump();

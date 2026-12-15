@@ -166,6 +166,23 @@ describe('WP9 · Term peek card, pinning, keys, hint and reduced motion', () => 
     fireEvent.keyDown(pinnedCard, { key: 'Escape' });
     expect(getPeekState().pinned).toHaveLength(0);
 
+    // A focused Edit button owns Enter, even while the hover listener captures keys.
+    act(() => {
+      showPeek({
+        windowId: 'main', docInstance: 1,
+        subject: { kind: 'term', termId: llmId, documentId: 'doc-1' },
+        anchor, trigger: 'pointer',
+      });
+    });
+    const edit = await screen.findByRole('button', { name: 'Edit “LLM”' });
+    edit.focus();
+    onJump.mockClear();
+    expect(fireEvent.keyDown(edit, { key: 'Enter' })).toBe(true);
+    expect(onJump).not.toHaveBeenCalled();
+    fireEvent.click(edit);
+    expect(getGlossaryRequest()).toMatchObject({ documentId: 'doc-1', editTermId: llmId });
+    resetGlossaryViewForTests();
+
     // Reopen and press E -> closes peek and opens Glossary in edit mode
     act(() => {
       showPeek({

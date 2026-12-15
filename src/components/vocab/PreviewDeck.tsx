@@ -131,6 +131,7 @@ export function PreviewDeck({ lemmas, documentId, onClose }: {
     onKeyDown={event => {
       if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
       const key = event.key.toLowerCase();
+      if (key === ' ' && event.target instanceof HTMLButtonElement) return;
       if (key === ' ' || key === 'arrowright') advance();
       else if (key === 's' || key === 'k') void act(key === 's' ? 'save' : 'known');
       else return;

@@ -57,6 +57,10 @@ function ContextChip({ entry, ctx, main }: { entry: VocabEntry; ctx: VocabContex
   const tooltip = useId();
   const chip = useRef<HTMLDivElement>(null);
   const { documentId, documentName, pageNumber: page, sentence, wordStart, wordLength } = ctx;
+  const canJump = useReaderSelector(({ state, cachedRecentIds }) => Boolean(documentId && (
+    state.opened?.docMeta.id === documentId || state.tabs.some(tab => tab.documentId === documentId && tab.runtime)
+    || cachedRecentIds.has(documentId)
+  )));
   const name = documentId ? documentName : t('vocab.contextNoDocument');
   const label = t(main ? 'vocab.contextChipMain' : 'vocab.contextChip', { document: name, page });
 
@@ -116,14 +120,14 @@ function ContextChip({ entry, ctx, main }: { entry: VocabEntry; ctx: VocabContex
       trigger?.focus();
       if (trigger?.getAttribute('aria-expanded') === 'false') trigger.click();
     }}>
-    <button type="button" className="context-folio" aria-label={label} aria-disabled={!documentId}
-      title={documentId ? t('vocab.jumpToContext') : undefined} onClick={documentId ? jump : undefined}
+    <button type="button" className="context-folio" aria-label={label} aria-disabled={!canJump}
+      title={canJump ? t('vocab.jumpToContext') : undefined} onClick={canJump ? jump : undefined}
       aria-describedby={peek ? tooltip : undefined}
       onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}
       onKeyDown={event => { if (event.key === 'Escape') hide(); }}>
       {main}
       {documentId ? <MiddleEllipsisText name={name} /> : name}
-      {documentId && <span>· {t('vocab.pageShort', { page })}</span>}
+      {page > 0 && <span>· {t('vocab.pageShort', { page })}</span>}
     </button>
     {peek && <div role="tooltip" id={tooltip} className="context-sentence" data-side={peek} dir="auto">
       {wordStart < 0 || !wordLength ? sentence : <>{sentence.slice(0, wordStart)}

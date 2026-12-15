@@ -90,7 +90,7 @@ export function createBilingualActions(
         const preservedText = forceRefresh ? (existing?.translatedText ?? '') : '';
         const pending: ParagraphTranslation = {
           paragraphId: paragraph.id, source, translatedText: preservedText, pending: true,
-          ...(forceRefresh && existing?.glossaryTerms ? { glossaryTerms: existing.glossaryTerms } : {}),
+          ...(forceRefresh && { glossaryTerms: existing?.glossaryTerms, outdated: existing?.outdated }),
         };
         setTranslation(pending);
         try {

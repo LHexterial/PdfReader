@@ -95,7 +95,9 @@ export function computeWordMarks(page: PageTextModel, inputs: Inputs): WordMark[
     for (let token = 0; token < tokens.length; token++) {
       const word = tokens[token];
       const match = terms.length ? termAt(byFirst, page.pageNumber, block, token) : undefined;
+      const entry = lookup(saved, word);
       if (match) {
+        if (match.tokens.length === 1 && entry && local(entry) && seen.has(entry.normalized)) continue;
         if (!markedTerms.has(match.id)) {
           marks.push({ kind: 'term', key: match.id, paragraph, token, length: match.tokens.length });
           markedTerms.add(match.id);
@@ -103,7 +105,6 @@ export function computeWordMarks(page: PageTextModel, inputs: Inputs): WordMark[
         token += match.tokens.length - 1;
         continue;
       }
-      const entry = lookup(saved, word);
       if (entry) {
         if (!local(entry) && !seen.has(entry.normalized)) {
           marks.push({ kind: 'saved', key: entry.normalized, paragraph, token, entry, label: entry.summaryZh,
@@ -114,15 +115,25 @@ export function computeWordMarks(page: PageTextModel, inputs: Inputs): WordMark[
         continue;
       }
       if (!tier || marks.length > 25 || isKnown(word, known)) continue;
-      for (const lemma of word.lemmas) {
-        if (!tier.above(lemma)) continue;
-        const label = tier.meaning(lemma);
-        if (!label) continue;
-        if (!suggested.has(lemma)) {
-          marks.push({ kind: 'suggested', key: lemma, paragraph, token, label });
-          suggested.add(lemma);
+      let lemma: string | undefined;
+      let label: string | undefined;
+      if (tier.lemmaFor) {
+        lemma = tier.lemmaFor(word.normalized);
+        if (known.has(lemma) || !tier.above(lemma)) continue;
+        label = tier.meaning(lemma);
+      } else {
+        for (const candidate of word.lemmas) {
+          if (!tier.above(candidate)) continue;
+          label = tier.meaning(candidate);
+          if (label) {
+            lemma = candidate;
+            break;
+          }
         }
-        break;
+      }
+      if (lemma && label && !suggested.has(lemma)) {
+        marks.push({ kind: 'suggested', key: lemma, paragraph, token, label });
+        suggested.add(lemma);
       }
     }
     if (savedCount === 60) break;

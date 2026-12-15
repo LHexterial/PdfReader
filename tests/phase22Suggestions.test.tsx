@@ -1,18 +1,19 @@
 // @vitest-environment jsdom
 
 import 'fake-indexeddb/auto';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import VocabularyRuntime, { resetVocabularyRuntimeForTests, SUGGEST_NEEDS_G_KEY } from '../src/components/learning/VocabularyRuntime';
-import { TranslationActions } from '../src/components/translation/TranslationCard';
+import { TranslationCard } from '../src/components/translation/TranslationCard';
 import { getDatabase, readerStorage } from '../src/core/storage/db';
 import * as wordTiers from '../src/core/vocab/wordTiers';
 import { HistoryProvider, useHistoryActions } from '../src/store/useHistoryStore';
 import { loadKnownWords, markKnown } from '../src/store/useKnownWords';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
+import { useReaderShortcuts } from '../src/store/useReaderShortcuts';
 import { ReaderProvider, useReaderActions } from '../src/store/useReaderStore';
 import { TranslationProvider, useTranslationActions } from '../src/store/useTranslationStore';
-import { useVocabActions, VocabProvider } from '../src/store/useVocabStore';
+import { createVocabStore, useVocabActions, VocabProvider } from '../src/store/useVocabStore';
 import { getWordMarkInputs, setKnownSource, setTierSource, subscribeKnownAnnouncements } from '../src/store/wordMarkSources';
 import type { KnownAnnouncement } from '../src/store/wordMarkSources';
 import type { SelectionPayload, TranslationResult } from '../src/types';
@@ -124,7 +125,7 @@ describe('WP8 suggested glosses, lookup footer and K/S shortcuts', () => {
       vocab = useVocabActions();
       translations = useTranslationActions();
       reader = useReaderActions();
-      return <TranslationActions query="ubiquitous" result={result} pending={false} close={() => {}} />;
+      return <TranslationCard query="ubiquitous" result={result} pending={false} compact />;
     }
 
     const { rerender } = render(
@@ -169,10 +170,10 @@ describe('WP8 suggested glosses, lookup footer and K/S shortcuts', () => {
     fireEvent.click(screen.getByRole('button', { name: /Mark as unknown/ }));
     await waitFor(() => expect(screen.getByRole('button', { name: /I know this/ })).toBeVisible());
 
-    // Short-meaning fallback appears when suggestions are on and route found nothing.
+    // The lookup fallback is independent of inline suggestions.
     act(() => reader.setPreferences({
       vocabulary: {
-        clozeTyping: false, suggestGlosses: true, glossTier: 'cet6', matureAsKnown: true,
+        clozeTyping: false, suggestGlosses: false, glossTier: 'cet6', matureAsKnown: true,
         showReadingLevel: true, comfortableFrom: 95, easyFrom: 98, describeGlosses: false,
       },
     }));
@@ -182,7 +183,51 @@ describe('WP8 suggested glosses, lookup footer and K/S shortcuts', () => {
       </VocabProvider></TranslationProvider></HistoryProvider></ReaderProvider>,
     );
     expect(await screen.findByText('Short meaning from the word list')).toBeVisible();
+    expect(document.querySelector('.translation-entry + .vocab-short-meaning')).toHaveTextContent('无所不在的');
+    expect(document.querySelector('.vocab-short-meaning ~ footer.vocab-lookup-footer:last-child')).toBeVisible();
     unsubscribe();
+  });
+
+  it('removes the known base form when an inflected lookup lacks a dictionary lemma', async () => {
+    await markKnown('run', 'reader');
+    const result = { ...sampleResult, query: 'running', cleanedText: 'running', lemma: undefined };
+    render(<ReaderProvider><TranslationProvider><VocabProvider>
+      <TranslationCard query="running" result={result} pending={false} compact />
+    </VocabProvider></TranslationProvider></ReaderProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: /Mark as unknown/ }));
+    await waitFor(() => expect(getWordMarkInputs('doc-1').known.has('run')).toBe(false));
+    expect(await screen.findByRole('button', { name: /I know this/ })).toBeVisible();
+  });
+
+  it('uses the matched known lemma for K and guards S until the lookup can be saved', async () => {
+    const vocab = createVocabStore();
+    const save = vi.spyOn(vocab, 'save');
+    const lookup = { activeSelection: sampleSelection, popoverOpen: true, pending: false };
+    const options = {
+      readerActions: { getReaderState: () => ({ currentPage: 3 }) },
+      opened: { docMeta: { id: 'doc-1', name: 'Paper' } },
+      translations: { getSnapshot: () => lookup }, vocab,
+    } as unknown as Parameters<typeof useReaderShortcuts>[0];
+    renderHook(() => useReaderShortcuts(options));
+    const press = (key: string) => fireEvent.keyDown(document, { key });
+    press('s');
+    await vocab.load();
+    lookup.pending = true;
+    press('s');
+    lookup.pending = false;
+    await markKnown('run', 'reader');
+    lookup.activeSelection = { ...sampleSelection, text: 'running', cleanedText: 'running' };
+    press('s');
+    press('k');
+    await waitFor(() => expect(getWordMarkInputs('doc-1').known.has('run')).toBe(false));
+    expect(save).not.toHaveBeenCalled();
+    lookup.activeSelection = sampleSelection;
+    press('s');
+    await waitFor(() => expect(vocab.isSaved('ubiquitous')).toBe(true));
+    expect(vocab.getSnapshot().entries[0].summaryZh).toBe('无所不在的');
+    press('s');
+    expect(save).toHaveBeenCalledTimes(1);
+    vocab.dispose();
   });
 
   it('guards K and S shortcuts to single-Latin lookup popovers outside editable fields', async () => {

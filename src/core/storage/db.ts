@@ -384,6 +384,30 @@ async function enforceBlobBudget(
   }
 }
 
+const documentRemovedListeners = new Set<(documentId: string) => void>();
+
+export function subscribeDocumentRemoved(listener: (documentId: string) => void): () => void {
+  documentRemovedListeners.add(listener);
+  return () => documentRemovedListeners.delete(listener);
+}
+
+export function unlinkDocument(entry: VocabEntry, id: string): VocabEntry {
+  let next = entry;
+  if (entry.documentId === id) {
+    const { documentId: _, rects: _rects, ...unlinked } = entry;
+    next = unlinked;
+  }
+  if (Array.isArray(entry.contexts) && entry.contexts.some(context => context?.documentId === id)) {
+    const contexts = entry.contexts.map(context => {
+      if (context?.documentId !== id) return context;
+      const { documentId: _, rects: _rects, ...unlinked } = context;
+      return unlinked;
+    });
+    next = { ...next, contexts };
+  }
+  return next;
+}
+
 type MetaPatch = Parameters<StorageAdapter['updateDocumentMeta']>[1] & Partial<Pick<PdfDocumentMeta, 'glossary' | 'level'>>;
 
 export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
@@ -428,6 +452,8 @@ export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
         const inferredOutline = existing?.inferredOutline ?? clean.inferredOutline;
         await documents.put({
           ...clean,
+          ...(clean.glossary === undefined && existing?.glossary ? { glossary: existing.glossary } : {}),
+          ...(clean.level === undefined && existing?.level ? { level: existing.level } : {}),
           ...(existing && options?.preserveNativeAnnotationMetadata ? {
             importedPdfAnnotIds: existing.importedPdfAnnotIds,
             pdfAnnotationsSuppressed: existing.pdfAnnotationsSuppressed,
@@ -555,13 +581,8 @@ export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
     const unlink = async () => {
       for (let cursor = await tx.objectStore('vocab').openCursor(); cursor; cursor = await cursor.continue()) {
         const entry = cursor.value;
-        if (!Array.isArray(entry.contexts) || !entry.contexts.some((context) => context?.documentId === id)) continue;
-        const contexts = entry.contexts.map((context) => {
-          if (context?.documentId !== id) return context;
-          const { documentId: _, rects: _rects, ...unlinked } = context;
-          return unlinked;
-        });
-        await cursor.update({ ...entry, contexts });
+        const next = unlinkDocument(entry, id);
+        if (next !== entry) await cursor.update(next);
       }
     };
     await Promise.all([
@@ -570,6 +591,9 @@ export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
       tx.objectStore('documentBlobs').delete(id),
       tx.done,
     ]);
+    for (const listener of documentRemovedListeners) {
+      try { listener(id); } catch { /* A subscriber cannot roll back the committed deletion. */ }
+    }
   },
 
   async readPreferences() {

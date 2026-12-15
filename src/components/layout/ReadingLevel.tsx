@@ -30,8 +30,9 @@ export function markerOffsetPx(coveragePercent: number): number {
   return ((clamped - 85) / 15) * 120;
 }
 
-function selectWordInPage(pageNumber: number, surface: string): boolean {
-  const layer = document.querySelector<HTMLElement>(`.pdf-page[data-page-number="${pageNumber}"] .textLayer`);
+function selectWordInPage(pageNumber: number, surface: string, windowId?: string | null): boolean {
+  const pane = windowId && document.querySelector(`:is(.window-pane, .reader-scroll)[data-window-id="${windowId}"]`);
+  const layer = (pane || document).querySelector<HTMLElement>(`.pdf-page[data-page-number="${pageNumber}"] .textLayer`);
   if (!layer) return false;
   const target = surface.toLowerCase();
   const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
@@ -61,8 +62,8 @@ export function ReadingLevelRow({ opened, open }: { opened: OpenDocument; open: 
   const { t } = useI18n();
   const { goToPage } = useReaderActions();
   const reducedMotion = useReducedMotion();
-  const { rawVocabulary } = useReaderSelector(({ state }) => ({
-    rawVocabulary: state.preferences.vocabulary,
+  const { rawVocabulary, windowId } = useReaderSelector(({ state }) => ({
+    rawVocabulary: state.preferences.vocabulary, windowId: state.activeWindowId,
   }), shallowEqual);
   const vocab = resolveVocabulary(rawVocabulary);
   const docId = opened.docMeta.id;
@@ -81,7 +82,7 @@ export function ReadingLevelRow({ opened, open }: { opened: OpenDocument; open: 
     setAnimateMarker(true);
   }, [open, hasEstimate, reducedMotion, docId]);
 
-  useEffect(() => () => { jumpAbort.current?.abort(); }, [docId]);
+  useEffect(() => () => { jumpAbort.current?.abort(); }, [docId, windowId]);
 
   if (!vocab.showReadingLevel) return null;
 
@@ -115,11 +116,11 @@ export function ReadingLevelRow({ opened, open }: { opened: OpenDocument; open: 
       }
       if (!hit || controller.signal.aborted) return;
       goToPage(hit.page, hit.rect, true);
-      if (selectWordInPage(hit.page, hit.surface)) return;
+      if (selectWordInPage(hit.page, hit.surface, windowId)) return;
       const deadline = Date.now() + SELECT_WAIT_MS;
       const poll = () => {
         if (controller.signal.aborted || Date.now() > deadline) return;
-        if (selectWordInPage(hit!.page, hit!.surface)) return;
+        if (selectWordInPage(hit!.page, hit!.surface, windowId)) return;
         window.setTimeout(poll, 80);
       };
       window.setTimeout(poll, 80);

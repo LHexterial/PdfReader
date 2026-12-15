@@ -22,7 +22,7 @@ export function AlphaList({ entries, children }: { entries: VocabEntry[]; childr
   }
   const present = [...letters, '#'].filter(letter => byLetter.has(letter)).join('');
   const visible = entries.length >= 30 && size.wide && size.overflow;
-  const cuts = size.coarse || size.height < 26 * 24 ? groups : letters;
+  const cuts = size.coarse || size.height < 26 * 32 ? groups : letters;
 
   useLayoutEffect(() => {
     const root = viewport.current!;
@@ -58,6 +58,10 @@ export function AlphaList({ entries, children }: { entries: VocabEntry[]; childr
     return () => observer.disconnect();
   }, [visible, size.height, present]);
 
+  function firstPresent(group: string) {
+    return [...group].find(letter => byLetter.has(letter));
+  }
+
   function jump(letter: string) {
     content.current?.querySelector<HTMLElement>(`[data-letter="${letter}"]`)?.scrollIntoView({ block: 'start' });
   }
@@ -77,7 +81,9 @@ export function AlphaList({ entries, children }: { entries: VocabEntry[]; childr
     if (event.altKey || event.metaKey || event.ctrlKey || event.nativeEvent.isComposing ||
       !/^[a-z]$/i.test(event.key) || (event.target as HTMLElement).closest('input,textarea,select,[contenteditable],.popover-panel')) return;
     event.preventDefault();
-    jump(event.key.toUpperCase());
+    const key = event.key.toUpperCase();
+    const target = byLetter.has(key) ? key : firstPresent(groups.find(group => group.includes(key)) ?? '');
+    if (target) jump(target);
   }}>
     <div ref={viewport} className="vocab-viewport sidebar-content scroll-area" tabIndex={0}>
       <div ref={content}>
@@ -91,7 +97,7 @@ export function AlphaList({ entries, children }: { entries: VocabEntry[]; childr
       <div className="thumb-track">
         {active >= 0 && <span aria-hidden="true" className="thumb-index-current" style={{ '--cut-y': active } as CSSProperties} />}
         {cuts.map((group, index) => {
-          const first = [...group].find(letter => byLetter.has(letter));
+          const first = firstPresent(group);
           return <button className="thumb-cut" key={group} type="button" disabled={!first}
             aria-label={group.length === 1 ? group : t('vocab.thumbGroup', { from: group[0], to: group.at(-1)! })}
             aria-current={index === active ? 'true' : undefined}

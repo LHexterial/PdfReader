@@ -136,6 +136,8 @@
   animation: float-away calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) both;
 }
 .term-peek-body { display: grid; gap: var(--space-1); }
+.peek-pinned.term-peek .term-peek-head { cursor: grab; }
+.peek-pinned.term-peek:active .term-peek-head { cursor: grabbing; }
 .term-peek-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .term-peek-term { font-size: var(--text-sm); font-weight: 560; color: var(--ink); overflow-wrap: anywhere; }
 .term-peek-actions { display: flex; align-items: center; gap: 0; flex: none; }

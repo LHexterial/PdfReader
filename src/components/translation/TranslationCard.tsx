@@ -6,11 +6,10 @@ import { cleanPdfText, isSingleWord, selectionMatches, wordQuery } from '../../c
 import { getLemmaCandidates } from '../../core/text/lemmatizer';
 import { normalizeVocabWord } from '../../core/text/normalizeVocabWord';
 import { isAiConfigured } from '../../core/translation/aiProvider';
-import { resolveVocabulary } from '../../core/vocab/vocabularyPreferences';
 import { formatLocalizedMessage, translationSourceLabel, useI18n } from '../../i18n';
 import type { LocalizedMessage, MessageKey } from '../../i18n';
 import { markKnown, markUnknown, useKnownWords } from '../../store/useKnownWords';
-import { useOptionalReaderActions, useOptionalReaderSelector } from '../../store/useReaderStore';
+import { useOptionalReaderActions } from '../../store/useReaderStore';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
 import { useVocabActions, useVocabStore } from '../../store/useVocabStore';
 import { announceKnown } from '../../store/wordMarkSources';
@@ -34,17 +33,46 @@ export function TranslationActions({ query, result, pending, pin, close, closeLa
 }) {
   const { t } = useI18n();
   const store = useTranslationActions();
-  const { activeSelection } = useTranslationState();
-  const vocab = useVocabActions();
-  const { ready: vocabReady } = useVocabStore();
-  const { known } = useKnownWords();
-  const reader = useOptionalReaderActions();
-  const suggestGlosses = useOptionalReaderSelector((s) => Boolean(s && resolveVocabulary(s.state.preferences.vocabulary).suggestGlosses));
   const [feedback, setFeedback] = useTransientState<MessageKey>();
   const [copyConfirmed, confirmCopy] = useCopyConfirmation();
-  const [wordBusy, setWordBusy] = useState(false);
-  const [shortMeaning, setShortMeaning] = useState<string>();
   const canSpeak = Boolean(query.trim());
+
+  const ai = () => {
+    setFeedback();
+    if (isAiConfigured(store.getSnapshot().settings.ai)) store.retry(true);
+    else store.openSettings();
+  };
+
+  return <div className="translation-tools" onMouseDown={close ? (event) => event.preventDefault() : undefined}>
+    <div className="translation-tools-buttons">
+      {leading}
+      <div className="translation-action-group" role="group" aria-label={t('translate.actionsAria')}>
+        <IconButton label={t('translate.pronounce')} disabled={!canSpeak} onClick={() => {
+          setFeedback(undefined);
+          const spoken = result?.lemma ?? result?.cleanedText ?? cleanPdfText(query);
+          void pronounce(spoken, result?.audioUrl).catch(() => setFeedback('translate.speechUnavailable'));
+        }}><Volume2 /></IconButton>
+        <IconButton label={t('translate.copy')} disabled={!result?.summaryZh} onClick={async () => {
+          setFeedback();
+          const copied = await copyToClipboard(result!.summaryZh);
+          if (copied) confirmCopy();
+          setFeedback(copied ? 'app.copied' : 'app.clipboardUnavailable', copied);
+        }}><CopyStateIcon copied={copyConfirmed} /></IconButton>
+        <IconButton label={t('translate.aiContext')} className="context-action" onClick={ai} disabled={!query.trim()}>
+          <Sparkles />
+        </IconButton>
+        {close ? <>
+          {pin && <IconButton label={t('translate.pin')} onClick={pin}><Pin /></IconButton>}
+          <IconButton label={closeLabel ?? t('translate.closePopover')} onClick={close}><X /></IconButton>
+        </> : <IconButton label={t('translate.retry')} disabled={!query.trim() || pending}
+          onClick={() => { setFeedback(); store.retry(); }}><RotateCw /></IconButton>}
+      </div>
+    </div>
+    {feedback && <p className="translation-feedback" role="status">{t(feedback)}</p>}
+  </div>;
+}
+
+function lookupWord(query: string, result?: TranslationResult) {
   const rawWord = wordQuery(result?.cleanedText ?? cleanPdfText(query));
   const isSingleLatin = isSingleWord(rawWord) && LATIN_WORD.test(rawWord);
   const normalized = isSingleLatin ? normalizeVocabWord(rawWord) : '';
@@ -52,28 +80,26 @@ export function TranslationActions({ query, result, pending, pin, close, closeLa
   const canonicalLemma = isSingleLatin
     ? (normalizeVocabWord(result?.lemma ?? '') || lemmaCandidates[0] || normalized)
     : '';
-  const isSaved = isSingleLatin && vocab.isSaved(rawWord);
-  const isKnown = isSingleLatin && (known.has(canonicalLemma) || lemmaCandidates.some((c) => known.has(c)));
+  return { rawWord, isSingleLatin, normalized, lemmaCandidates, canonicalLemma };
+}
 
-  useEffect(() => {
-    setShortMeaning(undefined);
-    if (!suggestGlosses || pending || !isSingleLatin || result?.summaryZh) return;
-    let cancelled = false;
-    void import('../../core/vocab/wordTiers').then(async ({ loadTierMeanings, loadWordTiers }) => {
-      const [tiers, meanings] = await Promise.all([loadWordTiers(), loadTierMeanings()]);
-      if (cancelled) return;
-      const lemma = tiers.lemmaFor(normalized);
-      const found = meanings.get(lemma) ?? meanings.get(canonicalLemma) ?? meanings.get(normalized);
-      if (found) setShortMeaning(found);
-    }).catch(() => {});
-    return () => { cancelled = true; };
-  }, [suggestGlosses, pending, isSingleLatin, result?.summaryZh, normalized, canonicalLemma]);
-
-  const ai = () => {
-    setFeedback();
-    if (isAiConfigured(store.getSnapshot().settings.ai)) store.retry(true);
-    else store.openSettings();
-  };
+function LookupWordFooter({ word, result, pending, shortMeaning }: {
+  word: ReturnType<typeof lookupWord>;
+  result?: TranslationResult;
+  pending: boolean;
+  shortMeaning?: string;
+}) {
+  const { t } = useI18n();
+  const { activeSelection } = useTranslationState();
+  const vocab = useVocabActions();
+  const { ready: vocabReady } = useVocabStore();
+  const { known } = useKnownWords();
+  const reader = useOptionalReaderActions();
+  const [wordBusy, setWordBusy] = useState(false);
+  const { rawWord, isSingleLatin, normalized, lemmaCandidates, canonicalLemma } = word;
+  const isSaved = vocab.isSaved(rawWord);
+  const matchedKnownLemma = known.has(canonicalLemma) ? canonicalLemma : lemmaCandidates.find(c => known.has(c));
+  const isKnown = Boolean(matchedKnownLemma);
 
   async function handleSaveWord() {
     if (!isSingleLatin || isSaved || wordBusy || !vocabReady) return;
@@ -104,7 +130,7 @@ export function TranslationActions({ query, result, pending, pin, close, closeLa
     try {
       const targetLemma = canonicalLemma || normalized;
       if (isKnown) {
-        await markUnknown(targetLemma);
+        await markUnknown(matchedKnownLemma!);
       } else {
         await markKnown(targetLemma, 'reader');
         const opened = reader?.getOpenedDocument();
@@ -120,53 +146,21 @@ export function TranslationActions({ query, result, pending, pin, close, closeLa
     }
   }
 
-  return <div className="translation-tools" onMouseDown={close ? (event) => event.preventDefault() : undefined}>
-    <div className="translation-tools-buttons">
-      {leading}
-      <div className="translation-action-group" role="group" aria-label={t('translate.actionsAria')}>
-        <IconButton label={t('translate.pronounce')} disabled={!canSpeak} onClick={() => {
-          setFeedback(undefined);
-          const spoken = result?.lemma ?? result?.cleanedText ?? cleanPdfText(query);
-          void pronounce(spoken, result?.audioUrl).catch(() => setFeedback('translate.speechUnavailable'));
-        }}><Volume2 /></IconButton>
-        <IconButton label={t('translate.copy')} disabled={!result?.summaryZh} onClick={async () => {
-          setFeedback();
-          const copied = await copyToClipboard(result!.summaryZh);
-          if (copied) confirmCopy();
-          setFeedback(copied ? 'app.copied' : 'app.clipboardUnavailable', copied);
-        }}><CopyStateIcon copied={copyConfirmed} /></IconButton>
-        <IconButton label={t('translate.aiContext')} className="context-action" onClick={ai} disabled={!query.trim()}>
-          <Sparkles />
-        </IconButton>
-        {close ? <>
-          {pin && <IconButton label={t('translate.pin')} onClick={pin}><Pin /></IconButton>}
-          <IconButton label={closeLabel ?? t('translate.closePopover')} onClick={close}><X /></IconButton>
-        </> : <IconButton label={t('translate.retry')} disabled={!query.trim() || pending}
-          onClick={() => { setFeedback(); store.retry(); }}><RotateCw /></IconButton>}
-      </div>
-    </div>
-    {shortMeaning && !result?.summaryZh && <div className="vocab-short-meaning">
-      <p className="translation-summary" dir="auto">{shortMeaning}</p>
-      <p className="translation-feedback">{t('gloss.shortMeaningSource')}</p>
-    </div>}
-    {close && isSingleLatin && <div className="translation-tools-buttons vocab-lookup-footer" data-single-latin="true" role="group"
-      style={{ gap: 'var(--space-2)' }}>
-      {!isSaved && !isKnown && <button type="button" className="button secondary"
-        style={{ flex: 1 }}
-        disabled={wordBusy || !vocabReady || (pending && !result && !shortMeaning)}
-        aria-keyshortcuts="S" onClick={() => void handleSaveWord()}>
-        {t('annot.saveWord')} <kbd>S</kbd>
-      </button>}
-      {isKnown ? <button type="button" className="button secondary" style={{ flex: 1 }} disabled={wordBusy}
-        aria-keyshortcuts="K" onClick={() => void handleToggleKnown()}>
-        {t('gloss.notKnown')} <kbd>K</kbd>
-      </button> : <button type="button" className="button secondary" style={{ flex: 1 }} disabled={wordBusy}
-        aria-keyshortcuts="K" onClick={() => void handleToggleKnown()}>
-        <WordKnown size={16} aria-hidden="true" /> {t('gloss.knowThis')} <kbd>K</kbd>
-      </button>}
-    </div>}
-    {feedback && <p className="translation-feedback" role="status">{t(feedback)}</p>}
-  </div>;
+  return <footer className="vocab-lookup-footer" data-single-latin="true" role="group"
+    aria-label={t('translate.actionsAria')} onMouseDown={event => event.preventDefault()}>
+    {!isSaved && !isKnown && <button type="button" className="button vocab-lookup-btn"
+      disabled={wordBusy || !vocabReady || (pending && !result)}
+      aria-keyshortcuts="S" onClick={() => void handleSaveWord()}>
+      {t('annot.saveWord')} <kbd>S</kbd>
+    </button>}
+    {isKnown ? <button type="button" className="button vocab-lookup-btn" disabled={wordBusy}
+      aria-keyshortcuts="K" onClick={() => void handleToggleKnown()}>
+      {t('gloss.notKnown')} <kbd>K</kbd>
+    </button> : <button type="button" className="button vocab-lookup-btn" disabled={wordBusy}
+      aria-keyshortcuts="K" onClick={() => void handleToggleKnown()}>
+      <WordKnown size={16} aria-hidden="true" /> {t('gloss.knowThis')} <kbd>K</kbd>
+    </button>}
+  </footer>;
 }
 
 function HighlightedContext({ text, query }: { text: string; query: string }) {
@@ -191,6 +185,22 @@ export function TranslationCard({ query, result, pending, error, streamPreview, 
 }) {
   const { locale, t } = useI18n();
   const store = useTranslationActions();
+  const word = lookupWord(query, result);
+  const { normalized, canonicalLemma, isSingleLatin } = word;
+  const needsMeaning = !pending && !streamPreview && !result?.summaryZh && isSingleLatin;
+  const [fallback, setFallback] = useState<{ normalized: string; canonicalLemma: string; meaning?: string }>();
+  const shortMeaning = needsMeaning && fallback?.normalized === normalized && fallback.canonicalLemma === canonicalLemma
+    ? fallback.meaning : undefined;
+  useEffect(() => {
+    if (!needsMeaning) return;
+    let cancelled = false;
+    void import('../../core/vocab/wordTiers').then(async ({ lookupShortMeaning }) => {
+      const meaning = await lookupShortMeaning(normalized, canonicalLemma);
+      if (!cancelled) setFallback({ normalized, canonicalLemma, meaning });
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [needsMeaning, normalized, canonicalLemma]);
+
   const origin = result?.cachedSource ?? result?.source;
   const displayQuery = result?.cleanedText ?? query;
   const details = result && <ol className="translation-meanings">
@@ -214,6 +224,10 @@ export function TranslationCard({ query, result, pending, error, streamPreview, 
         </span>}
       </div>
     </div>
+    {shortMeaning && <div className="vocab-short-meaning">
+      <p className="translation-summary" dir="auto">{shortMeaning}</p>
+      <p className="translation-feedback">{t('gloss.shortMeaningSource')}</p>
+    </div>}
     {(streamPreview || result?.summaryZh) && <p className="translation-summary" dir="auto">{streamPreview || result?.summaryZh}</p>}
     {pending && <div className="translation-progress">
       <p className="translation-pending" role="status"><LoaderCircle className="spinner" />
@@ -239,5 +253,6 @@ export function TranslationCard({ query, result, pending, error, streamPreview, 
       <h4>{t('translate.sentenceTranslation')}</h4><p dir="auto">{result.sentenceTranslation}</p>
     </section>}
     {Boolean(result?.glossaryTerms?.length) && <GlossaryUsedNote termIds={result!.glossaryTerms!} />}
+    {compact && isSingleLatin && <LookupWordFooter word={word} result={result} pending={pending} shortMeaning={shortMeaning} />}
   </div>;
 }
