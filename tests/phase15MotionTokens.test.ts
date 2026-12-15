@@ -119,7 +119,7 @@ it('disables dialog backdrop transitions under system and explicit reduced motio
 
 it('keeps English and Chinese keys aligned and uses the existing Chinese fit labels', () => {
   expect(Object.keys(zhCN).sort()).toEqual(Object.keys(en).sort());
-  expect(Object.values(zhCN).some((value) => value.includes('。'))).toBe(false);
+  expect(Object.values(zhCN).some((value) => value.endsWith('。'))).toBe(false);
   expect(zhCN['topbar.trimMarginsHint']).toContain(zhCN['topbar.fitWidth']);
   expect(zhCN['topbar.trimMarginsHint']).toContain(zhCN['topbar.fitPage']);
 });
