@@ -42,7 +42,10 @@ export type TierMeanings = ReadonlyMap<string, string>;
 export declare function loadWordTiers(): Promise<WordTiers>;
 export declare function loadTierMeanings(): Promise<TierMeanings>;
 export declare function createTierSource(level: TierLevel, tiers: WordTiers, meanings: TierMeanings): TierSource;
+export declare function lookupShortMeaning(normalized: string, canonicalLemma: string): Promise<string | undefined>;
 ```
+
+> Post-WP4 review updates: `68089ed` excluded band-1 (top-2,000) words from `createTierSource.above`; Phase 22 design review added optional `lemmaFor` to `TierSource`/`createTierSource` (stopping common words like `interest`/`finally`/`mother` from falling through to rarer suffix stems) and exported `lookupShortMeaning` for lazy on-demand fallback.
 
 **src/core/vocab/knownWords.ts**
 

@@ -23,7 +23,7 @@ Phase 22「读过就记住（learn what you read）」面向 `0.13.0`，闭合 L
 | Wave 4 · [WP10 命令面板与快捷键](../design/phase22/evidence/WP10/notes.md) | `58b60f3` | 在命令面板新增 5 项学习指令（支持中文拼音首字母检索，动态懒加载 `VocabularyRuntime` 与 `glossaryView`），在快捷键参考「翻译与生词」区补齐 `K`/`S`/`C`/`J`/`E` |
 | Wave 5 · [WP11 收官与端到端走查](../design/phase22/evidence/WP11/notes.md) | 当前分支 | 启用全部 90 项源码守门（移除 `skipIf`）、升级至 `0.13.0` 与新版 What's New、在 headless Firefox 下走查 12 页样本、真实 arXiv 论文、300 页长文档及 52 项视觉回归快照、修正 7 项联调与走查缺陷并补齐全部文档 |
 
-> 注：WP0–WP7 由 Codex CLI（`gpt-6.3-astra`，low）完成编码实现；WP7 终验期间 Codex 账户触及配额上限，经用户一次性授权，WP8–WP11 剩余编码与收官由架构师直接完成。
+> 注：WP0–WP7 与收尾独立审查修正均由 Codex CLI（`gpt-6.3-astra`）完成编码实现；WP7 终验期间 Codex 账户曾触及配额上限，经用户一次性授权，WP8–WP11 初版编码由架构师完成，后续独立架构审查发现的全部缺陷均已交由 Codex CLI 闭环修正。
 
 ### 1.2 裁决 R1–R21 落地对照
 
@@ -57,16 +57,16 @@ Phase 22「读过就记住（learn what you read）」面向 `0.13.0`，闭合 L
 
 | 项目 | v0.12 基线 | v0.13 最终值 | 预算 / 变化 |
 | --- | ---: | ---: | --- |
-| 入口 JS（`index-*.js`） | 248,138 B | **222,369 B**（73.52 kB gzip） | **-25,769 B**（硬上限 `< 500 kB`） |
-| 入口 CSS（`index-*.css`） | 125,026 B | **128,419 B** | **+3,393 B**（阶段预算 ≤ +5,000 B，硬上限 ≤ 132,960 B） |
-| `dist/index.html` 预加载项数（`CORE_ASSETS`） | 35 | **35** | **不变**（0 个阶段 22 数据或懒加载分包进入预缓存） |
-| `wordTiers.json` / 分包 | — | 99,204 B 分包 | 数据 **56,291 B** gzip / 分包 **55.32 kB** gzip（≤ 60 kB） |
-| `tierMeanings.json` / 分包 | — | 211,609 B 分包 | 数据 **90,403 B** gzip / 分包 **94.56 kB** gzip（≤ 160 kB） |
-| `VocabularySettings` 分包 | — | 9,207 B | **3.29 kB** gzip（≤ 12 kB） |
-| `GlossaryPanel` 分包 | — | 8,565 B | **2.96 kB** gzip（≤ 10 kB） |
-| `ReadingLevel` JS / CSS | — | 6,450 B / 2,684 B | 2.70 kB gzip，仅展开文档信息时懒加载 |
-| `VocabularyRuntime` / `GlossaryRuntime` | — | 7,383 B / 3,860 B | 3.53 kB / 1.96 kB gzip（≤ 12 kB） |
-| `ContextDetails` / `TermPeek` | — | 5,670 B / 3,025 B | 均懒加载（≤ 12 kB） |
+| 入口 JS（`index-*.js`） | 248,138 B | **223,460 B**（73.18 kB gzip） | **-24,678 B**（硬上限 `< 500 kB`） |
+| 入口 CSS（`index-*.css`） | 125,026 B | **128,904 B**（29.09 kB gzip） | **+3,878 B**（阶段预算 ≤ +5,000 B，硬上限 ≤ 132,960 B） |
+| `dist/index.html` 预加载项数 / `CORE_ASSETS` | 35 / 35 | **35 / 48** | **0** 个阶段 22 数据或懒加载分包进入 HTML 预加载或 `CORE_ASSETS` |
+| `wordTiers.json` / 分包 | — | 99,204 B 分包 | 数据 **56,291 B** gzip / 分包 **56.31 kB** gzip（≤ 60 kB） |
+| `tierMeanings.json` / 分包 | — | 211,609 B 分包 | 数据 **90,403 B** gzip / 分包 **90.46 kB** gzip（≤ 160 kB） |
+| `VocabularySettings` 分包 | — | 9,207 B | **3.30 kB** gzip（≤ 12 kB） |
+| `GlossaryPanel` 分包 | — | 8,670 B | **2.97 kB** gzip（≤ 10 kB） |
+| `ReadingLevel` JS / CSS | — | 6,584 B / 2,684 B | **2.78 kB** gzip，仅展开文档信息时懒加载 |
+| `VocabularyRuntime` / `GlossaryRuntime` | — | 7,630 B / 3,880 B | **3.56 kB** / **1.96 kB** gzip（≤ 12 kB） |
+| `ContextDetails` / `TermPeek` | — | 5,797 B / 3,067 B | **2.70 kB** / **1.19 kB** gzip，均懒加载（≤ 12 kB） |
 
 ## 2. 联调与真实浏览器走查发现并修正的问题
 
@@ -82,6 +82,21 @@ Phase 22「读过就记住（learn what you read）」面向 `0.13.0`，闭合 L
 | 6 | WP8 | `RightInspector.tsx` 静态引入 `ReadingLevelRow`，导致文档打开时顺带提前拉入 `ReadingLevel.css`、`VocabularyRuntime`、`readingLevel`、`wordTiers` 与 `useKnownWords` | `f628a99`：`RightInspector.tsx` 将 `ReadingLevelRow` 改为仅在展开「文档信息」时 `React.lazy` 懒加载，拆出独立 `ReadingLevel` JS/CSS 分包 |
 | 7 | WP11 | `tests/phase3Interaction.test.tsx:162` 在等待 `<PdfViewer>` 后同步查询「笔记」标签，高并发下偶发早于 `<RightInspector>` 独立 `<Suspense>` 解析完成 | `14fbc4b`：改为 `await screen.findByRole('tab', { name: '笔记' })` 正确等待懒加载面板（未削弱任何断言） |
 
+### 2.1 收尾独立架构审查与 Codex CLI 修正
+
+WP11 初版完成后，架构师对标 `brief.md`、`work-orders.md` 与 `STYLE_GUIDE.md` 逐文件独立复核，查出以下 8 组功能、无障碍、样式与文档缺陷，全部交由 Codex CLI 实施并在 headless Firefox 下复验通过：
+
+| # | 所属工单 | 审查发现的问题 | 修正方案 |
+| --- | --- | --- | --- |
+| 1 | WP2 / WP4 | `computeWordMarks` 逐个遍历 `word.lemmas`，导致 `interest`→`inter`、`finally`→`finale`、`mother`→`moth` 等 23 个常见基础词在 IELTS 以上误报稀有词干建议注音；单词条术语与本地 `savedSpot` 存在同词重叠 | 为 `TierSource` 增加向后兼容的可选 `lemmaFor?`，在 `computeWordMarks` 中先按规范词元判定一次（保留 `isKnown(word, known)` 守卫），并对本地 `savedSpot` 跳过单词条术语重叠 |
+| 2 | WP1 / WP3 | `removeDocument` 跳过 `contexts === undefined` 的旧版 v0.12 词条导致 D6 解链不全；`saveDocument` 未保留已有 `glossary`/`level`；删近期文档未同步解链内存中的 `useVocabStore` | 扩展 `db.ts`（`unlinkDocument`、`subscribeDocumentRemoved`、`saveDocument` 字段保留）与 `useVocabStore.tsx` 订阅，并按 D6 更新既有测试 `tests/phase3Storage.test.ts:40` |
+| 3 | WP8 | R15 查词页脚与短释义回退误置于顶部 `<TranslationActions>`（词头上方）；关闭建议注音时短释义回退被屏蔽；屈折词（如 `running` 匹配已知 `run`）点击「标为不认识 / K」误传屈折形导致取消失败；`S` 快捷键缺少就绪/已知/短释义一致性 | 将 `.vocab-short-meaning` 移至 `TranslationCard` 词头下方（任意单词查词无 `summaryZh` 时按需加载），将 `<LookupWordFooter>`（等宽幽灵按钮 + `aria-label`）移至 `compact` 卡片底部；修复 `matchedKnownLemma` 与 `S` 快捷键一致性 |
+| 4 | WP6 / WP7 | `ReviewDeck.tsx` 与 `VocabContexts.tsx` 直接导入 `design/phase22/icons/svg/` 原始 SVG 向中文界面泄漏英文 `<title>`；点击「显示答案」丢弃已输入拼写；`Space`/`Enter` 劫持聚焦按钮；Firefox 为 `.review-answer` 绘制 `:focus-visible` 外框 | 改用 `src/components/icons` 的 `<Cloze>` / `<WordContexts>`；通过 input ref 在点击「显示答案」时校验输入；保护聚焦按钮不被 `Space`/`Enter` 劫持；补充 `.review-dialog .review-answer:focus-visible { outline: none; box-shadow: none; }` |
+| 5 | WP7 | `.context-folio` 缺 `min-width: 0; overflow: hidden;` 导致长文件名挤出 `⋯`；`.vocab-contexts` `container-type: inline-size` 导致语境浮层被相邻卡片与吸顶字母遮挡；`AlphaList` 26 字母阈值与 32 px 高度不匹配且缺字母按键不回退到分组；D6 芯片视觉漏页码 | 修复 `VocabList.css`（并在 `app.css` 暴露 `--sans`、切口改用 `--radius-full`），将 `AlphaList.tsx` 阈值对齐 `26 × 32` 并支持按分组回退，统一 `ContextDetails.tsx` 的 `canJump` 与 D6 页码显示 |
+| 6 | WP8 / WP10 | `preview-words` 忽略过期 `level` 且在 `<LearningRuntime />` 空闲挂载前返回空列表；`add-to-glossary` 误接受非 PDF 区域选区；`ReadingLevel` `.textLayer` 查询未限定活动分窗；`#document-details-body` 缺滚动容器与 Suspense 占位；`.vocab-fading-link` 缺粗指针 44 px 高度；工作台卡片未随阈值调整更新档位 | 为 `ensureReadingLevel` 增加回退上下文并始终由 `preview-words` 调用；限定 `add-to-glossary` 仅读取 `.pdf-page, .textLayer` 选区；按活动分窗定位文本层；新增 `.document-details-body.scroll-area` 与占位；补齐粗指针 44 px 规则并按 `resolveVocabulary` 实时派生卡片档位 |
+| 7 | WP9 | 悬浮 `TermPeek` 捕获阶段 `Enter` 劫持聚焦的编辑/固定按钮；`GlossaryPanel` 每字母组独立 `<ul>` 产生 36 px 双倍间距且菜单项缺少 `role="menu"` 容器；`GlossaryRuntime` 5 秒定时器随 `docMeta` 补丁重复重置；`restoreDefinitionPositions` 在新增词条后丢弃恢复结果；重译失败丢失 `outdated` 提示；固定术语卡缺 `cursor: grab` | 保护悬浮 `Enter` 不劫持按钮；合并为单一 `ul.glossary-list` 并补齐 `[role="menu"]`；定时器依赖收敛为 `[docId, docInstance, glossaryAlgorithm]`；按词条 id 合并恢复的 `definedAt`；重译失败/中止保留 `outdated: true`；为固定术语卡标题加 `cursor: grab` |
+| 8 | WP11 | `tests/phase22Guards.test.ts` 漏列 7 个新增/改动源码文件；`design/STYLE_GUIDE.md` 对 `spot-words-first`/`words-first` 的预习落位写反；WP9/WP10 证据笔记未采用 §7 骨架 | 守门测试扩至 **97/97** 全覆盖（0 跳过）；修正 `STYLE_GUIDE.md` §9.3/§9.7；按 §7 骨架重写 `WP9/notes.md` 与 `WP10/notes.md` 并补全 `WP1`/`WP4`/`WP11` 证据记录 |
+
 ## 3. 各工单记录的偏离与说明
 
 - **WP0**：源码守门测试为既有 `App.tsx` `themeColors` 与 `ReviewDeck.css` / `annotations.css` 两处既有动画行设置窄范围白名单；`tests/firstSteps.test.tsx` 仅豁免 `level.sampled` 一项含数字占位的新文案键。
@@ -94,18 +109,18 @@ Phase 22「读过就记住（learn what you read）」面向 `0.13.0`，闭合 L
 ## 4. 验证结果
 
 - **类型与构建**：`npx tsc --noEmit` 0 错误；`npm run build` 0 警告。
-- **自动化测试**：`npx vitest run --maxWorkers=4` 连续 3 轮全量通过，每轮 **136 个测试文件、1,723 项测试全部通过**（含 90 项无 `skipIf` 的 Phase 22 源码守门与 150 条中英文文案逐字比对）。
+- **自动化测试**：`npx vitest run --maxWorkers=4` 连续 3 轮全量通过，每轮 **136 个测试文件、1,752 项测试全部通过**（含 **97/97** 项无 `skipIf` 的 Phase 22 源码守门与 150 条中英文文案逐字比对）。
 - **视觉回归快照**：`node design/phase19/tools/visual-snapshots.mjs --out /tmp/lexipdf-phase22-snapshots` 52/52 全部生成通过，并目检 `settings-general`、`palette` 与 `reader-default` 无回归。
 - **对比度与规范审计**：
   - `design/phase22/tools/contrast.py`：**47/47** 通过；
   - `design/phase16/tools/contrast.mjs`：**221/221** 通过；
   - `design/phase17/tools/contrast-depth.mjs`：**45/45** 通过；
   - `design/phase19/tools/spacing-audit.mjs`：**38 处非标准间距（未标注 0 处）**，与 Phase 21 持平未增长；
-  - `design/phase18/tools/hit-audit.js`：设置生词页、术语表、阅读难度与预习卡 **0 项新增按钮低于 32 px**。
-- **实机浏览器走查**（详表与 16 张截图索引见 [WP11/notes.md](../design/phase22/evidence/WP11/notes.md)）：
-  - 12 页生成样本：自动检出 `LLM`、`RLHF` 且跳过第 12 页 References；三主题（纸张/护眼/深色）与双语（en/zh-CN）下点线建议注音、虚线术语下划线、目录/术语切换、阅读难度标尺、预习卡、命令面板与快捷键表均验证通过；切换 `G` 与目录/术语测得 `layout-shift` **CLS = 0**；网络记录确认启动时不加载 `wordTiers` / `tierMeanings`，仅开启建议注音后按需请求。
-  - 真实 arXiv 论文（`1706.03762v7.pdf`，*Attention Is All You Need*）：无术语时目录保持与 v0.12 完全一致；开启 `G` 与 IELTS 建议注音后在真实排版与连字上正确标出 13 处建议注音。
-  - 300 页长文档样本：滚动 120 帧平稳无卡死，跳转至第 150 页后建议注音在 **260 ms** 内出现（≤ 500 ms 预算）。
+  - `design/phase18/tools/hit-audit.js`：查词页脚、设置生词页、生词上下文与拇指索引、术语表、阅读难度与预习卡 **0 项新增按钮低于 32 px**。
+- **实机浏览器走查**（详表与 22 张截图索引见 [WP11/notes.md](../design/phase22/evidence/WP11/notes.md)）：
+  - 12 页生成样本：自动检出 `LLM`、`RLHF` 且跳过第 12 页 References；常见词（`interest`/`mother`/`river`/`cover`/`writer`/`supply`/`proper`/`render`/`honest`/`lonely`）0 误报；查词 R15 页脚位于词头与释义下方（162 × 32 幽灵按钮）；术语表单一 `ul.glossary-list` 与 `role="menu"` 正常；280 px `TermPeek` 悬浮显示正常；生词 A–Z 8 组拇指索引无溢出、长文件名中间省略不挤出 `⋯`；挖空卡拼写检验点击「显示答案」正确标出 `Hard` 下划线且无答案区焦点框；所有交互实测 `layout-shift` **CLS = 0**；网络记录确认启动时不加载 `wordTiers` / `tierMeanings`。
+  - 真实 arXiv 论文（`1706.03762v7.pdf`，*Attention Is All You Need*）：无术语时目录保持与 v0.12 完全一致；开启 `G` 与 IELTS 建议注音后在真实排版与连字上正确标出建议注音。
+  - 300 页长文档样本：滚动流畅无卡死，跳转至第 150 页后建议注音在 **58–103 ms** 内出现（≤ 500 ms 预算），`PerformanceObserver({ type: 'longtask' })` 实测 **0 项超过 50 ms 的长任务**。
 - **边界守门**：`android-port/`、`public/`、`vite.config.ts`、`tsconfig.json` 与既有 `design/phase16–21/` 全程未改动；无音效/语音新增代码，无内置示例文档，无残留 `.txt` 临时文件。
 
 ## 5. 为后续阶段（Phase 23–25）冻结的契约

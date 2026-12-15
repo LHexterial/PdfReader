@@ -506,9 +506,10 @@ Composition, top to bottom: the illustration (about 132 × 99 on screen), a **ti
 | Review deck | Last card graded | `finished` plays once |
 | Review deck | Words saved, none due | `spot-hourglass` above the next review time |
 | Review deck | No saved words | `spot-vocabulary` |
-| Review deck (preview) | Words to know first intro | `words-first` plays once (`spot-words-first` under reduced motion) |
+| Review deck (preview) | Words to know first intro | `spot-words-first` (static 132 × 99) |
+| Review deck (preview) | Preview finished | `words-first` plays once per session (still afterwards and under reduced motion) |
 | Outline › Glossary | No terms yet | `empty-glossary` (`EmptyGlossaryIllustration`) with **Add term** action |
-| Settings › Vocabulary | Known words empty | `spot-known-words` beside the empty known-words hint |
+| Settings › Vocabulary | Known words & import dialog | `spot-known-words` at the top of Known words (120 × 90) and in the Known-words import summary dialog |
 | Cloud sync | No provider | `spot-local` with the sync-off caption |
 | Cloud sync | Configured and idle | `spot-sync` |
 | Cloud sync | Sync in progress | `loop-sync` only while work runs |
@@ -575,7 +576,7 @@ LexiPDF borrows its ornament from the **book and print trade**: endpapers, laid 
 | Settings | Laid paper under the category list; an Oxford rule (thick over thin) under each pane title |
 | Settings › About | Four corner flourishes, page mark and version spine label (§10.5) |
 | Toasts, loading, syncing, empty vocabulary | Drawn check, writing loop, travelling seed, vocabulary spot drawing |
-| Vocabulary contexts, page glosses, Glossary & Preview (Phase 22) | `context-primary` ribbon notch before the main context chip; `known-tick` pencil stroke beside a newly marked-known word; `empty-glossary` in Outline › Glossary; `spot-known-words` in Settings › Vocabulary › Known words; `words-first` / `spot-words-first` in Preview intro |
+| Vocabulary contexts, page glosses, Glossary & Preview (Phase 22) | `context-primary` ribbon notch before the main context chip; `known-tick` pencil stroke beside a newly marked-known word; `empty-glossary` in Outline › Glossary; `spot-known-words` in Settings › Vocabulary › Known words and Known-words import dialog; `spot-words-first` on Preview intro and `words-first` animated once on Preview end card |
 
 ---
 

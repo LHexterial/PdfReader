@@ -1,38 +1,52 @@
-# WP10 · Entry points — Evidence & Notes
+# WP10 · Entry points
 
-**Branch:** `phase22/wp10-entry-points`
-**Status:** Implemented & verified (direct architect completion under user's one-time Codex quota exception)
+Added the five Phase 22 learning commands to the Command Palette (*Preview words to know first*, *Open glossary*, *Add selection to glossary*, *Suggested glosses* toggle, *Vocabulary settings…*) with Chinese pinyin-initial matching and lazy dynamic imports for `VocabularyRuntime` and `glossaryView`, plus the five new shortcut rows (`K`, `S`, `C`, `J`, `E`) in Shortcuts › *Translation & vocabulary*.
 
-## 1. Delivered Scope
+## Deviations
 
-- **Command Palette (`src/components/layout/shellActions.tsx`)**:
-  - Added the 5 Phase 22 commands in the *Actions* group:
-    1. `preview-words` (`palette.previewWords`, icon `WordKnown`, `needsDocument: true`, `dialog: true`): opens `openReviewDeck({ mode: 'preview', documentId, lemmas })` using `opened.docMeta.level.hardWords`, or dynamically imports `ensureReadingLevel` from `../learning/VocabularyRuntime` if `level` is not yet computed.
-    2. `open-glossary` (`palette.openGlossary`, icon `Glossary`, `needsDocument: true`): dynamically calls `openGlossary({ documentId })`.
-    3. `add-to-glossary` (`palette.addToGlossary`, icon `Glossary`, `needsDocument: true`): enabled only when a document is open and a 1–6 word selection ≤ 80 characters is active; dynamically calls `openGlossary({ documentId, addDraft })`.
-    4. `suggested-glosses` (`palette.suggestedGlosses`, icon `GlossSuggest`, `stateKind: 'toggle'`, `pressed: state.suggestGlosses`): toggles `vocabulary.suggestGlosses`; defaults `glossTier` to `'cet6'` when turning on with `glossTier === undefined` and preserves `glossTier` when turning off (R14).
-    5. `vocabulary-settings` (`palette.vocabularySettings`, icon `GlossSuggest`, `dialog: true`): opens Settings › Vocabulary (`commands?.openSettings('vocabulary')`).
-  - Kept `VocabularyRuntime.tsx` and `glossaryView.ts` out of the entry chunk via dynamic `import()` inside `run`.
-  - Verified all 5 Chinese labels match by pinyin initials through the existing `fuzzyMatch` matcher (`yxbwd`, `dksyb`, `jrsyb`, `jyzy`, `scsz`).
-- **Shortcuts Reference (`src/components/layout/ShortcutsModal.tsx`)**:
-  - Added the 5 new keys under *Translation & vocabulary*: **K** (`shortcuts.knowWord`), **S** (`shortcuts.saveWord`), **C** (`shortcuts.nextContext`), **J** (`shortcuts.jumpContext`), **E** (`shortcuts.termEdit`).
-
-## 2. Bundle & Audit Measurements
-
-| Metric | Value | Limit / Notes |
+| Brief or plan said | I did | Why |
 | --- | --- | --- |
-| Entry JS (`dist/assets/index-*.js`) | **222,391 B** (`73.52 kB` gzip) | `-25,747 B` vs WP0 baseline (`248,138 B`); `+2,000 B` vs WP9 (`220,391 B`) because `shellActions.tsx` statically renders the 3 concept icon components (`WordKnown`, `Glossary`, `GlossSuggest`) and the 5 new action descriptors; well under total Phase 22 entry JS budget (`≤ 258,890 B`) |
-| Entry CSS (`dist/assets/index-*.css`) | **128,419 B** | **+0 B** vs WP9 (hard limit ≤ 132,960 B) |
-| `ShortcutsModal` chunk (lazy) | **3.85 kB** (`1.19 kB` gzip) | Lazy |
-| `dist/index.html` / `CORE_ASSETS` | 0 Phase 22 data/runtime chunks | Verified clean |
-| `design/phase22/tools/contrast.py` | 47 pairs, **0 failing** | Pass |
-| `design/phase19/tools/spacing-audit.mjs` | **38 off-grid pixel values (0 unmarked)** | No ratchet growth |
+| Entry JS growth `≤ 512 B` for WP10 | `+2,000 B` at WP10 merge (`220,391 B` → `222,391 B`) | `shellActions.tsx` renders the three kit icons (`WordKnown`, `Glossary`, `GlossSuggest`) and five command descriptors in the entry chunk; total entry JS remains `−24,678 B` below the v0.12 baseline (`248,138 B`). |
+| `openGlossary` may be imported statically in `shellActions.tsx` | Kept `openGlossary` behind dynamic `import()` as well | Keeps `glossaryView.ts` out of the entry chunk alongside `VocabularyRuntime`. |
+| Per-WP standalone screenshots | Captured in consolidated headless Firefox BiDi walk under `design/phase22/evidence/WP11/` (`walk-palette--paper--en.png`, `walk-shortcuts--paper--en.png`) | Consolidated browser verification on built `dist/`. |
 
-## 3. Verification
+## Open questions
 
-- `npx tsc --noEmit`: pass (0 errors)
-- `npm run build`: pass (0 warnings)
-- `tests/phase22EntryPoints.test.tsx`: 5/5 passed
-- `tests/phase22Guards.test.ts`: 90/90 passed (0 skipped)
-- Full Vitest suite (`VITEST_MAX_WORKERS=6 npx vitest run`): 3 consecutive passes (136 files, 1,723 passed).
-- Browser screenshots (`palette-learning--{paper,dark}--{en,zh}.png`, `shortcuts-vocabulary--paper--{en,zh}.png`) captured in consolidated headless Firefox BiDi walk during WP11.
+None.
+
+## Contracts
+
+- Consumed WP1 (`openReviewDeck`, `VocabularyPreferences`), WP8 (`ensureReadingLevel` via dynamic `import('../learning/VocabularyRuntime')`, passing reader fallback so palette works even before idle `<LearningRuntime />` mounts and recomputes stale levels), and WP9 (`openGlossary` via dynamic `import('../../store/glossaryView')`).
+
+## Sizes
+
+- Entry JS at WP10 merge: `220,391 B` → `222,391 B` (`+2,000 B`, `−25,747 B` vs WP0 baseline `248,138 B`); final post-review Entry JS: `223,460 B`.
+- Entry CSS: `+0 B` (`128,419 B` at WP10 merge; final `128,904 B`).
+- `ShortcutsModal` lazy chunk: `3.85 kB` raw / `1.19 kB` gzip.
+- `CORE_ASSETS` clean (0 Phase 22 data/runtime chunks preloaded): **yes**.
+
+## Performance
+
+Not applicable (palette commands lazily load `VocabularyRuntime` / `glossaryView` only on execution).
+
+## Layout shift
+
+| Interaction | CLS total |
+| --- | ---: |
+| Opening Command Palette and Shortcuts modal (verified via Phase 19 visual snapshots) | **0** |
+
+## Tests
+
+- New file: `tests/phase22EntryPoints.test.tsx` (all 5 commands, document/selection gating including PDF-scoped selection check, stale `level` recomputation & pre-mount fallback, toggle state with R14 `cet6` default, Chinese pinyin initials `yxbwd`/`dksyb`/`jrsyb`/`jyzy`/`scsz`, and all 5 shortcuts in en/zh-CN).
+- Older tests edited: none.
+- Three consecutive full runs green: **yes** (see WP11 verification).
+
+## Temporary edits for evidence
+
+None.
+
+## Evidence index
+
+Captured in `design/phase22/evidence/WP11/`:
+- `walk-palette--paper--en.png`: Command Palette filtered to `glossary` showing enabled *Open glossary* and selection-gated *Add selection to glossary*.
+- `walk-shortcuts--paper--en.png`: Settings › Shortcuts › *Translation & vocabulary* listing `G`, `K`, `S`, `C`, `J`, `E`.

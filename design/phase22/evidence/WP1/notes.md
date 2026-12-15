@@ -13,8 +13,8 @@ The idle runtime renders two empty lazy components. No controls or page marks ch
 | Use this worktree for the commits | Used a temporary Git index and local Git metadata with this worktree, then advanced only phase22/wp1-contracts to the same commits | The worktree metadata was mounted read-only and Git could not create index.lock. |
 
 ## Open questions
-- Should WP5 retain the paragraph and sentence for MarkTerm.definedAt in memory? Asked the owner. The frozen GlossaryTerm still stores firstPage and firstTop only. No additional persisted fields were introduced.
-- Can the worktree index be made writable? Asked the owner. The branch contains the commits, but the original read-only index still describes the starting revision. Compare the branch trees for review. The temporary index matches the branch and working files.
+- Should WP5 retain the paragraph and sentence for MarkTerm.definedAt in memory? Asked the owner. **Resolved (WP5 + design review):** `GlossaryTerm` stays frozen with `firstPage`/`firstTop` only; `useGlossary` keeps `definedAt` in memory and `restoreDefinitionPositions` merges restored positions lazily by term id.
+- Can the worktree index be made writable? Asked the owner. **Resolved:** branch merged cleanly into `phase22-learn` (`55c9c8f`); during Phase 22 design review, `readerStorage.removeDocument` was also extended to unlink legacy v0.12 entries (`contexts === undefined`) and notify in-memory `useVocabStore`, and `saveDocument` preserves existing `glossary`/`level` when omitted.
 
 ## Contracts
 The following declarations use the source signatures. The type barrel re-exports vocab, glossary, text, pdf, translation and backup.
