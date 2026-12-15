@@ -7,3 +7,5 @@ export type * from './sync';
 export type * from './reading';
 export type * from './glossary';
 export type * from './text';
+export type * from './library';
+export * from './search';

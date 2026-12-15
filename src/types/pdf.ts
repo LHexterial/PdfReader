@@ -1,3 +1,4 @@
+import type { LibraryPreferences } from './library';
 import type { DocumentGlossary, GlossaryTerm } from './glossary';
 import type { ReadingLevel, VocabularyPreferences } from './vocab';
 export type ReadingTheme = 'light' | 'sepia' | 'dark';
@@ -158,6 +159,13 @@ export interface SearchMatch {
 }
 
 export interface PdfDocumentMeta {
+  pinned?: boolean;
+  pinnedAt?: number;              // set on pin and on unpin; merge key (R14)
+  collections?: string[];         // collection ids, ≤ 12, no duplicates
+  collectionsUpdatedAt?: number;  // merge key for the whole array (R14)
+  keepCached?: boolean;           // device-local; never in snapshots or backups
+  finishedAt?: number;            // first finish (R8); earlier wins
+  addedAt?: number;               // first save of this id (R15); earlier wins
   glossary?: DocumentGlossary;
   level?: ReadingLevel;
   id: string;
@@ -187,6 +195,8 @@ export interface ToolbarPreferences {
 }
 
 export interface ReaderPreferences {
+  library?: LibraryPreferences;
+  indexFullText?: boolean;        // D2; absent = true
   vocabulary?: VocabularyPreferences;
   glossary?: GlossaryTerm[];
   theme: ReadingTheme;
