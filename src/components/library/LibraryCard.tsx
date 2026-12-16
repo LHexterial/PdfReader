@@ -1,0 +1,118 @@
+import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { DragEvent, MouseEvent } from 'react';
+import { Check, Ellipsis } from 'lucide-react';
+import { resolveVocabulary } from '../../core/vocab/vocabularyPreferences';
+import { useI18n } from '../../i18n';
+import type { DeskResult, LibraryCardModel, PdfDocumentMeta } from '../../types';
+import { useReducedMotion } from '../../utils/motion';
+import { DURATION, exitDuration } from '../../utils/motionTokens';
+import { KeepOnDevice } from '../icons';
+import { MiddleEllipsisText } from '../layout/MiddleEllipsisText';
+import { lastOpenedLabel } from '../layout/WelcomeScreen';
+import { Ornament } from '../ornaments/Ornament';
+import pin from '../ornaments/art/pin-lozenge.svg?raw';
+import { LibraryCardDrop } from './LibraryCardDrop';
+import { durationLabel } from './ReadingLog';
+
+function Snippet({ snippet, marks }: Pick<DeskResult, 'snippet' | 'marks'>) {
+  let cursor = 0;
+  const parts = marks.map(([start, end]) => {
+    const plain = snippet.slice(cursor, start);
+    cursor = end;
+    return <Fragment key={start}>{plain}<mark>{snippet.slice(start, end)}</mark></Fragment>;
+  });
+  return <span className="library-card-snippet">{parts}{snippet.slice(cursor)}</span>;
+}
+
+function Pin({ pinned }: { pinned: boolean }) {
+  const previous = useRef(pinned);
+  const reduced = useReducedMotion();
+  const [state, setState] = useState<'setting' | 'leaving'>();
+  useLayoutEffect(() => {
+    if (previous.current === pinned || reduced) setState(undefined);
+    else setState(pinned ? 'setting' : 'leaving');
+    previous.current = pinned;
+  }, [pinned, reduced]);
+  useEffect(() => {
+    if (!state) return;
+    const timer = setTimeout(() => setState(undefined), state === 'setting' ? DURATION[3] : exitDuration(2));
+    return () => clearTimeout(timer);
+  }, [state]);
+  return pinned || state === 'leaving' ? <Ornament svg={pin} name="pin-lozenge" className="library-pin"
+    data-state={state} onAnimationEnd={() => setState(undefined)} /> : null;
+}
+
+type Props = {
+  card: LibraryCardModel; hit?: DeskResult; active: boolean; selected: boolean; dragging: boolean;
+  menuOpen: boolean; resolved: ReturnType<typeof resolveVocabulary>; index: number; total: number;
+  columns: number; leaving?: boolean; onFocus(id: string): void;
+  onActivate(e: MouseEvent, card: LibraryCardModel): void;
+  onMenu(anchor: HTMLElement, card: LibraryCardModel): void;
+  onDragStart(e: DragEvent, id: string): void; onDragEnd(): void;
+  onReattached(meta: PdfDocumentMeta): void;
+};
+
+export const LibraryCard = memo(function LibraryCard({ card, hit, active, selected, dragging, menuOpen,
+  resolved, index, total, columns, leaving, onFocus, onActivate, onMenu, onDragStart, onDragEnd, onReattached }: Props) {
+  const { meta, cached, secondsOnDevice, notes, words, due } = card;
+  const { locale, t } = useI18n();
+  const id = 'lib-' + meta.id;
+  const [attached, setAttached] = useState<PdfDocumentMeta>();
+  const reduced = useReducedMotion();
+  useEffect(() => {
+    if (!attached) return;
+    const finish = () => {
+      setAttached(undefined);
+      onReattached(attached);
+    };
+    if (reduced) { finish(); return; }
+    const timer = setTimeout(finish, DURATION[3]);
+    return () => clearTimeout(timer);
+  }, [attached, reduced, onReattached]);
+  const when = cached && lastOpenedLabel(card.lastReadAt, Date.now(), locale);
+  const level = resolved.showReadingLevel && meta.level && meta.level.recognised >= 300
+    && meta.level.tier === (resolved.glossTier ?? 'cet4') ? meta.level : undefined;
+  const counts = [
+    notes && t(notes === 1 ? 'library.notesOne' : 'library.notes', { count: notes.toLocaleString(locale) }),
+    words && t(words === 1 ? 'library.wordsOne' : 'library.words', { count: words.toLocaleString(locale) }),
+    due && t('library.due', { count: due.toLocaleString(locale) }),
+    level && t(level.coverage * 100 >= resolved.easyFrom ? 'level.easy'
+      : level.coverage * 100 >= resolved.comfortableFrom ? 'level.comfortable' : 'level.demanding'),
+  ].filter(Boolean).join(' · ');
+
+  return <div className="library-card" role="option" id={leaving ? undefined : id}
+    aria-label={meta.pinned ? t('library.pinnedAria', { name: meta.name }) : meta.name}
+    aria-describedby={id + '-meta ' + id + '-counts'} aria-selected={selected}
+    aria-posinset={index + 1} aria-setsize={total} tabIndex={active ? 0 : -1}
+    style={{ gridRow: Math.floor(index / columns) + 1, gridColumn: index % columns + 1 }}
+    data-flip-key={leaving ? undefined : meta.id} data-pinned={meta.pinned || undefined}
+    data-ghost={!cached || undefined} data-kept={meta.keepCached || undefined} data-dragging={dragging || undefined}
+    data-state={leaving ? 'leaving' : attached && !reduced ? 'reattached' : undefined}
+    inert={leaving} aria-hidden={leaving} draggable={true}
+    onDragStart={e => onDragStart(e, meta.id)} onDragEnd={onDragEnd}
+    onFocus={() => onFocus(meta.id)}
+    onContextMenu={e => { e.preventDefault(); onMenu(e.currentTarget, card); }}
+    onClick={e => { if (!(e.target as Element).closest('button,input')) onActivate(e, card); }}>
+    <span className="recent-thumb" data-document-id={meta.id} data-sheets={meta.numPages > 40 ? 3 : 2} aria-hidden="true">
+      <span className="recent-thumb-front"><i /><i /><i /></span>
+      {(!cached || attached) && <span className="library-thumb-hatch" />}
+    </span>
+    <span className="library-card-text">
+      <strong className="library-card-title" title={meta.name}><MiddleEllipsisText name={meta.name} /></strong>
+      <span className="library-card-meta" id={id + '-meta'}>{!cached ? t('library.notHere') : <>
+        {card.finished ? <span className="library-finished"><Check aria-hidden="true" /> {t('welcome.finished')}</span>
+          : t('library.progress', { percent: Math.round(card.progress * 100) + '%' })}
+        {' · '}{secondsOnDevice ? t('library.timeOnDevice', { time: durationLabel(secondsOnDevice, t) }) : t('library.timeNone')}
+        {when && ' · ' + when}</>}</span>
+      <span className="library-card-counts" id={id + '-counts'}>{counts}
+        {meta.keepCached && <span className="library-kept">{counts && ' · '}<KeepOnDevice aria-hidden="true" /> {t('library.kept')}</span>}
+      </span>
+      {hit && <Snippet snippet={hit.snippet} marks={hit.marks} />}
+    </span>
+    <Pin pinned={!!meta.pinned} />
+    <button type="button" className="icon-button library-card-menu hit" tabIndex={-1}
+      aria-label={t('library.menuAria', { name: meta.name })} aria-haspopup="menu" aria-expanded={menuOpen}
+      onClick={e => onMenu(e.currentTarget.parentElement!, card)}><Ellipsis aria-hidden="true" /></button>
+    {!cached && !leaving && <LibraryCardDrop meta={meta} onReattached={setAttached} />}
+  </div>;
+});

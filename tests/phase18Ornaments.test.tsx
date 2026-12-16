@@ -109,10 +109,8 @@ describe('Phase 18 motifs and ornaments (style guide §9.7)', () => {
       .map((entry) => withoutComments(readFileSync(join(entry.parentPath, entry.name), 'utf8'))).join('\n');
     const used = new Set([...sourceCss.matchAll(/var\(\s*(--motif-[\w-]+)\s*[,)]/g)]
       .map(([, name]) => name).filter((name) => name !== '--motif-ink' && name !== '--motif-ink-strong'));
-    // Phase 23 WP0 · remove when the Wave 3 consumers land.
-    const awaitingConsumers = new Set(['--motif-crosshatch']);
     for (const name of used) expect(defined.has(name), name).toBe(true);
-    expect([...used].sort()).toEqual([...defined].filter((name) => !awaitingConsumers.has(name)).sort());
+    expect([...used].sort()).toEqual([...defined].sort());
     // A mask only: a tile never carries colour of its own beyond black.
     for (const [, tile] of motifDefinitions.matchAll(/url\("([^"]+)"\)/g)) expect(decodeURIComponent(tile)).not.toMatch(/#(?!000\b)[0-9a-f]{3,8}/i);
   });

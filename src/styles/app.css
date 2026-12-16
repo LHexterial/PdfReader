@@ -1809,3 +1809,30 @@ html[data-motion="reduced"] .window-pane[data-split-enter] { animation: none; }
   content: "";
   flex: 0 0 5px;
 }
+
+/* Phase 23 · desk link. The .hit area extends beyond the old count's line. */
+.library-link, .recent-more {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+.library-link {
+  min-height: var(--control-xs);
+  margin-block: -4px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-xs);
+  color: var(--library-link-ink);
+}
+.recent-more { min-height: var(--control-md); margin: 8px 8px 0; color: var(--muted); }
+.library-link:hover, .recent-more:hover { color: var(--library-link-hover); }
+.library-link svg, .recent-more svg { width: var(--icon-xs); height: var(--icon-xs); }
+@media (forced-colors: active) {
+  .library-link, .recent-more { color: LinkText; }
+}
+.library-link svg { transition: transform var(--dur-1) var(--ease-standard); }
+.library-link:is(:hover, :focus-visible) svg { transform: translateX(2px); }
+html[data-motion="reduced"] .library-link svg { transition: none; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .library-link svg { transition: none; transform: none; }
+}

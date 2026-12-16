@@ -37,16 +37,35 @@ it.each(['library-shelf', 'pin-lozenge', 'spot-text-index'])('keeps %s clean for
   expect(svg).not.toMatch(/sparkle|star/i);
 });
 
-it('keeps crosshatch a black mask with no imports before Wave 3', () => {
+it('keeps crosshatch a black mask imported only by lazy Phase 23 stylesheets', () => {
   const css = read('src/components/ornaments/motifs/crosshatch.css');
   const tile = css.match(/--motif-crosshatch:\s*url\("(data:image\/svg\+xml,[^"]+)"\)/);
   expect(tile).not.toBeNull();
-  expect(decodeURIComponent(tile![1])).not.toMatch(/#(?!000\b)[0-9a-f]{3,8}|sparkle|star/i);
+  const svg = decodeURIComponent(tile![1]);
+  expect(svg).toMatch(/stroke=['"]#000['"]/);
+  expect(svg).not.toMatch(/#(?!000\b)[0-9a-f]{3,8}|sparkle|star/i);
+
+  for (const name of ['tokens', 'app', 'annotations', 'motion']) {
+    const entry = `src/styles/${name}.css`;
+    parse(read(entry)).walkAtRules('import', ({ params }) => {
+      expect(params, entry).not.toMatch(/(?:crosshatch|library|deskSearch)\.css/);
+    });
+  }
+
+  const library = join('src', 'components', 'library', 'library.css');
+  const allowed = [library, join('src', 'components', 'layout', 'deskSearch.css')];
+  const importers = new Set<string>();
   for (const file of readdirSync('src', { recursive: true, withFileTypes: true })) {
     if (!file.isFile() || !/\.(?:[cm]?[jt]sx?|css)$/.test(file.name)) continue;
     const path = join(file.parentPath, file.name);
-    expect(read(path), path).not.toContain('crosshatch.css');
+    const source = read(path);
+    if (!source.includes('crosshatch.css')) continue;
+    expect(allowed, path).toContain(path);
+    parse(source).walkAtRules('import', ({ params }) => {
+      if (params.includes('crosshatch.css')) importers.add(path);
+    });
   }
+  expect(importers).toContain(library);
 });
 
 // Preserve the media query and selector so an override cannot pass in the wrong theme or mode.
