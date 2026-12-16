@@ -46,6 +46,9 @@
 .desk-row-second b { color: var(--your-note-ink); font-weight: 560; }
 .desk-row-meaning { color: var(--muted); font-family: inherit; }
 .desk-row-folio {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   max-width: 180px;
   padding: 0 var(--space-2);
   border-radius: var(--radius-full);
@@ -95,7 +98,8 @@
 .desk-row, .desk-show-all { cursor: pointer; border-radius: var(--radius-sm); }
 .desk-row[aria-selected="true"], .desk-show-all[aria-selected="true"] { background: var(--hover); }
 .desk-row > svg, .desk-row-folio svg { width: var(--icon-sm); height: var(--icon-sm); vertical-align: middle; color: var(--muted); }
-.desk-row-folio svg { margin-right: var(--space-1); }
+.desk-row-folio-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.desk-row-folio svg { flex: none; }
 .desk-row mark { background: var(--search-mark-bg); color: var(--search-mark-ink); }
 .desk-show-all { display: flex; align-items: center; }
 .desk-preview { min-width: 0; grid-template-columns: minmax(0, 1fr); }

@@ -78,7 +78,7 @@ function ResultContent({ row, partial }: { row: DeskResult; partial?: number }) 
     </span>
     {(folio || !row.cached) && <span className="desk-row-folio">
       {!row.cached && <><NotOnDevice aria-hidden="true" /><span className="visually-hidden">{t('search.notHere')}</span></>}
-      {folio}
+      {folio && <span className="desk-row-folio-text">{folio}</span>}
     </span>}
   </>;
 }
