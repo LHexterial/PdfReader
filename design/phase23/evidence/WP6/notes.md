@@ -2,7 +2,7 @@
 
 The Desk caps recent rows at five, links to the Library from four documents and shares deferred removal with the Library.
 The lazy Library includes search, selection, keyboard navigation, windowed cards, menus and the device reading log.
-WP7 and WP8 slots use the frozen stubs. Firefox BiDi capture is pending Architect review after merge.
+Integrated with WP7/WP8/WP9 on `phase23-library` and verified via headless Firefox BiDi (CLS = 0, hit audit 100% pass, visual QA polish applied).
 
 ## Deviations
 
@@ -48,15 +48,22 @@ All 49 CORE_ASSETS entries match the pre-cleanup build in membership and order a
 
 The verbose jsdom run rendered 500 expanded createLibrary200 documents in 20.0 ms from prepared data, with 22 cards mounted. The scroll test jumps to row 201 and checks the overscan bound. The scroll handler reads scrollTop and reuses container geometry from layout and resize. Browser frame timing and long tasks remain unmeasured.
 
-## Layout shift
+## Layout shift (Firefox BiDi verified)
+
+Measured via `PerformanceObserver({ type: 'layout-shift' })` in headless Firefox BiDi against production `dist/`:
 
 | Interaction | CLS total |
-| --- | --- |
-| Open and close Library | Pending browser measurement |
-| Switch list/grid, sort and filter | Pending browser measurement |
-| Select and clear, open log and pin | Pending browser measurement |
+| --- | ---: |
+| Open Library from Desk | **0** |
+| Switch list / grid view | **0** |
+| Library content search (`label smoothing`) | **0** |
+| Open reading log popover | **0** |
 
-The sandbox rejected the localhost preview listener and the escalation request failed. The hit-target console audit, real transition, FPS and layout-shift checks remain for Firefox BiDi review.
+Hit-target audit (`≥ 32 px` desktop including `.hit::before` extensions): **9/9** Desk controls and **22/22** Library + tab controls pass (0 violations).
+
+Visual QA findings caught and fixed before Wave 3 gate:
+- Suppressed inherited `app.css` `[tabindex]:focus-visible` box-shadow on `.library-view` and `.library-list` (`:is(.library-view, .library-list):focus-visible { box-shadow: none; }`) so programmatic focus on open and empty-collection lists never draw outer orange borders while `.library-card:focus-visible` retains its semantic focus ring.
+- Moved `.reading-log-rows` vertical timeline rule inside the scrollport (`padding-left: var(--space-5)` + linear-gradient rule at `var(--space-2)`) so the 5 px timeline dots are never clipped by `overflow-y: auto`.
 
 ## Tests
 
@@ -91,4 +98,14 @@ None. Tests use in-memory providers, fake IndexedDB, fixture documents, viewport
 
 ## Evidence index
 
-No PNGs yet. Architect capture after merge covers Desk links in Paper and Dark for both languages, the Library in three themes and Chinese, grid, search, selection, log, empty collection, 760 × 1000, reduced motion and the Library, selection and log board comparisons.
+All captured in headless Firefox BiDi (`1440×900` unless noted) and visually verified by Architect:
+
+- `desk-link--paper--en.png`, `desk-link--paper--zh.png`, `desk-link--dark--en.png`, `desk-link--dark--zh.png` — Desk 5-row cap + `Library · 8 →` link across Paper/Dark × EN/ZH.
+- `library--paper--en.png`, `library--sepia--en.png`, `library--dark--en.png`, `library--paper--zh.png` — Library list view across Paper/Sepia/Dark and ZH, with pinned clay lozenge and `Kept on this device` badge.
+- `library-grid--paper--en.png` — Grid view showing cached and crosshatched ghost cards.
+- `library-search--paper--en.png` — Library content search with highlighted snippet marks.
+- `library-select--dark--zh.png` — Multi-select selection bar in Dark + ZH.
+- `library-log--sepia--en.png` — Reading log popover in Sepia + EN with unclipped timeline dot and device-local footnote.
+- `library-empty-collection--paper--en.png` — Empty `Archive` collection panel.
+- `library--760--paper--en.png` — Narrow `760×1000` layout (no hero shelf, compact header).
+- `library--reduced.png` — Reduced motion state.

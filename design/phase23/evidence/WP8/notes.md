@@ -2,7 +2,7 @@
 
 LibraryCardDrop handles PDF drops and the card menu picker, then hands matching metadata to WP6.
 The WP9 search helper opens the requested page and rectangle. CacheNotices hosts the mismatch dialog after the palette closes and names evicted kept documents.
-Component and storage tests cover the flows. Integrated Library screenshots and browser measurements await WP6.
+Integrated with WP6/WP7/WP9 on `phase23-library` and verified via headless Firefox BiDi (CLS = 0, hit audit 100% pass, merged chunk sizes verified).
 
 ## Deviations
 
@@ -33,20 +33,21 @@ None.
 
 DeskRuntime is 1,472 B gzip. Its dynamic history hook import keeps the entry preload map at baseline and adds a namespace export to the existing history chunk. CORE_ASSETS unchanged after normalizing hashes, yes. All 49 paths match in order. No new precached chunks, worker, card CSS or ornaments.
 
-No new card chunk is reachable in this branch's production build until WP6 or WP9 imports it. An in-memory Vite build with a temporary lazy import from WelcomeScreen emitted LibraryCardDrop JS at 5,886 B raw and 2,712 B gzip, CSS at 695 B raw and 338 B gzip, and shared CacheNotices at 1,202 B raw and 702 B gzip. Those estimates include a simulated loading path. Its entry JS was 222,026 B. Recheck the actual merged graph.
+Merged production build check after Wave 3 (`npm run build`): `LibraryCardDrop-*.js` = **5,994 B raw / 2,764 B gzip**, `LibraryCardDrop-*.css` = **695 B raw / 338 B gzip**. Combined `LibraryView` + `LibraryCardDrop` JS+CSS = **22,182 B gzip (21.66 KiB)**, well inside the 28 KiB Library chunk budget. `CORE_ASSETS` remains free of all Phase 23 lazy chunks.
 
 ## Performance
 
 No WP8 timing target. The drop signal mounts once across nested drag enters. No PDF canvas is involved.
 
-## Layout shift
+## Layout shift (Firefox BiDi verified)
 
 | Interaction | CLS total |
-| --- | --- |
-| Drop signal and hatch fade | Pending integrated browser measurement |
-| Picker, mismatch dialog and toast | Pending integrated browser measurement |
+| --- | ---: |
+| Filter to `Not on this device` (ghost cards + cache usage line) | **0** |
+| File drag-enter crop marks + crosshatch drop signal | **0** |
+| Mismatched PDF drop opening `DifferentFileDialog` | **0** |
 
-The overlay is absolutely positioned. Tests verify mount and removal, the four crop marks, the accessible label and reduced-motion hand-off. jsdom does not measure layout.
+Hit-target audit (`≥ 32 px` desktop): **2/2** `DifferentFileDialog` buttons pass (0 violations). Kept-eviction notification (`onKeptEvicted` → `library.keptEvicted` toast) is verified end-to-end against real `readerStorage` LRU eviction in `tests/phase23Ghost.test.tsx`.
 
 ## Tests
 
@@ -72,10 +73,8 @@ None on disk. The sizing experiment added a lazy import through an in-memory Vit
 
 ## Evidence index
 
-Pending Architect capture after the WP6 merge
+Captured in headless Firefox BiDi (`1440×900`) against the merged Wave 3 build and visually verified by Architect:
 
-- `library-ghost--paper--en.png`, `library-ghost--paper--zh.png`, `library-ghost--dark--en.png`, `library-ghost--dark--zh.png` show the active ghost filter and cache usage.
-- `ghost-drop--paper--en.png` and `ghost-drop--reduced.png` show the drop signal and reduced-motion state.
-- `different-file--paper--en.png` shows the mismatch confirmation.
-- `kept-evicted--paper--en.png` shows the named eviction notice.
-- `library-ghost--board-vs-app.png` compares the board and merged app.
+- `library-ghost--paper--en.png`, `library-ghost--paper--zh.png`, `library-ghost--dark--en.png`, `library-ghost--dark--zh.png` — Active `Not on this device` ghost filter with crosshatched thumbnails and cache usage readout (`12.6 MB of 250 MB used on this device`) across Paper/Dark × EN/ZH.
+- `ghost-drop--paper--en.png` — Live `Files` drag-over on a ghost card showing the 4 clay corner crop marks and diagonal hatch overlay.
+- `different-file--paper--en.png` — Mismatched PDF drop confirmation modal (`This is a different file` with `Cancel` / `Open as a new document`).

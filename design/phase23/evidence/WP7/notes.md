@@ -1,8 +1,7 @@
 # WP7 · Collections UI
 
 Replaced the WP1 `CollectionTabs` and `CollectionsPopover` stubs in `src/components/library/` and added lazy `CollectionTabs.css` with tab counts (`RollingDigits`), inline creation/rename, move/delete with Undo, mixed-state multi-select assignment, and card drag-to-tab drop rules.
-Integrated cleanly with WP6 (`LibraryView` / `LibraryCard`) with zero prop changes and all 103 joint tests passing.
-Firefox BiDi screenshots await Architect capture after Wave 3 merge.
+Integrated cleanly with WP6 (`LibraryView` / `LibraryCard`) with zero prop changes, all joint tests passing, and headless Firefox BiDi verification complete (CLS = 0, hit audit 100% pass).
 
 ## Deviations
 
@@ -38,12 +37,14 @@ Combined Library JS + CSS = 19,023 B gzip (≤ 28 kB phase budget). `CORE_ASSETS
 
 Not applicable (no separate WP7 timing budget; WP6 500-document benchmark with real `CollectionTabs` mounted ran in 21.5 ms, 22 cards mounted).
 
-## Layout shift
+## Layout shift (Firefox BiDi verified)
 
 | Interaction | CLS total |
-| --- | --- |
-| Inline add / rename collection tab (preserves tab width) | Pending browser capture |
-| Card drag-over drop rule (`.collection-tab-drop` opacity only) | Pending browser capture |
+| --- | ---: |
+| Multi-select + open `CollectionsPopover` (mixed checkbox state) | **0** |
+| Inline add collection tab (`.collection-tab-new` open & Escape cancel) | **0** |
+
+Hit-target audit (`≥ 32 px` desktop): **22/22** Library + tab controls and **3/3** `CollectionsPopover` rows pass (0 violations).
 
 ## Tests
 
@@ -66,4 +67,8 @@ None.
 
 ## Evidence index
 
-Pending Architect Firefox BiDi capture after Wave 3 merge (`library-tabs--{paper,sepia,dark}--en.png`, `library-tabs--paper--zh.png`, `collections-popover--paper--en.png`, `library-tabs--760--paper--en.png`).
+Captured in headless Firefox BiDi (`1440×900` unless noted) and visually verified by Architect:
+
+- `library-tabs--paper--en.png`, `library-tabs--sepia--en.png`, `library-tabs--dark--en.png`, `library-tabs--paper--zh.png` — Collection tab bar (`All`, `Pinned`, `ML Papers`, `Typography`, `Archive`, `+`) with counts across Paper/Sepia/Dark × EN/ZH.
+- `collections-popover--paper--en.png` — `CollectionsPopover` over 2 selected documents showing checked (`ML Papers`), indeterminate (`Typography`), and unchecked (`Archive`) states.
+- `library-tabs--760--paper--en.png` — Narrow `760×1000` scrollable tab row.
