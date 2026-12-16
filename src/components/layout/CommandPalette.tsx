@@ -111,6 +111,7 @@ export default function CommandPalette({ onClose, openFileToGo }: {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const [scope, setScope] = useState<DeskScope>('commands');
+  const previousScope = useRef(scope);
   const [announcement, announce] = useState('');
   const [collections, setCollections] = useState<LibraryCollection[]>([]);
   const [deskCount, setDeskCount] = useState(0);
@@ -155,6 +156,8 @@ export default function CommandPalette({ onClose, openFileToGo }: {
   }, [closing, reader]);
 
   useLayoutEffect(() => {
+    if (previousScope.current === scope) return;
+    previousScope.current = scope;
     scopesRef.current?.querySelector('[aria-checked="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [scope]);
 
