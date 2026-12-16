@@ -1,0 +1,324 @@
+@import '../ornaments/motifs/crosshatch.css';
+
+.library-view {
+  flex: none;
+  width: min(1040px, calc(100% - 48px));
+  margin: 0 auto;
+  padding-block: var(--space-6) var(--space-9);
+}
+
+/* Header: one 40px row. The search field keeps its width in every state, so typing never moves the toggles. */
+.library-head {
+  display: grid;
+  grid-template-columns: auto 1fr minmax(200px, 320px) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-lg);
+  margin-bottom: var(--space-4);
+}
+.library-title {
+  font: var(--weight-serif) var(--text-2xl)/var(--leading-2xl) var(--serif);
+  color: var(--ink);
+}
+.library-search {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-md);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--raised);
+  box-shadow: var(--elev-1), var(--edge-light);
+}
+.library-search > svg { width: var(--icon-md); height: var(--icon-md); color: var(--muted); flex: none; }
+.library-search input { flex: 1; min-height: var(--control-md); min-width: 0; color: var(--ink); background: none; border: 0; outline: none; font-size: var(--text-md); }
+.library-search input::placeholder { color: var(--quiet); }
+.library-search:focus-within { box-shadow: var(--elev-1), var(--focus-ring-shadow); }
+.library-view-toggle { display: flex; gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-sm); background: var(--hover); }
+.library-view-toggle button { display: grid; place-items: center; width: var(--control-md); height: var(--control-md); border-radius: var(--radius-xs); color: var(--muted); }
+.library-view-toggle button[aria-checked="true"] { color: var(--ink); background: var(--raised); box-shadow: var(--elev-1); }
+.library-view-toggle svg { width: var(--icon-md); height: var(--icon-md); }
+
+/* Hero: the Phase 18 shelf, only on the All tab, only ≥ 760px wide. Its height is reserved, so the tabs below never
+ * jump when the drawing arrives; on other tabs the slot is not rendered at all (a different view, not a shift). */
+.library-hero {
+  display: grid;
+  place-items: center;
+  height: 240px;
+  margin-bottom: var(--space-2);
+  color: var(--muted);
+  --ornament-paper: var(--sheet);
+  --ornament-accent: var(--accent);
+  --ornament-shadow: var(--line);
+}
+.library-hero .ornament { display: block; width: 640px; max-width: 100%; }
+.library-hero svg { display: block; width: 100%; height: auto; }
+@media (max-width: 760px) { .library-hero { display: none; } }
+
+/* The panel the tabs sit on: the same sheet as the sidebar's index panel, so the selected tab joins it. */
+.library-panel {
+  position: relative;
+  border-radius: 0 var(--radius-md) var(--radius-md) var(--radius-md);
+  background: var(--sheet);
+  box-shadow: var(--elev-2), var(--edge-light);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+}
+
+/* Toolbar and selection bar share one 40px row: swapping them never shifts the list. */
+.library-toolbar, .library-selection-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-lg);
+  margin-bottom: var(--space-2);
+  border-bottom: var(--rule);
+  font-size: var(--text-sm);
+}
+.library-sort { flex: none; white-space: nowrap; color: var(--muted); }
+.library-sort b { color: var(--ink); font-weight: 560; }
+.library-filters { display: flex; gap: var(--space-1); margin-left: var(--space-2); }
+.library-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-md);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.library-filter:hover { color: var(--ink); background: var(--hover); }
+/* Pressed = the Phase 17 recessed state, the same as .study-filter (app.css). */
+.library-filter[aria-pressed="true"] { color: var(--pressed-ink); background: var(--pressed-fill); box-shadow: var(--pressed-shadow); }
+.library-filter svg { width: var(--icon-sm); height: var(--icon-sm); }
+.library-status { margin-left: auto; color: var(--quiet); font-size: var(--text-xs); white-space: nowrap; }
+.library-selection-bar .library-selection-count { color: var(--ink); font-weight: 560; margin-right: var(--space-2); }
+.library-selection-bar .chip-button { min-height: var(--control-md); }
+.library-selection-bar .library-selection-clear { margin-left: auto; }
+
+/* List: fixed row heights for the virtualiser (brief §3.6): 76px, or 96px when a content snippet shows. */
+.library-list { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); outline: none; }
+.library-view[data-view="grid"] .library-list {
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: var(--space-3);
+}
+
+.library-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-4);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+.library-empty .empty-illustration { width: 132px; height: 99px; }
+
+/* Narrow windows: no hero (above), tabs scroll (collection-tabs), grid in two columns, the menu as a bottom sheet. */
+@media (max-width: 760px) {
+  .library-view { width: calc(100% - 24px); padding-top: var(--space-3); }
+  .library-head { grid-template-columns: auto 1fr auto; }
+  .library-head .library-title { display: none; }
+  .library-search { grid-column: 2; }
+  .library-view[data-view="grid"] .library-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .library-status { display: none; }
+}
+
+.library-card {
+  --focus-gap: var(--library-card-bg);
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 16px var(--control-md);
+  align-items: center;
+  column-gap: var(--space-3);
+  height: 76px;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--library-card-bg);
+  outline: none;
+  cursor: default;
+  user-select: none;
+}
+.library-list[data-snippets] .library-card { height: 96px; }
+.library-card:hover { background: var(--library-card-hover), var(--library-card-bg); }
+.library-card[aria-selected="true"] { background: linear-gradient(var(--library-selected), var(--library-selected)), var(--library-card-bg); }
+.library-card:focus-visible { box-shadow: var(--focus-ring-shadow); z-index: 1; }
+.library-card:is(:hover, [aria-selected="true"]) { --library-count-ink: var(--library-count-ink-washed); }
+.library-card[data-dragging] { opacity: .5; }
+
+.library-card .recent-thumb { justify-self: center; }
+.library-card-text { display: grid; gap: 0; min-width: 0; }
+.library-card-text > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.library-card-title { color: var(--library-title-ink); font: var(--weight-serif) var(--text-lg)/var(--leading-md) var(--serif); }
+.library-card-meta { color: var(--library-meta-ink); font-size: var(--text-sm); line-height: var(--leading-sm); }
+.library-card-counts { color: var(--library-count-ink); font-size: var(--text-xs); line-height: var(--leading-xs); }
+/* app.css's preflight makes every svg a block: inline glyphs inside a text line must say so, or the line breaks. */
+.library-card-text svg { display: inline-block; }
+.library-card-counts svg { width: var(--icon-xs); height: var(--icon-xs); vertical-align: -2px; color: var(--kept-ink); }
+.library-card-meta .library-finished svg { width: var(--icon-sm); height: var(--icon-sm); vertical-align: -1px; }
+/* The finished tick is ink here, not clay: the pin is the card's one clay mark (style guide §9.7, brief R7). */
+.library-card-snippet { color: var(--muted); font: var(--weight-serif) var(--text-md)/var(--leading-md) var(--serif); }
+.library-card-snippet mark { background: var(--search-mark-bg); color: var(--search-mark-ink); border-radius: var(--radius-xs); }
+
+.library-pin { width: 10px; height: 10px; justify-self: center; color: var(--pin-ink); }
+.library-pin path { fill: currentColor; }
+.library-card-menu { grid-column: 4; width: var(--control-md); height: var(--control-md); opacity: 0; }
+.library-card:is(:hover, :focus-visible, [aria-selected="true"]) .library-card-menu,
+.library-card-menu[aria-expanded="true"] { opacity: 1; }
+@media (hover: none) { .library-card-menu { opacity: .72; } }
+
+/* Ghost card: the file isn't on this device. The card is the sheet at 55 % (the desk shows through), flat, and the
+ * drawn thumbnail's front sheet is filled with the engraved crosshatch (Phase 18 motif, unlocked here, brief R6). */
+.library-card[data-ghost] { background: var(--ghost-card-bg); }
+.library-card[data-ghost]:hover { background: var(--library-card-hover), var(--ghost-card-bg); }
+.library-card[data-ghost] .recent-thumb::before { border-style: dashed; box-shadow: none; }
+/* No text lines on a ghost's front sheet: the text isn't here. The hatch takes their place. */
+.library-card[data-ghost] .recent-thumb-front i { visibility: hidden; }
+.library-thumb-hatch {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ghost-hatch-ink);
+  mask-image: var(--motif-crosshatch);
+  mask-size: 10px 10px;
+  pointer-events: none;
+}
+/* Grid view: the same card, stacked. The drawn thumbnail is scaled up; the counts line is dropped (brief §5.3). */
+.library-view[data-view="grid"] .library-card {
+  grid-template-columns: minmax(0, 1fr) var(--control-md);
+  grid-template-rows: 120px minmax(0, 1fr);
+  align-items: start;
+  height: 196px;
+  padding: var(--space-3);
+  row-gap: var(--space-2);
+}
+.library-view[data-view="grid"] .library-card .recent-thumb { grid-column: 1 / -1; align-self: center; width: 72px; height: 94px; }
+.library-view[data-view="grid"] .library-card .recent-thumb-front { padding: var(--space-3) var(--space-2); gap: var(--space-2); }
+.library-view[data-view="grid"] .library-card-counts { display: none; }
+.library-view[data-view="grid"] .library-card-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.library-view[data-view="grid"] .library-pin { position: absolute; top: var(--space-3); left: var(--space-3); }
+.library-view[data-view="grid"] .library-card-menu { grid-column: auto; position: absolute; top: var(--space-2); right: var(--space-2); }
+
+.reading-log { width: 340px; max-height: 380px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; padding: var(--space-3); border-radius: var(--radius-md); background: var(--raised); box-shadow: var(--elev-3), var(--edge-light); }
+.reading-log h3 { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: var(--text-sm); font-weight: 560; color: var(--ink); }
+.reading-log h3 svg { width: var(--icon-md); height: var(--icon-md); color: var(--muted); }
+.reading-log-rows { list-style: none; margin: 0; padding: 0 0 0 var(--space-4); overflow-y: auto; border-left: var(--hairline) solid var(--log-rule); }
+.reading-log-rows li { position: relative; display: grid; grid-template-columns: 1fr auto auto auto; gap: var(--space-3); align-items: baseline; min-height: 28px; font-size: var(--text-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+.reading-log-rows li::before { content: ""; position: absolute; left: calc(-1 * var(--space-4) - 3px); top: 11px; width: 5px; height: 5px; border-radius: 50%; background: var(--log-dot); }
+.reading-log-rows time { color: var(--ink); }
+.reading-log-note { margin-top: var(--space-2); color: var(--quiet); font-size: var(--text-xs); }
+
+.library-search input::-webkit-search-cancel-button { appearance: none; }
+.library-search kbd { color: var(--quiet); }
+.library-hint { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--space-2) var(--space-2); color: var(--muted); font-size: var(--text-xs); }
+.library-pin svg { width: 100%; height: 100%; }
+.library-card[data-state="leaving"] { position: absolute; inset: 0; pointer-events: none; }
+.library-list:focus-visible { outline: 2px solid var(--focus-ring); }
+.library-view[data-view="grid"] .library-card-text { grid-column: 1 / -1; width: 100%; }
+.library-card[data-ghost][aria-selected="true"] { background: linear-gradient(var(--library-selected), var(--library-selected)), var(--ghost-card-bg); }
+.library-list:empty { min-height: var(--space-1); }
+.library-view[data-view="grid"] .library-card:has(.library-card-snippet) { grid-template-rows: 96px auto; }
+.library-selection-bar, .library-filters { white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
+.library-selection-bar > *, .library-filter { flex: none; }
+.library-float { position: fixed; z-index: var(--z-float); background: var(--raised); max-height: calc(100dvh - 16px); }
+.library-float button { min-height: var(--control-md); }
+.library-float button svg { width: var(--icon-sm); height: var(--icon-sm); }
+.reading-log.library-float { max-height: min(380px, calc(100dvh - 16px)); }
+.reading-log-rows time, .reading-log-rows time + span { font-family: var(--serif); }
+.reading-log-note { grid-row: 4; }
+.library-float[data-sheet] {
+  inset: auto 0 0;
+  width: 100%;
+  max-width: 100%;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  padding-bottom: calc(var(--space-3) + var(--safe-bottom));
+}
+
+/* ── Desk ↔ Library (library.css) ────────────────────────────────────────────────────────────────────────── */
+
+/* The incoming view fades in; the outgoing one is removed at once, so two views never overlap and nothing shifts. */
+.library-view[data-state="entering"],
+.welcome-shell[data-state="entering"] {
+  animation: p23-fade-in var(--dur-3) var(--ease-standard) both;
+}
+
+/* The hero slot fades with the view; the drawing inside plays its own m-* classes the first time only. */
+.library-hero {
+  animation: p23-fade-in var(--dur-3) var(--ease-standard) both;
+}
+
+/* ── Cards (library.css) ─────────────────────────────────────────────────────────────────────────────────── */
+
+/* Pin: the lozenge is set, turning a quarter into place. Unpin: it shrinks away. */
+.library-pin[data-state="setting"] {
+  animation: p23-pin-set var(--dur-3) var(--ease-enter) both;
+}
+.library-pin[data-state="leaving"] {
+  animation: p23-pin-away calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) both;
+}
+
+/* A ghost card gets its file back: the crosshatch lifts off the drawn thumbnail. */
+.library-card[data-state="reattached"] .library-thumb-hatch {
+  animation: p23-fade-out var(--dur-3) var(--ease-exit) both;
+}
+
+/* The selection bar takes the toolbar's place (same height): it fades in, the toolbar is swapped out at once. */
+.library-selection-bar[data-state="entering"] {
+  animation: p23-fade-in var(--dur-2) var(--ease-standard) both;
+}
+
+/* Cards removed with Undo pending leave quickly; the rest FLIP into place (useFlipItems). */
+.library-card[data-state="leaving"] {
+  animation: float-away calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) both;
+}
+
+/* Both use the app's popover presence (float-rise in, float-away out); the log's rows then unroll downwards. */
+.reading-log-rows[data-state="entering"] {
+  animation: p23-unroll-down var(--dur-3) var(--ease-enter) both;
+}
+
+/* ── Keyframes ───────────────────────────────────────────────────────────────────────────────────────────── */
+
+@keyframes p23-fade-in { from { opacity: 0; } }
+@keyframes p23-fade-out { to { opacity: 0; } }
+@keyframes p23-pin-set { from { opacity: 0; transform: scale(.4) rotate(-45deg); } }
+@keyframes p23-pin-away { to { opacity: 0; transform: scale(.6); } }
+@keyframes p23-unroll-down { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+
+/* ── Reduced motion ──────────────────────────────────────────────────────────────────────────────────────── */
+/* Enter effects don't run; leave effects end hidden at once (the component removes the node immediately). */
+
+html[data-motion="reduced"] .library-view[data-state="entering"],
+html[data-motion="reduced"] .welcome-shell[data-state="entering"],
+html[data-motion="reduced"] .library-hero,
+html[data-motion="reduced"] .library-pin[data-state],
+html[data-motion="reduced"] .library-card[data-state="reattached"] .library-thumb-hatch,
+html[data-motion="reduced"] .library-selection-bar[data-state="entering"],
+html[data-motion="reduced"] .library-card[data-state="leaving"],
+html[data-motion="reduced"] .reading-log-rows[data-state="entering"] {
+  animation: none;
+}
+html[data-motion="reduced"] .library-pin[data-state="leaving"],
+html[data-motion="reduced"] .library-card[data-state="leaving"],
+html[data-motion="reduced"] .library-card[data-state="reattached"] .library-thumb-hatch {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .library-view[data-state="entering"],
+  html:not([data-motion="full"]) .welcome-shell[data-state="entering"],
+  html:not([data-motion="full"]) .library-hero,
+  html:not([data-motion="full"]) .library-pin[data-state],
+  html:not([data-motion="full"]) .library-card[data-state="reattached"] .library-thumb-hatch,
+  html:not([data-motion="full"]) .library-selection-bar[data-state="entering"],
+  html:not([data-motion="full"]) .library-card[data-state="leaving"],
+  html:not([data-motion="full"]) .reading-log-rows[data-state="entering"] {
+    animation: none;
+  }
+  html:not([data-motion="full"]) .library-pin[data-state="leaving"],
+  html:not([data-motion="full"]) .library-card[data-state="leaving"],
+  html:not([data-motion="full"]) .library-card[data-state="reattached"] .library-thumb-hatch {
+    opacity: 0;
+  }
+}

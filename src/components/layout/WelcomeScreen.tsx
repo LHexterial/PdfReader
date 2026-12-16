@@ -8,6 +8,9 @@ import { isMobileViewport, subscribeRuntimeViewport } from '../../platform/runti
 import { translate, useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
 import type { PdfDocumentMeta, ResolvedLocale } from '../../types';
+import { openLibrary, useLibraryRoute } from '../../store/libraryView';
+import { dropPendingRemoval, requestRemoval, useHiddenIds } from '../../store/pendingRemoval';
+import { useOptionalHistoryActions } from '../../store/useHistoryStore';
 import { useReaderStore } from '../../store/useReaderStore';
 import { MiddleEllipsisText } from './MiddleEllipsisText';
 import { platformShortcut } from '../../utils/platformKeys';
@@ -22,6 +25,7 @@ const WelcomePageMark = lazy(() => welcomeOrnaments().then(({ WelcomePageMark })
 const WelcomeRule = lazy(() => welcomeOrnaments().then(({ WelcomeRule }) => ({ default: WelcomeRule })));
 const WelcomeEmptyArt = lazy(() => welcomeOrnaments().then(({ WelcomeEmptyArt }) => ({ default: WelcomeEmptyArt })));
 export const DropZoneArt = lazy(() => import('../ornaments/DropZoneArt'));
+const LibraryView = lazy(() => import('../library/LibraryView'));
 /* First steps load only for readers who haven't finished them; the wrapper reserves their height. */
 const FirstSteps = lazy(() => import('./FirstSteps'));
 
@@ -80,18 +84,30 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
   onOpenRecent?: (meta: PdfDocumentMeta) => void;
   onResume?: () => void;
 }) {
-  const { state, recents, openRecent, removeRecent, closeDesk } = useReaderStore();
+  const { state, recents: documents, openRecent, removeRecent, closeDesk } = useReaderStore();
+  const hiddenIds = useHiddenIds();
+  const history = useOptionalHistoryActions();
+  const recents = documents.filter(doc => !hiddenIds.has(doc.id));
+  const library = useLibraryRoute();
   const { locale, t } = useI18n();
   const commands = useShellCommands();
   const [query, setQuery] = useState('');
   const [originalFileId, setOriginalFileId] = useState<string>();
   const [hovering, setHovering] = useState(false);
-  const [entrance] = useState(() => !entrancePlayed);
-  useEffect(() => { entrancePlayed = true; }, []);
+  const [start] = useState(() => ({ entrance: !entrancePlayed, nonce: library.nonce - Number(library.open) }));
+  const returningFromLibrary = library.nonce !== start.nonce;
+  const entrance = start.entrance && !returningFromLibrary;
+  useEffect(() => {
+    entrancePlayed = true;
+    // Without a toast host, cancel the fallback timer when this Desk goes away.
+    if (!history) return dropPendingRemoval;
+  }, [history]);
   const recentSearch = useRef<HTMLInputElement>(null);
   const needle = query.trim().toLowerCase();
   const resolved = resolveVocabulary(state.preferences.vocabulary);
   const matchingRecents = recents.filter(({ name }) => name.toLowerCase().includes(needle));
+  const extra = matchingRecents.length - 5;
+  const count = recents.length;
   const now = useMinuteClock(hovering);
   const greeting = t(greetingKey(new Date().getHours()));
   // Phones have no Ctrl + O and too little room for the long hint.
@@ -119,7 +135,9 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
   return (
     <main className="welcome-scroll scroll-area" data-entrance={entrance || undefined}>
       <Suspense fallback={null}><WelcomeEndpaper /></Suspense>
-      <div className="welcome-shell">
+      {library.open ? <Suspense fallback={<div className="welcome-shell library-loading" aria-hidden="true" />}>
+        <LibraryView onOpenRecent={open} />
+      </Suspense> : <div className="welcome-shell" data-state={returningFromLibrary ? 'entering' : undefined}>
         <h1 className="welcome-greeting" lang={locale} style={stagger(0)}>
           <span className="welcome-mark" aria-hidden="true"><Suspense fallback={null}><WelcomePageMark /></Suspense></span>{greeting}
         </h1>
@@ -173,7 +191,10 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
           onPointerEnter={() => setHovering(true)} onPointerLeave={() => setHovering(false)}>
           <div className="section-heading">
             <h2 id="recents-title">{t('welcome.recentHeading')}</h2>
-            {recents.length > 0 && <span className="recent-count">{t('welcome.allRecents', { count: recents.length })}</span>}
+            {count >= 4 ? <button type="button" className="library-link hit" aria-keyshortcuts="L"
+              aria-label={t('library.linkAria', { count })} onClick={() => openLibrary()}>
+              {t('library.link', { count })}<ArrowRight className="library-link-arrow" aria-hidden="true" />
+            </button> : count > 0 && <span className="recent-count">{t('welcome.allRecents', { count })}</span>}
           </div>
           {recents.length === 0 ? <div className="welcome-empty">
             <div className="welcome-empty-art" aria-hidden="true">
@@ -185,7 +206,7 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
           </div> : matchingRecents.length === 0 ? <p className="recent-empty recent-search-empty" role="status">
             {t('welcome.noMatchingRecents')}
           </p> : <ul className="recent-list">
-            {matchingRecents.map((meta) => {
+            {matchingRecents.slice(0, 5).map((meta) => {
               const progress = Math.min(1, Math.max(0, meta.lastPage / Math.max(1, meta.numPages)));
               const finished = meta.numPages > 0 && meta.lastPage >= meta.numPages;
               const when = lastOpenedLabel(meta.lastOpenedAt, now, locale);
@@ -211,7 +232,7 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
                     ? new Date(meta.lastOpenedAt).toLocaleString(locale) : undefined}>{when}</span>
                 </button>
                 <IconButton className="recent-remove" label={t('welcome.removeRecent', { name: meta.name })}
-                  onClick={() => removeRecent(meta.id)}><X /></IconButton>
+                  onClick={() => requestRemoval(meta, { history, commit: removeRecent })}><X /></IconButton>
                 <progress className="visually-hidden" aria-label={t('welcome.progressAria', { name: meta.name })}
                   max={1} value={progress} />
                 {originalFileId === meta.id && <p className="recent-notice" role="status">
@@ -220,9 +241,13 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
               </li>;
             })}
           </ul>}
+          {needle && extra > 0 && <button type="button" className="recent-more hit" onClick={() => openLibrary({ query: query.trim() })}>
+            {t(extra === 1 ? 'library.moreInLibraryOne' : 'library.moreInLibrary', { count: extra })}
+            <ArrowRight aria-hidden="true" />
+          </button>}
           <p className="welcome-local">{t('welcome.localOnly')}</p>
         </section>}
-      </div>
+      </div>}
     </main>
   );
 }
