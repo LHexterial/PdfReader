@@ -127,7 +127,7 @@ function isFileDrag({ dataTransfer }: DragEvent) {
   return dataTransfer?.types.includes('Files') && !dataTransfer.types.includes('application/x-lexipdf-library-cards');
 }
 
-export function LibraryCardDrop(props: { meta: PdfDocumentMeta; onReattached(meta: PdfDocumentMeta): void }): JSX.Element {
+export function LibraryCardDrop(props: { meta: PdfDocumentMeta; onReattached(meta: PdfDocumentMeta): void }): JSX.Element | null {
   const { meta, onReattached } = props;
   const { t } = useI18n();
   const history = useOptionalHistoryActions();
