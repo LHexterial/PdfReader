@@ -8,12 +8,38 @@ import type { AnnotationRecord, LibraryCollection, LibraryFilter, LibrarySort, P
 import { createExternalState } from './externalState';
 import { useLibraryRoute } from './libraryView';
 import { requestRemoval, useHiddenIds } from './pendingRemoval';
-import { useOptionalHistoryActions } from './useHistoryStore';
+import { type HistoryActions, useOptionalHistoryActions } from './useHistoryStore';
 import { useReaderActions, useReaderSelector } from './useReaderStore';
 
 // Keep Undo and collection edits serialized even if the Library closes and reopens.
 type CollectionMap = Record<string, LibraryCollection>;
-const groupsStore = createExternalState({ map: {} as CollectionMap });
+const groupsStore = createExternalState({ map: {} as CollectionMap, loaded: false });
+let loading: Promise<CollectionMap> | undefined;
+
+export function loadCollections(): Promise<CollectionMap> {
+  return loading ??= groupsStore.enqueue(async () => {
+    const map = await collectionsStorage.get();
+    groupsStore.patch({ map, loaded: true });
+    return map;
+  }).finally(() => { loading = undefined; });
+}
+
+function useCollectionSnapshot() {
+  const { map } = useSyncExternalStore(groupsStore.subscribe, groupsStore.getSnapshot);
+  const collections = useMemo(() => groups.liveCollections(map), [map]);
+  return { collections, map };
+}
+
+export function useCollections() {
+  const snapshot = useCollectionSnapshot();
+  const history = useOptionalHistoryActions();
+  useEffect(() => {
+    if (!groupsStore.getSnapshot().loaded) {
+      void loadCollections().catch(() => history?.showToast({ key: 'app.storageUnavailable' }));
+    }
+  }, [history]);
+  return snapshot;
+}
 
 function edit(change: (map: CollectionMap) => ReturnType<typeof groups.create>) {
   return groupsStore.enqueue(async () => {
@@ -21,10 +47,38 @@ function edit(change: (map: CollectionMap) => ReturnType<typeof groups.create>) 
     const result = change(map);
     if (result.ok) {
       await collectionsStorage.put(result.map);
-      groupsStore.patch({ map: result.map });
+      groupsStore.patch({ map: result.map, loaded: true });
     }
     return result;
   }).catch(() => ({ ok: false, error: 'settings.storageUnavailable' } as const));
+}
+
+export function createCollection(name: string) {
+  return edit(map => groups.create(map, name));
+}
+
+export function renameCollection(id: string, name: string) {
+  return edit(map => groups.rename(map, id, name));
+}
+
+export function moveCollection(id: string, delta: -1 | 1) {
+  return edit(map => groups.move(map, id, delta));
+}
+
+export async function deleteCollectionWithUndo(id: string, history?: HistoryActions) {
+  const result = await edit(map => groups.remove(map, id));
+  if (result.ok && history) {
+    const previous = result.collection;
+    history.showToast({ key: 'library.collections.deleteBody', action: {
+      labelKey: 'history.undo',
+      async onAction() {
+        history.dismissToast();
+        const restored = await edit(map => groups.restore(map, previous));
+        if (!restored.ok) history.showToast({ key: restored.error, params: { name: previous.name } });
+      },
+    } });
+  }
+  return result;
 }
 
 function toggle<T>(items: Set<T>, item: T) {
@@ -49,8 +103,7 @@ export function useLibrary(contentMatches?: ReadonlyMap<string, unknown>) {
   const hidden = useHiddenIds();
   const [state, setState] = useState(() => transient(route.collection, route.query));
   const { tab, query, filters } = state;
-  const { map } = useSyncExternalStore(groupsStore.subscribe, groupsStore.getSnapshot);
-  const collections = useMemo(() => groups.liveCollections(map), [map]);
+  const { collections, map } = useCollectionSnapshot();
   const [data, setData] = useState<{ sessions: ReadingSession[]; annotations: AnnotationRecord[]; vocab: VocabEntry[] }>(
     { sessions: [], annotations: [], vocab: [] });
 
@@ -58,7 +111,7 @@ export function useLibrary(contentMatches?: ReadonlyMap<string, unknown>) {
     setState(transient(route.collection, route.query));
     if (!route.open) return;
     let active = true;
-    const load = groupsStore.enqueue(async () => groupsStore.patch({ map: await collectionsStorage.get() }));
+    const load = loadCollections();
     void Promise.all([readingStatsStorage.readSessions(), annotationStorage.listAll(), vocabStorage.list(), load])
       .then(([sessions, annotations, vocab]) => {
         if (active) setData({ sessions, annotations, vocab });
@@ -95,22 +148,8 @@ export function useLibrary(contentMatches?: ReadonlyMap<string, unknown>) {
   }
 
   async function deleteCollection(id: string) {
-    let previous: LibraryCollection;
-    const result = await edit(current => {
-      previous = current[id];
-      return groups.remove(current, id);
-    });
-    if (result.ok) {
-      setState(s => s.tab === id ? { ...s, tab: 'all' } : s);
-      history?.showToast({ key: 'library.collections.deleteBody', action: {
-        labelKey: 'history.undo',
-        async onAction() {
-          history.dismissToast();
-          const restored = await edit(current => groups.restore(current, previous));
-          if (!restored.ok) history.showToast({ key: restored.error, params: { name: previous.name } });
-        },
-      } });
-    }
+    const result = await deleteCollectionWithUndo(id, history);
+    if (result.ok) setState(s => s.tab === id ? { ...s, tab: 'all' } : s);
     return result;
   }
 
@@ -138,10 +177,7 @@ export function useLibrary(contentMatches?: ReadonlyMap<string, unknown>) {
       ids.forEach(id => patchDocumentMeta(id, { pinned, pinnedAt }));
     },
     keep: (ids: readonly string[], keepCached: boolean) => ids.forEach(id => patchDocumentMeta(id, { keepCached })),
-    assign, deleteCollection,
-    createCollection: (name: string) => edit(map => groups.create(map, name)),
-    renameCollection: (id: string, name: string) => edit(map => groups.rename(map, id, name)),
-    moveCollection: (id: string, delta: -1 | 1) => edit(map => groups.move(map, id, delta)),
+    assign, createCollection, renameCollection, moveCollection, deleteCollection,
     remove: (metas: readonly PdfDocumentMeta[]) => requestRemoval(metas, { history, commit: removeRecent }),
   };
 }
