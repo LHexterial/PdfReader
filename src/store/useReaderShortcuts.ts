@@ -9,9 +9,10 @@ import type { ReaderPreferences, Rotation } from '../types';
 import { getSelectionReader } from '../utils/readerDom';
 import { pdfSelectionSignature, readPdfSelection } from '../utils/selection';
 import { announceKnown, getWordMarkInputs } from './wordMarkSources';
-import { getReaderShortcut, isWindowChordModifier } from '../utils/shortcuts';
+import { documentSearchSelector, getReaderShortcut, isWindowChordModifier } from '../utils/shortcuts';
 import { getAutoScroll, stopAutoScroll, toggleAutoScrollPlaying } from '../components/viewer/autoScrollState';
 import { requestFitColumn } from '../components/viewer/columnView';
+import { openDeskSearch } from './deskSearchView';
 import type { OpenDocument, ReaderTab } from './readerState';
 import type { useAnnotationActions } from './useAnnotationStore';
 import type { useBookmarkActions } from './useBookmarkStore';
@@ -132,6 +133,11 @@ export function useReaderShortcuts({
       openCommandPalette();
       return;
     }
+    if (command === 'desk-search') {
+      event.preventDefault();
+      openDeskSearch({ scope: 'everything' });
+      return;
+    }
     if (command === 'switch-tab' || command === 'prev-tab' || command === 'next-tab') {
       if (command !== 'switch-tab' && tabs.length < 2) return;
       const currentIndex = tabs.findIndex((tab) => tab.tabId === activeTabId);
@@ -197,12 +203,18 @@ export function useReaderShortcuts({
       const documentId = opened.docMeta.id;
       void annotationActions.flushComments(documentId).then(() => history[command](documentId));
     } else if (command === 'search') {
-      const selectionWindow = getSelectionReader()?.dataset.windowId;
-      const selectedText = (!selectionWindow || selectionWindow === activeWindowId)
-        ? readPdfSelection()?.cleanedText.trim().replace(/\s+/g, ' ').slice(0, 200).trimEnd() : undefined;
-      if (selectedText && selectedText !== searchQuery) changeQuery(selectedText);
-      if (focused) setFocusSearch({ id: 'focus-search-query', instance: opened.instance });
-      else openSearch();
+      const searchInput = [document.activeElement, event.target].find((input): input is HTMLInputElement =>
+        input instanceof HTMLInputElement && input.matches(documentSearchSelector));
+      if (searchInput) {
+        openDeskSearch({ scope: 'everything', query: searchInput.value });
+      } else {
+        const selectionWindow = getSelectionReader()?.dataset.windowId;
+        const selectedText = (!selectionWindow || selectionWindow === activeWindowId)
+          ? readPdfSelection()?.cleanedText.trim().replace(/\s+/g, ' ').slice(0, 200).trimEnd() : undefined;
+        if (selectedText && selectedText !== searchQuery) changeQuery(selectedText);
+        if (focused) setFocusSearch({ id: 'focus-search-query', instance: opened.instance });
+        else openSearch();
+      }
     } else if (command === 'focus-page-input') {
       if (focused || immersive) return;
       const input = document.querySelector<HTMLInputElement>('#reader-page-number');

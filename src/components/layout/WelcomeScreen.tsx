@@ -14,6 +14,7 @@ import { useOptionalHistoryActions } from '../../store/useHistoryStore';
 import { useReaderStore } from '../../store/useReaderStore';
 import { MiddleEllipsisText } from './MiddleEllipsisText';
 import { platformShortcut } from '../../utils/platformKeys';
+import { isEditable } from '../../utils/shortcuts';
 import { IconButton } from './controls';
 import { useShellCommands } from './shellActions';
 import { getFirstSteps, subscribeFirstSteps } from './firstStepsState';
@@ -102,6 +103,19 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
     // Without a toast host, cancel the fallback timer when this Desk goes away.
     if (!history) return dropPendingRemoval;
   }, [history]);
+  useEffect(() => {
+    if (library.open) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat) return;
+      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'l') return;
+      if (document.querySelector('dialog[open]') || isEditable(event.composedPath()[0] ?? event.target)
+        || isEditable(document.activeElement)) return;
+      event.preventDefault();
+      openLibrary();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [library.open]);
   const recentSearch = useRef<HTMLInputElement>(null);
   const needle = query.trim().toLowerCase();
   const resolved = resolveVocabulary(state.preferences.vocabulary);
