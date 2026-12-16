@@ -1,0 +1,473 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { ComponentProps, DragEvent, KeyboardEvent, MouseEvent, RefObject } from 'react';
+import { ArrowLeft, ArrowUpDown, Check, FolderOpen, LayoutGrid, List, Search, X } from 'lucide-react';
+import { MAX_TOTAL_CACHED_PDF_BYTES } from '../../core/storage/db';
+import { resolveVocabulary } from '../../core/vocab/vocabularyPreferences';
+import { useI18n } from '../../i18n';
+import { isMobileViewport, subscribeRuntimeViewport } from '../../platform/runtime';
+import { closeLibrary } from '../../store/libraryView';
+import { useOnceHint } from '../../store/onceHints';
+import { useOptionalHistoryActions } from '../../store/useHistoryStore';
+import { useLibrary } from '../../store/useLibrary';
+import { useReaderActions, useReaderSelector } from '../../store/useReaderStore';
+import type { CatalogueEngine, DeskResult, LibraryCardModel, PdfDocumentMeta } from '../../types';
+import { formatBytes } from '../../utils/format';
+import { useReducedMotion } from '../../utils/motion';
+import { exitDuration } from '../../utils/motionTokens';
+import { Presence } from '../../utils/presence';
+import { useFlipItems } from '../../utils/slidingIndicator';
+import { Collections, KeepOnDevice, NotOnDevice, PinMark, ReadingLog as LogIcon } from '../icons';
+import { EmptyCollectionIllustration } from '../icons/EmptyIllustrations';
+import { Ornament } from '../ornaments/Ornament';
+import { hasSeen, markSeen } from '../ornaments/ornamentMemory';
+import shelf from '../ornaments/art/library-shelf.svg?raw';
+import { CollectionTabs } from './CollectionTabs';
+import { CollectionsPopover } from './CollectionsPopover';
+import { LibraryCard } from './LibraryCard';
+import { LibraryFloat, ReadingLog } from './ReadingLog';
+import './library.css';
+
+const sorts = ['recent', 'progress', 'time', 'name', 'due', 'added'] as const;
+const filterKeys = { 'in-progress': 'inProgress', finished: 'finished', 'not-here': 'notHere' } as const;
+const emptyMatches = new Map<string, DeskResult>();
+const cardNode = (id: string) => document.getElementById('lib-' + id);
+
+function Shelf({ eligible }: { eligible: boolean }) {
+  const [play] = useState(() => eligible && !hasSeen('library-shelf'));
+  useEffect(() => { if (play) markSeen('library-shelf'); }, [play]);
+  return <div className="library-hero" aria-hidden="true">
+    <Ornament svg={shelf} name="library-shelf" still={!play} />
+  </div>;
+}
+
+// Keep memoized cards stable when only the scroll window moves. Event handlers
+// still read the selection, anchor and sort order from the latest commit.
+type CardEvents = Pick<ComponentProps<typeof LibraryCard>, 'onActivate' | 'onDragStart' | 'onDragEnd' | 'onMenu' | 'onReattached'>;
+function useCardEvents(events: CardEvents) {
+  const latest = useRef(events);
+  useLayoutEffect(() => { latest.current = events; });
+  return useMemo<CardEvents>(() => ({
+    onActivate: (...args) => latest.current.onActivate(...args),
+    onDragStart: (...args) => latest.current.onDragStart(...args),
+    onDragEnd: () => latest.current.onDragEnd(),
+    onMenu: (...args) => latest.current.onMenu(...args),
+    onReattached: meta => latest.current.onReattached(meta),
+  }), []);
+}
+
+function useSearchableLibrary() {
+  const [matches, setMatches] = useState(emptyMatches);
+  const library = useLibrary(matches);
+  const text = library.query.trim();
+  const engine = useRef<CatalogueEngine>(undefined);
+  useEffect(() => () => engine.current?.release(), []);
+  useLayoutEffect(() => setMatches(emptyMatches), [text]);
+  useEffect(() => {
+    if (!text) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timer = setTimeout(async () => {
+      try {
+        const { catalogueEngine } = await import('../../core/search/catalogue');
+        if (signal.aborted) return;
+        engine.current = catalogueEngine;
+        const results = await catalogueEngine.byDocument(text, signal);
+        if (!signal.aborted) setMatches(results);
+      } catch { /* Name and collection matches remain usable without the index. */ }
+    }, 120);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [text]);
+  return { ...library, matches };
+}
+
+// Only layout changes read the container geometry. Scroll events need just scrollTop.
+function useCardWindow(list: RefObject<HTMLDivElement | null>, grid: boolean, narrow: boolean,
+  snippets: boolean, count: number, layoutKey: string) {
+  const stride = grid ? 208 : snippets ? 100 : 80;
+  const [bounds, setBounds] = useState({ first: 0, end: 12, columns: 1 });
+  useLayoutEffect(() => {
+    const node = list.current!;
+    const parent = node.closest<HTMLElement>('.welcome-scroll') ?? node.parentElement!;
+    let top: number, height: number, columns: number;
+    function scroll() {
+      const y = parent.scrollTop - top;
+      const first = Math.max(0, Math.floor(y / stride) - 12);
+      const end = Math.max(0, Math.ceil((y + height) / stride) + 12);
+      setBounds(old => old.first === first && old.end === end && old.columns === columns
+        ? old : { first, end, columns });
+    }
+    function resize() {
+      top = node.getBoundingClientRect().top - parent.getBoundingClientRect().top + parent.scrollTop;
+      height = parent.clientHeight || innerHeight;
+      columns = !grid ? 1 : narrow ? 2 : Math.max(1, Math.floor((node.clientWidth + 12) / 180));
+      scroll();
+    }
+    resize();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(resize);
+    observer?.observe(parent);
+    observer?.observe(node);
+    parent.addEventListener('scroll', scroll, { passive: true });
+    window.addEventListener('resize', resize);
+    return () => {
+      observer?.disconnect();
+      parent.removeEventListener('scroll', scroll);
+      window.removeEventListener('resize', resize);
+    };
+  }, [grid, narrow, stride, list, layoutKey, count]);
+  const { columns, first, end } = bounds;
+  const rows = Math.ceil(count / columns);
+  return { start: first * columns, end: Math.min(count, end * columns), columns,
+    style: { gridTemplateRows: rows ? 'repeat(' + rows + ', ' + (stride - (grid ? 12 : 4)) + 'px)' : undefined } };
+}
+
+type Menu = { anchor: HTMLElement } & ({ kind: 'sort' } | { kind: 'card' | 'log'; card: LibraryCardModel });
+type Popover = { anchor: HTMLElement; ids: string[] };
+
+export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDocumentMeta): void }) {
+  const { t, locale } = useI18n();
+  const history = useOptionalHistoryActions();
+  const { splitWindow, getReaderState } = useReaderActions();
+  const canSplit = useReaderSelector(s => !!s.state.activeTabId);
+  const vocabulary = useReaderSelector(s => s.state.preferences.vocabulary);
+  const resolved = useMemo(() => resolveVocabulary(vocabulary), [vocabulary]);
+  const narrow = useSyncExternalStore(subscribeRuntimeViewport, isMobileViewport);
+  const reduced = useReducedMotion();
+  const hint = useOnceHint('library');
+  const library = useSearchableLibrary();
+  const { cards, visibleCards, collections, tab, setTab, view, setView, query, setQuery, matches,
+    filters, sort, selection, clearSelection, toggleSelect, selectRange } = library;
+  const rootRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const [popover, setCollectionsPopover] = useState<Popover | null>(null);
+  const [dragging, setDragging] = useState<string[]>([]);
+  const dragSource = useRef<string>(undefined);
+  const [leaving, setLeaving] = useState<{ card: LibraryCardModel; index: number }[]>([]);
+  const [activeId, setActiveId] = useState<string | undefined>(visibleCards[0]?.meta.id);
+  const ids = useMemo(() => visibleCards.map(c => c.meta.id), [visibleCards]);
+  const previous = useRef(ids);
+  const focusRequested = useRef(false);
+  const showHero = !narrow && tab === 'all' && cards.length > 0;
+  const showHint = hint.show && cards.length > 0;
+  const grid = view === 'grid';
+  const { start, end, columns, style } = useCardWindow(listRef, grid, narrow, !!matches.size, ids.length,
+    [showHero, showHint, tab].join('/'));
+  const active = activeId ?? ids[0];
+  const activeIndex = ids.indexOf(active);
+  const selected = useMemo(() => visibleCards.filter(c => selection.has(c.meta.id)), [selection, visibleCards]);
+  useLayoutEffect(() => {
+    // A tab or search change must never leave hidden documents targeted by Delete.
+    if (selected.length !== selection.size) library.selectAll(selected.map(c => c.meta.id));
+  }, [selected, selection]);
+  const targets = selection.size ? selected : visibleCards.slice(activeIndex, activeIndex + 1);
+  const allPinned = (items: LibraryCardModel[]) => items.every(c => c.meta.pinned);
+  const tabCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: cards.length, pinned: 0 };
+    for (const c of collections) counts[c.id] = 0;
+    for (const card of cards) {
+      if (card.meta.pinned) counts.pinned++;
+      for (const id of card.collections) counts[id]++;
+    }
+    return counts;
+  }, [cards, collections]);
+
+  useLayoutEffect(() => {
+    const root = rootRef.current!;
+    const scroll = root.closest('.welcome-scroll');
+    if (scroll) scroll.scrollTop = 0;
+    root.focus({ preventScroll: true });
+  }, []);
+  const reader = useRef(getReaderState);
+  useLayoutEffect(() => { reader.current = getReaderState; }, [getReaderState]);
+  useEffect(() => {
+    const scroller = rootRef.current?.closest('.welcome-scroll');
+    // App.deskCommit needs the original thumbnail until its async activation.
+    return () => {
+      const state = reader.current();
+      if (!state.deskOpen && state.activeTabId) closeLibrary();
+      else if (scroller?.isConnected) {
+        const link = scroller.querySelector<HTMLElement>('.library-link');
+        (link ?? scroller.querySelector<HTMLInputElement>('.welcome-composer input'))?.focus({ preventScroll: true });
+      }
+    };
+  }, []);
+
+  function focusCard(id?: string) {
+    focusRequested.current = true;
+    setActiveId(id);
+    const node = id && cardNode(id);
+    if (node) {
+      node.focus();
+      focusRequested.current = false;
+    } else if (!id) {
+      listRef.current?.focus();
+      focusRequested.current = false;
+    }
+  }
+  useLayoutEffect(() => {
+    const old = previous.current;
+    previous.current = ids;
+    if (!activeId && active) setActiveId(active);
+    if (activeId && activeIndex < 0) {
+      const i = old.indexOf(activeId);
+      const live = new Set(ids);
+      const next = old.slice(i + 1).find(id => live.has(id)) ?? old.slice(0, i).reverse().find(id => live.has(id)) ?? ids[0];
+      if (document.activeElement?.matches('input, textarea, [contenteditable]')) setActiveId(next);
+      else focusCard(next);
+    } else if (focusRequested.current || (document.activeElement === document.body && rootRef.current?.isConnected)) {
+      focusCard(active);
+    }
+  }, [ids, activeId, activeIndex, active, selection]);
+  useLayoutEffect(() => {
+    if (!leaving.length) return;
+    const timer = setTimeout(() => setLeaving([]), reduced ? 0 : exitDuration(2));
+    return () => clearTimeout(timer);
+  }, [leaving, reduced]);
+
+  // Keep the focused card mounted across large scroll jumps and sort changes.
+  const indices = Array.from({ length: Math.max(0, end - start) }, (_, i) => start + i);
+  if (activeIndex >= 0 && (activeIndex < start || activeIndex >= end)) indices.push(activeIndex);
+  // The native dragend event needs its source to survive auto-scrolling.
+  if (dragging.length && dragSource.current) {
+    const source = ids.indexOf(dragSource.current);
+    if (source >= 0 && !indices.includes(source)) indices.push(source);
+  }
+  // Scroll changes which elements are mounted, not the document order. Calling
+  // FLIP only on reorder keeps its layout reads out of the scroll handler.
+  const visibleOrderKey = useMemo(() => view + ids.join(','), [view, ids]);
+  useFlipItems(listRef, visibleOrderKey, 2, true);
+
+  function handleDropCards(collectionId: string, documentIds: string[]) {
+    const result = library.assign(documentIds, collectionId, true);
+    if (!result.ok) return history?.showToast({ key: result.error });
+    const collection = collections.find(c => c.id === collectionId)!.name;
+    const count = documentIds.length;
+    history?.showToast(count === 1 ? { key: 'library.collections.added', params: { collection } }
+      : { key: 'library.collections.addedMany', params: { collection, count } });
+  }
+  function dragStart(e: DragEvent, id: string) {
+    const dragged = selection.has(id) ? [...selection] : [id];
+    e.dataTransfer.setData('application/x-lexipdf-library-cards', JSON.stringify(dragged));
+    e.dataTransfer.effectAllowed = 'copy';
+    rootRef.current!.dataset.draggingCards = dragged.join(',');
+    dragSource.current = id;
+    setDragging(dragged);
+    hint.spend();
+  }
+  function dragEnd() {
+    if (rootRef.current) delete rootRef.current.dataset.draggingCards;
+    dragSource.current = undefined;
+    setDragging([]);
+  }
+  function pin(items: LibraryCardModel[]) {
+    library.pin(items.map(c => c.meta.id), !allPinned(items));
+    hint.spend();
+  }
+  function remove(items: LibraryCardModel[]) {
+    if (!reduced && typeof Element.prototype.getAnimations === 'function') {
+      const removed = new Set(items.map(c => c.meta.id));
+      setLeaving(indices.filter(i => removed.has(ids[i])).map(index => ({ index, card: visibleCards[index] })));
+    }
+    library.remove(items.map(c => c.meta));
+    clearSelection();
+    focusRequested.current = true;
+  }
+  function open(card?: LibraryCardModel, split = false) {
+    if (!card) return;
+    if (!card.cached) {
+      window.dispatchEvent(new CustomEvent('lexipdf:open-ghost-file', { detail: { documentId: card.meta.id } }));
+      return;
+    }
+    if (split && canSplit) splitWindow('vertical');
+    onOpenRecent(card.meta);
+  }
+  function extend(id: string) {
+    if ((!library.anchor || !ids.includes(library.anchor)) && active) toggleSelect(active);
+    selectRange(id, ids);
+  }
+  function activate(e: MouseEvent, card: LibraryCardModel) {
+    const id = card.meta.id;
+    focusCard(id);
+    if (e.shiftKey) extend(id);
+    else if (e.metaKey || e.ctrlKey || selection.size) toggleSelect(id);
+    else open(card);
+  }
+  function cardMenu(anchor: HTMLElement, card: LibraryCardModel) {
+    setActiveId(card.meta.id);
+    setMenu(menu?.anchor === anchor ? null : { kind: 'card', anchor, card });
+  }
+  function collect(items: LibraryCardModel[], anchor = barRef.current ?? cardNode(active)) {
+    if (anchor && items.length) setCollectionsPopover({ ids: items.map(c => c.meta.id), anchor });
+  }
+  function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.defaultPrevented || e.nativeEvent.isComposing) return;
+    const target = e.target as HTMLElement;
+    const key = e.key.toLowerCase();
+    if (target.matches('input, textarea, [contenteditable]')) {
+      if (key === 'escape') {
+        e.preventDefault();
+        if (target === searchRef.current && query) setQuery('');
+        else rootRef.current?.focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (key === 'escape') {
+      e.preventDefault();
+      if (menu) setMenu(null);
+      else if (popover) setCollectionsPopover(null);
+      else if (selection.size) clearSelection();
+      else if (query) setQuery('');
+      else closeLibrary();
+      return;
+    }
+    if (menu || popover || target.closest('[role="dialog"],[role="menu"]')) return;
+    if (e.ctrlKey || e.metaKey) {
+      if (key === 'a') { e.preventDefault(); library.selectAll(ids); }
+      return;
+    }
+    if (e.altKey || (target.closest('button') && (key === 'enter' || key === ' '))) return;
+    const delta = key === 'arrowdown' ? columns : key === 'arrowup' ? -columns
+      : grid && key === 'arrowleft' ? -1 : grid && key === 'arrowright' ? 1 : 0;
+    if (delta) {
+      e.preventDefault();
+      const id = ids[Math.max(0, Math.min(ids.length - 1, activeIndex + delta))];
+      if (id && e.shiftKey) extend(id);
+      focusCard(id);
+      return;
+    }
+    switch (key) {
+      case 'enter': open(targets[0], e.shiftKey); break;
+      case 'p': if (targets.length) pin(targets); break;
+      case 't': collect(targets); break;
+      case ' ': if (active) { focusCard(active); toggleSelect(active); } break;
+      case 'delete': case 'backspace': if (targets.length) remove(targets); break;
+      case '/': searchRef.current?.focus(); break;
+      case '[': case ']': {
+        const tabs = ['all', 'pinned', ...collections.map(c => c.id)];
+        setTab(tabs[(tabs.indexOf(tab) + (key === ']' ? 1 : -1) + tabs.length) % tabs.length]);
+        break;
+      }
+      case 'f10': case 'contextmenu':
+        if (key === 'f10' && !e.shiftKey) return;
+        if (active && cardNode(active)) cardMenu(cardNode(active)!, visibleCards[activeIndex]);
+        break;
+      default: return;
+    }
+    e.preventDefault();
+  }
+
+  const count = ids.length.toLocaleString(locale);
+  const card = menu?.kind === 'card' ? menu.card : undefined;
+  const sortName = t(`library.sort.${sort}`);
+  const sortLabel = t('library.sortButton', { sort: sortName });
+  const [prefix, suffix] = sortLabel.split(sortName);
+  const events = useCardEvents({ onMenu: cardMenu, onActivate: activate,
+    onDragStart: dragStart, onDragEnd: dragEnd, onReattached: onOpenRecent });
+  const cardProps = { ...events, resolved, columns, total: ids.length, onFocus: setActiveId };
+  return <div ref={rootRef} className="library-view" data-view={view} data-state="entering"
+    aria-labelledby="library-title" tabIndex={-1} onKeyDown={handleKeyDown}>
+    <header className="library-head">
+      <button type="button" className="chip-button library-back" aria-label={t('library.backAria')} onClick={closeLibrary}>
+        <ArrowLeft aria-hidden="true" />{t('library.back')}</button>
+      <h1 id="library-title" className="library-title">{t('library.title')}</h1>
+      <form role="search" className="library-search" onSubmit={e => e.preventDefault()}>
+        <Search aria-hidden="true" />
+        <input ref={searchRef} type="search" aria-label={t('library.search')} placeholder={t('library.search')}
+          aria-keyshortcuts="/" value={query} onChange={e => setQuery(e.target.value)} />
+        {query ? <button type="button" className="icon-button hit" aria-label={t('nav.clearSearch')}
+          onClick={() => { setQuery(''); searchRef.current?.focus(); }}><X aria-hidden="true" /></button> : <kbd>/</kbd>}
+      </form>
+      <div className="library-view-toggle" role="radiogroup" aria-label={t('library.viewLabel')}
+        onKeyDown={e => {
+          if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+          e.preventDefault();
+          setView(grid ? 'list' : 'grid');
+          e.currentTarget.querySelector<HTMLElement>('[aria-checked="false"]')?.focus();
+        }}>
+        {(['list', 'grid'] as const).map(mode => <button key={mode} type="button" role="radio" aria-checked={view === mode}
+          tabIndex={view === mode ? 0 : -1} aria-label={t(mode === 'list' ? 'library.viewList' : 'library.viewGrid')}
+          onClick={() => setView(mode)}>{mode === 'list' ? <List aria-hidden="true" /> : <LayoutGrid aria-hidden="true" />}</button>)}
+      </div>
+    </header>
+    {showHero && <Shelf eligible={cards.length >= 3} />}
+    <CollectionTabs collections={collections} counts={tabCounts} current={tab} onSelect={setTab} onDropCards={handleDropCards} />
+    <div className="library-panel" role="tabpanel" id="collections-panel" aria-labelledby={'collections-tab-' + tab}>
+      {selection.size ? <div className="library-selection-bar" data-state="entering" ref={barRef} tabIndex={-1}>
+        <span className="library-selection-count" role="status">{t('library.selected', { count: selection.size })}</span>
+        <button type="button" className="chip-button" onClick={() => open(selected[0])}>{t('library.menu.open')}</button>
+        <button type="button" className="chip-button" onClick={() => pin(selected)}><PinMark aria-hidden="true" />
+          {t(allPinned(selected) ? 'library.menu.unpin' : 'library.menu.pin')}</button>
+        <button type="button" className="chip-button" onClick={() => collect(selected)}><Collections aria-hidden="true" />
+          {t('library.menu.collections')}</button>
+        <button type="button" className="chip-button" onClick={() => remove(selected)}>{t('library.menu.remove')}</button>
+        <button type="button" className="chip-button library-selection-clear"
+          onClick={() => { clearSelection(); focusCard(active); }}><X aria-hidden="true" />{t('library.selection.clear')}</button>
+      </div> : <div className="library-toolbar">
+        <button type="button" className="library-sort chip-button" aria-haspopup="menu" aria-expanded={menu?.kind === 'sort'}
+          onClick={e => setMenu(menu?.kind === 'sort' ? null : { kind: 'sort', anchor: e.currentTarget })}>
+          <ArrowUpDown aria-hidden="true" />{prefix}<b>{sortName}</b>{suffix}</button>
+        <div className="library-filters" role="group" aria-label={t('library.filtersLabel')}>
+          {(['in-progress', 'finished', 'not-here'] as const).map(filter =>
+            <button key={filter} type="button" className="library-filter" aria-pressed={filters.has(filter)}
+              onClick={() => library.toggleFilter(filter)}>
+              {filter === 'not-here' && <NotOnDevice aria-hidden="true" />}{t(`library.filter.${filterKeys[filter]}`)}
+            </button>)}
+        </div>
+        <span className="library-status">{filters.has('not-here') ? t('library.cacheUse', {
+          used: formatBytes(cards.reduce((sum, c) => sum + (c.cached ? c.meta.size : 0), 0)),
+          total: formatBytes(MAX_TOTAL_CACHED_PDF_BYTES),
+        }) : t(ids.length === 1 ? 'library.countOne' : 'library.count', { count })}</span>
+      </div>}
+      {showHint && <div className="library-hint" role="note">{t('library.hint')}
+        <button type="button" className="icon-button hit" aria-label={t('app.dismissMessage')} onClick={hint.spend}>
+          <X aria-hidden="true" /></button></div>}
+      <div ref={listRef} className="library-list" role="listbox" aria-multiselectable="true"
+        aria-label={t('library.listLabel')} tabIndex={ids.length ? -1 : 0} data-snippets={!!matches.size || undefined} style={style}>
+        {indices.map(index => {
+          const id = ids[index];
+          return <LibraryCard {...cardProps} key={id} card={visibleCards[index]} index={index} hit={matches.get(id)}
+            active={active === id} selected={selection.has(id)} dragging={dragging.includes(id)} menuOpen={card?.meta.id === id} />;
+        })}
+        {!reduced && leaving.map(({ card, index }) => !ids.includes(card.meta.id) &&
+          <LibraryCard {...cardProps} key={'leaving-' + card.meta.id} card={card} index={index} leaving
+            active={false} selected={false} dragging={false} menuOpen={false} />)}
+      </div>
+      {!ids.length && <div className="library-empty">
+        {filters.size ? <>{t('library.empty.filtered')}
+          <button type="button" className="chip-button" onClick={library.clearFilters}>{t('library.clearFilters')}</button></>
+          : query.trim() ? t('library.empty.search', { query: query.trim() })
+          : tab === 'pinned' ? t('library.empty.pinned')
+          : tab !== 'all' ? <><EmptyCollectionIllustration />{t('library.empty.collection')}</> : t('welcome.recentsEmpty')}
+      </div>}
+    </div>
+    <Presence show={!!menu}>{menu && (menu.kind === 'log'
+      ? <ReadingLog anchor={menu.anchor} documentId={menu.card.meta.id} sessions={library.sessions} onClose={() => setMenu(null)} />
+      : <LibraryFloat anchor={menu.anchor} label={card ? t('library.menuAria', { name: card.meta.name }) : sortLabel}
+          onClose={() => setMenu(null)}>
+        <div className="float-scroll scroll-area" onClick={e => {
+          if ((e.target as Element).closest('button')) setMenu(current => current?.kind === 'log' ? current : null);
+        }}>
+          {card ? <>
+            {card.cached && <button type="button" role="menuitem" onClick={() => open(card)}>{t('library.menu.open')}</button>}
+            {card.cached && canSplit && <button type="button" role="menuitem" onClick={() => open(card, true)}>{t('library.menu.openSplit')}</button>}
+            {!card.cached && <button type="button" role="menuitem" onClick={() => open(card)}>
+              <FolderOpen aria-hidden="true" />{t('library.menu.openFile')}</button>}
+            <button type="button" role="menuitem" onClick={() => pin([card])}>
+              <PinMark aria-hidden="true" />{t(card.meta.pinned ? 'library.menu.unpin' : 'library.menu.pin')}</button>
+            <button type="button" role="menuitem" onClick={() => collect([card], menu.anchor)}>
+              <Collections aria-hidden="true" />{t('library.menu.collections')}</button>
+            {card.cached && <button type="button" role="menuitemcheckbox" aria-checked={!!card.meta.keepCached}
+              onClick={() => library.keep([card.meta.id], !card.meta.keepCached)}>
+              <KeepOnDevice aria-hidden="true" />{t('library.menu.keep')}{card.meta.keepCached && <Check aria-hidden="true" />}</button>}
+            <button type="button" role="menuitem" onClick={() => setMenu({ kind: 'log', card, anchor: menu.anchor })}>
+              <LogIcon aria-hidden="true" />{t('library.menu.log')}</button>
+            <button type="button" role="menuitem" onClick={() => remove([card])}>{t('library.menu.remove')}</button>
+          </> : sorts.map(key => <button key={key} type="button" role="menuitemradio" aria-checked={sort === key}
+            onClick={() => library.setSort(key)}>{t(`library.sort.${key}`)}{key === sort && <Check aria-hidden="true" />}</button>)}
+        </div>
+      </LibraryFloat>)}</Presence>
+    {popover && <CollectionsPopover documentIds={popover.ids} anchor={popover.anchor} onClose={() => setCollectionsPopover(null)} />}
+  </div>;
+}
