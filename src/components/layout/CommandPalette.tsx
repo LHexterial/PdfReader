@@ -1,19 +1,29 @@
-import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Bookmark, ListTree, Search, Settings } from 'lucide-react';
+import { Bookmark, ListTree, Search, Settings, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { useBookmarkStore } from '../../store/useBookmarkStore';
 import { useReaderStore } from '../../store/useReaderStore';
-import type { OutlineItem } from '../../types';
+import { takeDeskSearchRequest } from '../../store/deskSearchView';
+import { openLibrary } from '../../store/libraryView';
+import { useOnceHint } from '../../store/onceHints';
+import type { DeskScope, LibraryCollection, OutlineItem } from '../../types';
 import { fuzzyMatch } from '../../utils/fuzzyMatch';
 import { platformShortcut } from '../../utils/platformKeys';
 import { useFlipItems, useSlidingIndicator } from '../../utils/slidingIndicator';
-import { useModalDialog } from '../../utils/presence';
+import { useModalDialog, usePresenceClosing } from '../../utils/presence';
+import { Collections, DeskSearch } from '../icons';
+import type { DeskControls, OpenFileToGo } from './DeskSearchResults';
 import { MiniPage, MiniPageActive } from '../icons/phase17';
 import { onDialogBackdropClick, useBottomScrollShade } from './controls';
 import { settingsCategories, useShellActions, useShellCommands } from './shellActions';
 import type { ShellAction } from './shellActions';
 import './CommandPalette.css';
+
+const DeskSearchResults = lazy(() => import('./DeskSearchResults'));
+const paletteIcons = { Collections, DeskSearch };
+const scopes: DeskScope[] = ['commands', 'everything', 'document', 'notes', 'words', 'full-text'];
+const scopeKey = (id: DeskScope) => id === 'full-text' ? 'fullText' : id;
 
 const RECENT_KEY = 'lexipdf-palette-recent';
 const MAX_RECENT = 5;
@@ -92,15 +102,27 @@ function Highlighted({ text, indices }: { text: string; indices?: number[] }) {
  * The command palette (Phase 16 §2.8), opened with Ctrl / ⌘ + K: every action the top bar used to show, plus the
  * outline (auto outline included), bookmarks, recent documents and settings categories. Loaded on demand.
  */
-export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: boolean) => void }) {
+export default function CommandPalette({ onClose, openFileToGo }: {
+  onClose: (restoreFocus?: boolean) => void; openFileToGo?: OpenFileToGo;
+}) {
   const { locale, t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const listId = useId();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
-  const actions = useShellActions();
+  const [scope, setScope] = useState<DeskScope>('commands');
+  const [announcement, announce] = useState('');
+  const [collections, setCollections] = useState<LibraryCollection[]>([]);
+  const [deskCount, setDeskCount] = useState(0);
+  const desk = useRef<DeskControls>(null);
+  const wide = scope !== 'commands';
+  const scopesRef = useRef<HTMLDivElement>(null);
+  const scopeIndicator = useSlidingIndicator(scopesRef, '[aria-checked="true"]', scope, 2);
+  const searchHint = useOnceHint('desk-search');
+  const closing = usePresenceClosing();
+  const actions = useShellActions(false, paletteIcons);
   const commands = useShellCommands();
-  const { state, recents, openRecent, goToPage, switchTab } = useReaderStore();
+  const { state, recents, openRecent, goToPage, switchTab, openDesk } = useReaderStore();
   const { bookmarks } = useBookmarkStore();
   const [recentIds] = useState(readRecentCommands);
   useModalDialog(dialog);
@@ -110,6 +132,40 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
 
   const reader = state.opened && !state.deskOpen ? state.opened : null;
   const { tabs, activeTabId, deskOpen } = state;
+  const available = scopes.filter(id => id !== 'document' || reader);
+  const changeScope = (id: DeskScope) => {
+    input.current?.focus();
+    if (scope === id) return;
+    if (wide && searchHint.show) searchHint.spend();
+    setScope(id);
+    setActive(0);
+    setDeskCount(0);
+    announce(t('search.scopeAnnounce', { scope: t(`search.scope.${scopeKey(id)}`) }));
+  };
+
+  // Consume requests after mount, including a reopen during Presence's exit animation.
+  useLayoutEffect(() => {
+    if (closing) return;
+    const request = takeDeskSearchRequest();
+    if (!request) return;
+    setScope(request.scope === 'document' && !reader ? 'everything' : request.scope);
+    setQuery(request.query);
+    setActive(0);
+    input.current?.focus();
+  }, [closing, reader]);
+
+  useLayoutEffect(() => {
+    scopesRef.current?.querySelector('[aria-checked="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [scope]);
+
+  useEffect(() => {
+    let live = true;
+    void import('../../core/storage/db').then(({ collectionsStorage }) => collectionsStorage.get()).then(map => {
+      if (live) setCollections(Object.values(map).filter(c => !c.removedAt).sort((a, b) => a.order - b.order));
+    }).catch(() => { /* Commands remain available without storage. */ });
+    return () => { live = false; };
+  }, []);
+
   const items = useMemo(() => {
     const all: Item[] = [];
     const openDocumentIds = new Set<string>();
@@ -135,6 +191,14 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
         hint: action.needsDocument && !reader ? t('palette.needsDocument') : undefined,
         recent: recentIds.includes(`action:${action.id}`),
         run: () => action.run(),
+      });
+    }
+    for (const collection of collections) {
+      const id = 'collection:' + collection.id;
+      all.push({
+        id, group: 'actions', label: t('palette.libraryCollection', { name: collection.name }),
+        icon: <Collections aria-hidden="true" />, recent: recentIds.includes(id),
+        run: () => { openLibrary({ collection: collection.id }); if (reader) openDesk(); },
       });
     }
     if (reader) {
@@ -167,9 +231,10 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
       });
     }
     return all;
-  }, [tabs, activeTabId, deskOpen, switchTab, actions, reader, bookmarks, recents, recentIds, commands, goToPage, openRecent, t]);
+  }, [collections, openDesk, tabs, activeTabId, deskOpen, switchTab, actions, reader, bookmarks, recents, recentIds, commands, goToPage, openRecent, t]);
 
   const groups = useMemo(() => {
+    if (wide) return [];
     const searching = query.trim().length > 0;
     const byGroup = new Map<Group, Item[]>();
     for (const item of items) {
@@ -191,11 +256,12 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
       const limited = sorted.slice(0, searching ? QUERY_LIMIT : IDLE_LIMIT[group]);
       return limited.length ? [{ group, items: limited }] : [];
     });
-  }, [items, query, recentIds]);
+  }, [wide, items, query, recentIds]);
   const flat = groups.flatMap(({ items }) => items);
-  const current = Math.min(active, Math.max(0, flat.length - 1));
+  const count = wide ? deskCount : flat.length;
+  const current = Math.min(active, Math.max(0, count - 1));
   const results = useRef<HTMLDivElement>(null);
-  useBottomScrollShade(results, true);
+  useBottomScrollShade(results, !wide);
   const activeId = flat[current]?.id;
   const cursor = useSlidingIndicator(results, '[aria-selected="true"]', activeId, 1);
   useFlipItems(results, JSON.stringify(flat.map(({ id }) => id)), 1);
@@ -221,36 +287,60 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
     requestAnimationFrame(() => item.run());
   };
   const move = (delta: number) => {
-    if (!flat.length) return;
-    const next = (current + delta + flat.length) % flat.length;
+    if (!count) return;
+    const next = (current + delta + count) % count;
     setActive(next);
     dialog.current?.querySelector(`#${CSS.escape(optionId(next))}`)?.scrollIntoView?.({ block: 'nearest' });
   };
 
+  const updateQuery = (value: string) => {
+    setQuery(value);
+    setActive(0);
+    input.current?.focus();
+  };
   let index = -1;
-  return <dialog ref={dialog} className="command-palette scroll-area" aria-label={t('palette.title')}
+  return <dialog ref={dialog} data-scope={scope} data-wide={wide ? '' : undefined} className="command-palette scroll-area" aria-label={t('palette.title')}
     onClick={(event) => onDialogBackdropClick(event, onClose)}
     onCancel={(event) => { event.preventDefault(); onClose(); }}>
     <div className="palette-input">
-      <Search aria-hidden="true" />
+      {wide ? <DeskSearch aria-hidden="true" /> : <Search aria-hidden="true" />}
       <input ref={input} type="text" role="combobox" aria-expanded="true" aria-controls={listId} aria-autocomplete="list"
-        aria-activedescendant={flat.length ? optionId(current) : undefined} aria-label={t('palette.title')}
-        placeholder={t('palette.placeholder')} value={query} spellCheck={false} autoComplete="off"
-        onChange={(event) => {
-          setQuery(event.target.value);
-          setActive(0);
-        }}
+        aria-activedescendant={count ? optionId(current) : undefined} aria-label={t('palette.title')}
+        placeholder={wide ? t(`search.placeholder.${scope === 'full-text' ? 'fullText' : scope}`) : t('palette.placeholder')} value={query} spellCheck={false} autoComplete="off"
+        onChange={event => updateQuery(event.target.value)}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
-          if (event.key === 'ArrowDown') { event.preventDefault(); move(1); }
+          if (event.key === 'Tab') {
+            event.preventDefault();
+            changeScope(available[(available.indexOf(scope) + (event.shiftKey ? -1 : 1) + available.length) % available.length]);
+          } else if (event.key === 'ArrowDown') { event.preventDefault(); move(1); }
           else if (event.key === 'ArrowUp') { event.preventDefault(); move(-1); }
           else if (event.key === 'Home' && event.ctrlKey) { event.preventDefault(); setActive(0); }
-          else if (event.key === 'Enter') { event.preventDefault(); run(flat[current]); }
+          else if (event.key === 'Enter') {
+            event.preventDefault();
+            if (wide) desk.current?.run(event);
+            else run(flat[current]);
+          }
           else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); onClose(); }
         }} />
       <kbd>Esc</kbd>
     </div>
-    <div className="palette-results indicator-track scroll-area" ref={results} role="listbox" id={listId} aria-label={t('palette.results')}>
+    <div ref={scopesRef} className="palette-scopes" role="radiogroup" aria-label={t('search.scopesLabel')}>
+      {available.map(id => <button type="button" className="palette-scope" key={id} role="radio" tabIndex={-1}
+        aria-checked={id === scope} onClick={() => changeScope(id)}>{t(`search.scope.${scopeKey(id)}`)}</button>)}
+      <span ref={scopeIndicator} className="palette-scope-indicator" aria-hidden="true" />
+    </div>
+    <span className="visually-hidden" aria-live="polite">{announcement}</span>
+    {wide && searchHint.show && <div className="palette-search-hint">{t('search.hint')}
+      <button type="button" aria-label={t('app.dismissMessage')} onClick={() => { searchHint.spend(); input.current?.focus(); }}>
+        <X aria-hidden="true" />
+      </button>
+    </div>}
+    {wide ? <Suspense fallback={<div className="desk-search-body" aria-hidden="true" />}>
+      <DeskSearchResults controls={desk} scope={scope} query={query} listId={listId} active={current}
+        setActive={setActive} setCount={setDeskCount} setQuery={updateQuery} onClose={onClose} openFileToGo={openFileToGo} />
+    </Suspense> : <>
+    <div data-scope-changed={announcement ? '' : undefined} className="palette-results indicator-track scroll-area" ref={results} role="listbox" id={listId} aria-label={t('palette.results')}>
       <span className="sliding-indicator palette-cursor" ref={cursor} data-target={flat.length ? optionId(current) : undefined} aria-hidden="true" />
       {groups.length === 0 && <p className="palette-empty" role="status">{t('palette.empty')}</p>}
       {groups.map(({ group, items }) => <div role="group" key={group} aria-labelledby={`${listId}-${group}`}>
@@ -278,6 +368,7 @@ export default function CommandPalette({ onClose }: { onClose: (restoreFocus?: b
       </div>)}
     </div>
     <div className="palette-shade" aria-hidden="true" />
+    </>}
     <footer className="palette-footer" aria-hidden="true">
       <span><kbd>↑</kbd><kbd>↓</kbd> {t('palette.hintSelect')}</span>
       <span><kbd>↵</kbd> {t('palette.hintRun')}</span>

@@ -4,6 +4,8 @@ import {
   ArrowLeft, ArrowRight, Bookmark, BookImage, BookOpenText, Columns2, Compass, DatabaseBackup, Download, FolderOpen, House, Keyboard, Languages,
   GalleryVerticalEnd, Moon, MoveHorizontal, PanelLeft, PanelRight, RotateCw, Rows2, Scan, Search, Settings, Sun, BookOpen, Command, X,
 } from 'lucide-react';
+import { openDeskSearch } from '../../store/deskSearchView';
+import { openLibrary } from '../../store/libraryView';
 import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
@@ -85,7 +87,7 @@ const themeOptions = [
 export { themeOptions };
 
 /** Every action the old top bar offered, plus the app-level ones; shared by the "⋯" menu and the command palette. */
-export function useShellActions(forToolbar = false): ShellAction[] {
+export function useShellActions(forToolbar = false, paletteIcons?: Pick<typeof import('../icons'), 'DeskSearch' | 'Collections'>): ShellAction[] {
   const { t } = useI18n();
   const commands = useShellCommands();
   const reader = useReaderActions();
@@ -146,6 +148,14 @@ export function useShellActions(forToolbar = false): ShellAction[] {
     add({ id: 'buffers', group: 'file', label: t('buffers.switchAction'), Icon: Buffers, dialog: true,
       disabled: state.tabCount === 0, badge: tabsVisible ? undefined : state.tabCount,
       run: (anchor) => commands?.openBufferList(anchor) });
+
+    // The palette supplies its own lazy icons so these commands stay out of the toolbar and overflow menu.
+    if (paletteIcons) {
+      add({ id: 'search-everything', group: 'file', label: t('palette.searchEverything'), Icon: paletteIcons.DeskSearch,
+        shortcut: 'Ctrl / ⌘ + Shift + F', dialog: true, run: () => openDeskSearch({ scope: 'everything' }) });
+      add({ id: 'open-library', group: 'file', label: t('palette.openLibrary'), Icon: paletteIcons.Collections,
+        run: () => { openLibrary(); if (opened) reader.openDesk(); } });
+    }
 
     add({ id: 'history-back', group: 'history', label: t('topbar.historyBack'), Icon: ArrowLeft, shortcut: 'Alt + ←',
       needsDocument: true, disabled: docOnly || !state.canGoBack, run: () => reader.goBack() });
@@ -275,5 +285,5 @@ export function useShellActions(forToolbar = false): ShellAction[] {
     }
     return list;
   }, [t, commands, reader, translations, activeSelection, annotations, annotationsReady, exporting, vocab, showInlineGloss, reviewDue,
-    autoScrollActive, compactTouchUi, forToolbar, state, lampOn, bookmarks]);
+    autoScrollActive, compactTouchUi, forToolbar, paletteIcons, state, lampOn, bookmarks]);
 }
