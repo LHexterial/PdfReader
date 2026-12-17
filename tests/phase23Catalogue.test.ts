@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { annotationStorage, readerStorage } from '../src/core/storage/db';
 import { expect, it, vi } from 'vitest';
+import { budget } from './budget';
 import { createCatalogueEngine } from '../src/core/search/catalogue';
 import type { AnnotationRecord, CatalogueKind } from '../src/types';
 import { createLibrary200, libraryNow } from './fixtures/library200';
@@ -37,10 +38,10 @@ it('builds and searches library200 within the time and map budgets', async () =>
   expect(stats.records).toBe(25300);
   expect(stats.mapBytes).toBeLessThanOrEqual(8 * 1024 * 1024);
   expect(times).toHaveLength(50);
-  expect(median).toBeLessThanOrEqual(15);
-  expect(build).toBeLessThanOrEqual(200);
+  expect(median).toBeLessThanOrEqual(budget(15));
+  expect(build).toBeLessThanOrEqual(budget(200));
   expect(slices.length).toBeGreaterThan(1);
-  expect(Math.max(...slices)).toBeLessThanOrEqual(8);
+  expect(Math.max(...slices)).toBeLessThanOrEqual(budget(8));
 });
 
 const doc = { id: 'd', name: '阅读灯', numPages: 4, lastPage: 1, size: 1, lastOpenedAt: libraryNow };

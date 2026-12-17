@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { budget } from './budget';
 import { buildIndex, pageTokensFromText } from '../src/core/search/textIndex';
 import { createFullTextEngine, reportIndexerState } from '../src/core/search/textIndexClient';
 import type { TextIndexRecord } from '../src/types/search';
@@ -29,8 +30,8 @@ it('verifies contiguous phrases, Han runs, lemmas and the trailing prefix on 200
   const result = await engine.search('"label smoothing"', 20);
   const elapsed = performance.now() - candidates;
   console.info('200 docs / 600 pages (ms)', { candidates: candidates - start, snippets: elapsed });
-  expect(candidates - start).toBeLessThanOrEqual(60);
-  expect(elapsed).toBeLessThanOrEqual(40);
+  expect(candidates - start).toBeLessThanOrEqual(budget(60));
+  expect(elapsed).toBeLessThanOrEqual(budget(40));
   expect(result.hits).toHaveLength(20);
   expect(result.documents).toBe(result.total);
   for (const hit of result.hits) {

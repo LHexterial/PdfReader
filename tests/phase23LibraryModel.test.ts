@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { budget } from './budget';
 import { buildCards, filterCards, readingLog, sortCards } from '../src/core/library/libraryModel';
 import { newReview } from '../src/core/vocab/fsrs';
 import type { AnnotationRecord, LibraryCardModel, PdfDocumentMeta, ReadingSession, VocabEntry } from '../src/types';
@@ -33,7 +34,7 @@ it('builds 200 cards from 10k annotations and 5k words in at most 30 ms', () => 
   const cards = buildCards(input);
   const elapsed = performance.now() - start;
   console.info('buildCards (200 documents)', elapsed.toFixed(2), 'ms');
-  expect(elapsed).toBeLessThanOrEqual(30);
+  expect(elapsed).toBeLessThanOrEqual(budget(30));
   expect(cards).toHaveLength(200);
   expect(cards.every(c => c.notes === 50 && c.words === 25 && c.due === 25 && c.secondsOnDevice === 60)).toBe(true);
 });

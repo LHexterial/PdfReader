@@ -3,6 +3,7 @@ import 'fake-indexeddb/auto';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode, useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { budget } from './budget';
 import { WelcomeScreen } from '../src/components/layout/WelcomeScreen';
 import LibraryView from '../src/components/library/LibraryView';
 import * as tabs from '../src/components/library/CollectionTabs';
@@ -136,7 +137,7 @@ it('windows 500 fixture documents in under 100 ms and advances the window on scr
   mount(documents, true);
   const elapsed = performance.now() - start;
   console.info('WP6 500 documents', elapsed.toFixed(1), 'ms,', cards().length, 'mounted');
-  expect(elapsed).toBeLessThanOrEqual(100);
+  expect(elapsed).toBeLessThanOrEqual(budget(100));
   expect(cards().length).toBeLessThanOrEqual(Math.ceil(innerHeight / 80) + 12);
   expect(cards()[0]).toHaveAttribute('aria-setsize', '500');
   fireEvent.scroll(find('.welcome-scroll'), { target: { scrollTop: 16000 } });
