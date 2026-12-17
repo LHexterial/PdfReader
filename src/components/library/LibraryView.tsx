@@ -240,7 +240,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
   }
   // Scroll changes which elements are mounted, not the document order. Calling
   // FLIP only on reorder keeps its layout reads out of the scroll handler.
-  const visibleOrderKey = useMemo(() => view + ids.join(','), [view, ids]);
+  const visibleOrderKey = useMemo(() => tab + '/' + view + ids.join(','), [tab, view, ids]);
   useFlipItems(listRef, visibleOrderKey, 2, true);
 
   function handleDropCards(collectionId: string, documentIds: string[]) {
@@ -395,9 +395,11 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
           onClick={() => setView(mode)}>{mode === 'list' ? <List aria-hidden="true" /> : <LayoutGrid aria-hidden="true" />}</button>)}
       </div>
     </header>
-    {showHero && <Shelf eligible={cards.length >= 3} />}
-    <CollectionTabs collections={collections} counts={tabCounts} current={tab} onSelect={setTab} onDropCards={handleDropCards} />
-    <div className="library-panel" role="tabpanel" id="collections-panel" aria-labelledby={'collections-tab-' + tab}>
+    <div className="library-tabs">
+      {showHero && <Shelf eligible={cards.length >= 3} />}
+      <CollectionTabs collections={collections} counts={tabCounts} current={tab} onSelect={setTab} onDropCards={handleDropCards} />
+    </div>
+    <div key={tab} className="library-panel" role="tabpanel" id="collections-panel" aria-labelledby={'collections-tab-' + tab}>
       {selection.size ? <div className="library-selection-bar" data-state="entering" ref={barRef} tabIndex={-1}>
         <span className="library-selection-count" role="status">{t('library.selected', { count: selection.size })}</span>
         <button type="button" className="chip-button" onClick={() => open(selected[0])}>{t('library.menu.open')}</button>

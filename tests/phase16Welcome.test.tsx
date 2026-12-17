@@ -10,6 +10,7 @@ import { getDatabase, readerStorage } from '../src/core/storage/db';
 import { enMessages } from '../src/i18n/en';
 import { zhCNMessages } from '../src/i18n/zh-CN';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
+import { closeLibrary, openLibrary } from '../src/store/libraryView';
 import { ReaderProvider } from '../src/store/useReaderStore';
 import type { PdfDocumentMeta } from '../src/types';
 import { middleEllipsis } from '../src/utils/middleEllipsis';
@@ -119,6 +120,10 @@ describe('WhatsNewCard', () => {
     localStorage.setItem('lexipdf-whats-new', '0.13');
     const view = render(<WhatsNewCard />);
     expect(await screen.findByRole('complementary', { name: 'A library that remembers' })).toBeVisible();
+    act(() => openLibrary());
+    expect(screen.queryByRole('complementary')).toBeNull();
+    act(() => closeLibrary());
+    expect(screen.getByRole('complementary', { name: 'A library that remembers' })).toBeVisible();
     expect(localStorage.getItem('lexipdf-whats-new')).toBe('0.13');
     fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
     expect(screen.queryByRole('complementary', { name: 'A library that remembers' })).toBeNull();

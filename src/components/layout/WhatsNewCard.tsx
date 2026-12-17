@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { readerStorage } from '../../core/storage/db';
+import { useLibraryRoute } from '../../store/libraryView';
 import { useI18n } from '../../i18n';
 import { IconButton } from './controls';
 import { BrandMark } from './TopBar';
@@ -33,6 +34,7 @@ function markSeen() {
  */
 export function WhatsNewCard() {
   const { t } = useI18n();
+  const library = useLibraryRoute();
   const [show, setShow] = useState(false);
   useEffect(() => {
     if (seen()) return;
@@ -44,7 +46,7 @@ export function WhatsNewCard() {
     }).catch(() => undefined);
     return () => { live = false; };
   }, []);
-  if (!show) return null;
+  if (!show || library.open) return null;
   const dismiss = () => {
     markSeen();
     setShow(false);

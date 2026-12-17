@@ -1,5 +1,7 @@
 @import '../ornaments/motifs/crosshatch.css';
 
+.welcome-scroll:has(.library-view) { scrollbar-gutter: stable; }
+
 .library-view {
   outline: none;
   flex: none;
@@ -41,13 +43,20 @@
 .library-view-toggle button[aria-checked="true"] { color: var(--ink); background: var(--raised); box-shadow: var(--elev-1); }
 .library-view-toggle svg { width: var(--icon-md); height: var(--icon-md); }
 
-/* Hero: the Phase 18 shelf, only on the All tab, only ≥ 760px wide. Its height is reserved, so the tabs below never
- * jump when the drawing arrives; on other tabs the slot is not rendered at all (a different view, not a shift). */
+/* Keep the same tab buttons and keyboard focus when swapping panels.
+ * Reserve the All shelf below the header and offset the tab strip as one unit. */
+.library-tabs { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); --shelf-height: 240px; }
+.library-hero + .collection-tabs-row {
+  --shelf-slot: calc(var(--shelf-height) + var(--space-2));
+  translate: 0 var(--shelf-slot);
+  margin-bottom: var(--shelf-slot);
+}
 .library-hero {
+  position: absolute;
+  inset: 0 0 auto;
   display: grid;
   place-items: center;
-  height: 240px;
-  margin-bottom: var(--space-2);
+  height: var(--shelf-height);
   color: var(--muted);
   --ornament-paper: var(--sheet);
   --ornament-accent: var(--accent);
@@ -55,7 +64,10 @@
 }
 .library-hero .ornament { display: block; width: 640px; max-width: 100%; }
 .library-hero svg { display: block; width: 100%; height: auto; }
-@media (max-width: 760px) { .library-hero { display: none; } }
+@media (max-width: 760px) {
+  .library-hero { display: none; }
+  .library-hero + .collection-tabs-row { --shelf-slot: 0px; }
+}
 
 /* The panel the tabs sit on: the same sheet as the sidebar's index panel, so the selected tab joins it. */
 .library-panel {
