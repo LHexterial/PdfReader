@@ -152,6 +152,6 @@ export default defineConfig({
   test: {
     environment: 'node',
     setupFiles: ['./tests/setup.ts'],
-    exclude: [...configDefaults.exclude, 'android-port/**'],
+    exclude: [...configDefaults.exclude, 'android-port/**', '.claude/**'],
   },
 });
