@@ -104,11 +104,11 @@ Chromium 158.0.8127.0，PerformanceObserver 监听 layout-shift，逐次记录 v
 
 | PNG | 内容 |
 | --- | --- |
-| palette-everything--paper--en.png | 英文深处笔记和全文标记 |
+| palette-everything--paper--en.png | 英文笔记、全文标记和 p. 4 · Section 4 |
 | palette-everything--dark--zh.png | 中文深色界面和章节 |
 | palette-everything--1024--paper--en.png | 1024×768，无预览栏 |
 | palette-everything--board-vs-app.png | 左画板，右应用 |
-| preview-where--paper--en.png | p. 4 · Section 4 和长摘要 |
+| preview-where--paper--en.png | p. 5 · Section 5 和全文长摘要，与定位图对应 |
 | landing-fulltext--paper--en.png | 第 5 页段落标记 |
 | landing-han--paper--zh.png | 中文 PDF 命中段落左侧标记 |
 | note-han--dark--zh.png | 中文长笔记中的“两个字” |
