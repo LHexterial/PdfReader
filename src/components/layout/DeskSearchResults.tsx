@@ -317,7 +317,7 @@ export default function DeskSearchResults({
         <ResultContent row={row} partial={row.kind === 'text' && row.documentId && progress.partial.includes(row.documentId)
           ? partial.get(row.documentId) : undefined} />
       </div>)}
-      {total > results.length && !expanded.has(id) && <div className="desk-show-all" {...option(() => {
+      {total > results.length && !expanded.has(id) && <div className="desk-show-all" onMouseDown={event => event.preventDefault()} {...option(() => {
         initialCounts.current.set(id, results.length);
         void showAll(id);
       })}>{t('search.showAll', { count: number(total) })}</div>}

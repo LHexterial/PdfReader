@@ -393,3 +393,17 @@ it('uses the live outline for an open document preview', async () => {
   await within(screen.getByTitle('Preview')).findByText('p. 3 · Live heading');
   expect(spies.pageText).not.toHaveBeenCalled();
 });
+
+it('keeps the combobox focused for Enter after a pointer expands Show all', async () => {
+  rows = Array.from({ length: 5 }, (_, i) => ({ ...note, key: String(i), page: i + 1 }));
+  request();
+  const input = mount();
+  const expand = await screen.findByRole('option', { name: 'Show all 5' });
+  expect(fireEvent.mouseDown(expand)).toBe(false);
+  fireEvent.click(expand);
+  const last = await screen.findByRole('option', { name: /cached · p. 5/ });
+  fireEvent.pointerMove(last);
+  expect(input).toHaveFocus();
+  key('Enter');
+  expect(spies.openRecent).toHaveBeenCalledWith(docs[1], expect.objectContaining({ page: 5 }));
+});
