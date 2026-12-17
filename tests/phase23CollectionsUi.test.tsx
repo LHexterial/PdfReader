@@ -5,6 +5,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, expect, it, vi } from 'vitest';
 import { ToastHost } from '../src/components/layout/ToastHost';
 import { CollectionTabs } from '../src/components/library/CollectionTabs';
+import * as tabs from '../src/components/library/CollectionTabs';
+import LibraryView from '../src/components/library/LibraryView';
 import { CollectionsPopover } from '../src/components/library/CollectionsPopover';
 import { rename } from '../src/core/library/collections';
 import { createWorkspaceBackup, parseWorkspaceBackup, restoreWorkspaceBackup } from '../src/core/storage/backup';
@@ -238,4 +240,57 @@ it('merges profile A into B by updatedAt per id, preserving both independent col
     [id(2)]: { ...group(2), name: 'A second', updatedAt: 40 },
     [id(3)]: group(3), [id(4)]: group(4),
   });
+});
+
+it('keeps only tabs in the strip, followed by add and one live collection menu', async () => {
+  await setup(2);
+  const list = screen.getByRole('tablist');
+  const add = button('New collection');
+  expect([...list.children]).toEqual(screen.getAllByRole('tab'));
+  expect(list.nextElementSibling).toBe(add);
+  expect(add.nextElementSibling).toBeNull();
+  fireEvent.click(tab('Group 2'));
+  expect(tab('All')).not.toHaveAttribute('aria-controls');
+  expect(tab('Group 2')).toHaveAttribute('aria-controls', 'collections-panel');
+  const trigger = button('More for Group 2');
+  expect(add.nextElementSibling).toBe(trigger);
+  expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+  fireEvent.click(trigger);
+  expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  expect(item('Rename')).toHaveFocus();
+  key(item('Rename'), 'Escape');
+  await waitFor(() => expect(tab('Group 2')).toHaveFocus());
+  fireEvent.click(tab('Pinned'));
+  expect(add.nextElementSibling).toBeNull();
+});
+
+it('names the deleted collection in the Undo toast', async () => {
+  await setup(1);
+  key(tab('Group 1'), 'Delete');
+  fireEvent.click(button('Delete'));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await waitFor(() => expect(screen.getByText('Deleted “Group 1”. Its documents stay in the library.')).toBeVisible());
+  expect(button('Undo')).toBeVisible();
+});
+
+it('reports a missing collection when assigning a drop to a deleted group', async () => {
+  const strip = vi.spyOn(tabs, 'CollectionTabs');
+  try {
+    render(<HistoryProvider><ReaderProvider><LibraryView onOpenRecent={vi.fn()} /><ToastHost /></ReaderProvider></HistoryProvider>);
+    strip.mock.lastCall![0].onDropCards(id(99), ['doc0']);
+    expect(await screen.findByText('That collection no longer exists.')).toBeVisible();
+  } finally {
+    strip.mockRestore();
+  }
+});
+
+it('returns focus to add on Escape and follows the collection after a keyboard move', async () => {
+  await setup(2);
+  fireEvent.click(button('New collection'));
+  enter('Draft', 'Escape');
+  await waitFor(() => expect(button('New collection')).toHaveFocus());
+  fireEvent.click(tab('Group 1'));
+  key(tab('Group 1'), 'ArrowRight', true);
+  await waitFor(() => expect(names()).toEqual(['Group 2', 'Group 1']));
+  await waitFor(() => expect(tab('Group 1')).toHaveFocus());
 });

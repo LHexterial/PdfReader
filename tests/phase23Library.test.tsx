@@ -232,10 +232,11 @@ it('spends the hint on drag and plays the All shelf only on its first eligible v
   fireEvent.dragEnd(cards()[0]);
   expect(find('.library-view')).not.toHaveAttribute('data-dragging-cards');
   key('Escape');
+  const shelf = find('[data-ornament="library-shelf"]');
   key(']');
-  expect(find('.library-hero')).toBeNull();
+  expect(find('.library-hero')).toContainElement(shelf);
   key('[');
-  expect(find('[data-ornament="library-shelf"]')).toHaveAttribute('data-still');
+  expect(find('[data-ornament="library-shelf"]')).toBe(shelf);
   expect(find('.library-hint')).toBeNull();
 });
 
@@ -333,7 +334,7 @@ it('keeps a small shelf still and returns focus to the previous card after remov
   expect(cards()[0]).toHaveFocus();
   key('Delete');
   expect(find('.library-list')).toHaveFocus();
-  expect(find('.library-hero')).toBeNull();
+  expect(find('.library-hero')).toBeInTheDocument();
 });
 
 it('keeps the card menu interactive through Strict Mode focus restoration', () => {
@@ -359,4 +360,107 @@ it('keeps the card menu interactive through Strict Mode focus restoration', () =
   act(() => search().focus());
   expect(screen.queryByRole('menu')).toBeNull();
   expect(search()).toHaveFocus();
+});
+
+it('keeps the shelf slot, tab focus and panel relationship through populated and empty tabs', async () => {
+  const [group, empty] = Object.values(fixture.collections);
+  mount([{ ...docs[0], collections: [group.id], pinned: true }, ...docs.slice(1)], true);
+  const hero = find('.library-hero');
+  await screen.findByText(group.name);
+  for (const id of ['pinned', group.id, empty.id, 'all']) {
+    const tab = find('#collections-tab-' + id);
+    act(() => tab.focus());
+    fireEvent.click(tab);
+    expect(tab).toHaveFocus();
+    const panel = screen.getByRole('tabpanel');
+    expect(tab).toHaveAttribute('aria-controls', panel.id);
+    expect(panel).toHaveAttribute('aria-labelledby', tab.id);
+    expect(find('.library-hero')).toBe(hero);
+    if (id === empty.id) {
+      expect(hero.querySelector('.empty-illustration')).toHaveAttribute('aria-hidden', 'true');
+      expect(panel.querySelector('.empty-illustration')).toBeNull();
+      expect(panel).toHaveTextContent('Drag documents here');
+    } else expect(hero.querySelector('.empty-illustration')).toBeNull();
+  }
+});
+
+it('opens a collection directly with panel art and no shelf for that visit', async () => {
+  const collection = Object.values(fixture.collections)[0];
+  openLibrary({ collection: collection.id });
+  mount();
+  await screen.findByText(/Drag documents here/);
+  expect(find('.library-panel .empty-illustration')).toBeTruthy();
+  fireEvent.click(find('#collections-tab-all'));
+  expect(find('.library-hero')).toBeNull();
+});
+
+it('updates the same polite region from silence to one, three and cleared', () => {
+  mount(docs, true);
+  const live = screen.getByRole('status');
+  expect(live).toHaveAttribute('aria-live', 'polite');
+  expect(live).toHaveClass('visually-hidden');
+  expect(live).toBeEmptyDOMElement();
+  key(' ');
+  expect(live).toHaveTextContent('1 selected');
+  expect(find('.library-selection-count')).not.toHaveAttribute('role');
+  key('ArrowDown', { shiftKey: true });
+  key('ArrowDown', { shiftKey: true });
+  expect(live).toHaveTextContent('3 selected');
+  key('Escape');
+  expect(screen.getByRole('status')).toBe(live);
+  expect(live).toHaveTextContent('Selection cleared');
+});
+
+it('keeps a separate narrow status line through filter and selection changes', () => {
+  narrow = true;
+  mount(docs, true);
+  const line = find('.library-status');
+  expect(find('.library-toolbar').nextElementSibling).toBe(line);
+  expect(line).toHaveTextContent('8 documents');
+  fireEvent.click(button('Not on this device'));
+  expect(line).toHaveTextContent('7 KB of 250 MB used on this device');
+  key(' ', {}, find('.library-view'));
+  expect(find('.library-selection-bar').nextElementSibling).toBe(line);
+  expect(line).toBeVisible();
+});
+
+it('only suggests dragging once there is a live collection', async () => {
+  const group = Object.values(fixture.collections)[0];
+  vi.mocked(collectionsStorage.get).mockResolvedValue({ [group.id]: { ...group, removedAt: Date.now() } });
+  const first = mount(docs, true);
+  await waitFor(() => expect(find('.library-hint')).toHaveTextContent('Press P to pin a document. Use + to start a collection.'));
+  first.unmount();
+  vi.mocked(collectionsStorage.get).mockResolvedValue(fixture.collections);
+  mount(docs, true);
+  await waitFor(() => expect(find('.library-hint')).toHaveTextContent('Drag a document onto a tab to collect it.'));
+});
+
+it('brings a deep note match into the visible card line without changing the source ranges', async () => {
+  const lead = 'Previous context. '.repeat(5);
+  const marks: [number, number][] = [[lead.length, lead.length + 15]];
+  vi.mocked(catalogueEngine.byDocument).mockResolvedValue(new Map([['doc-2', {
+    key: 'note', kind: 'note', snippet: lead + 'label smoothing', marks, cached: true, score: 1,
+  }]]));
+  mount();
+  await enter();
+  type('label smoothing');
+  await waitFor(() => expect(find('.library-card-snippet mark')).toHaveTextContent('label smoothing'));
+  expect(find('.library-card-snippet').textContent!.indexOf('label smoothing')).toBeLessThanOrEqual(25);
+  fireEvent.click(screen.getByRole('radio', { name: 'Grid' }));
+  expect(find('.library-card-snippet').textContent).toBe('…label smoothing');
+  expect(find('.library-card-snippet mark')).toHaveTextContent('label smoothing');
+  expect(marks[0][0]).toBe(lead.length);
+});
+
+it('keeps Escape in the collection confirmation and restores tab focus on cancel', async () => {
+  mount();
+  await enter();
+  const group = await screen.findByRole('tab', { name: /^Methods,/ });
+  fireEvent.click(group);
+  key('Delete', {}, group);
+  const dialog = screen.getByRole('dialog');
+  expect(fireEvent.keyDown(button('Cancel'), { key: 'Escape' })).toBe(true);
+  fireEvent(dialog, new Event('cancel', { cancelable: true }));
+  await waitFor(() => expect(group).toHaveFocus());
+  expect(screen.getByRole('tabpanel')).toBeVisible();
 });

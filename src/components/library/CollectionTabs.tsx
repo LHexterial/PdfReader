@@ -1,4 +1,4 @@
-import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { DragEvent, JSX, KeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Ellipsis, Plus } from 'lucide-react';
@@ -156,7 +156,8 @@ export function CollectionName({ collection, width, finish, beforeCreate, inPopo
 
   const message = <div ref={alert} id={errorId} className={inPopover ? 'collection-error' : 'collection-error collection-error-floating'} role="alert">{error}</div>;
   return <>
-    <input ref={input} style={{ width }} className="collection-tab-new" data-state="entering" maxLength={MAX_COLLECTION_NAME_LENGTH}
+    <input ref={input} id={collection ? 'collections-tab-' + collection.id : undefined} style={{ width }}
+      className="collection-tab-new" data-state="entering" maxLength={MAX_COLLECTION_NAME_LENGTH}
       aria-label={t('library.collections.newName')} defaultValue={collection?.name}
       aria-invalid={!!error} aria-describedby={error ? errorId : undefined}
       onChange={() => setError('')} onBlur={() => { if (!inPopover) void save(true); }}
@@ -184,6 +185,7 @@ function DeleteDialog({ collection, close }: { collection: LibraryCollection; cl
   useModalDialog(dialog);
   const cancel = () => { if (!pending) close(false); };
   return <dialog ref={dialog} className="password-dialog scroll-area" aria-labelledby={title}
+    onKeyDown={event => event.stopPropagation()}
     onCancel={event => { event.preventDefault(); cancel(); }} onClick={event => onDialogBackdropClick(event, cancel)}>
     <h2 id={title}>{t('library.collections.deleteTitle', { name: collection.name })}</h2>
     <p>{t('library.collections.deleteBody')}</p>
@@ -213,6 +215,7 @@ export function CollectionTabs(props: { collections: LibraryCollection[]; counts
   const [deleting, setDeleting] = useState<LibraryCollection>();
   const [drop, setDrop] = useState<string>();
   const live = props.collections.filter(c => c.removedAt === undefined).sort((a, b) => a.order - b.order);
+  const current = live.find(c => c.id === props.current);
   const tabs = [{ id: 'all', name: t('library.tab.all') }, { id: 'pinned', name: t('library.tab.pinned') }, ...live];
   const numbers = new Intl.NumberFormat(locale);
   const tab = (id: string) => Array.from(list.current!.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
@@ -277,7 +280,7 @@ export function CollectionTabs(props: { collections: LibraryCollection[]; counts
       if (!blur) {
         if (editing !== 'new') focus(editing.id);
         else if (saved) focus(saved.id);
-        else add.current?.focus();
+        else requestAnimationFrame(() => add.current?.focus());
       }
     }} />;
   const anchor = context?.anchor;
@@ -288,36 +291,35 @@ export function CollectionTabs(props: { collections: LibraryCollection[]; counts
         const count = numbers.format(props.counts[id] ?? 0);
         const active = props.current === id;
         if (editing && editing !== 'new' && editing.id === id) return field;
-        return <Fragment key={id}>
-          <button type="button" id={'collections-tab-' + id} className="index-tab collection-tab" role="tab" style={{ width: widths[id] }}
-            aria-label={t('library.tab.aria', { name, count })} aria-selected={active} tabIndex={active ? 0 : -1}
-            data-drop={drop === id ? 'valid' : undefined} aria-dropeffect={drop === id ? 'copy' : undefined}
-            onClick={() => props.onSelect(id)} onKeyDown={event => keys(event, i, c)}
-            onContextMenu={event => { if (c) { event.preventDefault(); setMenu({ collection: c, anchor: event.currentTarget }); } }}
-            onDragOver={event => drag(event, c, false)} onDrop={event => drag(event, c, true)}
-            onDragLeave={event => {
-              if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDrop(undefined);
-            }}>
-            <span className="index-tab-label">{name}</span>
-            <span className="collection-tab-count"><RollingDigits value={count} /></span>
-            <i className="collection-tab-drop" aria-hidden="true" />
-          </button>
-          {c && <IconButton className="collection-more" label={t('library.menuAria', { name })} tabIndex={-1}
-            aria-haspopup="menu" aria-expanded={menu?.id === id} onClick={() => {
-              const anchor = tab(id);
-              if (anchor) setMenu({ collection: c, anchor });
-            }}>
-            <Ellipsis aria-hidden="true" />
-          </IconButton>}
-        </Fragment>;
+        // Reordering replaces only the moved boxes. Selection keeps the same buttons.
+        return <button key={id + ':' + i} type="button" id={'collections-tab-' + id}
+          className="index-tab collection-tab" role="tab" style={{ width: widths[id] }}
+          aria-label={t('library.tab.aria', { name, count })} aria-selected={active}
+          aria-controls={active ? 'collections-panel' : undefined} tabIndex={active ? 0 : -1}
+          data-drop={drop === id ? 'valid' : undefined} aria-dropeffect={drop === id ? 'copy' : undefined}
+          onClick={() => props.onSelect(id)} onKeyDown={event => keys(event, i, c)}
+          onContextMenu={event => { if (c) { event.preventDefault(); setMenu({ collection: c, anchor: event.currentTarget }); } }}
+          onDragOver={event => drag(event, c, false)} onDrop={event => drag(event, c, true)}
+          onDragLeave={event => {
+            if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDrop(undefined);
+          }}>
+          <span className="index-tab-label" data-name={name}><span>{name}</span></span>
+          <span className="collection-tab-count"><RollingDigits value={count} /></span>
+          <i className="collection-tab-drop" aria-hidden="true" />
+        </button>;
       })}
       {editing === 'new' && field}
     </div>
-    <IconButton ref={add} className="collection-tab-add" label={t('library.collections.new')}
+    <IconButton key={editing === 'new' ? 'adding' : tabs.length} ref={add} className="collection-tab-add" label={t('library.collections.new')}
       onClick={() => {
         if (editing === 'new') list.current?.querySelector('input')?.focus();
         else setEditing('new');
       }}><Plus aria-hidden="true" /></IconButton>
+    {current && <IconButton className="collection-more" label={t('library.menuAria', { name: current.name })}
+      aria-haspopup="menu" aria-expanded={menu?.id === current.id} onClick={() => {
+        const anchor = tab(current.id);
+        if (anchor) setMenu({ collection: current, anchor });
+      }}><Ellipsis aria-hidden="true" /></IconButton>}
     {createPortal(<Presence show={!!anchor}>
       {menu && anchor && <CollectionPanel menu anchor={anchor} label={menu.name}
         dismiss={() => { setMenu(undefined); focus(menu.id); }}>

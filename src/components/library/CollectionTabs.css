@@ -46,7 +46,7 @@
 .collection-tabs { height: calc(var(--control-md) + var(--space-1)); }
 .collection-tabs .collection-tab-new { margin: 0; max-width: 200px; }
 .collection-tab-new:focus { box-shadow: var(--focus-ring-shadow); }
-.collection-tab-add { flex: none; margin-left: auto; margin-bottom: var(--space-1); }
+.collection-tab-add { flex: none; margin-bottom: var(--space-1); }
 
 @media (max-width: 760px) {
   .index-tab.collection-tab, .collection-tabs .collection-tab-new { max-width: 140px; }
@@ -85,22 +85,22 @@ html[data-motion="reduced"] .collection-tab-drop { transition: none; }
   html:not([data-motion="full"]) .collection-tab-drop { transition: none; }
 }
 
-/* Reserve the menu target even while its glyph is hidden. */
-.collection-tab:has(+ .collection-more) { padding-right: var(--control-md); }
+/* Allow for the selected weight and the trailing menu even when the strip scrolls. */
+.collection-tab .index-tab-label { display: grid; }
+.collection-tab .index-tab-label::after, .collection-tab .index-tab-label span {
+  grid-area: 1 / 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.collection-tab .index-tab-label::after { content: attr(data-name); visibility: hidden; font-weight: 560; }
+.collection-tab-count { font-weight: 420; }
+.collection-tabs-row:not(:has(.collection-more))::after { content: ""; flex: 0 0 var(--hit-min); }
 .collection-more.icon-button, .collection-tab-add.icon-button {
-  min-width: var(--control-md);
-  min-height: var(--control-md);
+  min-width: var(--hit-min);
+  min-height: var(--hit-min);
 }
-.collection-more.icon-button {
-  align-self: center;
-  z-index: 2;
-  margin-left: calc(-1 * var(--control-md));
-  color: var(--muted);
-  opacity: 0;
-}
+.collection-more.icon-button { margin-left: auto; margin-bottom: var(--space-1); }
 .collection-more svg { width: var(--icon-sm); height: var(--icon-sm); }
-.collection-tab:is(:hover, :focus-visible, [aria-selected="true"]) + .collection-more,
-.collection-more.icon-button:is(:hover, :focus-visible, [aria-expanded="true"]) { opacity: 1; }
 .library-view[data-dragging-cards] .collection-more { pointer-events: none; }
 .collection-menu, .collections-popover {
   position: fixed;

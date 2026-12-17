@@ -44,7 +44,7 @@
 .library-view-toggle svg { width: var(--icon-md); height: var(--icon-md); }
 
 /* Keep the same tab buttons and keyboard focus when swapping panels.
- * Reserve the All shelf below the header and offset the tab strip as one unit. */
+ * Reserve the visit’s shelf below the header and offset the tab strip as one unit. */
 .library-tabs { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); --shelf-height: 240px; }
 .library-hero + .collection-tabs-row {
   --shelf-slot: calc(var(--shelf-height) + var(--space-2));
@@ -63,9 +63,17 @@
   --ornament-shadow: var(--line);
 }
 .library-hero .ornament { display: block; width: 640px; max-width: 100%; }
-.library-hero svg { display: block; width: 100%; height: auto; }
+.library-hero .ornament, .library-hero .empty-illustration {
+  grid-area: 1 / 1;
+  animation: p23-fade-in var(--dur-2) var(--ease-standard);
+}
+.library-hero .ornament[data-empty], .library-hero [data-presence="closing"] .empty-illustration {
+  animation: p23-fade-out var(--dur-2) var(--ease-standard) both;
+}
+.library-hero .ornament svg { display: block; width: 100%; height: auto; }
 @media (max-width: 760px) {
-  .library-hero { display: none; }
+  /* Keep the ornament timeline alive so widening the window cannot replay it. */
+  .library-hero { visibility: hidden; height: 0; overflow: hidden; }
   .library-hero + .collection-tabs-row { --shelf-slot: 0px; }
 }
 
@@ -105,8 +113,12 @@
 /* Pressed = the Phase 17 recessed state, the same as .study-filter (app.css). */
 .library-filter[aria-pressed="true"] { color: var(--pressed-ink); background: var(--pressed-fill); box-shadow: var(--pressed-shadow); }
 .library-filter svg { width: var(--icon-sm); height: var(--icon-sm); }
-.library-status { margin-left: auto; color: var(--quiet); font-size: var(--text-xs); white-space: nowrap; }
+.library-status { flex: 1 0 auto; text-align: right; color: var(--quiet); font-size: var(--text-xs); white-space: nowrap; }
 .library-selection-bar .library-selection-count { color: var(--ink); font-weight: 560; margin-right: var(--space-2); }
+/* Keep actions still when the range grows or changes from all pinned to mixed. */
+.library-selection-bar [data-reserve] { display: grid; font-variant-numeric: tabular-nums; }
+.library-selection-bar [data-reserve]::after { content: attr(data-reserve); visibility: hidden; }
+.library-selection-bar [data-reserve]::after, .library-selection-bar [data-reserve] span { grid-area: 1 / 1; }
 .library-selection-bar .chip-button { min-height: var(--control-md); }
 .library-selection-bar .library-selection-clear { margin-left: auto; }
 
@@ -127,7 +139,13 @@
   font-size: var(--text-sm);
   text-align: center;
 }
-.library-empty .empty-illustration { width: 132px; height: 99px; }
+.library-view .empty-illustration {
+  --illus-paper: var(--sheet);
+  --illus-accent: var(--accent);
+  --illus-shadow: var(--line);
+  width: 132px;
+  height: 99px;
+}
 
 /* Narrow windows: no hero (above), tabs scroll (collection-tabs), grid in two columns, the menu as a bottom sheet. */
 @media (max-width: 760px) {
@@ -136,7 +154,14 @@
   .library-head .library-title { display: none; }
   .library-search { grid-column: 2; }
   .library-view[data-view="grid"] .library-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .library-status { display: none; }
+  .library-toolbar, .library-selection-bar { margin-bottom: 0; }
+  .library-status {
+    display: block;
+    min-height: 24px;
+    color: var(--muted);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 .library-card {
@@ -306,6 +331,7 @@
 html[data-motion="reduced"] .library-view[data-state="entering"],
 html[data-motion="reduced"] .welcome-shell[data-state="entering"],
 html[data-motion="reduced"] .library-hero,
+html[data-motion="reduced"] .library-hero :is(.ornament, .empty-illustration),
 html[data-motion="reduced"] .library-pin[data-state],
 html[data-motion="reduced"] .library-card[data-state="reattached"] .library-thumb-hatch,
 html[data-motion="reduced"] .library-selection-bar[data-state="entering"],
@@ -313,6 +339,7 @@ html[data-motion="reduced"] .library-card[data-state="leaving"],
 html[data-motion="reduced"] .reading-log-rows[data-state="entering"] {
   animation: none;
 }
+html[data-motion="reduced"] .library-hero .ornament[data-empty],
 html[data-motion="reduced"] .library-pin[data-state="leaving"],
 html[data-motion="reduced"] .library-card[data-state="leaving"],
 html[data-motion="reduced"] .library-card[data-state="reattached"] .library-thumb-hatch {
@@ -323,6 +350,7 @@ html[data-motion="reduced"] .library-card[data-state="reattached"] .library-thum
   html:not([data-motion="full"]) .library-view[data-state="entering"],
   html:not([data-motion="full"]) .welcome-shell[data-state="entering"],
   html:not([data-motion="full"]) .library-hero,
+  html:not([data-motion="full"]) .library-hero :is(.ornament, .empty-illustration),
   html:not([data-motion="full"]) .library-pin[data-state],
   html:not([data-motion="full"]) .library-card[data-state="reattached"] .library-thumb-hatch,
   html:not([data-motion="full"]) .library-selection-bar[data-state="entering"],
@@ -330,6 +358,7 @@ html[data-motion="reduced"] .library-card[data-state="reattached"] .library-thum
   html:not([data-motion="full"]) .reading-log-rows[data-state="entering"] {
     animation: none;
   }
+  html:not([data-motion="full"]) .library-hero .ornament[data-empty],
   html:not([data-motion="full"]) .library-pin[data-state="leaving"],
   html:not([data-motion="full"]) .library-card[data-state="leaving"],
   html:not([data-motion="full"]) .library-card[data-state="reattached"] .library-thumb-hatch {
