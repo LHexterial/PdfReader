@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useState } from 'react';
+import { StrictMode, useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { WelcomeScreen } from '../src/components/layout/WelcomeScreen';
 import LibraryView from '../src/components/library/LibraryView';
@@ -333,4 +333,29 @@ it('keeps a small shelf still and returns focus to the previous card after remov
   key('Delete');
   expect(find('.library-list')).toHaveFocus();
   expect(find('.library-hero')).toBeNull();
+});
+
+it('keeps the card menu interactive through Strict Mode focus restoration', () => {
+  openLibrary();
+  render(<StrictMode><HistoryProvider><Host documents={docs} direct /></HistoryProvider></StrictMode>);
+  const trigger = cards()[0].querySelector<HTMLButtonElement>('.library-card-menu')!;
+  act(() => trigger.focus());
+  fireEvent.click(trigger);
+  expect(screen.getByRole('menuitem', { name: 'Open' })).toHaveFocus();
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Pin' }));
+  expect(cards()[0]).toHaveAttribute('data-pinned', 'true');
+  expect(screen.queryByRole('menu')).toBeNull();
+
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Reading log' }));
+  const log = screen.getByRole('dialog', { name: 'Reading log' });
+  expect(log).toHaveFocus();
+  key('Escape');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(cards()[0]).toHaveFocus();
+
+  fireEvent.click(trigger);
+  act(() => search().focus());
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(search()).toHaveFocus();
 });

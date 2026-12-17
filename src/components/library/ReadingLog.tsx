@@ -42,14 +42,20 @@ export function LibraryFloat({ anchor, onClose, titleId, label, children }: Anch
     const outside = (e: PointerEvent) => {
       if (!panel.contains(e.target as Node) && !anchor.contains(e.target as Node)) close.current();
     };
+    const focusOut = (event: FocusEvent) => {
+      if (event.relatedTarget instanceof Node && !panel.contains(event.relatedTarget)) close.current();
+    };
     const scroller = anchor.closest('.welcome-scroll');
     const dismiss = () => close.current();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(position);
     observer?.observe(panel);
+    panel.addEventListener('focusout', focusOut);
     scroller?.addEventListener('scroll', dismiss);
     document.addEventListener('pointerdown', outside);
     window.addEventListener('resize', position);
     return () => {
+      // Restoring focus during Strict Mode effect replay must not dismiss the new menu.
+      panel.removeEventListener('focusout', focusOut);
       observer?.disconnect();
       scroller?.removeEventListener('scroll', dismiss);
       document.removeEventListener('pointerdown', outside);
@@ -62,7 +68,6 @@ export function LibraryFloat({ anchor, onClose, titleId, label, children }: Anch
     className={titleId ? 'reading-log popover library-float float-rise' : 'popover-panel library-float float-rise'}
     aria-labelledby={titleId} aria-label={label} data-sheet={sheet || undefined}
     data-presence={closing ? 'closing' : undefined} inert={closing || undefined}
-    onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) onClose(); }}
     onKeyDown={e => {
       e.stopPropagation();
       if (e.key === 'Escape') {
