@@ -1,6 +1,7 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { DragEvent, MouseEvent } from 'react';
 import { Check, Ellipsis } from 'lucide-react';
+import { rowSnippet } from '../../core/search/query';
 import { resolveVocabulary } from '../../core/vocab/vocabularyPreferences';
 import { useI18n } from '../../i18n';
 import type { DeskResult, LibraryCardModel, PdfDocumentMeta } from '../../types';
@@ -14,7 +15,9 @@ import pin from '../ornaments/art/pin-lozenge.svg?raw';
 import { LibraryCardDrop } from './LibraryCardDrop';
 import { durationLabel } from './ReadingLog';
 
-function Snippet({ snippet, marks }: Pick<DeskResult, 'snippet' | 'marks'>) {
+function Snippet({ hit, grid }: { hit: DeskResult; grid: boolean }) {
+  // A grid column can be narrower than the default 24-character lead.
+  const { snippet, marks } = rowSnippet(hit.snippet, hit.marks, grid ? 0 : undefined);
   let cursor = 0;
   const parts = marks.map(([start, end]) => {
     const plain = snippet.slice(cursor, start);
@@ -109,7 +112,7 @@ export const LibraryCard = memo(function LibraryCard({ card, hit, active, select
         <span className="library-card-counts" id={id + '-counts'}>{counts}
           {meta.keepCached && <span className="library-kept">{counts && ' · '}<KeepOnDevice aria-hidden="true" /> {t('library.kept')}</span>}
         </span>
-        {hit && <Snippet snippet={hit.snippet} marks={hit.marks} />}
+        {hit && <Snippet hit={hit} grid={view === 'grid'} />}
       </span>
       <Pin pinned={!!meta.pinned} />
       <button type="button" className="icon-button library-card-menu hit" tabIndex={-1}

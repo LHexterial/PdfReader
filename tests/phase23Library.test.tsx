@@ -434,3 +434,33 @@ it('only suggests dragging once there is a live collection', async () => {
   mount(docs, true);
   await waitFor(() => expect(find('.library-hint')).toHaveTextContent('Drag a document onto a tab to collect it.'));
 });
+
+it('brings a deep note match into the visible card line without changing the source ranges', async () => {
+  const lead = 'Previous context. '.repeat(5);
+  const marks: [number, number][] = [[lead.length, lead.length + 15]];
+  vi.mocked(catalogueEngine.byDocument).mockResolvedValue(new Map([['doc-2', {
+    key: 'note', kind: 'note', snippet: lead + 'label smoothing', marks, cached: true, score: 1,
+  }]]));
+  mount();
+  await enter();
+  type('label smoothing');
+  await waitFor(() => expect(find('.library-card-snippet mark')).toHaveTextContent('label smoothing'));
+  expect(find('.library-card-snippet').textContent!.indexOf('label smoothing')).toBeLessThanOrEqual(25);
+  fireEvent.click(screen.getByRole('radio', { name: 'Grid' }));
+  expect(find('.library-card-snippet').textContent).toBe('…label smoothing');
+  expect(find('.library-card-snippet mark')).toHaveTextContent('label smoothing');
+  expect(marks[0][0]).toBe(lead.length);
+});
+
+it('keeps Escape in the collection confirmation and restores tab focus on cancel', async () => {
+  mount();
+  await enter();
+  const group = await screen.findByRole('tab', { name: /^Methods,/ });
+  fireEvent.click(group);
+  key('Delete', {}, group);
+  const dialog = screen.getByRole('dialog');
+  expect(fireEvent.keyDown(button('Cancel'), { key: 'Escape' })).toBe(true);
+  fireEvent(dialog, new Event('cancel', { cancelable: true }));
+  await waitFor(() => expect(group).toHaveFocus());
+  expect(screen.getByRole('tabpanel')).toBeVisible();
+});
