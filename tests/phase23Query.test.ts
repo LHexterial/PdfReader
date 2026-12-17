@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { bm25Score, buildSnippet, FIELD_BOOSTS, parseQuery } from '../src/core/search/query';
+import { bm25Score, buildSnippet, FIELD_BOOSTS, parseQuery, rowSnippet } from '../src/core/search/query';
 import { createCatalogueEngine } from '../src/core/search/catalogue';
 import type { CatalogueRecord } from '../src/types';
 
@@ -72,4 +72,49 @@ it('breaks score ties at 30 days then by edit time without overriding boosts', a
   const engine = createCatalogueEngine({ records, documents, now: () => now });
   const hits = await engine.search('test', ['note', 'highlight'], 4);
   expect(hits.map(h => h.key)).toEqual(['3', '0', '1', '2']);
+});
+
+it('keeps Latin words and digits whole and rebases every row mark without changing the preview', () => {
+  const prefix = '…a very long introduction 1234567890 ';
+  const text = prefix + 'label smoothing';
+  const marks: [number, number][] = [[prefix.length, prefix.length + 5], [prefix.length + 6, text.length]];
+  expect(rowSnippet(text, marks, 7)).toEqual({ snippet: '…label smoothing', marks: [[1, 6], [7, 16]] });
+  const row = rowSnippet(text, marks, 16);
+  expect(row.snippet).toBe('…1234567890 label smoothing');
+  expect(row.marks.map(([a, b]) => row.snippet.slice(a, b))).toEqual(['label', 'smoothing']);
+  expect(marks[0][0]).toBe(prefix.length);
+  expect(rowSnippet('a', [[0, 1]])).toEqual({ snippet: 'a', marks: [[0, 1]] });
+  expect(rowSnippet(text, [])).toEqual({ snippet: text, marks: [] });
+});
+
+it('cuts Han at a character without splitting a supplementary character', () => {
+  const prefix = '前'.repeat(50) + '𠀀' + '中'.repeat(23);
+  const text = prefix + '两个字';
+  const row = rowSnippet(text, [[prefix.length, text.length]]);
+  expect(row).toEqual({ snippet: '…' + '中'.repeat(23) + '两个字', marks: [[24, 27]] });
+});
+
+it('cleans punctuation in both the engine window and its shorter row', () => {
+  const text = 'x'.repeat(90) + '., “' + '前'.repeat(72) + 'a ' + '后'.repeat(200);
+  const hit = buildSnippet(text, parseQuery('a'));
+  expect(hit.snippet).toMatch(/^…前/);
+  expect(hit.snippet.slice(...hit.marks[0])).toBe('a');
+  expect(rowSnippet('…. ， test', [[5, 9]])).toEqual({ snippet: '…test', marks: [[1, 5]] });
+  expect(rowSnippet('previous。 “label', [[11, 16]], 3)).toEqual({ snippet: '…label', marks: [[1, 6]] });
+});
+
+it('retains the marked start of a match longer than the preview budget', () => {
+  const hit = buildSnippet('before '.repeat(42) + 'a'.repeat(200), parseQuery('a'));
+  expect(hit.snippet.length).toBeLessThanOrEqual(160);
+  expect(hit.snippet.slice(...hit.marks[0])).toBe('a'.repeat(158));
+});
+
+it('shows a phrase at character 250 in a 300-character note without shortening its preview', () => {
+  const quote = 'text '.repeat(49) + 'see label smoothing' + ' end'.repeat(9);
+  expect(quote).toHaveLength(300);
+  const preview = buildSnippet(quote, parseQuery('label smoothing'), 160, 'quote');
+  const row = rowSnippet(preview.snippet, preview.marks);
+  expect(preview.marks[0][0]).toBeGreaterThan(25);
+  expect(row.marks[0][0]).toBeLessThanOrEqual(25);
+  expect(row.marks.map(([a, b]) => row.snippet.slice(a, b))).toEqual(['label', 'smoothing']);
 });

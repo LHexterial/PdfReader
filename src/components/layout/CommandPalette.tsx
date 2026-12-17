@@ -151,6 +151,8 @@ export default function CommandPalette({ onClose, openFileToGo }: {
     if (!request) return;
     setScope(request.scope === 'document' && !reader ? 'everything' : request.scope);
     setQuery(request.query);
+    // Wait for the controlled value to commit before positioning the caret.
+    queueMicrotask(() => input.current?.setSelectionRange(request.query.length, request.query.length));
     setActive(0);
     input.current?.focus();
   }, [closing, reader]);
@@ -331,7 +333,7 @@ export default function CommandPalette({ onClose, openFileToGo }: {
     <div ref={scopesRef} className="palette-scopes" role="radiogroup" aria-label={t('search.scopesLabel')}>
       {available.map(id => <button type="button" className="palette-scope" key={id} role="radio" tabIndex={-1}
         aria-checked={id === scope} onClick={() => changeScope(id)}>{t(`search.scope.${scopeKey(id)}`)}</button>)}
-      <span ref={scopeIndicator} className="palette-scope-indicator" aria-hidden="true" />
+      <span key={scope} ref={scopeIndicator} className="palette-scope-indicator" aria-hidden="true" />
     </div>
     <span className="visually-hidden" aria-live="polite">{announcement}</span>
     {wide && searchHint.show && <div className="palette-search-hint">{t('search.hint')}
@@ -339,7 +341,7 @@ export default function CommandPalette({ onClose, openFileToGo }: {
         <X aria-hidden="true" />
       </button>
     </div>}
-    {wide ? <Suspense fallback={<div className="desk-search-body" aria-hidden="true" />}>
+    {wide ? <Suspense fallback={<div className="desk-search-body" style={{ flex: 1 }} aria-hidden="true" />}>
       <DeskSearchResults controls={desk} scope={scope} query={query} listId={listId} active={current}
         setActive={setActive} setCount={setDeskCount} setQuery={updateQuery} onClose={onClose} openFileToGo={openFileToGo} />
     </Suspense> : <>

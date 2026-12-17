@@ -1,16 +1,18 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
-import type { CSSProperties, ReactNode, Ref } from 'react';
+import { useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import type { ContextType, CSSProperties, ReactNode, Ref } from 'react';
 import { Bookmark, BookOpen, FileText, ListTree, Search, StickyNote } from 'lucide-react';
+import { flattenSections, sectionAt } from '../../core/pdf/outlineSections';
+import { loadPageText } from '../../core/pdf/pageText';
 import { peekCrop, renderPeek } from '../../core/pdf/peekRender';
-import { buildSnippet, parseQuery } from '../../core/search/query';
+import { buildSnippet, parseQuery, rowSnippet } from '../../core/search/query';
 import { clear, list, remember } from '../../core/search/recentSearches';
 import { textIndexStorage } from '../../core/storage/db';
 import { formatQuote, loadQuoteSource } from '../../core/text/quote';
 import { useI18n } from '../../i18n';
-import { resolveAmbience, type OpenDocument, type PageTarget } from '../../store/readerState';
+import { resolveNavigationWindow, resolveAmbience, type OpenDocument, type PageTarget, type ReaderState } from '../../store/readerState';
 import { useDeskSearch } from '../../store/useDeskSearch';
 import { type HistoryActions, useOptionalHistoryActions } from '../../store/useHistoryStore';
-import { useReaderStore } from '../../store/useReaderStore';
+import { ReaderStoreApiContext, useReaderStore } from '../../store/useReaderStore';
 import type { DeskGroup, DeskResult, DeskScope, PdfDocumentMeta } from '../../types';
 import { middleEllipsis } from '../../utils/middleEllipsis';
 import { Glossary, NotOnDevice, TextIndex } from '../icons';
@@ -48,6 +50,31 @@ function toPageTarget({ page, rect }: DeskResult): PageTarget | undefined {
   return { page, rect: rect && { x: rect[0], y: rect[1], width: rect[2], height: rect[3] } };
 }
 
+// The palette unmounts before the reader commits the new tab (or split).
+// Bind to that navigation and discard late text if the reader has moved on.
+function markWhenReady(api: NonNullable<ContextType<typeof ReaderStoreApiContext>>, id: string,
+  page: number, query: string, previous: ReaderState['navigation'], remaining: number) {
+  function ready() {
+    const state = api.getSnapshot().state;
+    if (state.deskOpen || state.navigation === previous) return;
+    const { windowId, tab, leaf } = resolveNavigationWindow(state);
+    if (!windowId || !leaf || tab?.documentId !== id || !tab.runtime || leaf.currentPage !== page) return;
+    clearTimeout(timer);
+    unsubscribe();
+    const { pdfDoc, instance } = tab.runtime;
+    void Promise.all([loadPageText(pdfDoc, instance, page), import('../../core/search/landing')])
+      .then(([model, { landingRect }]) => {
+        const next = resolveNavigationWindow(api.getSnapshot().state, windowId);
+        if (next.tab?.runtime?.instance !== instance || next.leaf?.navigation !== leaf.navigation) return;
+        const rect = landingRect(model, query);
+        if (rect) api.actions.goToPage(page, rect, true, undefined, windowId);
+      }).catch(() => { /* Closed tab or unavailable text: keep the page landing. */ });
+  }
+  const unsubscribe = api.subscribe(ready);
+  const timer = setTimeout(unsubscribe, remaining);
+  ready();
+}
+
 function marked({ snippet, marks }: Pick<DeskResult, 'snippet' | 'marks'>) {
   const parts: ReactNode[] = [];
   let cursor = 0;
@@ -60,6 +87,8 @@ function marked({ snippet, marks }: Pick<DeskResult, 'snippet' | 'marks'>) {
 
 function ResultContent({ row, partial }: { row: DeskResult; partial?: number }) {
   const { t, locale } = useI18n();
+  // Full-width characters use roughly twice the horizontal space.
+  const lead = /\p{Script=Han}/u.test(row.snippet) ? 12 : 24;
   const Icon = row.kind === 'highlight' ? null : icons[row.kind];
   const title = middleEllipsis(row.documentName?.replace(/\.pdf$/i, '') ?? '', 24);
   const folio = !row.page ? title : title ? t('search.folio', { title, page: row.page }) : t('vocab.pageShort', { page: row.page });
@@ -67,7 +96,7 @@ function ResultContent({ row, partial }: { row: DeskResult; partial?: number }) 
     <span className="desk-row-lead">{Icon ? <Icon aria-hidden="true" />
       : <span className="desk-row-dot" data-color={row.colour ?? 'amber'} />}</span>
     <span className="desk-row-main">
-      <span className="desk-row-snippet">{marked(row)}</span>
+      <span className="desk-row-snippet">{marked(rowSnippet(row.snippet, row.marks, lead))}</span>
       {row.secondary && <span className="desk-row-second">
         {row.kind === 'note' && <b>{t('search.yourNote')} </b>}
         {row.kind === 'word' || row.kind === 'context' ? <span className="desk-row-meaning">{row.secondary}</span> : row.secondary}
@@ -83,9 +112,11 @@ function ResultContent({ row, partial }: { row: DeskResult; partial?: number }) 
   </>;
 }
 
-function Preview({ row, runtime, query }: { row?: DeskResult; runtime?: OpenDocument | null; query: string }) {
+function Preview({ row, runtime, meta, query }: {
+  row?: DeskResult; runtime?: OpenDocument | null; meta?: PdfDocumentMeta; query: string;
+}) {
   const { t } = useI18n();
-  const [preview, setPreview] = useState<{ result: DeskResult; body: ReactNode }>();
+  const [preview, setPreview] = useState<{ result: DeskResult; body: ReactNode; section?: string }>();
   useEffect(() => {
     if (!row) { setPreview(undefined); return; }
     const narrow = window.matchMedia?.('(max-width: 1099.98px)');
@@ -121,19 +152,23 @@ function Preview({ row, runtime, query }: { row?: DeskResult; runtime?: OpenDocu
         if (signal.aborted) return;
         body ??= <p className="desk-preview-text">{marked(excerpt ?? row)}
           {!excerpt && row.secondary && <><br />{row.secondary}</>}</p>;
-        setPreview({ result: row, body });
+        const outline = runtime?.outline.length ? runtime.outline : meta?.inferredOutline?.items;
+        const section = page && outline && meta ? sectionAt(flattenSections(outline, meta.numPages, 3), page)?.title : undefined;
+        setPreview({ result: row, body, section });
       }, 120);
     };
     update();
     narrow?.addEventListener('change', update);
     return () => { stop(); narrow?.removeEventListener('change', update); };
-  }, [row, runtime, query]);
+  }, [row, runtime, meta, query]);
 
   const result = preview?.result;
   return <aside className="desk-preview" aria-hidden="true" title={t('search.previewLabel')}>
     <header>
       <span className="desk-preview-title">{result?.documentName}</span>
-      <span className="desk-preview-where">{result?.page && t('vocab.pageShort', { page: result.page })}</span>
+      <span className="desk-preview-where">{result?.page && (preview?.section
+        ? t('search.where', { page: result.page, section: preview.section })
+        : t('vocab.pageShort', { page: result.page }))}</span>
     </header>
     <div className="desk-preview-body" key={result?.key} data-state={preview && 'ready'}>
       {preview?.body}
@@ -168,6 +203,7 @@ export default function DeskSearchResults({
   const { t, locale } = useI18n();
   const number = new Intl.NumberFormat(locale).format;
   const history = useOptionalHistoryActions();
+  const api = useContext(ReaderStoreApiContext);
   const { state, recents, openRecent, openFiles, splitWindow, setPreferences } = useReaderStore();
   const reader = state.deskOpen ? null : state.opened;
   const search = useDeskSearch({ open: true, scope, text: query, activeDocumentId: reader?.docMeta.id });
@@ -217,13 +253,25 @@ export default function DeskSearchResults({
     if (!meta) return;
     remember(query, scope);
     onClose();
+    // The same callback runs after a successful file reattachment. A cancelled
+    // picker must neither split the reader nor start waiting for a runtime.
+    const textResult = row.kind === 'text' || row.kind === 'match';
+    const openAt = async (doc: PdfDocumentMeta, target?: PageTarget) => {
+      if (shiftKey && reader) splitWindow('vertical');
+      const deadline = Date.now() + 2000;
+      const opened = await openRecent(doc, target);
+      const remaining = deadline - Date.now();
+      if (opened && api && textResult && target && remaining > 0) {
+        markWhenReady(api, doc.id, target.page, query, state.navigation, remaining);
+      }
+      return opened;
+    };
     if (!row.cached) {
       await openFileToGo(meta, { page: row.page ?? meta.lastPage, rect: row.rect },
-        { openAt: openRecent, openFiles, history: history ?? undefined });
+        { openAt: textResult ? openAt : openRecent, openFiles, history: history ?? undefined });
       return;
     }
-    if (shiftKey && reader) splitWindow('vertical');
-    void openRecent(meta, toPageTarget(row));
+    void openAt(meta, toPageTarget(row));
   };
 
   const options: { row?: DeskResult; run(event: Modifiers): void }[] = [];
@@ -247,7 +295,7 @@ export default function DeskSearchResults({
       <button type="button" onClick={() => { clear(); setRecent([]); setQuery(''); }}>{t('search.clearRecent')}</button>
     </div>
     {recent.map((text, i) => <div key={i} className="desk-row" {...option(() => setQuery(text))}>
-      <Search aria-hidden="true" /><span className="desk-row-main"><span>{text}</span></span>
+      <Search aria-hidden="true" /><span className="desk-row-main"><span>{rowSnippet(text, []).snippet}</span></span>
     </div>)}
   </div> : groups.map(group => {
     const { id, total, results } = group;
@@ -269,7 +317,7 @@ export default function DeskSearchResults({
         <ResultContent row={row} partial={row.kind === 'text' && row.documentId && progress.partial.includes(row.documentId)
           ? partial.get(row.documentId) : undefined} />
       </div>)}
-      {total > results.length && !expanded.has(id) && <div className="desk-show-all" {...option(() => {
+      {total > results.length && !expanded.has(id) && <div className="desk-show-all" onMouseDown={event => event.preventDefault()} {...option(() => {
         initialCounts.current.set(id, results.length);
         void showAll(id);
       })}>{t('search.showAll', { count: number(total) })}</div>}
@@ -277,6 +325,7 @@ export default function DeskSearchResults({
   });
 
   const current = options[active];
+  const tab = current?.row && tabFor(current.row);
   useLayoutEffect(() => setCount(options.length), [options.length, setCount]);
   useImperativeHandle(controls, () => ({ run: event => current?.run(event) }));
   return <div key={scope} className="desk-search-body">
@@ -290,6 +339,7 @@ export default function DeskSearchResults({
           : left > 0 && <p>{t(left === 1 ? 'search.whyIndexingOne' : 'search.whyIndexing', { count: number(left) })}</p>)}
       </div>}
     </div>
-    <Preview row={current?.row} runtime={current?.row && tabFor(current.row)?.runtime} query={query} />
+    <Preview row={current?.row} runtime={tab?.runtime} query={query}
+      meta={tab?.docMeta ?? recents.find(doc => doc.id === current?.row?.documentId)} />
   </div>;
 }

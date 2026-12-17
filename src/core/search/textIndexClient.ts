@@ -72,41 +72,6 @@ function verify(text: string, query: ReturnType<typeof parse>, searchTokens: Tok
   return { ranges, exact };
 }
 
-function snippet(text: string, ranges: Range[]) {
-  ranges.sort((a, b) => a[0] - b[0]);
-  // A sliding window leaves one character at either edge for truncation.
-  let best = 0, anchor = 0;
-  for (let i = 0, j = 0; i < ranges.length; i++) {
-    while (j < ranges.length && ranges[j][1] - ranges[i][0] <= 158) j++;
-    if (j - i > best) {
-      best = j - i;
-      anchor = Math.floor((ranges[i][0] + ranges[j - 1][1]) / 2);
-    }
-  }
-  let start = 0, end = text.length;
-  if (end > 160) {
-    start = Math.max(0, Math.min(anchor - 79, end - 158));
-    end = start + 158;
-    const inside = (i: number) => /[\p{Script=Latin}\d]/u.test(text[i - 1] ?? '') && /[\p{Script=Latin}\d]/u.test(text[i] ?? '');
-    while (start < anchor && inside(start)) start++;
-    while (end > anchor && inside(end)) end--;
-    if (start === end) { start = Math.max(0, anchor - 79); end = start + 158; }
-    if (/[\uDC00-\uDFFF]/.test(text[start])) start++;
-    if (/[\uD800-\uDBFF]/.test(text[end - 1])) end--;
-  }
-  const leading = start ? '…' : '';
-  const offset = leading.length - start;
-  const marks: Range[] = [];
-  for (const [a, b] of ranges) {
-    if (a >= end || b <= start) continue;
-    const left = Math.max(start, a) + offset, right = Math.min(end, b) + offset;
-    const prev = marks.at(-1);
-    if (prev && prev[1] >= left) prev[1] = Math.max(prev[1], right);
-    else marks.push([left, right]);
-  }
-  return { snippet: leading + text.slice(start, end) + (end < text.length ? '…' : ''), marks };
-}
-
 type Options = {
   storage?: Pick<typeof textIndexStorage, 'ids' | 'get'>;
   onCandidates?: () => void;
@@ -176,6 +141,7 @@ function engine({ storage = textIndexStorage, onCandidates }: Options = {}) {
       else groups.set(candidate.record, [candidate]);
     }
     const docs = [...groups.keys()];
+    const { snippetWindow } = await import('./query');
     const matched = new Set<string>();
     // Verify complete documents in bounded batches. Continue past phrase false positives.
     for (let i = 0; i < docs.length; i += capacity) {
@@ -192,7 +158,8 @@ function engine({ storage = textIndexStorage, onCandidates }: Options = {}) {
           const match = verify(value, query, searchTokens);
           if (!match) continue;
           const bonus = match.exact.reduce((sum, exact, k) => sum + (exact ? idf[k] * 0.25 : 0), 0);
-          hits.push({ documentId, page, score: score * (weight + bonus), ...snippet(value, match.ranges) });
+          const ranges = match.ranges.sort((a, b) => a[0] - b[0]);
+          hits.push({ documentId, page, score: score * (weight + bonus), ...snippetWindow(value, ranges) });
           matched.add(documentId);
         }
       });
