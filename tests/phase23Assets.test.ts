@@ -94,14 +94,14 @@ it('matches kit tokens in Paper, Sepia, Dark, high contrast and forced colours',
   }
 });
 
-it('matches every non-release copy row in both locales', () => {
+it('matches every Phase 23 copy row including the release notes in both locales', () => {
   const rows = read('design/phase23/copy/strings.md').split('\n')
-    .filter((line) => line.startsWith('| `') && !line.includes('*(WP11)*'));
+    .filter((line) => line.startsWith('| `'));
   expect(rows.length).toBeGreaterThan(0);
   for (const row of rows) {
     const cells = row.split('|').slice(1, -1).map((cell) => cell.trim());
     expect(cells, row).toHaveLength(3);
-    const key = cells[0].slice(1, -1) as MessageKey;
+    const key = cells[0].replace(/\s*\*\(WP11\)\*$/, '').slice(1, -1) as MessageKey;
     expect(enMessages[key], key).toBe(cells[1]);
     expect(zhCNMessages[key], key).toBe(cells[2]);
   }

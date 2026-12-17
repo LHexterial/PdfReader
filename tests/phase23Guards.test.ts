@@ -1,7 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 
-// Brief §3.1. WP11 removes skipIf once all work orders have landed.
+// Brief §3.1. Missing sources must fail the audit.
 const inDir = (dir: string, files: string) => files.trim().split(/\s+/).map((file) => `src/${dir}/${file}`);
 const sources = [
   'src/App.tsx',
@@ -34,7 +34,7 @@ const sources = [
 ];
 
 for (const path of sources) {
-  it.skipIf(!existsSync(path))(`checks Phase 23 source rules in ${path}`, () => {
+  it(`checks Phase 23 source rules in ${path}`, () => {
     const source = readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, '');
     const code = /\.tsx?$/.test(path) ? source.replace(/(^|\s)\/\/.*$/gm, '') : source;
     const colors = path === 'src/App.tsx'

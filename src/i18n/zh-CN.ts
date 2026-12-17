@@ -1236,8 +1236,8 @@ export const zhCNMessages: Record<MessageKey, string> = {
   'cmd.readingLamp': '阅读灯',
   'cmd.readingRuler': '阅读标尺',
   'cmd.theme': '主题：{theme}',
-  'whatsNew.title': '跟着你走的生词',
-  'whatsNew.body': '收藏的生词会记住你遇到它们的句子，并以挖空卡回来复习；认识的词不再打扰，较难的词有浅色注音，每篇文档也有自己的术语表',
+  'whatsNew.title': '记得你读过什么的书架',
+  'whatsNew.body': '读过的每篇文档都在书架上，可以置顶、分组，也能看到读了多久；按 Ctrl/⌘ + Shift + F 可同时搜索笔记、生词和所有文档的全文',
   'whatsNew.dismiss': '知道了',
   'shortcuts.commandPalette': '打开命令面板',
 

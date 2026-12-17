@@ -8,7 +8,7 @@ import keyBorder from '../ornaments/art/key-border.svg?raw';
 import { Ornament } from '../ornaments/Ornament';
 
 export const WHATS_NEW_KEY = 'lexipdf-whats-new';
-export const WHATS_NEW_VERSION = '0.13';
+export const WHATS_NEW_VERSION = '0.14';
 
 function seen() {
   try {
@@ -57,6 +57,6 @@ export function WhatsNewCard() {
       <p>{t('whatsNew.body')}</p>
       <button type="button" className="text-button" onClick={dismiss}>{t('whatsNew.dismiss')}</button>
     </div>
-    <IconButton label={t('app.dismissMessage')} onClick={dismiss}><X /></IconButton>
+    <IconButton className="hit" label={t('app.dismissMessage')} onClick={dismiss}><X /></IconButton>
   </aside>;
 }

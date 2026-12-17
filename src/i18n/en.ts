@@ -1234,8 +1234,8 @@ export const enMessages = {
   'cmd.readingLamp': 'Reading lamp',
   'cmd.readingRuler': 'Reading ruler',
   'cmd.theme': 'Theme: {theme}',
-  'whatsNew.title': 'Words that follow you',
-  'whatsNew.body': 'Saved words keep the sentences you meet them in and come back as cloze cards. Words you know step aside, harder ones get a quiet gloss, and each document keeps a glossary of its terms',
+  'whatsNew.title': 'A library that remembers',
+  'whatsNew.body': 'Every document you’ve read has a place in the Library, with pins, collections and the time you spent on it. Ctrl/⌘ + Shift + F searches your notes, words and the full text of every document at once',
   'whatsNew.dismiss': 'Got it',
   'shortcuts.commandPalette': 'Open the command palette',
 

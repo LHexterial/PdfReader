@@ -245,7 +245,7 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
                   <span className="recent-when" title={Number.isFinite(meta.lastOpenedAt)
                     ? new Date(meta.lastOpenedAt).toLocaleString(locale) : undefined}>{when}</span>
                 </button>
-                <IconButton className="recent-remove" label={t('welcome.removeRecent', { name: meta.name })}
+                <IconButton className="recent-remove hit" label={t('welcome.removeRecent', { name: meta.name })}
                   onClick={() => requestRemoval(meta, { history, commit: removeRecent })}><X /></IconButton>
                 <progress className="visually-hidden" aria-label={t('welcome.progressAria', { name: meta.name })}
                   max={1} value={progress} />
