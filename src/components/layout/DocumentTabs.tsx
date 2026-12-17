@@ -163,7 +163,9 @@ export const DocumentTabs = memo(function DocumentTabs({ openPicker, focusMode =
                 }}
               >
                 <PageIcon aria-hidden="true" />
-                <MiddleEllipsisText name={tab.docMeta.name} />
+                <span className="document-tab-label" data-text={tab.docMeta.name}>
+                  <MiddleEllipsisText name={tab.docMeta.name} />
+                </span>
               </button>
               {active && <i className="document-tab-cap" aria-hidden="true" />}
               {(!focusMode || !active) && <span className="document-tab-progress" aria-hidden="true">

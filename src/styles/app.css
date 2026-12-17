@@ -798,6 +798,9 @@
 }
 .reader-scroll:focus-visible { outline-offset: -2px; }
 .reader-scroll[data-touch="true"] { touch-action: pan-x pan-y; scrollbar-gutter: auto; }
+/* The waiting desk reserves the reader's gutter, so the page pill's gutter-aware centre is right before the viewer mounts. */
+.viewer-wait { overflow: hidden; scrollbar-gutter: stable; }
+.app-shell[data-compact-touch-ui="true"] .viewer-wait { scrollbar-gutter: auto; }
 .reader-scroll[data-pan="grab"] { cursor: grab; user-select: none; }
 .reader-scroll[data-pan="grabbing"] { cursor: grabbing; user-select: none; }
 .reader-scroll[data-pan] .textLayer { pointer-events: none; user-select: none; }

@@ -165,7 +165,7 @@ const Pane = memo(function Pane({
   const viewerType = useRef<typeof loadedViewer | typeof LazyPdfViewer>(undefined);
   if (runtime && !opening) viewerType.current ??= loadedViewer ?? LazyPdfViewer;
   const PdfViewer = viewerType.current ?? LazyPdfViewer;
-  const wait = <div className="viewer-wait" aria-busy="true">{showDrawing && Drawing && <Drawing />}</div>;
+  const wait = <div className="viewer-wait scroll-area" aria-busy="true">{showDrawing && Drawing && <Drawing />}</div>;
   const viewer = <Suspense fallback={wait}>
     {runtime && !opening && !showDrawing ? <PdfViewer key={`${id}:${runtime.instance}`} opened={runtime}
       windowId={id} tabId={tabId} openTabCount={openTabCount} windowCount={windowCount} isActiveWindow={isActive}
