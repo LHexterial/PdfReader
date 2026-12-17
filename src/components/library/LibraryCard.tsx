@@ -45,7 +45,7 @@ function Pin({ pinned }: { pinned: boolean }) {
 type Props = {
   card: LibraryCardModel; hit?: DeskResult; active: boolean; selected: boolean; dragging: boolean;
   menuOpen: boolean; resolved: ReturnType<typeof resolveVocabulary>; index: number; total: number;
-  columns: number; leaving?: boolean; onFocus(id: string): void;
+  view: 'list' | 'grid'; columns: number; leaving?: boolean; onFocus(id: string): void;
   onActivate(e: MouseEvent, card: LibraryCardModel): void;
   onMenu(anchor: HTMLElement, card: LibraryCardModel): void;
   onDragStart(e: DragEvent, id: string): void; onDragEnd(): void;
@@ -53,7 +53,7 @@ type Props = {
 };
 
 export const LibraryCard = memo(function LibraryCard({ card, hit, active, selected, dragging, menuOpen,
-  resolved, index, total, columns, leaving, onFocus, onActivate, onMenu, onDragStart, onDragEnd, onReattached }: Props) {
+  resolved, index, total, view, columns, leaving, onFocus, onActivate, onMenu, onDragStart, onDragEnd, onReattached }: Props) {
   const { meta, cached, secondsOnDevice, notes, words, due } = card;
   const { locale, t } = useI18n();
   const id = 'lib-' + meta.id;
@@ -93,26 +93,29 @@ export const LibraryCard = memo(function LibraryCard({ card, hit, active, select
     onFocus={() => onFocus(meta.id)}
     onContextMenu={e => { e.preventDefault(); onMenu(e.currentTarget, card); }}
     onClick={e => { if (!(e.target as Element).closest('button,input')) onActivate(e, card); }}>
-    <span className="recent-thumb" data-document-id={meta.id} data-sheets={meta.numPages > 40 ? 3 : 2} aria-hidden="true">
-      <span className="recent-thumb-front"><i /><i /><i /></span>
-      {(!cached || attached) && <span className="library-thumb-hatch" />}
-    </span>
-    <span className="library-card-text">
-      <strong className="library-card-title" title={meta.name}><MiddleEllipsisText name={meta.name} /></strong>
-      <span className="library-card-meta" id={id + '-meta'}>{!cached ? t('library.notHere') : <>
-        {card.finished ? <span className="library-finished"><Check aria-hidden="true" /> {t('welcome.finished')}</span>
-          : t('library.progress', { percent: Math.round(card.progress * 100) + '%' })}
-        {' · '}{secondsOnDevice ? t('library.timeOnDevice', { time: durationLabel(secondsOnDevice, t) }) : t('library.timeNone')}
-        {when && ' · ' + when}</>}</span>
-      <span className="library-card-counts" id={id + '-counts'}>{counts}
-        {meta.keepCached && <span className="library-kept">{counts && ' · '}<KeepOnDevice aria-hidden="true" /> {t('library.kept')}</span>}
+    {/* The two layouts share the focusable card and drop target, but have distinct artwork and text geometry. */}
+    <Fragment key={view}>
+      <span className="recent-thumb" data-document-id={meta.id} data-sheets={meta.numPages > 40 ? 3 : 2} aria-hidden="true">
+        <span className="recent-thumb-front"><i /><i /><i /></span>
+        {(!cached || attached) && <span className="library-thumb-hatch" />}
       </span>
-      {hit && <Snippet snippet={hit.snippet} marks={hit.marks} />}
-    </span>
-    <Pin pinned={!!meta.pinned} />
-    <button type="button" className="icon-button library-card-menu hit" tabIndex={-1}
-      aria-label={t('library.menuAria', { name: meta.name })} aria-haspopup="menu" aria-expanded={menuOpen}
-      onClick={e => onMenu(e.currentTarget.parentElement!, card)}><Ellipsis aria-hidden="true" /></button>
+      <span className="library-card-text">
+        <strong className="library-card-title" title={meta.name}><MiddleEllipsisText name={meta.name} /></strong>
+        <span className="library-card-meta" id={id + '-meta'}>{!cached ? t('library.notHere') : <>
+          {card.finished ? <span className="library-finished"><Check aria-hidden="true" /> {t('welcome.finished')}</span>
+            : t('library.progress', { percent: Math.round(card.progress * 100) + '%' })}
+          {' · '}{secondsOnDevice ? t('library.timeOnDevice', { time: durationLabel(secondsOnDevice, t) }) : t('library.timeNone')}
+          {when && ' · ' + when}</>}</span>
+        <span className="library-card-counts" id={id + '-counts'}>{counts}
+          {meta.keepCached && <span className="library-kept">{counts && ' · '}<KeepOnDevice aria-hidden="true" /> {t('library.kept')}</span>}
+        </span>
+        {hit && <Snippet snippet={hit.snippet} marks={hit.marks} />}
+      </span>
+      <Pin pinned={!!meta.pinned} />
+      <button type="button" className="icon-button library-card-menu hit" tabIndex={-1}
+        aria-label={t('library.menuAria', { name: meta.name })} aria-haspopup="menu" aria-expanded={menuOpen}
+        onClick={e => onMenu(e.currentTarget.parentElement!, card)}><Ellipsis aria-hidden="true" /></button>
+    </Fragment>
     {!cached && !leaving && <LibraryCardDrop meta={meta} onReattached={setAttached} />}
   </div>;
 });

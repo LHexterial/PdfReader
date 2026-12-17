@@ -151,6 +151,10 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
   const focusRequested = useRef(false);
   const showHero = !narrow && tab === 'all' && cards.length > 0;
   const showHint = hint.show && cards.length > 0;
+  // Keep the first-use slot for this visit, so pinning or starting a drag
+  // never moves the list under the pointer when it spends the hint.
+  const [reserveHint, setReserveHint] = useState(showHint);
+  useLayoutEffect(() => { if (showHint) setReserveHint(true); }, [showHint]);
   const grid = view === 'grid';
   const { start, end, columns, style } = useCardWindow(listRef, grid, narrow, !!matches.size, ids.length,
     [showHero, showHint, tab].join('/'));
@@ -365,7 +369,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
   const [prefix, suffix] = sortLabel.split(sortName);
   const events = useCardEvents({ onMenu: cardMenu, onActivate: activate,
     onDragStart: dragStart, onDragEnd: dragEnd, onReattached: onOpenRecent });
-  const cardProps = { ...events, resolved, columns, total: ids.length, onFocus: setActiveId };
+  const cardProps = { ...events, resolved, view, columns, total: ids.length, onFocus: setActiveId };
   return <div ref={rootRef} className="library-view" data-view={view} data-state="entering"
     aria-labelledby="library-title" tabIndex={-1} onKeyDown={handleKeyDown}>
     <header className="library-head">
@@ -415,12 +419,13 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
               {filter === 'not-here' && <NotOnDevice aria-hidden="true" />}{t(`library.filter.${filterKeys[filter]}`)}
             </button>)}
         </div>
-        <span className="library-status">{filters.has('not-here') ? t('library.cacheUse', {
+        <span key={filters.has('not-here') ? 'cache' : 'count'} className="library-status">{filters.has('not-here') ? t('library.cacheUse', {
           used: formatBytes(cards.reduce((sum, c) => sum + (c.cached ? c.meta.size : 0), 0)),
           total: formatBytes(MAX_TOTAL_CACHED_PDF_BYTES),
         }) : t(ids.length === 1 ? 'library.countOne' : 'library.count', { count })}</span>
       </div>}
-      {showHint && <div className="library-hint" role="note">{t('library.hint')}
+      {(showHint || reserveHint) && <div className={showHint ? 'library-hint' : 'library-hint-slot'}
+        inert={!showHint} role="note">{t('library.hint')}
         <button type="button" className="icon-button hit" aria-label={t('app.dismissMessage')} onClick={hint.spend}>
           <X aria-hidden="true" /></button></div>}
       <div ref={listRef} className="library-list" role="listbox" aria-multiselectable="true"

@@ -326,7 +326,7 @@ export default function CommandPalette({ onClose, openFileToGo }: {
           }
           else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); onClose(); }
         }} />
-      <kbd>Esc</kbd>
+      <kbd key={wide ? 'search-escape' : 'commands-escape'}>Esc</kbd>
     </div>
     <div ref={scopesRef} className="palette-scopes" role="radiogroup" aria-label={t('search.scopesLabel')}>
       {available.map(id => <button type="button" className="palette-scope" key={id} role="radio" tabIndex={-1}
@@ -372,7 +372,7 @@ export default function CommandPalette({ onClose, openFileToGo }: {
     </div>
     <div className="palette-shade" aria-hidden="true" />
     </>}
-    <footer className="palette-footer" aria-hidden="true">
+    <footer key={wide ? 'search' : 'commands'} className="palette-footer" aria-hidden="true">
       <span><kbd>↑</kbd><kbd>↓</kbd> {t('palette.hintSelect')}</span>
       <span><kbd>↵</kbd> {t('palette.hintRun')}</span>
       <span><kbd>Esc</kbd> {t('palette.hintClose')}</span>

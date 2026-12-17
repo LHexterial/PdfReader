@@ -223,6 +223,7 @@ it('spends the hint on drag and plays the All shelf only on its first eligible v
   key('ArrowDown', { shiftKey: true });
   const dataTransfer = { setData: vi.fn(), effectAllowed: '' };
   fireEvent.dragStart(cards()[0], { dataTransfer });
+  expect(find('.library-hint-slot')).toHaveAttribute('inert');
   expect(dataTransfer.effectAllowed).toBe('copy');
   expect(dataTransfer.setData).toHaveBeenCalledWith('application/x-lexipdf-library-cards', '["doc-0","doc-1"]');
   expect(find('.library-view').dataset.draggingCards).toBe('doc-0,doc-1');
@@ -244,7 +245,9 @@ it('uses two-column grid navigation, bottom sheets and synchronous ghost file di
   expect(find('.library-hero')).toBeNull();
   fireEvent.click(find('.library-hint button'));
   expect(find('.library-hint')).toBeNull();
+  const first = cards()[0];
   fireEvent.click(screen.getByRole('radio', { name: 'Grid' }));
+  expect(cards()[0]).toBe(first);
   expect(find('.library-view')).toHaveAttribute('data-view', 'grid');
   act(() => cards()[0].focus());
   key('ArrowRight');

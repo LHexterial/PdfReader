@@ -1,6 +1,7 @@
 @import "../ornaments/motifs/crosshatch.css";
 
 .desk-search-body { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; flex: 1; }
+.desk-search-body > .palette-results { scrollbar-gutter: stable; }
 @media (min-width: 1100px) {
   .command-palette[data-wide] .desk-search-body { grid-template-columns: minmax(0, 1fr) 320px; }
 }

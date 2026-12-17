@@ -252,7 +252,10 @@ export default function DeskSearchResults({
   </div> : groups.map(group => {
     const { id, total, results } = group;
     const start = expanded.has(id) ? initialCounts.current.get(id) ?? results.length : results.length;
-    return <div key={id} className="desk-group" role="group" aria-labelledby={listId + id}>
+    // Expanding a preceding group changes every option id in this block.
+    // Replace that block together while keeping the expanded rows mounted.
+    const firstOption = options.length;
+    return <div key={id + '-' + firstOption} className="desk-group" role="group" aria-labelledby={listId + id}>
       <div className="desk-group-head"><span id={listId + id}>{t(labels[id])}</span>
         {id === 'full-text' && <>
           <small>{t(fullTextDocuments === 1 ? 'search.fullTextCountOne' : 'search.fullTextCount',
@@ -276,8 +279,8 @@ export default function DeskSearchResults({
   const current = options[active];
   useLayoutEffect(() => setCount(options.length), [options.length, setCount]);
   useImperativeHandle(controls, () => ({ run: event => current?.run(event) }));
-  return <div className="desk-search-body">
-    <div key={scope} className="palette-results scroll-area" role="listbox" id={listId} aria-label={t('palette.results')} data-scope-changed="">
+  return <div key={scope} className="desk-search-body">
+    <div className="palette-results scroll-area" role="listbox" id={listId} aria-label={t('palette.results')} data-scope-changed="">
       {results}
       {includesText && !!groups.length && !fullText && (!progress.enabled || progress.running) &&
         <div className="desk-group-head">{t('search.group.fullText')}{indexStatus}</div>}
