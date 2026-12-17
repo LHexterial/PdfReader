@@ -8,7 +8,8 @@ import { createTextIndexer } from '../src/core/search/textIndexer';
 import { fullTextEngine } from '../src/core/search/textIndexClient';
 import { loadPageText } from '../src/core/pdf/pageText';
 import { loadPdf } from '../src/core/pdf/loadPdf';
-import { readerStorage, textIndexStorage } from '../src/core/storage/db';
+import { readerStorage } from '../src/core/storage/db';
+import { textIndexStorage } from '../src/core/storage/textIndexStorage';
 import { markPaneScrolling, resetScrollActivity } from '../src/components/viewer/scrollActivity';
 import { IndexerRuntime } from '../src/components/library/IndexerRuntime';
 import { PreferencesContent } from '../src/components/layout/AmbienceSettingsPanel';
@@ -34,6 +35,8 @@ vi.mock('../src/core/storage/db', () => ({
     listDocuments: vi.fn(), listCachedDocumentIds: vi.fn(),
     getDocumentBytes: vi.fn(async () => new Uint8Array([1])),
   },
+}));
+vi.mock('../src/core/storage/textIndexStorage', () => ({
   textIndexStorage: {
     get: async (id: string) => records.get(id),
     put: vi.fn(async (r: TextIndexRecord) => { records.set(r.documentId, r); }),

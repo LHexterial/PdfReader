@@ -8,10 +8,10 @@ const sources = [
   ...inDir('types', 'pdf.ts library.ts search.ts backup.ts'),
   ...inDir('core/search', `
     tokenize.ts textIndex.ts textIndexWorker.ts textIndexer.ts textIndexClient.ts
-    catalogue.ts query.ts deskSearch.ts recentSearches.ts
+    catalogue.ts query.ts deskSearch.ts recentSearches.ts landing.ts
   `),
   ...inDir('core/library', 'mergeLibrary.ts libraryModel.ts collections.ts reattach.ts'),
-  ...inDir('core/storage', 'db.ts syncMerge.ts backup.ts'),
+  ...inDir('core/storage', 'db.ts textIndexStorage.ts syncMerge.ts backup.ts'),
   ...inDir('store', `
     libraryView.ts deskSearchView.ts onceHints.ts useReaderStore.tsx readerState.ts useReadingSessionStore.tsx
     useLibrary.ts pendingRemoval.ts useDeskSearch.ts useReaderShortcuts.ts
@@ -27,7 +27,7 @@ const sources = [
   'src/utils/shortcuts.ts',
   ...inDir('styles', 'app.css tokens.css'),
   ...inDir('i18n', 'en.ts zh-CN.ts'),
-  ...inDir('components/icons', 'index.tsx EmptyIllustrations.tsx'),
+  ...inDir('components/icons', 'index.tsx library.tsx EmptyIllustrations.tsx'),
   ...inDir('components/ornaments/art', 'library-shelf.svg pin-lozenge.svg spot-text-index.svg'),
   'src/components/ornaments/motifs/crosshatch.css',
   'tests/fixtures/library200.ts',

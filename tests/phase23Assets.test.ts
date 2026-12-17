@@ -4,7 +4,7 @@ import { parse } from 'postcss';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
-import { Collections, DeskSearch, KeepOnDevice, NotOnDevice, PinMark, ReadingLog, TextIndex } from '../src/components/icons';
+import { Collections, DeskSearch, KeepOnDevice, NotOnDevice, PinMark, ReadingLog, TextIndex } from '../src/components/icons/library';
 import { EmptyCollectionIllustration } from '../src/components/icons/EmptyIllustrations';
 import { enMessages, type MessageKey } from '../src/i18n/en';
 import { zhCNMessages } from '../src/i18n/zh-CN';

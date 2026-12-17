@@ -10,7 +10,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:perf": "LEXIPDF_PERF=1 vitest run tests/phase23Catalogue.test.ts tests/phase23FullText.test.ts tests/phase23DeskSearchEngine.test.ts tests/phase23LibraryModel.test.ts tests/phase23Library.test.tsx --maxWorkers=1"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.0",

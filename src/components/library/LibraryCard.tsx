@@ -7,7 +7,7 @@ import { useI18n } from '../../i18n';
 import type { DeskResult, LibraryCardModel, PdfDocumentMeta } from '../../types';
 import { useReducedMotion } from '../../utils/motion';
 import { DURATION, exitDuration } from '../../utils/motionTokens';
-import { KeepOnDevice } from '../icons';
+import { KeepOnDevice } from '../icons/library';
 import { MiddleEllipsisText } from '../layout/MiddleEllipsisText';
 import { lastOpenedLabel } from '../layout/WelcomeScreen';
 import { Ornament } from '../ornaments/Ornament';

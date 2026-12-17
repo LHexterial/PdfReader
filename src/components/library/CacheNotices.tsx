@@ -1,7 +1,7 @@
 import { use, useEffect, useEffectEvent, useLayoutEffect, useState } from 'react';
 import type { JSX } from 'react';
 import type { HistoryActions } from '../../store/useHistoryStore';
-import { onKeptEvicted, readerStorage } from '../../core/storage/db';
+import { onCacheSkipped, onKeptEvicted, readerStorage } from '../../core/storage/db';
 import { useReaderActions, useReaderSelector } from '../../store/useReaderStore';
 
 // History is already loaded by App. Keep its dependencies out of the entry preload map for DeskRuntime.
@@ -13,6 +13,7 @@ interface DeskHost extends Pick<ReturnType<typeof useReaderActions>, 'openRecent
   showMismatch(mismatch: JSX.Element | null): void;
 }
 export let deskHost: DeskHost | undefined;
+const notified = new Set<string>();
 const waiting = new Set<(host?: DeskHost) => void>();
 
 // App's idle fallback can mount the host three seconds after a fast search.
@@ -42,12 +43,19 @@ export function CacheNotices(): JSX.Element | null {
     return () => { deskHost = undefined; };
   }, [openRecent, openFiles, history]);
 
-  const notify = useEffectEvent(async (id: string) => {
+  const notify = useEffectEvent(async (id: string, key: 'library.keptEvicted' | 'library.notCached') => {
     const meta = recents.find(doc => doc.id === id) ?? await readerStorage.getDocument(id).catch(() => undefined);
-    if (meta) history?.showToast({ key: 'library.keptEvicted', params: { name: meta.name } });
+    if (meta) history?.showToast({ key, params: { name: meta.name } });
   });
   useEffect(() => onKeptEvicted(ids => {
-    for (const id of new Set(ids)) void notify(id);
+    for (const id of new Set(ids)) void notify(id, 'library.keptEvicted');
+  }), []);
+  useEffect(() => onCacheSkipped(ids => {
+    for (const id of ids) {
+      if (notified.has(id)) continue;
+      notified.add(id);
+      void notify(id, 'library.notCached');
+    }
   }), []);
 
   return mismatch;

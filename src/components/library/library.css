@@ -191,7 +191,8 @@
 .library-card-text > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .library-card-title { color: var(--library-title-ink); font: var(--weight-serif) var(--text-lg)/var(--leading-md) var(--serif); }
 .library-card-meta { color: var(--library-meta-ink); font-size: var(--text-sm); line-height: var(--leading-sm); }
-.library-card-counts { color: var(--library-count-ink); font-size: var(--text-xs); line-height: var(--leading-xs); }
+/* Reserve the counts line so titles stay still when reading data arrives and stay aligned across rows. */
+.library-card-counts { min-height: var(--leading-xs); color: var(--library-count-ink); font-size: var(--text-xs); line-height: var(--leading-xs); }
 /* app.css's preflight makes every svg a block: inline glyphs inside a text line must say so, or the line breaks. */
 .library-card-text svg { display: inline-block; }
 .library-card-counts svg { width: var(--icon-xs); height: var(--icon-xs); vertical-align: -2px; color: var(--kept-ink); }

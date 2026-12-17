@@ -1,7 +1,8 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { isAnyPaneScrolling } from '../../components/viewer/scrollActivity';
 import { TEXT_INDEX_ALGORITHM } from '../../types/search';
-import { readerStorage, textIndexStorage } from '../storage/db';
+import { readerStorage } from '../storage/db';
+import { textIndexStorage } from '../storage/textIndexStorage';
 import { loadPageText } from '../pdf/pageText';
 import { readerIdle } from '../pdf/paragraphCache';
 import type { Encoded } from './textIndex';

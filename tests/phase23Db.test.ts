@@ -2,8 +2,9 @@ import 'fake-indexeddb/auto';
 import { openDB } from 'idb';
 import { expect, it, vi } from 'vitest';
 import {
-  DB_NAME, getDatabase, MAX_CACHED_PDF_SIZE, onKeptEvicted, readerStorage, textIndexStorage,
+  DB_NAME, getDatabase, MAX_CACHED_PDF_SIZE, onCacheSkipped, onKeptEvicted, readerStorage,
 } from '../src/core/storage/db';
+import { textIndexStorage } from '../src/core/storage/textIndexStorage';
 import type { TextIndexRecord } from '../src/types';
 
 const meta = (id: string) => ({ id, name: id, lastOpenedAt: Number(id), size: 1, lastPage: 1, numPages: 1 });
@@ -116,6 +117,51 @@ it('keeps a full kept cache intact on an unkept save and rolls back a failed kep
     expect(listener).not.toHaveBeenCalled();
   } finally {
     spy.mockRestore();
+    off();
+  }
+});
+
+it('reports skipped ids only after the metadata transaction commits', async () => {
+  const db = await getDatabase();
+  await db.clear('documentBlobs');
+  await readerStorage.saveDocument({ ...meta('10'), keepCached: true }, new Uint8Array(1));
+  const listener = vi.fn();
+  await readerStorage.saveDocument(meta('13'), new Uint8Array(1), { maxTotalBytes: 1 });
+  const off = onCacheSkipped(listener);
+  expect(listener).toHaveBeenCalledWith(expect.arrayContaining(['13']));
+  listener.mockClear();
+  const put = IDBObjectStore.prototype.put;
+  const spy = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value, key) {
+    if (this.name === 'documents' && value.id === '11') throw new Error('abort');
+    return put.call(this, value, key);
+  });
+  try {
+    const save = (id: string) => readerStorage.saveDocument(meta(id), new Uint8Array(1), { maxTotalBytes: 1 });
+    await expect(save('11')).rejects.toThrow('abort');
+    expect(listener).not.toHaveBeenCalled();
+    await save('12');
+    expect(listener).toHaveBeenCalledExactlyOnceWith(['12']);
+    expect(await readerStorage.listCachedDocumentIds()).toEqual(['10']);
+  } finally {
+    spy.mockRestore();
+    off();
+  }
+});
+
+it('evicts no unkept file for an incoming PDF that cannot fit beside the kept ones', async () => {
+  const db = await getDatabase();
+  await db.clear('documentBlobs');
+  const listener = vi.fn();
+  const off = onCacheSkipped(listener);
+  try {
+    await readerStorage.saveDocument({ ...meta('20'), keepCached: true }, new Uint8Array(2));
+    await readerStorage.saveDocument(meta('21'), new Uint8Array(1));
+    await readerStorage.saveDocument(meta('22'), new Uint8Array(2), { maxTotalBytes: 3 });
+    expect((await readerStorage.listCachedDocumentIds()).sort()).toEqual(['20', '21']);
+    expect(listener).toHaveBeenLastCalledWith(['22']);
+    await readerStorage.saveDocument(meta('23'), new Uint8Array(1), { maxTotalBytes: 3 });
+    expect((await readerStorage.listCachedDocumentIds()).sort()).toEqual(['20', '23']);
+  } finally {
     off();
   }
 });

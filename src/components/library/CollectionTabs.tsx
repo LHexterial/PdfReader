@@ -272,7 +272,8 @@ export function CollectionTabs(props: { collections: LibraryCollection[]; counts
     if (dropping) props.onDropCards(c.id, ids);
   }
 
-  const field = editing && <CollectionName key={editing === 'new' ? editing : editing.id}
+  // During save, the new tab can arrive one render before the editor closes.
+  const field = editing && <CollectionName key={editing === 'new' ? 'new' + tabs.length : editing.id}
     width={editing === 'new' ? undefined : widths[editing.id]}
     collection={editing === 'new' ? undefined : editing} finish={(saved, blur) => {
       setEditing(previous => previous === editing ? undefined : previous);
@@ -310,7 +311,7 @@ export function CollectionTabs(props: { collections: LibraryCollection[]; counts
       })}
       {editing === 'new' && field}
     </div>
-    <IconButton key={editing === 'new' ? 'adding' : tabs.length} ref={add} className="collection-tab-add" label={t('library.collections.new')}
+    <IconButton key={editing === 'new' ? 'adding' + tabs.length : tabs.length} ref={add} className="collection-tab-add" label={t('library.collections.new')}
       onClick={() => {
         if (editing === 'new') list.current?.querySelector('input')?.focus();
         else setEditing('new');

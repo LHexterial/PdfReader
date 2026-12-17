@@ -5,9 +5,23 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { consumeLaunchQueue, registerServiceWorker } from '../src/platform/pwa';
 import { getReaderShortcut } from '../src/utils/shortcuts';
+
+// One production build serves both build checks, so the suite never runs two builds in parallel with its timings.
+let build: Promise<string> | undefined;
+const builtDist = () => build ??= mkdtemp(join(tmpdir(), 'lexipdf-pwa-test-')).then(async (outDir) => {
+  await promisify(execFile)(process.execPath, [
+    resolve('node_modules/vite/bin/vite.js'), 'build', '--outDir', outDir, '--emptyOutDir',
+  ], { timeout: 30_000, env: { ...process.env, NODE_ENV: 'production' } }).catch((error: Error & { stderr?: string; signal?: string }) => {
+    throw new Error(`vite build failed (${error.signal ?? 'exit'}): ${error.stderr?.slice(-2000) ?? error.message}`);
+  });
+  return outDir;
+});
+afterAll(async () => {
+  if (build) await rm(await build.catch(() => ''), { recursive: true, force: true });
+});
 
 afterEach(() => {
   delete window.launchQueue;
@@ -17,11 +31,8 @@ afterEach(() => {
 
 describe('Phase 6 PWA registration & File Handling API', () => {
   it('builds a shell-only precache and emits the workers and heavy chunks for on-demand loading', async () => {
-    const outDir = await mkdtemp(join(tmpdir(), 'lexipdf-pwa-test-'));
-    try {
-      await promisify(execFile)(process.execPath, [
-        resolve('node_modules/vite/bin/vite.js'), 'build', '--outDir', outDir, '--emptyOutDir',
-      ], { timeout: 30_000, env: { ...process.env, NODE_ENV: 'production' } });
+    const outDir = await builtDist();
+    {
       const [html, swSource, icons, assets, pdfAssets] = await Promise.all([
         readFile(join(outDir, 'index.html'), 'utf8'),
         readFile(join(outDir, 'sw.js'), 'utf8'),
@@ -70,8 +81,6 @@ describe('Phase 6 PWA registration & File Handling API', () => {
       expect(pdfAssets.toSorted()).toEqual(['cmaps', 'iccs', 'standard_fonts', 'wasm']);
       expect(coreAssets.some((asset) => /^\.\/(?:pdf-assets\/|assets\/KaTeX_)/.test(asset))).toBe(false);
       expect(swSource).toMatch(/const CACHE_NAME = "lexipdf-shell-[a-f0-9]{12}"/);
-    } finally {
-      await rm(outDir, { recursive: true, force: true });
     }
   }, 40_000);
 
@@ -163,3 +172,20 @@ describe('Phase 6 PWA registration & File Handling API', () => {
     expect(getReaderShortcut(new KeyboardEvent('keydown', { key: '3', altKey: true }))).toEqual({ command: 'switch-tab', index: 2 });
   });
 });
+
+it('limits the complete first-load JavaScript set against v0.13 (R38)', async () => {
+  const dist = await builtDist();
+  {
+    const html = await readFile(join(dist, 'index.html'), 'utf8');
+    const shell = new DOMParser().parseFromString(html, 'text/html');
+    const scripts = new Set([...shell.querySelectorAll('script[src], link[rel~="modulepreload"], link[rel~="preload"]')]
+      .map(node => node.getAttribute('src') ?? node.getAttribute('href') ?? '')
+      .map(url => new URL(url, 'https://localhost/').pathname)
+      .filter(path => path.endsWith('.js') && !/\/(en|message)-[\w-]{8}\.js$/.test(path)));
+    expect([...scripts]).toContainEqual(expect.stringMatching(/\/index-.*\.js$/));
+    expect(scripts.size).toBeGreaterThan(1);
+    const sizes = await Promise.all([...scripts].map(async path => (await readFile(join(dist, path))).length));
+    // v0.13 baseline 749,093 B. FX3 measured 755,068 B and locked the next 256 B step (R38 allows up to 757,285 B).
+    expect(sizes.reduce((sum, bytes) => sum + bytes, 0)).toBeLessThanOrEqual(755200);
+  }
+}, 40_000);

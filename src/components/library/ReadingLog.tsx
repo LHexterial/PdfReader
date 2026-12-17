@@ -6,7 +6,7 @@ import { useI18n } from '../../i18n';
 import { isMobileViewport, subscribeRuntimeViewport } from '../../platform/runtime';
 import type { ReadingSession } from '../../types';
 import { usePresenceClosing } from '../../utils/presence';
-import { ReadingLog as ReadingLogIcon } from '../icons';
+import { ReadingLog as ReadingLogIcon } from '../icons/library';
 
 export function durationLabel(seconds: number, t: ReturnType<typeof useI18n>['t']) {
   if (seconds < 60) return t('library.durationUnderMinute');

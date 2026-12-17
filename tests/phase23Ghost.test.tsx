@@ -216,3 +216,14 @@ it('evicts unkept bytes first and names the oldest kept file from storage under 
   }));
   expect(mocks.showToast).toHaveBeenCalledOnce();
 });
+
+it('names a skipped file once per page across host remounts', async () => {
+  const subscribe = vi.spyOn(db, 'onCacheSkipped');
+  await mountHost();
+  subscribe.mock.calls.at(-1)![0](['recent', 'recent']);
+  cleanup();
+  await mountHost();
+  subscribe.mock.calls.at(-1)![0](['recent']);
+  expect(mocks.showToast).toHaveBeenCalledOnce();
+  expect(mocks.showToast).toHaveBeenCalledWith({ key: 'library.notCached', params: { name: 'Recent.pdf' } });
+});

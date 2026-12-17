@@ -12,7 +12,7 @@ import { fuzzyMatch } from '../../utils/fuzzyMatch';
 import { platformShortcut } from '../../utils/platformKeys';
 import { useFlipItems, useSlidingIndicator } from '../../utils/slidingIndicator';
 import { useModalDialog, usePresenceClosing } from '../../utils/presence';
-import { Collections, DeskSearch } from '../icons';
+import { Collections, DeskSearch } from '../icons/library';
 import type { DeskControls, OpenFileToGo } from './DeskSearchResults';
 import { MiniPage, MiniPageActive } from '../icons/phase17';
 import { onDialogBackdropClick, useBottomScrollShade } from './controls';

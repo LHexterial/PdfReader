@@ -1,7 +1,8 @@
 import {
   TEXT_INDEX_ALGORITHM, type FullTextEngine, type FullTextHit, type IndexProgress, type SearchToken, type TextIndexRecord,
 } from '../../types/search';
-import { readerStorage, textIndexStorage } from '../storage/db';
+import { readerStorage } from '../storage/db';
+import { textIndexStorage } from '../storage/textIndexStorage';
 import type { postingReader } from './textIndex';
 type Tokenizer = typeof import('./tokenize').searchTokens;
 

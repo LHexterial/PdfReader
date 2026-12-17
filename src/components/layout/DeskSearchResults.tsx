@@ -6,7 +6,7 @@ import { loadPageText } from '../../core/pdf/pageText';
 import { peekCrop, renderPeek } from '../../core/pdf/peekRender';
 import { buildSnippet, parseQuery, rowSnippet } from '../../core/search/query';
 import { clear, list, remember } from '../../core/search/recentSearches';
-import { textIndexStorage } from '../../core/storage/db';
+import { textIndexStorage } from '../../core/storage/textIndexStorage';
 import { formatQuote, loadQuoteSource } from '../../core/text/quote';
 import { useI18n } from '../../i18n';
 import { resolveNavigationWindow, resolveAmbience, type OpenDocument, type PageTarget, type ReaderState } from '../../store/readerState';
@@ -15,7 +15,8 @@ import { type HistoryActions, useOptionalHistoryActions } from '../../store/useH
 import { ReaderStoreApiContext, useReaderStore } from '../../store/useReaderStore';
 import type { DeskGroup, DeskResult, DeskScope, PdfDocumentMeta } from '../../types';
 import { middleEllipsis } from '../../utils/middleEllipsis';
-import { Glossary, NotOnDevice, TextIndex } from '../icons';
+import { Glossary } from '../icons';
+import { NotOnDevice, TextIndex } from '../icons/library';
 import { Ornament } from '../ornaments/Ornament';
 import loopWritingSvg from '../ornaments/art/loop-writing.svg?raw';
 import './deskSearch.css';

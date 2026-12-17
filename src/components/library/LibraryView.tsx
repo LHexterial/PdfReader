@@ -16,7 +16,7 @@ import { useReducedMotion } from '../../utils/motion';
 import { exitDuration } from '../../utils/motionTokens';
 import { Presence } from '../../utils/presence';
 import { useFlipItems } from '../../utils/slidingIndicator';
-import { Collections, KeepOnDevice, NotOnDevice, PinMark, ReadingLog as LogIcon } from '../icons';
+import { Collections, KeepOnDevice, NotOnDevice, PinMark, ReadingLog as LogIcon } from '../icons/library';
 import { EmptyCollectionIllustration } from '../icons/EmptyIllustrations';
 import { Ornament } from '../ornaments/Ornament';
 import { hasSeen, markSeen } from '../ornaments/ornamentMemory';
@@ -228,7 +228,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
     } else if (focusRequested.current || (document.activeElement === document.body && rootRef.current?.isConnected)) {
       focusCard(active);
     }
-  }, [ids, activeId, activeIndex, active, selection]);
+  }, [ids, activeId, activeIndex, active, selection, view]);
   useLayoutEffect(() => {
     if (!leaving.length) return;
     const timer = setTimeout(() => setLeaving([]), reduced ? 0 : exitDuration(2));
@@ -246,6 +246,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
   // Scroll changes which elements are mounted, not the document order. Calling
   // FLIP only on reorder keeps its layout reads out of the scroll handler.
   // Swap filtered boxes in place, retaining document ids as FLIP keys for motion.
+  // With no FLIP animation, replace moved grid boxes and restore focus in the layout effect.
   const filterKey = [...filters].join('/') + ':';
   const visibleOrderKey = useMemo(() => tab + '/' + view + ids.join(','), [tab, view, ids]);
   useFlipItems(listRef, visibleOrderKey, 2, true);
@@ -384,7 +385,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
 
   const count = ids.length.toLocaleString(locale);
   const cache = filters.has('not-here');
-  const status = <span className="library-status"><span key={cache ? 'cache' : 'count'}>{cache ? t('library.cacheUse', {
+  const status = <span key={'status-' + sort} className="library-status"><span key={cache ? 'cache' : 'count'}>{cache ? t('library.cacheUse', {
     used: formatBytes(cards.reduce((sum, c) => sum + (c.cached ? c.meta.size : 0), 0)),
     total: formatBytes(MAX_TOTAL_CACHED_PDF_BYTES),
   }) : t(ids.length === 1 ? 'library.countOne' : 'library.count', { count })}</span></span>;
@@ -447,7 +448,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
         <button type="button" className="library-sort chip-button" aria-haspopup="menu" aria-expanded={menu?.kind === 'sort'}
           onClick={e => setMenu(menu?.kind === 'sort' ? null : { kind: 'sort', anchor: e.currentTarget })}>
           <ArrowUpDown aria-hidden="true" />{prefix}<b>{sortName}</b>{suffix}</button>
-        <div className="library-filters" role="group" aria-label={t('library.filtersLabel')}>
+        <div key={sort} className="library-filters" role="group" aria-label={t('library.filtersLabel')}>
           {(['in-progress', 'finished', 'not-here'] as const).map(filter =>
             <button key={filter} type="button" className="library-filter" aria-pressed={filters.has(filter)}
               onClick={() => library.toggleFilter(filter)}>
@@ -465,7 +466,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
         aria-label={t('library.listLabel')} tabIndex={ids.length ? -1 : 0} data-snippets={!!matches.size || undefined} style={style}>
         {indices.map(index => {
           const id = ids[index];
-          return <LibraryCard {...cardProps} key={filterKey + id} card={visibleCards[index]} index={index} hit={matches.get(id)}
+          return <LibraryCard {...cardProps} key={filterKey + (reduced ? view + index + ':' : '') + id} card={visibleCards[index]} index={index} hit={matches.get(id)}
             active={active === id} selected={selection.has(id)} dragging={dragging.includes(id)} menuOpen={card?.meta.id === id} />;
         })}
         {!reduced && leaving.map(({ card, index }) => !ids.includes(card.meta.id) &&

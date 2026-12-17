@@ -145,7 +145,7 @@ type Source = Pick<TextIndexRecord, 'documentId' | 'pdfHash' | 'builtAt'> & (
 
 // The worker retains the source pages for cap retries, so only compressed results cross threads.
 export async function saveIndexWithCap(source: Source, put: (record: TextIndexRecord) => Promise<void> =
-  async record => (await import('../storage/db')).textIndexStorage.put(record)) {
+  async record => (await import('../storage/textIndexStorage')).textIndexStorage.put(record)) {
   const { documentId, pdfHash, builtAt } = source;
   const pages = 'pages' in source ? source.pages : source.pageTokens.length;
   let low = 1, high = pages, count = pages;

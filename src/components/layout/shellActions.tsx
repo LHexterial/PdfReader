@@ -87,7 +87,7 @@ const themeOptions = [
 export { themeOptions };
 
 /** Every action the old top bar offered, plus the app-level ones; shared by the "⋯" menu and the command palette. */
-export function useShellActions(forToolbar = false, paletteIcons?: Pick<typeof import('../icons'), 'DeskSearch' | 'Collections'>): ShellAction[] {
+export function useShellActions(forToolbar = false, paletteIcons?: Pick<typeof import('../icons/library'), 'DeskSearch' | 'Collections'>): ShellAction[] {
   const { t } = useI18n();
   const commands = useShellCommands();
   const reader = useReaderActions();

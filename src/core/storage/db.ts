@@ -24,7 +24,7 @@ export interface LocalSyncSettings extends SyncSettings {
   workspaceSettingsUpdatedAt?: number;
 }
 
-interface LexiDatabase extends DBSchema {
+export interface LexiDatabase extends DBSchema {
   documents: {
     key: string;
     value: PdfDocumentMeta;
@@ -94,48 +94,6 @@ export function getDatabase() {
   });
   return connection;
 }
-
-function indexBytes(record: TextIndexRecord) {
-  return record.postings.byteLength + record.texts.size + record.vocabulary.reduce((s, w) => s + w.length * 2, 0);
-}
-
-async function indexSizes(tx: IDBPTransaction<LexiDatabase, ['textIndex'], 'readonly' | 'readwrite'>, except?: string) {
-  const sizes = { count: 0, bytes: 0, partial: [] as string[] };
-  for (let cursor = await tx.store.openCursor(); cursor; cursor = await cursor.continue()) {
-    if (cursor.key === except) continue;
-    sizes.count++;
-    sizes.bytes += indexBytes(cursor.value);
-    if (cursor.value.partial) sizes.partial.push(cursor.key);
-  }
-  return sizes;
-}
-
-export const textIndexStorage = {
-  async get(documentId: string) {
-    return (await getDatabase()).get('textIndex', documentId);
-  },
-  async put(record: TextIndexRecord) {
-    const bytes = indexBytes(record);
-    if (bytes > 2 * 1024 * 1024) throw new RangeError('text-index-cap');
-    // Check and write in one transaction so competing tabs cannot oversubscribe the cap.
-    const tx = (await getDatabase()).transaction('textIndex', 'readwrite');
-    const used = await indexSizes(tx, record.documentId);
-    if (used.bytes + bytes > 64 * 1024 * 1024) throw new RangeError('text-index-cap');
-    await Promise.all([tx.store.put(record), tx.done]);
-  },
-  async delete(documentId: string) {
-    await (await getDatabase()).delete('textIndex', documentId);
-  },
-  async clear() {
-    await (await getDatabase()).clear('textIndex');
-  },
-  async sizes() {
-    return indexSizes((await getDatabase()).transaction('textIndex'));
-  },
-  async ids() {
-    return (await getDatabase()).getAllKeys('textIndex');
-  },
-};
 
 /** Device-local reading statistics. Never part of backups or sync snapshots. */
 export const readingStatsStorage = {
@@ -464,14 +422,15 @@ async function enforceBlobBudget(
     return Number(!!left?.keepCached) - Number(!!right?.keepCached)
       || (left?.lastOpenedAt ?? -Infinity) - (right?.lastOpenedAt ?? -Infinity);
   });
-  // Prefer the incoming PDF among unkept files, but never displace a kept file for it.
+  // Prefer the incoming PDF among unkept files, but never displace a kept file for it. Decide first, so unkept
+  // files are not evicted for an incoming PDF that cannot fit beside the kept ones anyway (R40).
+  const keptBytes = candidates.reduce((sum, c) => sum + (byId.get(c.id)?.keepCached ? c.bytes : 0), 0);
+  if (!keepSaved && keptBytes && keptBytes + savedBytes > budget) {
+    cache = false;
+    total -= savedBytes;
+  }
   for (const { id, bytes } of candidates) {
     if (total <= budget) break;
-    if (!keepSaved && cache && byId.get(id)?.keepCached) {
-      cache = false;
-      total -= savedBytes;
-      if (total <= budget) break;
-    }
     await Promise.all([blobs.delete(id), tx.objectStore('textIndex').delete(id)]);
     if (byId.get(id)?.keepCached) evicted.push(id);
     total -= bytes;
@@ -479,11 +438,27 @@ async function enforceBlobBudget(
   return { cache, evicted };
 }
 
+function notifyCache(listeners: Set<(ids: string[]) => void>, ids: string[]) {
+  for (const listener of listeners) {
+    try { listener([...ids]); } catch { /* A subscriber cannot undo a committed save. */ }
+  }
+}
+
 const keptListeners = new Set<(ids: string[]) => void>();
 
 export function onKeptEvicted(listener: (ids: string[]) => void): () => void {
   keptListeners.add(listener);
   return () => keptListeners.delete(listener);
+}
+
+// DeskRuntime subscribes at idle, potentially after a launch-queue PDF commits.
+const earlySkips: string[] = [];
+const skipListeners = new Set<(ids: string[]) => void>();
+
+export function onCacheSkipped(listener: (ids: string[]) => void): () => void {
+  skipListeners.add(listener);
+  if (earlySkips.length) listener(earlySkips.splice(0));
+  return () => skipListeners.delete(listener);
 }
 
 const documentRemovedListeners = new Set<(documentId: string) => void>();
@@ -542,6 +517,7 @@ export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
       const tx = db.transaction(['documents', 'documentBlobs', 'textIndex'], 'readwrite');
       const documents = tx.objectStore('documents');
       const blobs = tx.objectStore('documentBlobs');
+      let skipped = false;
       let evicted: string[] = [];
       const write = async () => {
         const stored = await documents.get(clean.id);
@@ -549,7 +525,10 @@ export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
         const keepCached = clean.keepCached ?? existing?.keepCached;
         if (writeBlob) {
           const result = cacheable && await enforceBlobBudget(tx, clean.id, !!keepCached, bytes.byteLength, options?.maxTotalBytes);
-          if (result) evicted = result.evicted;
+          if (result) {
+            evicted = result.evicted;
+            skipped = !result.cache;
+          }
           if (result && result.cache) await blobs.put(bytes, clean.id);
           else await Promise.all([blobs.delete(clean.id), tx.objectStore('textIndex').delete(clean.id)]);
         }
@@ -578,9 +557,11 @@ export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
       }), tx.done]);
       if (operation.status === 'rejected') throw operation.reason;
       if (completion.status === 'rejected') throw completion.reason;
-      if (evicted.length) for (const listener of keptListeners) {
-        try { listener([...evicted]); } catch { /* A subscriber cannot undo a committed eviction. */ }
+      if (skipped) {
+        if (skipListeners.size) notifyCache(skipListeners, [clean.id]);
+        else earlySkips.push(clean.id);
       }
+      if (evicted.length) notifyCache(keptListeners, evicted);
     };
     try {
       await save(true);
