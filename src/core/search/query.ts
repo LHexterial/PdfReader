@@ -73,34 +73,63 @@ export function buildSnippet(text: string, query: ParsedQuery | readonly string[
   const hits = searchTokens(text, field)
     .filter(t => parsed.terms.some(q => matchesTerm(t, q, parsed.prefix)))
     .sort((a, b) => a.start - b.start);
+  return snippetWindow(text, hits.map(t => [t.start, t.end]), limit);
+}
+
+type Range = [number, number];
+const word = /[\p{Script=Latin}\p{M}\p{Nd}'’]/u;
+function inside(text: string, i: number) {
+  return i > 0 && i < text.length && word.test(text[i - 1]) && word.test(text[i]);
+}
+
+// Advance past a partial word and any separators, without touching the match.
+function cut(text: string, start: number, first: number) {
+  if (/[\uDC00-\uDFFF]/.test(text[start])) start++;
+  while (start < first && (inside(text, start) || /[\s\p{P}]/u.test(text[start]))) start++;
+  return start;
+}
+
+export function rowSnippet(snippet: string, marks: Range[], lead = 24) {
+  const first = marks[0]?.[0];
+  const prefix = snippet.startsWith('…') ? 1 : 0;
+  if (!first || (!prefix && first <= lead)) return { snippet, marks };
+  const start = cut(snippet, Math.max(prefix, first - Math.max(0, lead)), first);
+  if (start === prefix) return { snippet, marks };
+  return {
+    snippet: '…' + snippet.slice(start),
+    marks: marks.map(([a, b]): Range => [a - start + 1, b - start + 1]),
+  };
+}
+
+// Both engines supply verified ranges in reading order. Keep the densest
+// window for preview and copying, including the start of an oversized hit.
+export function snippetWindow(text: string, hits: Range[], limit = 160) {
   let start = 0, end = text.length;
   if (end > limit) {
     const width = limit - 2;
-    let best = 0, first = 0, last = 0;
+    let best = 0, first = hits[0]?.[0] ?? 0, last = first;
     for (let i = 0, j = 0; i < hits.length; i++) {
-      while (j <= i && hits[i].end - hits[j].start > width) j++;
+      while (j <= i && hits[i][1] - hits[j][0] > width) j++;
       if (i - j + 1 > best) {
         best = i - j + 1;
-        first = hits[j].start;
-        last = hits[i].end;
+        first = hits[j][0];
+        last = hits[i][1];
       }
     }
     start = Math.max(0, Math.min(end - width, Math.floor((first + last - width) / 2)));
-    end = start + width;
-    const inside = (i: number) => i > 0 && i < text.length &&
-      /[\p{Script=Latin}\p{M}\d]/u.test(text[i - 1]) && /[\p{Script=Latin}\p{M}\d]/u.test(text[i]);
-    while (start < first && (inside(start) || /\s/u.test(text[start]))) start++;
-    while (end > last && (inside(end) || /\s/u.test(text[end - 1]))) end--;
-    if (end <= start) end = start + width;
-    if (/[\uDC00-\uDFFF]/u.test(text[start])) start++;
+    if (!best && hits.length) start = first;
+    end = Math.min(text.length, start + width);
+    if (start) start = cut(text, start, first);
+    while (end > last && (inside(text, end) || /\s/u.test(text[end - 1]))) end--;
+    if (end <= start) end = Math.min(text.length, start + width);
     if (/[\uD800-\uDBFF]/u.test(text[end - 1])) end--;
   }
   const snippet = (start ? '…' : '') + text.slice(start, end) + (end < text.length ? '…' : '');
   const marks: [number, number][] = [];
   const offset = (start ? 1 : 0) - start;
-  for (const hit of hits) {
-    if (hit.start >= end || hit.end <= start) continue;
-    const a = Math.max(start, hit.start) + offset, b = Math.min(end, hit.end) + offset;
+  for (const [from, to] of hits) {
+    if (from >= end || to <= start) continue;
+    const a = Math.max(start, from) + offset, b = Math.min(end, to) + offset;
     const prev = marks.at(-1);
     if (prev && a <= prev[1]) prev[1] = Math.max(prev[1], b);
     else marks.push([a, b]);
