@@ -429,7 +429,7 @@ describe('Batch 1 search workflow', () => {
     expect(input).toHaveValue(longSelection.slice(0, 200).trimEnd());
   });
 
-  it('searches in Focus mode, refocuses on re-trigger, and closes from Escape or its close button', async () => {
+  it('searches in Focus mode, refocuses from the page, and closes from Escape or its close button', async () => {
     const app = render(<App />);
     await openPdf('Alpha.pdf', 1);
     runMenuAction('Focus mode');
@@ -455,7 +455,10 @@ describe('Batch 1 search workflow', () => {
 
     window.getSelection()?.removeAllRanges();
     input.setSelectionRange(3, 3);
-    fireEvent.keyDown(input, { key: 'f', metaKey: true });
+    // R24 reserves a second shortcut inside the input for desk search.
+    const page = screen.getByRole('main', { name: 'PDF pages' });
+    page.focus();
+    fireEvent.keyDown(page, { key: 'f', metaKey: true });
     expect([input.selectionStart, input.selectionEnd]).toEqual([0, 6]);
     expect(bar.getByRole('status')).toHaveTextContent('1 of 2 matches');
     fireEvent.click(bar.getByRole('button', { name: 'Clear search' }));

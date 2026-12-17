@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { readerStorage } from '../../core/storage/db';
+import { useLibraryRoute } from '../../store/libraryView';
 import { useI18n } from '../../i18n';
 import { IconButton } from './controls';
 import { BrandMark } from './TopBar';
@@ -8,7 +9,7 @@ import keyBorder from '../ornaments/art/key-border.svg?raw';
 import { Ornament } from '../ornaments/Ornament';
 
 export const WHATS_NEW_KEY = 'lexipdf-whats-new';
-export const WHATS_NEW_VERSION = '0.13';
+export const WHATS_NEW_VERSION = '0.14';
 
 function seen() {
   try {
@@ -33,6 +34,7 @@ function markSeen() {
  */
 export function WhatsNewCard() {
   const { t } = useI18n();
+  const library = useLibraryRoute();
   const [show, setShow] = useState(false);
   useEffect(() => {
     if (seen()) return;
@@ -44,7 +46,7 @@ export function WhatsNewCard() {
     }).catch(() => undefined);
     return () => { live = false; };
   }, []);
-  if (!show) return null;
+  if (!show || library.open) return null;
   const dismiss = () => {
     markSeen();
     setShow(false);
@@ -57,6 +59,6 @@ export function WhatsNewCard() {
       <p>{t('whatsNew.body')}</p>
       <button type="button" className="text-button" onClick={dismiss}>{t('whatsNew.dismiss')}</button>
     </div>
-    <IconButton label={t('app.dismissMessage')} onClick={dismiss}><X /></IconButton>
+    <IconButton className="hit" label={t('app.dismissMessage')} onClick={dismiss}><X /></IconButton>
   </aside>;
 }

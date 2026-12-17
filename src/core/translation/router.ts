@@ -6,7 +6,6 @@ import { getLemmaCandidates } from '../text/lemmatizer';
 import { translationStorage } from '../storage/db';
 import { aiEndpoint, isAiConfigured, translateWithAi } from './aiProvider';
 import { customDictionary } from './customDict';
-import { fetchMachineTranslation, fetchOnlineDictionary } from './onlineProviders';
 
 export interface TranslationRequest {
   documentId?: string;
@@ -24,6 +23,7 @@ export interface TranslationObserver {
   onStreamPreview?: (preview: string) => void;
 }
 
+const loadOnlineProviders = () => import('./onlineProviders');
 const CACHE_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
 const MEMORY_LIMIT = 250;
 const english = createTranslator('en');
@@ -209,7 +209,7 @@ export class TranslationRouter {
         const word = local?.lemma ?? candidates[0];
         const key = JSON.stringify(['dictionary-v1', word]);
         dictionary = await resolveTier(key, useNetwork, async () => {
-          const details = await fetchOnlineDictionary(word, signal);
+          const details = await (await loadOnlineProviders()).fetchOnlineDictionary(word, signal);
           return details && { ...common, ...details, lemma: word, summaryZh: '', source: 'online-dict' };
         });
         if (dictionary) publish();
@@ -219,7 +219,7 @@ export class TranslationRouter {
         if (local || ai || signal.aborted) return;
         const key = JSON.stringify(['mymemory-v1', settings.targetLang, queryKey]);
         machine = await resolveTier(key, useNetwork, async () => {
-          const summaryZh = await fetchMachineTranslation(cleanedText, settings.targetLang, signal);
+          const summaryZh = await (await loadOnlineProviders()).fetchMachineTranslation(cleanedText, settings.targetLang, signal);
           return summaryZh ? { ...common, summaryZh, meanings: [], source: 'online-mt' } : undefined;
         });
         if (machine) publish();

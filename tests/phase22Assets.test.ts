@@ -61,13 +61,14 @@ it('matches kit values for every theme, paper mode and contrast override', () =>
   }
 });
 
-it('matches every copy row in both catalogues including release notes', () => {
+it('matches permanent Phase 22 copy in both catalogues', () => {
   const rows = read('design/phase22/copy/strings.md').split('\n')
     .filter((line) => line.startsWith('| `'));
   expect(rows.length).toBeGreaterThan(0);
   for (const row of rows) {
-    const [, rawKey, en, zh] = row.split('|').map((cell) => cell.trim());
-    const key = rawKey.replace(/\s*\*\(WP11\)\*$/, '');
+    const [, key, en, zh] = row.split('|').map((cell) => cell.trim());
+    // The current phase owns the two release strings.
+    if (key.endsWith('*(WP11)*')) continue;
     expect(key).toMatch(/^`[\w.]+`$/);
     const id = key.slice(1, -1) as keyof typeof enMessages;
     expect(enMessages[id], id).toBe(en);

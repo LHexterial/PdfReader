@@ -13,7 +13,8 @@ import pageRenderCache from '../core/pdf/pageRenderCache';
 import { nextMatchIndex, searchDocument } from '../core/pdf/search';
 import type { LocalizedMessage } from '../i18n';
 import { getRenderBudget, isMobileViewport, isNarrowReaderViewport, subscribeRuntimeViewport } from '../platform/runtime';
-import type { DocumentGlossary, ReadingLevel, InferredOutline, NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences, ReadingAnchor } from '../types';
+import type { DocumentMetaPatch } from './readerState';
+import type { InferredOutline, NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences, ReadingAnchor } from '../types';
 import { synchronizeDarkPaperPreferences } from '../utils/darkPaperMode';
 import { canGoBack, canGoForward } from './navigationHistory';
 import { applyMetaPatch, clampPage, DEFAULT_PREFERENCES, initialState, readerReducer, resolveAmbience, resolveNavigationWindow } from './readerState';
@@ -597,9 +598,17 @@ function useReaderController() {
       ]);
       signal.throwIfAborted();
       if (sourceFile && bytes.byteLength > MAX_CACHED_PDF_SIZE) largeFiles.current.set(id, sourceFile);
+      const openedAt = Date.now();
       const docMeta: PdfDocumentMeta = {
         id, name, size: bytes.byteLength, numPages: pdfDoc.numPages,
-        lastOpenedAt: Date.now(),
+        lastOpenedAt: openedAt,
+        addedAt: previous?.addedAt ?? openedAt,
+        pinned: previous?.pinned,
+        pinnedAt: previous?.pinnedAt,
+        collections: previous?.collections,
+        collectionsUpdatedAt: previous?.collectionsUpdatedAt,
+        keepCached: previous?.keepCached,
+        finishedAt: previous?.finishedAt,
         lastPage: clampPage(previous?.lastPage ?? 1, pdfDoc.numPages),
         scale: previous?.scale,
         ...(previous?.glossary ? { glossary: previous.glossary } : {}),
@@ -984,10 +993,9 @@ function useReaderController() {
       if (!tab || tab.docMeta.inferredOutline === record) pendingOutlineEdits.current.delete(id);
     }
   }, [state.tabs]);
-  const patchDocumentMeta = useCallback((documentId: string, patch: { glossary?: DocumentGlossary; level?: ReadingLevel | null }) => {
-    const fields: Partial<PdfDocumentMeta> = {};
-    if (patch.glossary) fields.glossary = patch.glossary;
-    if (patch.level !== undefined) fields.level = patch.level ?? undefined;
+  const patchDocumentMeta = useCallback((documentId: string, patch: DocumentMetaPatch) => {
+    const fields = Object.fromEntries(Object.entries(patch)
+      .filter(([, value]) => value !== undefined).map(([key, value]) => [key, value ?? undefined]));
     dispatch({ type: 'doc-meta', id: documentId, patch: fields });
     setRecents((entries) => entries.map((entry) => entry.id === documentId ? applyMetaPatch(entry, fields) : entry));
     void queueWrite(() => readerStorage.updateDocumentMeta(documentId, fields));

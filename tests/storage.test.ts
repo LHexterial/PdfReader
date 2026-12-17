@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DB_NAME, getDatabase, MAX_CACHED_PDF_SIZE, MAX_TOTAL_CACHED_PDF_BYTES, readerStorage } from '../src/core/storage/db';
+import { DB_NAME, DB_VERSION, getDatabase, MAX_CACHED_PDF_SIZE, MAX_TOTAL_CACHED_PDF_BYTES, readerStorage } from '../src/core/storage/db';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
 import type { PdfDocumentMeta } from '../src/types';
 
@@ -43,7 +43,7 @@ describe('cached PDF blob budget', () => {
     await readerStorage.saveDocument(meta('incoming', 1), blob, { maxTotalBytes: 8 });
     expect(await readerStorage.listCachedDocumentIds()).toEqual(['a-recent', 'incoming']);
     expect(await readerStorage.getDocumentBytes('incoming')).toEqual(blob);
-    expect(await readerStorage.getDocument(oldest.id)).toEqual(oldest);
+    expect(await readerStorage.getDocument(oldest.id)).toStrictEqual({ ...oldest, addedAt: expect.any(Number) });
     expect(await db.get('annotations', 'ann')).toEqual(annotation);
     expect(await db.get('bookmarks', 'mark')).toEqual(bookmark);
     expect(await db.get('vocab', 'term')).toEqual(vocab);
@@ -61,7 +61,9 @@ describe('cached PDF blob budget', () => {
     const docs = [meta('first', 1, 1), meta('second', 2, 1), meta('third', 3, 1)];
     await Promise.all(docs.map((doc) => readerStorage.saveDocument(doc, blob, { maxTotalBytes: 8 })));
     expect(await readerStorage.listCachedDocumentIds()).toEqual(['second', 'third']);
-    expect(await readerStorage.listDocuments()).toEqual([...docs].reverse());
+    expect(await readerStorage.listDocuments()).toStrictEqual(
+      [...docs].reverse().map(doc => ({ ...doc, addedAt: expect.any(Number) })),
+    );
   });
 
   it('rolls back evictions on a quota error and saves reading history without bytes', async () => {
@@ -79,7 +81,7 @@ describe('cached PDF blob budget', () => {
       expect(failBlobWrite).toHaveBeenCalledWith(blob, incoming.id);
       expect(await readerStorage.listCachedDocumentIds()).toEqual(['retained']);
       expect(await readerStorage.getDocumentBytes('retained')).toEqual(blob);
-      expect(await readerStorage.getDocument(incoming.id)).toEqual(incoming);
+      expect(await readerStorage.getDocument(incoming.id)).toStrictEqual({ ...incoming, addedAt: expect.any(Number) });
     } finally {
       failBlobWrite.mockRestore();
     }
@@ -93,9 +95,9 @@ describe('local reading history', () => {
   it('opens the versioned database with every object store and the recent index', async () => {
     const db = await getDatabase();
     expect(db.name).toBe(DB_NAME);
-    expect(db.version).toBe(4);
+    expect(db.version).toBe(DB_VERSION);
     expect(Array.from(db.objectStoreNames)).toEqual([
-      'annotations', 'bookmarks', 'customDict', 'documentBlobs', 'documents', 'settings', 'translationCache', 'vocab',
+      'annotations', 'bookmarks', 'customDict', 'documentBlobs', 'documents', 'settings', 'textIndex', 'translationCache', 'vocab',
     ]);
     expect(Array.from(db.transaction('documents').store.indexNames)).toEqual(['byLastOpened']);
   });

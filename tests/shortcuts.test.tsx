@@ -87,7 +87,7 @@ describe('reader shortcut keys', () => {
   it('toggles focus with Shift+F and ignores repeated view shortcuts', () => {
     expect(key('F', { shiftKey: true })).toEqual({ command: 'toggle-focus-mode' });
     expect(key('F', { shiftKey: true, repeat: true })).toBeUndefined();
-    expect(key('F', { shiftKey: true, metaKey: true })).toBeUndefined();
+    expect(key('F', { shiftKey: true, metaKey: true })).toEqual({ command: 'desk-search' });
     expect(key('F', { shiftKey: true, altKey: true })).toBeUndefined();
     expect(key('f', { repeat: true })).toBeUndefined();
     expect(key('w', { repeat: true })).toBeUndefined();
@@ -117,7 +117,7 @@ describe('reader shortcut keys', () => {
     for (const toggle of ['g', '?', '1']) expect(key(toggle, { repeat: true })).toBeUndefined();
     expect(key('g', { ctrlKey: true })).toEqual({ command: 'focus-page-input' });
     expect(key('j', { ctrlKey: true })).toBeUndefined();
-    expect(key('f', { ctrlKey: true, shiftKey: true })).toBeUndefined();
+    expect(key('f', { ctrlKey: true, shiftKey: true })).toEqual({ command: 'desk-search' });
     expect(key(']', { altKey: true })).toEqual({ command: 'next-tab' });
     expect(key('[', { isComposing: true })).toBeUndefined();
     expect(key('ArrowLeft', { shiftKey: true })).toBeUndefined();

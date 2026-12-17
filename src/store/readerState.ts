@@ -835,8 +835,15 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
   }
 }
 
+export type DocumentMetaPatch = {
+  [K in 'glossary' | 'level' | 'pinned' | 'pinnedAt' | 'collections' | 'collectionsUpdatedAt' | 'keepCached' | 'finishedAt']?:
+    PdfDocumentMeta[K] | null;
+};
+
 export function applyMetaPatch(meta: PdfDocumentMeta, patch: Partial<PdfDocumentMeta>): PdfDocumentMeta {
   const result = { ...meta, ...patch };
-  if (result.level === undefined) delete result.level;
+  for (const key of Object.keys(patch) as (keyof PdfDocumentMeta)[]) {
+    if (result[key] === undefined) delete result[key];
+  }
   return result;
 }

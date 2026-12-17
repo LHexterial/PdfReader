@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { extractNativeAnnotations, scanNativeAnnotations } from '../src/core/pdf/importPdfAnnotations';
 import { pdfInteropClient } from '../src/core/pdf/pdfInteropClient';
 import type { PdfInteropRequest, PdfInteropResponse } from '../src/core/pdf/pdfInteropClient';
-import { DB_NAME, getDatabase, translationStorage } from '../src/core/storage/db';
+import { DB_NAME, DB_VERSION, getDatabase, translationStorage } from '../src/core/storage/db';
 import type { AnnotationRecord, BookmarkRecord, TranslationResult, VocabEntry } from '../src/types';
 
 const note: AnnotationRecord = {
@@ -190,7 +190,7 @@ describe('IndexedDB version 4 and translation cache maintenance', () => {
       await import('../src/core/storage/db');
     const db = await getMigratedDatabase();
     try {
-      expect(db.version).toBe(4);
+      expect(db.version).toBe(DB_VERSION);
       expect(db.transaction('annotations').store.index('byDocumentId').keyPath).toBe('documentId');
       expect(db.transaction('bookmarks').store.index('byDocumentId').keyPath).toBe('documentId');
       expect(db.transaction('vocab').store.index('byNormalized').keyPath).toBe('normalized');

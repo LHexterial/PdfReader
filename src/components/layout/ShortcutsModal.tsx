@@ -4,7 +4,7 @@ import type { MessageKey } from '../../i18n';
 import { platformShortcut } from '../../utils/platformKeys';
 
 const sections: readonly {
-  id: 'nav' | 'peek' | 'windows' | 'translate' | 'annot';
+  id: 'nav' | 'library' | 'peek' | 'windows' | 'translate' | 'annot';
   titleKey: MessageKey;
   rows: readonly { labelKey: MessageKey; keys: readonly string[]; alternative?: string }[];
 }[] = [
@@ -17,6 +17,9 @@ const sections: readonly {
       { labelKey: 'shortcuts.findDoc', keys: ['Ctrl / ⌘', 'F'] },
       { labelKey: 'shortcuts.previousMatch', keys: ['Shift', 'Enter'] },
       { labelKey: 'shortcuts.focusReaderFromSearch', keys: ['Esc'] },
+      { labelKey: 'palette.searchEverything', keys: ['Ctrl / ⌘', 'Shift', 'F'] },
+      { labelKey: 'shortcuts.search.scopes', keys: ['Tab'] },
+      { labelKey: 'shortcuts.search.escalate', keys: ['Ctrl / ⌘ + F', 'Ctrl / ⌘ + F'] },
       { labelKey: 'shortcuts.focusPageInput', keys: ['Ctrl / ⌘', 'G'] },
       { labelKey: 'shortcuts.toggleNavigation', keys: ['Ctrl / ⌘', '\\'] },
       { labelKey: 'shortcuts.toggleInspector', keys: ['Ctrl / ⌘', 'Shift', '\\'] },
@@ -37,6 +40,19 @@ const sections: readonly {
       { labelKey: 'shortcuts.switchTab', keys: ['Alt', '1–9'] },
       { labelKey: 'shortcuts.cycleTabs', keys: ['Alt', '[ / ]'] },
       { labelKey: 'shortcuts.toggleShortcuts', keys: ['?'] },
+    ],
+  },
+  {
+    id: 'library',
+    titleKey: 'shortcuts.group.library',
+    rows: [
+      { labelKey: 'shortcuts.library.open', keys: ['L'] },
+      { labelKey: 'shortcuts.library.pin', keys: ['P'] },
+      { labelKey: 'shortcuts.library.select', keys: ['Space'] },
+      { labelKey: 'shortcuts.library.extend', keys: ['Shift', '↑ / ↓'] },
+      { labelKey: 'shortcuts.library.selectAll', keys: ['Ctrl / ⌘', 'A'] },
+      { labelKey: 'shortcuts.library.tabs', keys: ['[', ']'] },
+      { labelKey: 'shortcuts.library.menu', keys: ['Shift', 'F10'] },
     ],
   },
   {
@@ -97,7 +113,7 @@ export function ShortcutsContent() {
       <dl>
         {rows.map(({ labelKey, keys, alternative }) => <div className="shortcut-row" key={labelKey}>
           <dt>{t(labelKey)}</dt>
-          <dd>{keys.map((key) => <kbd key={key}>{platformShortcut(key)}</kbd>)}
+          <dd>{keys.map((key, index) => <kbd key={`${key}-${index}`}>{platformShortcut(key)}</kbd>)}
             {alternative && <><span>{t('shortcuts.or')}</span><kbd>{platformShortcut(alternative)}</kbd></>}
           </dd>
         </div>)}

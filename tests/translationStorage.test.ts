@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DB_NAME, getDatabase, readerStorage, translationStorage } from '../src/core/storage/db';
+import { DB_NAME, DB_VERSION, getDatabase, readerStorage, translationStorage } from '../src/core/storage/db';
 import { customDictionary, parseDictionary } from '../src/core/translation/customDict';
 import { defaultTranslationSettings } from '../src/core/translation/settings';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
@@ -90,7 +90,7 @@ describe('version 1 migration', () => {
       legacy.close();
       const migrated = await import('../src/core/storage/db');
       const db = await migrated.getDatabase();
-      expect(db.version).toBe(4);
+      expect(db.version).toBe(DB_VERSION);
       expect(db.objectStoreNames.contains('customDict')).toBe(true);
       expect(db.objectStoreNames.contains('bookmarks')).toBe(true);
       expect(await migrated.readerStorage.getDocumentBytes('paper')).toEqual(Uint8Array.of(1, 2, 3));

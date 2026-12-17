@@ -1,3 +1,4 @@
+import type { LibraryCollection } from './library';
 import type { SyncTombstones } from './sync';
 import type { AnnotationRecord } from './annotation';
 import type { BookmarkRecord, PdfDocumentMeta, ReaderPreferences } from './pdf';
@@ -16,6 +17,7 @@ export interface WorkspaceBackupV1 {
   appVersion: string;
   includesApiKey: boolean;
   data: {
+    collections?: LibraryCollection[];
     documents: PdfDocumentMeta[];
     annotations: AnnotationRecord[];
     vocab: VocabEntry[];

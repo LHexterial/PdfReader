@@ -1,0 +1,21 @@
+.library-card-crops { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; isolation: isolate; --crop-inset: 4px; }
+.library-card-crops .drop-crop { width: 14px; }
+
+.library-card[data-state="reattached"] .library-thumb-hatch {
+  animation: p23-fade-out var(--dur-3) var(--ease-exit) both;
+}
+@keyframes p23-fade-out { to { opacity: 0; } }
+
+html[data-motion="reduced"] .library-card[data-state="reattached"] .library-thumb-hatch {
+  animation: none;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .library-card[data-state="reattached"] .library-thumb-hatch {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+.different-file-dialog .dialog-actions { flex-wrap: wrap; }
+.different-file-dialog .button { min-height: var(--control-md); }

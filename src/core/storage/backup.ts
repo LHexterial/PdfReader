@@ -1,3 +1,4 @@
+import { mergeCollections } from '../library/mergeLibrary';
 import type { DocumentGlossary, KnownWordRecord, PdfDocumentMeta, VocabContext, VocabEntry } from '../../types';
 import { withContexts } from '../vocab/contextsRead';
 import { mergeContexts, mergeEntryContexts, mergeKnownWords } from '../vocab/mergePhase22';
@@ -15,7 +16,7 @@ import { normalizeVocabWord } from '../text/normalizeVocabWord';
 import {
   annotationStorage, bookmarkStorage, defaultSyncSettings, getDatabase, isAnnotationRecord, isBookmarkRecord,
   isDocumentMeta, isVocabEntryRecord, readerStorage, readingStatsStorage, sanitizeDocumentMeta, translationStorage,
-  knownWordsStorage, sanitizeKnownWords, vocabStorage,
+  collectionsStorage, sanitizeCollections, libraryPreferences, knownWordsStorage, sanitizeKnownWords, vocabStorage,
 } from './db';
 import { sanitizeGoal, sanitizeSessions } from '../reading/session';
 import type { LocalSyncSettings } from './db';
@@ -25,7 +26,7 @@ import { pruneTombstones } from './tombstones';
 const workspaceStores = ['documents', 'annotations', 'vocab', 'bookmarks', 'settings'] as const;
 
 function snapshotDocument(meta: PdfDocumentMeta): PdfDocumentMeta {
-  const { level: _, glossary, ...doc } = sanitizeDocumentMeta(meta);
+  const { level: _, keepCached: _keep, glossary, ...doc } = sanitizeDocumentMeta(meta);
   if (!glossary || !Number.isInteger(glossary.algorithm) || glossary.algorithm < 0 || !Array.isArray(glossary.items)) return doc;
   const { edits } = glossary;
   const clean: DocumentGlossary = { algorithm: glossary.algorithm, items: sanitizeTerms(glossary.items) };
@@ -87,7 +88,7 @@ function importedWords(raw: unknown): KnownWordRecord[] {
 async function readWorkspace(now: number, sync: boolean) {
   const tx = (await getDatabase()).transaction(workspaceStores, 'readwrite');
   const settings = tx.objectStore('settings');
-  const [documents, annotations, vocab, bookmarks, reader, translation, tombstones, config, known] = await Promise.all([
+  const [documents, annotations, vocab, bookmarks, reader, translation, tombstones, config, known, collections] = await Promise.all([
     tx.objectStore('documents').getAll(),
     tx.objectStore('annotations').getAll(),
     tx.objectStore('vocab').getAll(),
@@ -97,6 +98,7 @@ async function readWorkspace(now: number, sync: boolean) {
     settings.get('tombstones'),
     settings.get('sync') as Promise<LocalSyncSettings | undefined>,
     settings.get('knownWords'),
+    settings.get('libraryCollections'),
   ]);
   const cleanReader = reader ? sanitizeReaderPreferences(reader) : undefined;
   const snapshot: WorkspaceBackupV1 = {
@@ -107,6 +109,7 @@ async function readWorkspace(now: number, sync: boolean) {
     includesApiKey: Boolean(translation?.ai.apiKey),
     data: {
       documents: documents.filter(isDocumentMeta).map(snapshotDocument),
+      ...(collections ? { collections: Object.values(sanitizeCollections(collections)) } : {}),
       ...(known ? { knownWords: mergeKnownWords(Object.values(sanitizeKnownWords(known)), []) } : {}),
       annotations: annotations.filter(isAnnotationRecord),
       vocab: vocab.filter(isVocabEntryRecord).flatMap((entry) => {
@@ -119,7 +122,7 @@ async function readWorkspace(now: number, sync: boolean) {
       tombstones: pruneTombstones(tombstones, now),
     },
   };
-  return { tx, snapshot, config, tombstones, levels: new Map(documents.filter(isDocumentMeta).map((doc) => [doc.id, doc.level])) };
+  return { tx, snapshot, config, tombstones, localDocs: new Map(documents.filter(isDocumentMeta).map(doc => [doc.id, doc])) };
 }
 
 function withApiKey(settings: WorkspaceBackupV1['data']['translationSettings'], apiKey: string): TranslationSettings | undefined {
@@ -216,6 +219,7 @@ function sanitizeReaderPreferences(raw: unknown): ReaderPreferences | undefined 
   if (!theme || !viewMode || !fitMode || rotation === undefined) return undefined;
   return {
     ...learningPreferences(raw),
+    ...libraryPreferences(raw.library, raw.indexFullText),
     theme,
     viewMode,
     ...(typeof raw.doublePageCover === 'boolean' ? { doublePageCover: raw.doublePageCover } : {}),
@@ -260,6 +264,11 @@ function sanitizeTranslationSettings(raw: unknown): TranslationSettings | undefi
   };
 }
 
+function collectionMap(items: unknown) {
+  if (!Array.isArray(items)) return {};
+  return sanitizeCollections(Object.fromEntries(items.filter(item => typeof item?.id === 'string').map(item => [item.id, item])));
+}
+
 export function parseWorkspaceBackup(rawText: string): WorkspaceBackupV1 {
   let parsed: unknown;
   try {
@@ -290,6 +299,7 @@ export function parseWorkspaceBackup(rawText: string): WorkspaceBackupV1 {
       documents,
       annotations,
       vocab,
+      ...(Array.isArray(data.collections) ? { collections: Object.values(collectionMap(data.collections)) } : {}),
       ...(Array.isArray(data.knownWords) ? { knownWords: importedWords(data.knownWords) } : {}),
       bookmarks,
       ...(tombstones ? { tombstones } : {}),
@@ -303,7 +313,7 @@ export function parseWorkspaceBackup(rawText: string): WorkspaceBackupV1 {
 // Sync reads and applies the merge in the same transaction so edits made during
 // the remote pull are included. PDF bytes and locally stored credentials stay put.
 export async function applyWorkspaceSync(remote: WorkspaceBackupV1 | null, now: number, signal?: AbortSignal) {
-  const { tx, snapshot: local, config, tombstones, levels } = await readWorkspace(now, true);
+  const { tx, snapshot: local, config, tombstones, localDocs } = await readWorkspace(now, true);
   const settings = tx.objectStore('settings');
   try {
     signal?.throwIfAborted();
@@ -317,8 +327,8 @@ export async function applyWorkspaceSync(remote: WorkspaceBackupV1 | null, now: 
     const writes: Promise<unknown>[] = [];
     if (stableJson(sortedById(before.documents)) !== stableJson(sortedById(after.documents))) {
       writes.push(documents.clear(), ...after.documents.map((doc) => {
-        const level = levels.get(doc.id);
-        return documents.put(level ? { ...doc, level } : doc);
+        const { level, keepCached } = localDocs.get(doc.id) ?? {};
+        return documents.put({ ...doc, ...(level ? { level } : {}), ...(keepCached !== undefined ? { keepCached } : {}) });
       }));
     }
     if (stableJson(sortedById(before.annotations)) !== stableJson(sortedById(after.annotations))) {
@@ -329,6 +339,11 @@ export async function applyWorkspaceSync(remote: WorkspaceBackupV1 | null, now: 
     }
     if (stableJson(sortedById(before.bookmarks ?? [])) !== stableJson(sortedById(after.bookmarks ?? []))) {
       writes.push(bookmarks.clear(), ...(after.bookmarks ?? []).map((mark) => bookmarks.put(mark, mark.id)));
+    }
+    if (after.collections) {
+      const map = collectionMap(after.collections);
+      after.collections = Object.values(map);
+      if (stableJson(collectionMap(before.collections)) !== stableJson(map)) writes.push(settings.put(map, 'libraryCollections'));
     }
     if (after.knownWords && stableJson(before.knownWords) !== stableJson(after.knownWords)) {
       writes.push(settings.put(knownMap(after.knownWords), 'knownWords'));
@@ -393,6 +408,12 @@ export async function restoreWorkspaceBackup(
     settingsApplied = true;
   }
 
+  // Resolve imported live copies against local deletions before sync can expire those deletions.
+  const imported = Object.values(collectionMap(backup.data.collections));
+  if (mode === 'merge' && backup.data.collections) {
+    const items = mergeCollections(Object.values(await collectionsStorage.get()), imported, Date.now());
+    await collectionsStorage.put(collectionMap(items));
+  }
   if (backup.data.tombstones) {
     await applyWorkspaceSync({
       ...backup,
@@ -400,6 +421,9 @@ export async function restoreWorkspaceBackup(
       data: { documents: [], annotations: [], vocab: [], tombstones: backup.data.tombstones },
     }, Date.now());
   }
+
+  // Replace preserves the imported tombstones as stored, including those due to expire on the next merge.
+  if (mode === 'replace') await collectionsStorage.put(collectionMap(imported));
 
   let readingSessions: number | undefined;
   if (backup.data.readingStats) {

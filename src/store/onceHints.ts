@@ -13,7 +13,7 @@ function notify() {
 }
 
 export function resetOnceHints(): void {
-  for (const key of ['lexipdf:hint:cloze', 'lexipdf:hint:term-peek']) {
+  for (const key of ['lexipdf:hint:cloze', 'lexipdf:hint:term-peek', 'lexipdf:hint:library', 'lexipdf:hint:desk-search']) {
     try {
       localStorage.removeItem(key);
       failed.delete(key);
@@ -22,7 +22,7 @@ export function resetOnceHints(): void {
   notify();
 }
 
-export function useOnceHint(id: 'cloze' | 'term-peek'): { show: boolean; spend(): void } {
+export function useOnceHint(id: 'cloze' | 'term-peek' | 'library' | 'desk-search'): { show: boolean; spend(): void } {
   const key = `lexipdf:hint:${id}`;
   const show = useSyncExternalStore(subscribe, () => {
     try { return !failed.has(key) && localStorage.getItem(key) === null; }

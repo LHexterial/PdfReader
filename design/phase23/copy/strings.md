@@ -214,6 +214,17 @@ Existing keys the work orders reuse, not repeated here: `app.cancel`, `app.delet
 | `library.hint` | Drag a document onto a tab to collect it. Press P to pin it. | 把文档拖到标签上即可归入分组，按 P 置顶 |
 | `search.hint` | Press Tab to change what you search. | 按 Tab 切换搜索范围 |
 
+## Fix-up (FX0)
+
+| Key | English | 简体中文 |
+| --- | --- | --- |
+| `library.collections.deleted` | Deleted “{name}”. Its documents stay in the library. | 已删除分组“{name}”，其中的文档仍在书架上 |
+| `library.collections.missing` | That collection no longer exists. | 这个分组已不存在 |
+| `library.hintStart` | Press P to pin a document. Use + to start a collection. | 按 P 置顶文档，点 + 新建分组 |
+| `library.selection.cleared` | Selection cleared | 已取消选择 |
+| `library.notCached` | {name} wasn’t saved on this device: the files you keep fill the space. | 你保留的文件已占满空间，“{name}”未保存到本机 |
+| `search.where` | p. {page} · {section} | 第 {page} 页 · {section} |
+
 ## Release (WP11)
 
 | Key | English | 简体中文 |

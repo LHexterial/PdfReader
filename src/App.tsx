@@ -39,6 +39,7 @@ import { AnnotationProvider, useAnnotationActions, useAnnotationStore } from './
 import { BookmarkProvider, useBookmarkActions } from './store/useBookmarkStore';
 import { HistoryProvider, useHistoryActions } from './store/useHistoryStore';
 import { useReaderShortcuts } from './store/useReaderShortcuts';
+import { registerPaletteOpener } from './store/deskSearchView';
 import { ReaderProvider, shallowEqual, useReaderActions, useReaderSelector } from './store/useReaderStore';
 import { TranslationProvider, useTranslationActions, useTranslationState } from './store/useTranslationStore';
 import { VocabProvider, useVocabActions } from './store/useVocabStore';
@@ -53,6 +54,7 @@ import { ReviewHost } from './components/vocab/ReviewHost';
 
 const themeColors = { light: '#f6f4ee', sepia: '#ece4d3', dark: '#1f1e1c' };
 
+const DeskRuntime = lazy<ComponentType>(() => import('./components/library/DeskRuntime').catch(() => ({ default: () => null })));
 const LearningRuntime = lazy<ComponentType>(() => import('./components/learning/LearningRuntime').catch(() => ({ default: () => null })));
 const LeftSidebar = lazy(() => import('./components/layout/LeftSidebar')
   .then(({ LeftSidebar }) => ({ default: LeftSidebar })));
@@ -306,6 +308,7 @@ function Workspace() {
     ? recents.find(({ id }) => id === openedId) ?? (state.opened?.docMeta.id === openedId ? state.opened.docMeta : undefined)
     : undefined));
   useReadingSessionTracker({
+    reader: readerActions,
     readerOpen: readerOpen && Boolean(opened), documentId: openedId, documentName: opened?.docMeta.name, finishPage,
     page: opened ? currentPage : undefined, openDocumentIds, annotations: annotationActions, vocab, rhythm: ambience.rhythm,
   });
@@ -448,6 +451,7 @@ function Workspace() {
     setBufferList(null);
     setPaletteOpen(true);
   }, [translations]);
+  useEffect(() => registerPaletteOpener(openCommandPalette), [openCommandPalette]);
   const closeCommandPalette = useCallback((restoreFocus = true) => {
     setPaletteOpen(false);
     const target = paletteReturnFocus.current;
@@ -834,6 +838,7 @@ function Workspace() {
       <LaunchSync readerReady={preferencesReady} runSync={runSync} />
       <ReviewHost />
       {learningReady && <Suspense fallback={null}><LearningRuntime /></Suspense>}
+      {learningReady && <Suspense fallback={null}><DeskRuntime /></Suspense>}
       <SettingsHost category={settingsCategory} onCategory={setSettingsCategory}
         backup={{ onRestored: refreshWorkspace, onSync: runSync, syncing: syncCount > 0 }} />
       <Presence show={paletteOpen}><Suspense fallback={null}>
