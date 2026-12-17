@@ -4,6 +4,7 @@ import { createElement, type ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { afterEach, expect, it, vi } from 'vitest';
+import { budget } from './budget';
 import { createLibrary200, libraryNow } from './fixtures/library200';
 import { catalogueEngine, createCatalogueEngine } from '../src/core/search/catalogue';
 import { buildIndex, pageTokensFromText } from '../src/core/search/textIndex';
@@ -401,9 +402,9 @@ it('searches library200 and 24 compressed indexes from doc-0 within the desk bud
   expect(documents).toBe(24);
   console.table(timings);
   for (const row of timings) {
-    expect(row.catalogueMs, row.text).toBeLessThanOrEqual(15);
-    expect(row.candidates, row.text).toBeLessThanOrEqual(60);
-    expect(row.snippets, row.text).toBeLessThanOrEqual(40);
-    expect(row.textMs, row.text).toBeLessThanOrEqual(100);
+    expect(row.catalogueMs, row.text).toBeLessThanOrEqual(budget(15));
+    expect(row.candidates, row.text).toBeLessThanOrEqual(budget(60));
+    expect(row.snippets, row.text).toBeLessThanOrEqual(budget(40));
+    expect(row.textMs, row.text).toBeLessThanOrEqual(budget(100));
   }
 });
