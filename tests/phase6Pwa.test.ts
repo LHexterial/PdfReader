@@ -185,7 +185,9 @@ it('limits the complete first-load JavaScript set against v0.13 (R38)', async ()
     expect([...scripts]).toContainEqual(expect.stringMatching(/\/index-.*\.js$/));
     expect(scripts.size).toBeGreaterThan(1);
     const sizes = await Promise.all([...scripts].map(async path => (await readFile(join(dist, path))).length));
-    // v0.13 baseline 749,093 B. FX3 measured 755,068 B and locked the next 256 B step (R38 allows up to 757,285 B).
+    // A ratchet, not an allowance. v0.13 baseline 749,093 B. Phase 23 measured 755,068 B and locked the next
+    // 256 B step (R38). A later phase that adds first-load code raises this in its own change, within its own
+    // budget, and records why (design/phase23/evidence/FX3/notes.md, "The first-load guard is a ratchet").
     expect(sizes.reduce((sum, bytes) => sum + bytes, 0)).toBeLessThanOrEqual(755200);
   }
 }, 40_000);

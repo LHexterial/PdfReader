@@ -40,11 +40,38 @@ The agent left 20 modified files and one new file, none committed, and screensho
 | FX1 handed "shell shifts on first open and across documents" to FX3 | Recorded, not changed | Desk → reader produced one entry of 0.0089 (top bar end, wordmark, document tab strip). Switching documents produced 0.00003 per switch. These come from the v0.13 top bar and document tabs, which Phase 23 did not change. Fixing them means redesigning the reader chrome, so it belongs in its own change. See Open questions. |
 | Fix-up §4.2: count every layout-shift entry | Kept the FX2 box-replacement keys for sort, filters and view switches | Owner-approved in FX2. The movement is a direct result of the reader's own choice, and focus is preserved. |
 | R38 cut (b): `pendingRemoval.ts` to ≤ 512 B | Not done (851 B) | The phase is at +5,975 B against 8,192 B. Shrinking it would risk the synchronous hide and Undo for no budget need. |
-| Fix-up §4.3 desk-search chunk ≤ 18 kB | 18,167 B for the listed members, plus a shared 706 B icon chunk | §4.3 allows code that moves into its own lazy chunk ≤ 12 kB. The icons were in the entry before. |
+| Fix-up §4.3 desk-search chunk ≤ 18 kB gzip | **Over budget; accepted by the owner.** See "Search chunk budget" below | The fix-ups need this code, and the extra icon bytes left the entry |
+
+### Search chunk budget (accepted deviation)
+
+Fix-up §4.3 set the desk-search code at ≤ 18 kB gzip. FX0–FX2 read that as 18 KiB (18,432 B). Read strictly, 18,000 B, with everything the first search downloads counted, the budget is exceeded.
+
+| What is counted | gzip B | Against 18,000 | Against 18,432 |
+| --- | ---: | ---: | ---: |
+| Listed members (results JS+CSS, `query`, `catalogue`, `tokenize`, `textIndexClient`) | 18,167 | +167 | −265 |
+| Plus the shared Phase 23 icon chunk the results import | 18,873 | +873 | +441 |
+| `landing` (only when a result is opened, not on first search) | 298 | — | — |
+
+Where it comes from:
+- **The fix-up's own work.** R33 row snippets, R36 landing and R42 section preview took the members from about 17.65 kB to 18.17 kB. `landing` was split out as §4.3 allows.
+- **The icons.** Two of the seven icons in the shared 706 B chunk are used by search results. They moved out of the entry, so this is not new weight for the reader: first-load JS fell by 1,965 B, and the icons now load only when Library or search opens.
+
+The owner accepted this on 2026-12-17. A later phase should start from 18,873 B (members plus icons) as the search figure.
+
+### The first-load guard is a ratchet (intentional)
+
+The guard in `tests/phase6Pwa.test.ts` asserts ≤ 755,200 B, which is 132 B above this build (755,068 B). R38 asked for exactly that: the measured result after FX3's cuts, rounded up to the next 256 B.
+- **Why so tight.** The guard is a ratchet, not an allowance. Any first-load growth fails the suite, so every byte added to the entry or its preloads becomes a visible decision. Phase 23 lost about 10 kB of first-load growth before the review because no guard was in place.
+- **What it does not hold back.** Phase 23 used 5,975 B of its 8,192 B budget. The unused 2,217 B (up to 757,285 B) is not carried over. Lazy chunks, workers, CSS and locale dictionaries are not counted, so most feature work never meets this guard.
+- **How later phases change it.**
+  1. A phase that must add first-load code sets its own first-load budget in its brief.
+  2. It measures, then raises the ceiling in the same change, rounding up to the next 256 B.
+  3. It records the old figure, the new one and the reason, in the test comment and its evidence notes.
+  4. The `< 500,000 B` entry ceiling and the v0.13 baseline stay as they are.
 
 ## Open questions
 
-- **For the owner:** should the v0.13 shell shift on desk → reader get its own change after the release? (Not a Phase 23 regression.)
+None. The owner accepted the v0.13 shell shift as a separate change after the release.
 
 ## Contracts
 
@@ -250,4 +277,8 @@ All PNGs are from the real app at 1×.
 | Take over FX3, fix anything left by FX0–FX2, verify H1–L7, run the final design review, commit to `phase23-library` without pushing or merging to `main` | LXshow (owner) | Yes, in the take-over request |
 | Box replacement for sort, filter and view changes | LXshow, in FX2 | Approved then; kept |
 | Revert the agent's shell edits; replace the card re-mount with a reserved line; move the icons out of the entry; fix the eviction order; share the build in `phase6Pwa`; add `test:perf` | lead review 2026-12-17 | Within fix-up scope (R38, R40, §4.1, §4.2). No budget exception needed |
-| Reader-shell shift on desk → reader (v0.13) | Open, for the owner | Proposed as its own change after release |
+| Reader-shell shift on desk → reader (v0.13) | LXshow (owner) | Accepted as a pre-existing deviation; handle as its own change after release |
+| `pendingRemoval.ts` at 851 B (allowance 512) | LXshow (owner) | Accepted |
+| Search chunk over 18 kB (18,167 B for the members, 18,873 B with shared icons) | LXshow (owner) | Accepted, documented above |
+| First-load guard at 755,200 B (132 B headroom) | LXshow (owner) asked; lead confirmed | Intentional ratchet per R38; later phases raise it explicitly within their own budget |
+| Merge `phase23-library` into `main` for v0.14.0, no push | LXshow (owner) | Approved |
