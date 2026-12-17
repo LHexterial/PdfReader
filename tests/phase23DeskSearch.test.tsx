@@ -7,14 +7,17 @@ import CommandPalette from '../src/components/layout/CommandPalette';
 import { list, remember } from '../src/core/search/recentSearches';
 import { collectionsStorage, readerStorage, textIndexStorage } from '../src/core/storage/db';
 import { openDeskSearch, takeDeskSearchRequest } from '../src/store/deskSearchView';
-import { initialState } from '../src/store/readerState';
-import { ReaderContext, type ReaderStoreValue } from '../src/store/useReaderStore';
-import type { DeskResult, IndexProgress } from '../src/types';
+import { initialState, readerReducer, type OpenDocument } from '../src/store/readerState';
+import { ReaderContext, ReaderStoreApiContext, type ReaderStoreValue } from '../src/store/useReaderStore';
+import type { DeskResult, IndexProgress, PdfDocumentMeta } from '../src/types';
 
 const spies = vi.hoisted(() => ({
-  loadPdf: vi.fn(), getDocument: vi.fn(), peek: vi.fn(), pageText: vi.fn(), release: vi.fn(),
+  loadText: vi.fn(), go: vi.fn(), loadPdf: vi.fn(), getDocument: vi.fn(), peek: vi.fn(), pageText: vi.fn(), release: vi.fn(),
   toast: vi.fn(), write: vi.fn(), openRecent: vi.fn(), split: vi.fn(), preferences: vi.fn(),
   close: vi.fn(), openFileToGo: vi.fn(), openDesk: vi.fn(),
+}));
+vi.mock('../src/core/pdf/pageText', async original => ({
+  ...await original<typeof import('../src/core/pdf/pageText')>(), loadPageText: spies.loadText,
 }));
 vi.mock('../src/core/pdf/loadPdf', () => ({ loadPdf: spies.loadPdf }));
 vi.mock('pdfjs-dist', () => ({ getDocument: spies.getDocument }));
@@ -69,16 +72,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mount({ opened = false, off = false } = {}) {
+function mount({ opened = false, off = false, outline = [] as OpenDocument['outline'] } = {},
+  api: React.ContextType<typeof ReaderStoreApiContext> = null) {
   const state = initialState();
   state.preferences = { ...state.preferences, locale: 'en', indexFullText: !off };
   if (opened) {
-    state.opened = { docMeta: docs[0], instance: 7, pdfDoc, outline: [] } as unknown as typeof state.opened;
+    state.opened = { docMeta: docs[0], instance: 7, pdfDoc, outline } as unknown as typeof state.opened;
     state.tabs = [{ documentId: 'open', docMeta: docs[0], tabId: 'a', currentPage: 1, runtime: state.opened }] as typeof state.tabs;
   }
   const store = { state, recents: docs, openRecent: spies.openRecent, splitWindow: spies.split, openDesk: spies.openDesk,
     setPreferences: spies.preferences, openFiles: vi.fn() } as unknown as ReaderStoreValue;
-  render(<ReaderContext.Provider value={store}><TranslationProvider><CommandPalette onClose={spies.close} openFileToGo={spies.openFileToGo} /></TranslationProvider></ReaderContext.Provider>);
+  render(<ReaderStoreApiContext.Provider value={api}>
+    <ReaderContext.Provider value={store}>
+      <TranslationProvider><CommandPalette onClose={spies.close} openFileToGo={spies.openFileToGo} /></TranslationProvider>
+    </ReaderContext.Provider>
+  </ReaderStoreApiContext.Provider>);
   return screen.getByRole('combobox');
 }
 const key = (key: string, modifiers = {}) => fireEvent.keyDown(screen.getByRole('combobox'), { key, ...modifiers });
@@ -276,4 +284,112 @@ it('reuses eight recent queries by click or keyboard and clears them', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Clear recent searches' }));
   expect(list()).toEqual([]);
   expect(screen.queryByRole('option')).toBeNull();
+});
+
+it('shortens a late note mark only in the row and shows the stored section or just the page', async () => {
+  const snippet = '…' + 'before '.repeat(12) + 'test';
+  rows = [{ ...note, page: 4, snippet, marks: [[85, 89]] }, { ...note, key: 'other', page: 1 }];
+  const meta = docs[1] as PdfDocumentMeta;
+  meta.inferredOutline = { algorithm: 2, items: [{ id: '4', title: 'Section 4', items: [], pageNumber: 4 }] };
+  spies.pageText.mockResolvedValue(undefined);
+  try {
+    request();
+    mount();
+    const first = await selected();
+    expect(first.querySelector('.desk-row-snippet')?.textContent).toBe('…before before before test');
+    expect(first.querySelector('mark')).toHaveTextContent('test');
+    const preview = screen.getByTitle('Preview');
+    await within(preview).findByText('p. 4 · Section 4');
+    expect(preview.querySelector('.desk-preview-text')?.textContent).toContain(snippet);
+    key('ArrowDown');
+    await within(preview).findByText('p. 1');
+  } finally {
+    delete meta.inferredOutline;
+  }
+});
+
+it('appends printable typeahead once, preserving the requested scope and caret', async () => {
+  openDeskSearch({ scope: 'notes', query: 'a ' });
+  for (const flags of ['ctrlKey', 'metaKey', 'altKey', 'repeat', 'isComposing']) {
+    expect(fireEvent.keyDown(window, { key: 'x', [flags]: true })).toBe(true);
+  }
+  expect(fireEvent.keyDown(window, { key: 'Enter' })).toBe(true);
+  for (const key of 'label') expect(fireEvent.keyDown(window, { key })).toBe(false);
+  const input = mount() as HTMLInputElement;
+  await selected();
+  expect(input).toHaveFocus();
+  expect(input).toHaveValue('a label');
+  expect(input.selectionStart).toBe(7);
+  expect(screen.getByRole('radio', { checked: true })).toHaveTextContent('Notes');
+  expect(fireEvent.keyDown(input, { key: 'z' })).toBe(true);
+  expect(takeDeskSearchRequest()).toBeUndefined();
+});
+
+it('stops capture after one second without dropping buffered input', () => {
+  vi.useFakeTimers();
+  try {
+    request('');
+    fireEvent.keyDown(window, { key: '字' });
+    vi.advanceTimersByTime(1000);
+    expect(fireEvent.keyDown(window, { key: 'z' })).toBe(true);
+    expect(takeDeskSearchRequest()).toEqual({ scope: 'everything', query: '字' });
+  } finally { vi.useRealTimers(); }
+});
+
+async function pendingLanding(cached = true) {
+  const listeners = new Set<() => void>();
+  const store = { state: initialState(), recents: docs, cachedRecentIds: new Set(cached ? ['cached'] : []) } as unknown as ReaderStoreValue;
+  const api = {
+    actions: { goToPage: spies.go }, getSnapshot: () => store,
+    subscribe(listener: () => void) { listeners.add(listener); return () => listeners.delete(listener); },
+  } as unknown as React.ContextType<typeof ReaderStoreApiContext>;
+  const rect = { x: 0.2, y: 0.3, width: 0.6, height: 0.1 };
+  spies.loadText.mockResolvedValue({ pageNumber: 3, paragraphs: [{ text: 'test', rect }] });
+  spies.openRecent.mockResolvedValue(true);
+  hits = [{ ...note, kind: 'text', rect: undefined }];
+  openDeskSearch({ scope: 'full-text', query: 'test' });
+  mount({}, api);
+  expect((await selected()).querySelector('mark')).toHaveTextContent('Test');
+  return { rect, ready() {
+    const runtime = { instance: 12, docMeta: docs[1], pdfDoc, outline: [] } as unknown as OpenDocument;
+    store.state = readerReducer(store.state, { type: 'opened', document: runtime, target: { page: 3 } });
+    listeners.forEach(listener => listener());
+  } };
+}
+
+it.each([true, false])('waits for the opened runtime and pulses the matching paragraph, cached=%s', async cached => {
+  const landing = await pendingLanding(cached);
+  key('Enter');
+  if (!cached) {
+    expect(spies.openRecent).not.toHaveBeenCalled();
+    await spies.openFileToGo.mock.calls[0][2].openAt(docs[1], { page: 3 });
+  }
+  await waitFor(() => expect(spies.openRecent).toHaveBeenCalledWith(docs[1], { page: 3 }));
+  cleanup();
+  expect(spies.loadText).not.toHaveBeenCalled();
+  landing.ready();
+  await waitFor(() => expect(spies.go).toHaveBeenCalledWith(3, landing.rect, true, undefined, 'window-1'));
+  expect(spies.loadText).toHaveBeenCalledWith(pdfDoc, 12, 3);
+});
+
+it('keeps page-only navigation when the runtime appears after two seconds', async () => {
+  const landing = await pendingLanding();
+  vi.useFakeTimers();
+  try {
+    key('Enter');
+    cleanup();
+    await vi.advanceTimersByTimeAsync(2001);
+    landing.ready();
+    expect(spies.openRecent).toHaveBeenCalledWith(docs[1], { page: 3 });
+    expect(spies.loadText).not.toHaveBeenCalled();
+    expect(spies.go).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
+});
+
+it('uses the live outline for an open document preview', async () => {
+  rows = [{ ...note, documentId: 'open' }];
+  request();
+  mount({ opened: true, outline: [{ id: 'section', pageNumber: 2, title: 'Live heading', items: [] }] });
+  await within(screen.getByTitle('Preview')).findByText('p. 3 · Live heading');
+  expect(spies.pageText).not.toHaveBeenCalled();
 });
