@@ -284,6 +284,17 @@
   @container (width < 72px) { .wordmark { display: none; } }
 }
 .top-bar-end { grid-column: 3; justify-content: flex-end; gap: 2px; /* optical */ }
+/*
+ * The end group hugs the right edge at its content width, and that width is the same on the desk and in the
+ * reader (the desk holds the inspector toggle's slot), so the group's box never moves when the centre pill appears.
+ * The compact touch reader adds the annotation tools to this group, so there the box keeps filling its track.
+ */
+.app-shell:not([data-compact-touch-ui="true"]) .top-bar-end { justify-self: end; }
+.top-bar-slot { flex: none; width: var(--control-md); pointer-events: none; }
+@media (pointer: coarse) and (max-width: 760px) {
+  /* Matches the mobile reader, which hides the inspector toggle (.mobile-reader-redundant). */
+  .top-bar-slot { display: none; }
+}
 .document-title {
   min-width: 0;
   margin-inline-start: var(--space-1);
@@ -798,8 +809,15 @@
 }
 .reader-scroll:focus-visible { outline-offset: -2px; }
 .reader-scroll[data-touch="true"] { touch-action: pan-x pan-y; scrollbar-gutter: auto; }
-/* The waiting desk reserves the reader's gutter, so the page pill's gutter-aware centre is right before the viewer mounts. */
-.viewer-wait { overflow: hidden; scrollbar-gutter: stable; }
+/*
+ * The waiting desk reserves the reader's gutter with the reader's scrollbar size (.scroll-area), so the page pill's
+ * gutter-aware centre is right before the viewer mounts.
+ */
+.viewer-wait { overflow: hidden; scrollbar-gutter: stable; scrollbar-width: thin; }
+@supports selector(::-webkit-scrollbar) {
+  .viewer-wait { scrollbar-width: auto; }
+  .viewer-wait::-webkit-scrollbar { width: 8px; height: 8px; }
+}
 .app-shell[data-compact-touch-ui="true"] .viewer-wait { scrollbar-gutter: auto; }
 .reader-scroll[data-pan="grab"] { cursor: grab; user-select: none; }
 .reader-scroll[data-pan="grabbing"] { cursor: grabbing; user-select: none; }

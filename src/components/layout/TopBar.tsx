@@ -376,14 +376,17 @@ export const TopBar = memo(function TopBar({ syncing }: { syncing?: boolean }) {
 
       <div className="top-bar-end">
         {reader && compactTouchUi && <AnnotationTools opened={reader} />}
+        {/* The inspector toggle leads the group, and the desk keeps its slot empty: theme and More never move. */}
+        {reader
+          ? <IconButton className="mobile-reader-redundant"
+              label={rightInspectorOpen ? t('topbar.hideInspector') : t('topbar.showInspector')}
+              shortcutHint={platformShortcut('Ctrl / ⌘ + Shift + \\')} aria-keyshortcuts="Control+Shift+\ Meta+Shift+\"
+              aria-controls="reader-inspector" aria-expanded={rightInspectorOpen} aria-pressed={rightInspectorOpen}
+              onClick={() => setPreferences({ rightInspectorOpen: !rightInspectorOpen })}>
+              <SidebarToggleMorph open={rightInspectorOpen} side="right" />
+            </IconButton>
+          : <span className="top-bar-slot" />}
         <ThemeMenu />
-        {reader && <IconButton className="mobile-reader-redundant"
-          label={rightInspectorOpen ? t('topbar.hideInspector') : t('topbar.showInspector')}
-          shortcutHint={platformShortcut('Ctrl / ⌘ + Shift + \\')} aria-keyshortcuts="Control+Shift+\ Meta+Shift+\"
-          aria-controls="reader-inspector" aria-expanded={rightInspectorOpen} aria-pressed={rightInspectorOpen}
-          onClick={() => setPreferences({ rightInspectorOpen: !rightInspectorOpen })}>
-          <SidebarToggleMorph open={rightInspectorOpen} side="right" />
-        </IconButton>}
         <MoreMenu compactTouchUi={compactTouchUi} />
       </div>
     </header>

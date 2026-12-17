@@ -45,8 +45,39 @@ describe('tab strip stability', () => {
     expect(rule(app, '.viewer-wait')).toMatch(/scrollbar-gutter:\s*stable/);
     expect(rule(app, '.reader-scroll')).toMatch(/scrollbar-gutter:\s*stable/);
     const appTsx = readFileSync(join(src, 'App.tsx'), 'utf8');
-    expect(appTsx.match(/querySelector(?:<HTMLElement>)?\('\.reader-scroll, \.viewer-wait'\)/g)).toHaveLength(2);
-    const split = readFileSync(join(src, 'components/viewer/SplitWorkspace.tsx'), 'utf8');
-    expect(split).toContain('className="viewer-wait scroll-area"');
+    // One query measures the gutter and picks the element the observer watches.
+    expect(appTsx.match(/querySelector<HTMLElement>\('\.reader-scroll,\.viewer-wait'\)/g)).toHaveLength(1);
+    expect(appTsx).toMatch(/const desk = measure\(\);/);
+    // It reserves the gutter with the reader's own scrollbar, so both measure the same.
+    expect(rule(app, '.viewer-wait')).toMatch(/scrollbar-width:\s*thin/);
+    expect(app).toMatch(/\.scroll-area::-webkit-scrollbar \{\s*width: 8px;\s*height: 8px;/);
+    expect(app).toMatch(/\.viewer-wait::-webkit-scrollbar \{ width: 8px; height: 8px; \}/);
+  });
+});
+
+describe('top bar end group stability', () => {
+  const topBar = readFileSync(join(src, 'components/layout/TopBar.tsx'), 'utf8');
+  const endGroup = topBar.slice(topBar.indexOf('<div className="top-bar-end">'), topBar.indexOf('</header>'));
+
+  it('leads with the inspector toggle and keeps its slot on the desk, so theme and More never move', () => {
+    const inspector = endGroup.indexOf("t('topbar.showInspector')");
+    const slot = endGroup.indexOf('<span className="top-bar-slot" />');
+    const theme = endGroup.indexOf('<ThemeMenu />');
+    const more = endGroup.indexOf('<MoreMenu');
+    expect(inspector).toBeGreaterThan(-1);
+    expect(slot).toBeGreaterThan(inspector);
+    expect(theme).toBeGreaterThan(slot);
+    expect(more).toBeGreaterThan(theme);
+  });
+
+  it('sizes the slot like a top-bar button, paints nothing, and hides it where the toggle is hidden', () => {
+    const slot = rule(app, '.top-bar-slot');
+    expect(slot).toMatch(/width:\s*var\(--control-md\)/);
+    expect(slot).not.toMatch(/background|border|box-shadow/);
+    expect(app).toMatch(/@media \(pointer: coarse\) and \(max-width: 760px\) \{\s*\.top-bar-slot \{ display: none; \}/);
+    expect(app).toMatch(/@media \(pointer: coarse\) and \(max-width: 760px\) \{\s*\.app-shell\[data-mobile-reader="true"\] \.mobile-reader-redundant \{ display: none; \}/);
+    // Hugging the right edge keeps the group's box still when the centre pill appears (not in the compact reader,
+    // which adds the annotation tools to this group).
+    expect(rule(app, '.app-shell:not([data-compact-touch-ui="true"]) .top-bar-end')).toMatch(/justify-self:\s*end/);
   });
 });
