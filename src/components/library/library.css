@@ -72,7 +72,8 @@
 }
 .library-hero .ornament svg { display: block; width: 100%; height: auto; }
 @media (max-width: 760px) {
-  .library-hero { display: none; }
+  /* Keep the ornament timeline alive so widening the window cannot replay it. */
+  .library-hero { visibility: hidden; height: 0; overflow: hidden; }
   .library-hero + .collection-tabs-row { --shelf-slot: 0px; }
 }
 
@@ -114,6 +115,10 @@
 .library-filter svg { width: var(--icon-sm); height: var(--icon-sm); }
 .library-status { flex: 1 0 auto; text-align: right; color: var(--quiet); font-size: var(--text-xs); white-space: nowrap; }
 .library-selection-bar .library-selection-count { color: var(--ink); font-weight: 560; margin-right: var(--space-2); }
+/* Keep actions still when the range grows or changes from all pinned to mixed. */
+.library-selection-bar [data-reserve] { display: grid; font-variant-numeric: tabular-nums; }
+.library-selection-bar [data-reserve]::after { content: attr(data-reserve); visibility: hidden; }
+.library-selection-bar [data-reserve]::after, .library-selection-bar [data-reserve] span { grid-area: 1 / 1; }
 .library-selection-bar .chip-button { min-height: var(--control-md); }
 .library-selection-bar .library-selection-clear { margin-left: auto; }
 

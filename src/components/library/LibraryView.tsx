@@ -245,10 +245,23 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
   }
   // Scroll changes which elements are mounted, not the document order. Calling
   // FLIP only on reorder keeps its layout reads out of the scroll handler.
-  // Reduced motion swaps filtered results in place without moving retained card boxes.
-  const filterKey = reduced ? [...filters].join('/') : '';
+  // Swap filtered boxes in place, retaining document ids as FLIP keys for motion.
+  const filterKey = [...filters].join('/') + ':';
   const visibleOrderKey = useMemo(() => tab + '/' + view + ids.join(','), [tab, view, ids]);
   useFlipItems(listRef, visibleOrderKey, 2, true);
+
+  function selectTab(id: string) {
+    // A short panel must not clamp scrollTop while a partially scrolled strip is in view.
+    const root = rootRef.current;
+    const scroller = root?.closest('.welcome-scroll');
+    if (root && scroller) {
+      const row = root.querySelector('.collection-tabs-row');
+      const { scrollTop } = scroller;
+      const visible = scrollTop > 0 && row && row.getBoundingClientRect().bottom > scroller.getBoundingClientRect().top;
+      root.style.minHeight = visible ? `calc(100% + ${scrollTop}px)` : '';
+    }
+    setTab(id);
+  }
 
   function handleDropCards(collectionId: string, documentIds: string[]) {
     const result = library.assign(documentIds, collectionId, true);
@@ -357,7 +370,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
       case '/': searchRef.current?.focus(); break;
       case '[': case ']': {
         const tabs = ['all', 'pinned', ...collections.map(c => c.id)];
-        setTab(tabs[(tabs.indexOf(tab) + (key === ']' ? 1 : -1) + tabs.length) % tabs.length]);
+        selectTab(tabs[(tabs.indexOf(tab) + (key === ']' ? 1 : -1) + tabs.length) % tabs.length]);
         break;
       }
       case 'f10': case 'contextmenu':
@@ -413,14 +426,18 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
     </header>
     <div className="library-tabs">
       {heroSlot && <Shelf eligible={cards.length >= 3} empty={showHero && emptyCollection} />}
-      <CollectionTabs collections={collections} counts={tabCounts} current={tab} onSelect={setTab} onDropCards={handleDropCards} />
+      <CollectionTabs collections={collections} counts={tabCounts} current={tab} onSelect={selectTab} onDropCards={handleDropCards} />
     </div>
     <div key={tab} className="library-panel" role="tabpanel" id="collections-panel" aria-labelledby={'collections-tab-' + tab}>
       {selection.size ? <div className="library-selection-bar" data-state="entering" ref={barRef} tabIndex={-1}>
-        <span className="library-selection-count">{selectedLabel}</span>
+        <span className="library-selection-count" data-reserve={t('library.selected', { count })}>
+          <span>{selectedLabel}</span>
+        </span>
         <button type="button" className="chip-button" onClick={() => open(selected[0])}>{t('library.menu.open')}</button>
         <button type="button" className="chip-button" onClick={() => pin(selected)}><PinMark aria-hidden="true" />
-          {t(allPinned(selected) ? 'library.menu.unpin' : 'library.menu.pin')}</button>
+          <span data-reserve={t('library.menu.unpin')}>
+            <span>{t(allPinned(selected) ? 'library.menu.unpin' : 'library.menu.pin')}</span>
+          </span></button>
         <button type="button" className="chip-button" onClick={() => collect(selected)}><Collections aria-hidden="true" />
           {t('library.menu.collections')}</button>
         <button type="button" className="chip-button" onClick={() => remove(selected)}>{t('library.menu.remove')}</button>

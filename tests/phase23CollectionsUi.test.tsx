@@ -283,3 +283,14 @@ it('reports a missing collection when assigning a drop to a deleted group', asyn
     strip.mockRestore();
   }
 });
+
+it('returns focus to add on Escape and follows the collection after a keyboard move', async () => {
+  await setup(2);
+  fireEvent.click(button('New collection'));
+  enter('Draft', 'Escape');
+  await waitFor(() => expect(button('New collection')).toHaveFocus());
+  fireEvent.click(tab('Group 1'));
+  key(tab('Group 1'), 'ArrowRight', true);
+  await waitFor(() => expect(names()).toEqual(['Group 2', 'Group 1']));
+  await waitFor(() => expect(tab('Group 1')).toHaveFocus());
+});

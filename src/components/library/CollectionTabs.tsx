@@ -156,7 +156,8 @@ export function CollectionName({ collection, width, finish, beforeCreate, inPopo
 
   const message = <div ref={alert} id={errorId} className={inPopover ? 'collection-error' : 'collection-error collection-error-floating'} role="alert">{error}</div>;
   return <>
-    <input ref={input} style={{ width }} className="collection-tab-new" data-state="entering" maxLength={MAX_COLLECTION_NAME_LENGTH}
+    <input ref={input} id={collection ? 'collections-tab-' + collection.id : undefined} style={{ width }}
+      className="collection-tab-new" data-state="entering" maxLength={MAX_COLLECTION_NAME_LENGTH}
       aria-label={t('library.collections.newName')} defaultValue={collection?.name}
       aria-invalid={!!error} aria-describedby={error ? errorId : undefined}
       onChange={() => setError('')} onBlur={() => { if (!inPopover) void save(true); }}
@@ -184,6 +185,7 @@ function DeleteDialog({ collection, close }: { collection: LibraryCollection; cl
   useModalDialog(dialog);
   const cancel = () => { if (!pending) close(false); };
   return <dialog ref={dialog} className="password-dialog scroll-area" aria-labelledby={title}
+    onKeyDown={event => event.stopPropagation()}
     onCancel={event => { event.preventDefault(); cancel(); }} onClick={event => onDialogBackdropClick(event, cancel)}>
     <h2 id={title}>{t('library.collections.deleteTitle', { name: collection.name })}</h2>
     <p>{t('library.collections.deleteBody')}</p>
@@ -278,7 +280,7 @@ export function CollectionTabs(props: { collections: LibraryCollection[]; counts
       if (!blur) {
         if (editing !== 'new') focus(editing.id);
         else if (saved) focus(saved.id);
-        else add.current?.focus();
+        else requestAnimationFrame(() => add.current?.focus());
       }
     }} />;
   const anchor = context?.anchor;
@@ -289,7 +291,9 @@ export function CollectionTabs(props: { collections: LibraryCollection[]; counts
         const count = numbers.format(props.counts[id] ?? 0);
         const active = props.current === id;
         if (editing && editing !== 'new' && editing.id === id) return field;
-        return <button key={id} type="button" id={'collections-tab-' + id} className="index-tab collection-tab" role="tab" style={{ width: widths[id] }}
+        // Reordering replaces only the moved boxes. Selection keeps the same buttons.
+        return <button key={id + ':' + i} type="button" id={'collections-tab-' + id}
+          className="index-tab collection-tab" role="tab" style={{ width: widths[id] }}
           aria-label={t('library.tab.aria', { name, count })} aria-selected={active}
           aria-controls={active ? 'collections-panel' : undefined} tabIndex={active ? 0 : -1}
           data-drop={drop === id ? 'valid' : undefined} aria-dropeffect={drop === id ? 'copy' : undefined}
@@ -306,7 +310,7 @@ export function CollectionTabs(props: { collections: LibraryCollection[]; counts
       })}
       {editing === 'new' && field}
     </div>
-    <IconButton ref={add} className="collection-tab-add" label={t('library.collections.new')}
+    <IconButton key={editing === 'new' ? 'adding' : tabs.length} ref={add} className="collection-tab-add" label={t('library.collections.new')}
       onClick={() => {
         if (editing === 'new') list.current?.querySelector('input')?.focus();
         else setEditing('new');
