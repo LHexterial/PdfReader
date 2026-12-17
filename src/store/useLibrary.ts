@@ -69,7 +69,7 @@ export async function deleteCollectionWithUndo(id: string, history?: HistoryActi
   const result = await edit(map => groups.remove(map, id));
   if (result.ok && history) {
     const previous = result.collection;
-    history.showToast({ key: 'library.collections.deleteBody', action: {
+    history.showToast({ key: 'library.collections.deleted', params: { name: previous.name }, action: {
       labelKey: 'history.undo',
       async onAction() {
         history.dismissToast();
@@ -133,7 +133,7 @@ export function useLibrary(contentMatches?: ReadonlyMap<string, unknown>) {
 
   function assign(ids: readonly string[], collectionId: string, on: boolean) {
     const live = new Set(collections.map(c => c.id));
-    if (!live.has(collectionId)) return { ok: false, error: 'library.collections.label' } as const;
+    if (!live.has(collectionId)) return { ok: false, error: 'library.collections.missing' } as const;
     const targets = new Set(ids);
     const changes = new Map<string, string[]>();
     for (const meta of documents) {

@@ -32,11 +32,12 @@ const filterKeys = { 'in-progress': 'inProgress', finished: 'finished', 'not-her
 const emptyMatches = new Map<string, DeskResult>();
 const cardNode = (id: string) => document.getElementById('lib-' + id);
 
-function Shelf({ eligible }: { eligible: boolean }) {
+function Shelf({ eligible, empty }: { eligible: boolean; empty: boolean }) {
   const [play] = useState(() => eligible && !hasSeen('library-shelf'));
   useEffect(() => { if (play) markSeen('library-shelf'); }, [play]);
   return <div className="library-hero" aria-hidden="true">
-    <Ornament svg={shelf} name="library-shelf" still={!play} />
+    <Ornament data-empty={empty ? 'true' : undefined} svg={shelf} name="library-shelf" still={!play} />
+    <Presence show={empty}><EmptyCollectionIllustration /></Presence>
   </div>;
 }
 
@@ -149,7 +150,10 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
   const ids = useMemo(() => visibleCards.map(c => c.meta.id), [visibleCards]);
   const previous = useRef(ids);
   const focusRequested = useRef(false);
-  const showHero = !narrow && tab === 'all' && cards.length > 0;
+  const [heroSlot] = useState(() => !narrow && tab === 'all' && cards.length > 0);
+  const showHero = heroSlot && !narrow;
+  const [hasSelected, setHasSelected] = useState(false);
+  useEffect(() => { if (selection.size) setHasSelected(true); }, [selection.size]);
   const showHint = hint.show && cards.length > 0;
   // Keep the first-use slot for this visit, so pinning or starting a drag
   // never moves the list under the pointer when it spends the hint.
@@ -157,7 +161,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
   useLayoutEffect(() => { if (showHint) setReserveHint(true); }, [showHint]);
   const grid = view === 'grid';
   const { start, end, columns, style } = useCardWindow(listRef, grid, narrow, !!matches.size, ids.length,
-    [showHero, showHint, tab].join('/'));
+    [showHero, reserveHint, tab].join('/'));
   const active = activeId ?? ids[0];
   const activeIndex = ids.indexOf(active);
   const selected = useMemo(() => visibleCards.filter(c => selection.has(c.meta.id)), [selection, visibleCards]);
@@ -176,6 +180,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
     }
     return counts;
   }, [cards, collections]);
+  const emptyCollection = tab !== 'all' && tab !== 'pinned' && tabCounts[tab] === 0;
 
   useLayoutEffect(() => {
     const root = rootRef.current!;
@@ -218,7 +223,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
       const i = old.indexOf(activeId);
       const live = new Set(ids);
       const next = old.slice(i + 1).find(id => live.has(id)) ?? old.slice(0, i).reverse().find(id => live.has(id)) ?? ids[0];
-      if (document.activeElement?.matches('input, textarea, [contenteditable]')) setActiveId(next);
+      if (document.activeElement?.matches('input, textarea, [contenteditable], [role=tab], .library-filter')) setActiveId(next);
       else focusCard(next);
     } else if (focusRequested.current || (document.activeElement === document.body && rootRef.current?.isConnected)) {
       focusCard(active);
@@ -240,6 +245,8 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
   }
   // Scroll changes which elements are mounted, not the document order. Calling
   // FLIP only on reorder keeps its layout reads out of the scroll handler.
+  // Reduced motion swaps filtered results in place without moving retained card boxes.
+  const filterKey = reduced ? [...filters].join('/') : '';
   const visibleOrderKey = useMemo(() => tab + '/' + view + ids.join(','), [tab, view, ids]);
   useFlipItems(listRef, visibleOrderKey, 2, true);
 
@@ -363,6 +370,12 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
   }
 
   const count = ids.length.toLocaleString(locale);
+  const cache = filters.has('not-here');
+  const status = <span className="library-status"><span key={cache ? 'cache' : 'count'}>{cache ? t('library.cacheUse', {
+    used: formatBytes(cards.reduce((sum, c) => sum + (c.cached ? c.meta.size : 0), 0)),
+    total: formatBytes(MAX_TOTAL_CACHED_PDF_BYTES),
+  }) : t(ids.length === 1 ? 'library.countOne' : 'library.count', { count })}</span></span>;
+  const selectedLabel = t('library.selected', { count: selection.size.toLocaleString(locale) });
   const card = menu?.kind === 'card' ? menu.card : undefined;
   const sortName = t(`library.sort.${sort}`);
   const sortLabel = t('library.sortButton', { sort: sortName });
@@ -372,6 +385,9 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
   const cardProps = { ...events, resolved, view, columns, total: ids.length, onFocus: setActiveId };
   return <div ref={rootRef} className="library-view" data-view={view} data-state="entering"
     aria-labelledby="library-title" tabIndex={-1} onKeyDown={handleKeyDown}>
+    <span className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
+      {selection.size ? selectedLabel : hasSelected ? t('library.selection.cleared') : null}
+    </span>
     <header className="library-head">
       <button type="button" className="chip-button library-back" aria-label={t('library.backAria')} onClick={closeLibrary}>
         <ArrowLeft aria-hidden="true" />{t('library.back')}</button>
@@ -396,12 +412,12 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
       </div>
     </header>
     <div className="library-tabs">
-      {showHero && <Shelf eligible={cards.length >= 3} />}
+      {heroSlot && <Shelf eligible={cards.length >= 3} empty={showHero && emptyCollection} />}
       <CollectionTabs collections={collections} counts={tabCounts} current={tab} onSelect={setTab} onDropCards={handleDropCards} />
     </div>
     <div key={tab} className="library-panel" role="tabpanel" id="collections-panel" aria-labelledby={'collections-tab-' + tab}>
       {selection.size ? <div className="library-selection-bar" data-state="entering" ref={barRef} tabIndex={-1}>
-        <span className="library-selection-count" role="status">{t('library.selected', { count: selection.size })}</span>
+        <span className="library-selection-count">{selectedLabel}</span>
         <button type="button" className="chip-button" onClick={() => open(selected[0])}>{t('library.menu.open')}</button>
         <button type="button" className="chip-button" onClick={() => pin(selected)}><PinMark aria-hidden="true" />
           {t(allPinned(selected) ? 'library.menu.unpin' : 'library.menu.pin')}</button>
@@ -421,20 +437,18 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
               {filter === 'not-here' && <NotOnDevice aria-hidden="true" />}{t(`library.filter.${filterKeys[filter]}`)}
             </button>)}
         </div>
-        <span key={filters.has('not-here') ? 'cache' : 'count'} className="library-status">{filters.has('not-here') ? t('library.cacheUse', {
-          used: formatBytes(cards.reduce((sum, c) => sum + (c.cached ? c.meta.size : 0), 0)),
-          total: formatBytes(MAX_TOTAL_CACHED_PDF_BYTES),
-        }) : t(ids.length === 1 ? 'library.countOne' : 'library.count', { count })}</span>
+        {!narrow && status}
       </div>}
+      {narrow && status}
       {(showHint || reserveHint) && <div className={showHint ? 'library-hint' : 'library-hint-slot'}
-        inert={!showHint} role="note">{t('library.hint')}
+        inert={!showHint} role="note">{t(collections.length ? 'library.hint' : 'library.hintStart')}
         <button type="button" className="icon-button hit" aria-label={t('app.dismissMessage')} onClick={hint.spend}>
           <X aria-hidden="true" /></button></div>}
       <div ref={listRef} className="library-list" role="listbox" aria-multiselectable="true"
         aria-label={t('library.listLabel')} tabIndex={ids.length ? -1 : 0} data-snippets={!!matches.size || undefined} style={style}>
         {indices.map(index => {
           const id = ids[index];
-          return <LibraryCard {...cardProps} key={id} card={visibleCards[index]} index={index} hit={matches.get(id)}
+          return <LibraryCard {...cardProps} key={filterKey + id} card={visibleCards[index]} index={index} hit={matches.get(id)}
             active={active === id} selected={selection.has(id)} dragging={dragging.includes(id)} menuOpen={card?.meta.id === id} />;
         })}
         {!reduced && leaving.map(({ card, index }) => !ids.includes(card.meta.id) &&
@@ -442,11 +456,12 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
             active={false} selected={false} dragging={false} menuOpen={false} />)}
       </div>
       {!ids.length && <div className="library-empty">
-        {filters.size ? <>{t('library.empty.filtered')}
+        {emptyCollection ? <>{!showHero && <EmptyCollectionIllustration />}{t('library.empty.collection')}</>
+          : filters.size ? <>{t('library.empty.filtered')}
           <button type="button" className="chip-button" onClick={library.clearFilters}>{t('library.clearFilters')}</button></>
           : query.trim() ? t('library.empty.search', { query: query.trim() })
           : tab === 'pinned' ? t('library.empty.pinned')
-          : tab !== 'all' ? <><EmptyCollectionIllustration />{t('library.empty.collection')}</> : t('welcome.recentsEmpty')}
+          : t('welcome.recentsEmpty')}
       </div>}
     </div>
     <Presence show={!!menu}>{menu && (menu.kind === 'log'
