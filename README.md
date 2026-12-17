@@ -2,6 +2,12 @@
 
 LexiPDF is a browser-based PDF reading desk for close reading and vocabulary study, with full **English and Simplified Chinese (简体中文)** UI support and offline PWA installation. Open a local PDF or drop one onto the desk. On a first visit, four short **First steps** cover the essentials (you can bring them back from the command palette with *Show first steps again*); the rest is yours to find.
 
+## New in v0.14 — a library that remembers
+
+- Press **L** on the desk to open the **Library**. Pin papers, organise them into collections and check time read on this device. Drop the original PDF onto a missing file to reconnect it.
+- Press **Ctrl/⌘ + Shift + F** to search across documents, notes, vocabulary, glossary entries and indexed PDF text. **Tab** changes scope. Press **Ctrl/⌘ + F** again in document search to carry the query across.
+- Manage the local full-text index in **Settings → Reading**. It runs in the background for cached PDFs. The index and the choice to keep a file on this device stay local.
+
 ## New in v0.13 — learn what you read
 
 - **Living contexts and cloze review.** Saved words keep up to five sentences where you met them—across pages and documents—and show inline glosses at their first occurrence on every page while **G** is on. Reviewing cards in `review` state shows cloze sentences two times out of three, rotating through your captured contexts (press **C** for another sentence, **J** to jump to the exact passage, or enable optional typed answers in **Settings → Vocabulary**). The Vocabulary list groups words A–Z with a vertical thumb index when long.

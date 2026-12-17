@@ -1,6 +1,6 @@
 # LexiPDF UI style guide and visual design specification
 
-**Version** 1.6 · 2026-12-14 · matches app v0.13.0 (Phase 22 "learn what you read")
+**Version** 1.7 · 2026-12-17 · matches app v0.14.0 (Phase 23 "a library that remembers")
 **For:** designers, illustrators, front-end contributors and AI agents creating LexiPDF interfaces or visual assets.
 **Language:** English. All interface copy is bilingual (English and Simplified Chinese); §13 has the rules.
 **Shareable copy:** the "LexiPDF Design System" artifact (https://claude.ai/artifact/FPHvZCQMjBct8WLXHXb52T) holds this guide plus the tokens, fonts, logo, icons and illustrations in browsable form. It is private until you share it; keep it in step when this file changes.
@@ -691,6 +691,16 @@ All Phase 22 learning surfaces stay **quiet by default**: nothing new is drawn o
 
 ---
 
+### 10.15 Library and desk search (Phase 23, v0.14)
+
+- **Desk and shelf.** Keep five recent rows at most. From four documents onward the count links to the Library. Reserve the 240px illustrated shelf on All for desktop widths above 760px. Its first eligible visit with three or more documents plays the drawing once. Show the 132 × 99 empty collection illustration in an empty group.
+- **Cards.** A list row holds a paper thumbnail, serif title, progress or finish check, time on this device, counts, pin and menu. Reserve 76px per row, 96px with a snippet, or 196px per grid card. The grid stacks the title under the thumbnail. Use the 10 × 10 pin lozenge in `--pin-ink` as the only clay mark. Keep the finish check in ink. Ribbons mean bookmarks and pushpins belong to peeks.
+- **Unavailable files.** Keep the title and show the local availability message. Crosshatch belongs only on the unavailable thumbnail and the corresponding search preview strip. Load it with these surfaces. Retain the text in forced colours. A drop gets the four crop marks, and the file must match before it replaces the missing copy.
+- **Collection tabs.** Use counted index tabs and a scrollable strip. Draw a 2px `--tab-drop-rule` below the label only on a valid destination. The Collections menu provides the same operation by keyboard. The selection bar occupies the toolbar row. Reading log opens in a popover or a narrow-screen sheet.
+- **Search.** Keep focus in the input. Tab and Shift + Tab cycle the radio chips, with a spoken scope change and a sliding underline. Hide This document without an active PDF. Commands uses 640px and desk scopes use 880px, constrained by the viewport. Switch widths immediately. At 1100px and above, reserve 320px for the preview. Use an open page crop, cached page text or a snippet with the missing-file message, in that order. Previewing never opens a PDF.
+
+---
+
 ## 11. States and interaction
 
 | State | Spec shipped in v0.8 |
@@ -796,6 +806,8 @@ Calm, plain, helpful, a little warm. We speak like a good librarian: brief, spec
 | Paper · Sepia · Dark (themes) | 纸张 · 护眼 · 深色 | |
 | Draw area annotation · Place sticky note | 区域框选标注 · 添加便利贴批注 | |
 | Lookup | 查词与追问 | Inspector tab |
+| Library | 书架 | The complete document list |
+| Collection | 分组 | A named group of documents in the Library |
 | Glossary | 术语表 | Document glossary (tab label: Glossary / 术语) |
 | Known word | 认识的词 | Words marked known by the reader, import, or maturity |
 | Suggested gloss | 建议注音 | Level-aware gloss for above-tier unknown words |
@@ -928,6 +940,7 @@ A design or asset is done when it passes the checklist above, has been viewed at
 | Phase 16 design kit (tokens, 41 refinement details, icons, logo, copy, review board) | `design/phase16/` (start with `README.md` and `details.md`) |
 | Phase 17 kit (layered desk tokens, board, illustrations, icons, textures) | `design/phase17/README.md` |
 | Phase 21 placements, triggers and reserved artwork | [Design brief and asset inventory](phase21/README.md) |
+| Phase 23 Library, search, icons and review board | [Design kit](phase23/README.md), [brief](phase23/brief.md), [resolution](../resolutions/23-phase23-resolution.md) |
 | Phase 22 learning surfaces, tokens, icons, artwork and review board | [Design kit](phase22/README.md), [brief](phase22/brief.md), [resolution](../resolutions/22-phase22-resolution.md) |
 | Plans and decisions | `plans/16-phase16-visual-redesign.md`, `plans/17-phase17-motion-buffers-and-toolbar.md`, `plans/22-phase22-learn-what-you-read.md`, `resolutions/16-phase16-resolution.md`, `resolutions/22-phase22-resolution.md` |
 | Interface copy | `src/i18n/en.ts`, `src/i18n/zh-CN.ts`, `design/phase16/copy.md`, `design/phase22/copy/strings.md` |
@@ -936,6 +949,8 @@ A design or asset is done when it passes the checklist above, has been viewed at
 | Annotation colors | `src/core/pdf/annotationStyles.ts` |
 
 ## Changelog
+
+- **v1.7 (2026-12-17 · app v0.14.0, Phase 23)** documents the Library, collection tabs, unavailable files, pin lozenge and search scopes (§10.15), with Library and Collection terminology (§13.5).
 
 - **v1.6 (2026-12-14 · app v0.13.0, Phase 22):** Added the six Phase 22 concept icons (§7.3), three margin drawings and two glyphs (§9.3, §9.7), learning surface specifications for word marks, cloze face, thumb index, level rule, and glossary rows / term peek (§10.14), and five bilingual terminology rows (§13.5).
 - **v1.5 (2026-12-12 · app v0.12.0, Phase 21):** Added remaining Phase 18 illustrations, reading-aid previews, finish seal, shareable session print rule, and Settings › About colophon.

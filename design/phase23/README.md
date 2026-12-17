@@ -1,3 +1,5 @@
+**Implemented in v0.14.0**
+
 # Phase 23 · A library that remembers · design assets
 
 Every icon, glyph, drawing, token, component style and motion that Phase 23 needs, drawn and specified ahead of
