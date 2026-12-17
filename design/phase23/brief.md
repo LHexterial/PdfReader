@@ -1,6 +1,7 @@
 # Phase 23 implementation brief: a library that remembers (v0.14.0)
 
 **Status:** ready for delegation, 2026-12-14. Nothing is built yet. Phase 23 starts only after Phase 22 has closed (its WP11 merged and reviewed).
+**Fix-up:** after the lead's review on 2026-12-17, [`fixup.md`](fixup.md) adds rulings R33–R43 and work orders FX0–FX3. Where they disagree with this brief, the fix-up wins.
 **Target release:** v0.14.0
 **Author role:** design and technical lead. Agents implement the work. The lead then reviews the result against this brief.
 **Companion files:**
