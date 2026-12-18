@@ -572,10 +572,10 @@ Touch nothing else.
 
 **Specification**
 
-1. **`LedgerRow`** (replace the stub body). It's a 32px row under the preview, separated by `--line`.
-   - **Left:** `ledger.citedTimes` / `ledger.citedOne` / `ledger.notCited`, sans `--text-xs`, `--muted`. While the ledger builds it shows `ledger.counting`, in the same box.
-   - **Then:** `‹` `ledger.position` `›` (buttons named `ledger.previous` / `ledger.next`, `ChevronLeft` / `ChevronRight` at `--icon-sm`), present only when the count is ≥ 1.
-   - **Right:** `Copy` (`ledger.copy`, `Copy` icon with the copy-check motion) when `entry.text` exists, then `arXiv` and `DOI` links (R21), each with `ExternalLink`.
+1. **`LedgerRow`** (replace the stub body). It sits under the preview, separated by `--line`, and has up to two lines. Both are decided from the entry when the card opens, so the row's height never changes afterwards (§4.2).
+   - **Line 1 (32px), left:** `ledger.citedTimes` / `ledger.citedOne` / `ledger.notCited`, sans `--text-xs`, `--muted`. While the ledger builds it shows `ledger.counting`, in the same box.
+   - **Line 1, right:** `‹` `ledger.position` `›` (buttons named `ledger.previous` / `ledger.next`, `ChevronLeft` / `ChevronRight` at `--icon-sm`). They're present only when the count is ≥ 1, and their slot is reserved while counting.
+   - **Line 2 (28px), only when `entry.text` exists:** `Copy` (an icon button named `ledger.copy`, `Copy` icon with the copy-check motion), then the reference links from `referenceLinks(entry.text)` (R21), in this order: `arXiv`, `DOI`, `ledger.scholar`. Each is a text link (sans `--text-xs`, `--muted`, `--ink` on hover) followed by `ExternalLink` at `--icon-xs`, separated by `·` in `--quiet`. They're named `ledger.arxivAria`, `ledger.doiAria` and `ledger.scholarAria`. The Scholar link's `title` is `ledger.scholarTitle` with the query. At the default 360px card everything fits on one line. If a narrow card can't fit it, the links wrap under `Copy` and the row's height is still fixed when the card opens.
    - **Stepping:**
      - jump to the occurrence with `goToPage(page, rect)`, where `rect` comes from `citingRect` on the page text (`loadPageText`), falling back to a thin band at `top`;
      - show the landing marker;
@@ -583,7 +583,20 @@ Touch nothing else.
    - **Hover cards:** stepping from a hover card first pins it (`onPin`, at its current position), so it doesn't vanish.
    - **The current occurrence** when the row first appears is the one nearest the active pane's reading line.
    - **Keys:** **,** and **.** step while focus is inside the card. `ledger.keyHint` is the row's title.
-2. **`CiteDialog`** (replace the stub body). A native `<dialog>`, modal, 520px wide, with the Settings dialog's material and the existing dialog presence.
+2. **`referenceLinks(text)`** in `src/core/pdf/referenceLinks.ts` (new, pure, yours). It returns `{ arxiv?: string; doi?: string; scholar?: { url: string; query: string } }`, every URL passed through `sanitizeExternalUrl`.
+   - **arXiv / DOI:** the identifier patterns of plan §3.6, applied to the entry text. Trim a DOI's trailing `.,;)`.
+   - **`scholarQuery(text)`**, exported for tests, picks the query:
+     1. Normalize: NFKC; remove the leading label (`[12]`, `12.`, `(Smith, 2020)`); join line-break hyphenation (`rep- resentation` → `representation`, only before a lower-case letter); collapse whitespace.
+     2. Find the title, first rule that matches:
+        - text inside “…” or "…" with ≥ 2 words, minus a trailing `,` or `.`;
+        - GB/T 7714: the segment before `[J]` `[C]` `[M]` `[D]` `[R]` `[S]` `[P]` `[N]` `[EB/OL]` `[J/OL]`, after the last `.` / `．` that precedes it;
+        - APA-like: the text after `(19xx).` or `(20xx[a-z]).`, up to the next sentence end;
+        - LNCS-like: the text after the author list's `: `, up to the next sentence end;
+        - otherwise, the first sentence after the authors. Sentence ends are `. ` `? ` `! ` not preceded by a single capital letter (an initial) or by `al` `eds` `ed` `Proc` `Vol` `vol` `pp` `no` `Jr` `St`. `?` and `!` stay in the title.
+     3. Accept the title if it has 2–40 words (or 4–80 Han characters) and doesn't start with `In`, `Proceedings`, `Journal` or `arXiv`. Otherwise use the fallback: the normalized entry without URLs, DOIs and arXiv ids, cut at a word boundary to ≤ 200 characters.
+     4. Return nothing if the result is shorter than 12 characters.
+   - The query is never built from anything but the entry text: not the document's name, the reader's notes or a selection.
+3. **`CiteDialog`** (replace the stub body). A native `<dialog>`, modal, 520px wide, with the Settings dialog's material and the existing dialog presence.
    - **Heading:** `cite.title`.
    - **Fields**, as plan W3's drawing:
      - `cite.type` as a `<select>` of `cite.type.*`;
@@ -611,30 +624,33 @@ Touch nothing else.
 **Steps**
 
 1. Cut `phase24/wp9-cite` after wave 2 merges.
-2. `LedgerRow` with a fake ledger, then real stepping on the paper.
+2. `referenceLinks` and its table test first. Then `LedgerRow` with a fake ledger, then real stepping on the paper.
 3. The dialog: fields and tags, then the preview, copy and saving, then the Library path (destroy the background document on every exit: test it).
 4. Browser pass on the paper and one real paper.
 
 **Files.** You own:
 - `src/components/viewer/LedgerRow.tsx`;
+- `src/core/pdf/referenceLinks.ts`;
 - `src/components/layout/CiteDialog.tsx`, `src/components/layout/cite.css`;
 - your tests.
 
 **Acceptance** (plan §8.6, §8.7)
 - A citation card on the paper shows *Cited N times* equal to the fixture's hand count. Stepping lands on each citing sentence with the landing marker, and the card stays.
 - From a hover card, stepping pins it. **,** and **.** work while the card has focus.
-- Copy copies the cleaned entry. arXiv and DOI links appear only when found, and open a new tab only on click: no request before that (network panel).
+- Copy copies the cleaned entry. arXiv and DOI links appear only when found. The Google Scholar link appears for every reference with entry text, and its `title` shows the exact query. All three open a new tab only on click, with no referrer and no request before that (network panel).
+- `scholarQuery` finds the right title on ≥ 12 of the 14 hand-written entries in the test, and returns the fallback, never a wrong fragment, on the rest.
 - *Cite this paper* from the palette fills the paper's title, authors and year, with *detected* tags. The preview updates as you type. Copy copies the format shown.
 - Edits persist across reload and survive a sync round trip in the existing two-profile test harness.
 - *Use detected details* restores detection and syncs as a clear.
 - From the Library, the dialog works for a cached document that isn't open, and the background document is destroyed after close (no leaked `PDFDocumentProxy` in the test).
 - Opening the ledger row or the dialog causes no layout shift outside the dialog's own presence.
-- Cite chunk ≤ 12 kB gzip. Ledger ≤ 4 kB gzip.
+- Cite chunk ≤ 12 kB gzip. Ledger ≤ 5 kB gzip.
 
-**Tests.** `tests/phase24Ledger.test.tsx`, `tests/phase24CiteDialog.test.tsx`: fields, tags, the live preview, copy, persistence, the merge and sync round trip, reset, the Library path and its cleanup, and failure states.
+**Tests.** `tests/phase24ReferenceLinks.test.ts`: a table of 14 hand-written entries with the expected query: IEEE (quoted title), ACM, APA, NeurIPS / natbib (the test paper's own form), LNCS, Elsevier, Nature-style, an arXiv-only preprint, two GB/T 7714 Chinese entries, a title with a colon, a title ending in `?`, an author list with many initials, and an entry too short for a query. Plus URL encoding (`&`, `#`, `?`, quotes, Han), the 200-character cut, and that `sanitizeExternalUrl` accepts every URL. `tests/phase24Ledger.test.tsx`, `tests/phase24CiteDialog.test.tsx`: fields, tags, the live preview, copy, persistence, the merge and sync round trip, reset, the Library path and its cleanup, and failure states.
 
 **Evidence.** `notes.md`, and:
-- `ledger--paper--en.png`;
+- `ledger--paper--en.png` (line 2 with Copy, DOI and Google Scholar);
+- `ledger-scholar-title--paper--en.png` (the Scholar link's tooltip showing the query);
 - `ledger--dark--zh.png`;
 - `ledger-counting--sepia--en.png`;
 - `cite--{paper,sepia,dark}--en.png`;

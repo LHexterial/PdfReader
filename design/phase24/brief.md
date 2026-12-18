@@ -50,7 +50,7 @@ Phase 24 uses the room a desktop window has beside the page:
 **Non-goals** (plan §11):
 - Threads, replies or authorship on comments.
 - Freehand ink.
-- Fetching metadata from the internet (Crossref, Semantic Scholar, Google Scholar).
+- Fetching metadata from the internet (Crossref, Semantic Scholar, Google Scholar APIs, scraping or citation counts). R21's click-through search link fetches nothing.
 - A cross-document bibliography.
 - AI summaries.
 - Phone-specific layouts.
@@ -88,7 +88,7 @@ The plan was written on 2026-12-11, before Phases 22 and 23 landed. These ruling
 | R18 | Citation ledger | `citedBy` inside the index; occurrences carry `sentence` and `rects` | A separate lazy engine, `src/core/pdf/citationLedger.ts`: `getCitationLedger(doc, instance)`. It's built **the first time a citation card needs it**, in its own idle slices, from the same line source the index uses (`cachedLines`, else `getTextContent`) plus `extractPageLinks` per page.<br>• An occurrence is `{ pageNumber, top, snippet, viaLink }`, where `snippet` is ≤ 200 characters around the citation.<br>• The sentence rectangle is resolved **when the reader steps to it**: `loadPageText` and the page layout, plus the pure `citingRect(model, lines, occurrence, label)`, as Phase 23's `landingRect` does.<br>• It's cached per document instance (3 at most, like the index) and cleared with `pageRenderCache.onDocumentCleared` | Keeps the Phase 13 hover path unchanged. Page text models for every page would churn the 24-page cache |
 | R19 | Superscript citations | Counted only when they're links | As the plan. Numeric (`[12]`, `[3, 7–9]`) and link-based citations only. Author–year text citations (`(Vaswani et al., 2017)`) are **not** counted in this phase: `findTextReferences` doesn't detect them, and adding that is a new detector | The plan listed them as an example, but nothing in the code finds them |
 | R20 | Which card is a citation | Not specified | `PeekSubject` (`kind: 'internal'`) gains `referenceKey?: string` (additive):<br>• `textReferences.ts` sets it when the match resolves to a `reference` entry.<br>• For a link, `PeekHost` sets it when the destination is on a bibliography page and within 0.01 of an entry's `top`.<br>Only a card with `referenceKey` shows the ledger row | — |
-| R21 | Identifier links | arXiv ↗ · DOI ↗ · Scholar ↗ | **arXiv and DOI only**, found in `ReferenceEntry.text`. Each is a real `<a href target="_blank" rel="noopener noreferrer">` built from the identifier (`https://arxiv.org/abs/<id>`, `https://doi.org/<doi>`) and passed through `sanitizeExternalUrl`. Nothing is fetched before a click. **No Scholar link** | Scholar has no identifier to link: it would mean sending the reference's text to a search engine. That's a different kind of feature |
+| R21 | Reference links | arXiv ↗ · DOI ↗ · Scholar ↗, shown only when an identifier is found | Three plain links, built by the pure `referenceLinks(entryText)` in the new `src/core/pdf/referenceLinks.ts` (WP9):<br>• **arXiv** and **DOI**, when found in `ReferenceEntry.text`: `https://arxiv.org/abs/<id>`, `https://doi.org/<doi>`.<br>• **Google Scholar, for every reference with entry text**, identifiers or not: a search for the reference's **title**, `https://scholar.google.com/scholar?q=<encodeURIComponent(query)>`. The title comes from the entry by the rules in WP9 (quoted title, GB/T 7714 marker, APA year, LNCS colon, then the sentence after the authors). If none is found with confidence, the query is the cleaned entry text (label, URLs, DOIs and arXiv ids removed), cut at a word boundary to ≤ 200 characters. No link if the query is shorter than 12 characters.<br>Each link is a real `<a href target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">`, passed through `sanitizeExternalUrl`. The Scholar link's `title` shows the exact query (`ledger.scholarTitle`), so the reader sees what will be searched. **Nothing is requested before a click**: no prefetch, no API, no scraping, no citation counts | A title search is the useful fallback for the many references with no DOI or arXiv id, and it costs one URL. A link sends nothing until the reader clicks it, the same as the DOI link. The query holds only the reference's own published text: never the open document's name, the reader's notes or a selection |
 | R22 | Building figures | "Triggers the reference index" | Opening *Figures* calls `getReferenceIndex` whether or not peek is enabled. The index gains a progress signal: `subscribeReferenceProgress(docInstance, listener: (done, total) => void)`. It's called once per idle slice | The *Finding figures · page 12 of 40* line needs it |
 | R23 | Pages · Figures (D4) | A text switcher in the Pages tab | As the plan, with the existing `TextSwitcher` (the Outline › Glossary pattern). The mode lives in the new `src/store/pagesView.ts`, per document, in memory, like `glossaryView`'s outline mode. The switcher is always shown, because figures are found on demand | — |
 | R24 | Current figure | Nearest the reading line | Recomputed on **scroll idle** (`scrollActivity`), never per frame, and only while *Figures* is visible | — |
@@ -186,6 +186,7 @@ src/core/pdf/
   citationLedger.ts       NEW     WP4   getCitationLedger, citingRect (R18)
   pageFigures.ts          CHANGED WP4   figureRegion (R17)
   peekRender.ts           CHANGED WP4   PeekCrop.left?/width? (R17)
+  referenceLinks.ts       NEW     WP9   referenceLinks, scholarQuery (pure, R21)
   citationMeta.ts         NEW     WP5   detectCitation, citationKey, toBibTeX, toRis (pure, plus a loader)
   skimPlan.ts             NEW     WP6   planSkim (pure)
   abstract.ts             NEW     WP6   extractAbstract (pure)
@@ -420,7 +421,7 @@ Breaking a rule is a defect even when the feature works.
 
 1. **Beside, never over.** Nothing in this phase covers the page except the skim mask, which the reader turned on. Margin notes, ticks, stacks and leaders stay in the desk. The leader line may cross from the note's rule to the page edge and no further.
 2. **Nothing moves.** Turning margin notes on or off, changing their mode, opening *Figures*, opening a citation card's ledger, or turning skim on or off keeps the zoom, `scrollTop` and every other element where it was (§4.2). Only the `notesRoom` switch changes the zoom, because the reader asked for it.
-3. **The reader decides.** Nothing is created, edited, stored, cited or fetched without the reader's action. Detection results are shown and never auto-copied or auto-saved. Identifier links open only on click.
+3. **The reader decides.** Nothing is created, edited, stored, cited or fetched without the reader's action. Detection results are shown and never auto-copied or auto-saved. Reference links (arXiv, DOI, Google Scholar) open only on click, and nothing is requested before it.
 4. **Calm by default.** A document without commented annotations loads no margin code. Skim, Figures, the ledger, Cite and the overview load nothing until they're opened.
 5. **Clay is the reader's own mark:** the current figure's rule, the follow tick, the ledger's current position, and the focus ring. Annotation colors stay the annotations'. Clay never fills a note.
 
@@ -453,7 +454,7 @@ Nothing in this phase inserts rows or columns into the shell grid (style guide �
 | Cite chunk (dialog, `citationMeta`, CSS) | ≤ **12 kB** gzip | build output |
 | Overview chunk (overview, `abstract`, CSS) | ≤ **8 kB** gzip | build output |
 | Skim chunk (layer, keys, `spanRects`, `skimPlan`, CSS) | ≤ **6 kB** gzip | build output |
-| Ledger (row, `citationLedger`) | ≤ **4 kB** gzip, in the peek chunk or its own | build output |
+| Ledger (row, `citationLedger`, `referenceLinks`) | ≤ **5 kB** gzip, in the peek chunk or its own | build output |
 | Service worker `CORE_ASSETS` | No Phase 24 lazy chunk listed | `tests/phase6Pwa.test.ts`, `dist/index.html` |
 
 - Keep every engine and surface **out of the first-load set**, and reach them with dynamic `import()`. One static import from a shell module pulls a chunk into the preloads. Check `dist/index.html` after every build.
@@ -513,7 +514,7 @@ Nothing in this phase inserts rows or columns into the shell grid (style guide �
 - Every write goes through the existing queued stores and WP1's accessors. No component writes IndexedDB directly.
 - No migration rewrites user data. Every new field is optional and read with a fallback.
 - Deleting a margin note uses the existing `remove()` with its Undo toast. Emptying a note is undoable (R11). Clearing a citation is a tombstone that syncs, and *Use detected details* can always rebuild it.
-- **PDF text is untrusted.** Captions, reference entries, snippets, the abstract, detected metadata and the BibTeX / RIS preview are rendered as **text**, never as HTML. Identifier links are built from parsed identifiers through `sanitizeExternalUrl`, never from raw text.
+- **PDF text is untrusted.** Captions, reference entries, snippets, the abstract, detected metadata and the BibTeX / RIS preview are rendered as **text**, never as HTML. arXiv and DOI links are built from parsed identifiers, and the Google Scholar link puts reference text only into its `q` parameter, URL-encoded, on the fixed `https://scholar.google.com/scholar` address. Every link goes through `sanitizeExternalUrl`. Raw PDF text never becomes a URL by itself.
 - The background PDF loaded for *Cite* from the Library (R28) is destroyed when the dialog closes, on every path (done, Esc, error, unmount).
 
 ### 4.10 Files you must not touch

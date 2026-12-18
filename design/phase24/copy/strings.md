@@ -103,6 +103,9 @@ Existing keys the work orders reuse (not repeated here):
 | `ledger.copy` | Copy reference | 复制参考文献 |
 | `ledger.arxivAria` | Open on arXiv (new tab) | 在 arXiv 打开（新标签页） |
 | `ledger.doiAria` | Open the DOI (new tab) | 打开 DOI 链接（新标签页） |
+| `ledger.scholar` | Google Scholar | Google 学术 |
+| `ledger.scholarAria` | Search Google Scholar for this reference (new tab) | 在 Google 学术中搜索这篇参考文献（新标签页） |
+| `ledger.scholarTitle` | Searches for “{query}” | 搜索“{query}” |
 
 ## Cite this paper (WP9)
 
@@ -188,4 +191,4 @@ Existing keys the work orders reuse (not repeated here):
 | `whatsNew.title` *(WP12)* | Think on the page | 在页面上思考 |
 | `whatsNew.body` *(WP12)* | Your comments now sit in the margin beside their passages. Browse every figure in Pages › Figures, follow a reference through the paper, cite it in one step, and press Shift + S to skim. | 批注现在显示在对应段落旁的页边。可在“页面 › 图表”中浏览所有图表，逐处查看一篇参考文献在文中的引用，一步生成引用，按 Shift + S 速读全文 |
 
-**Total:** 127 new keys, and 2 existing keys changed at release.
+**Total:** 130 new keys, and 2 existing keys changed at release.
