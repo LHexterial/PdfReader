@@ -33,3 +33,12 @@ export function mergeCollections(a: readonly LibraryCollection[], b: readonly Li
   return [...byId.values()].filter(item => item.removedAt === undefined || item.removedAt >= now - retention)
     .sort((x, y) => x.id < y.id ? -1 : x.id > y.id ? 1 : 0);
 }
+
+type Citation = PdfDocumentMeta['citation'];
+
+export function mergeCitation(a?: Citation, b?: Citation): Citation {
+  if (!a || !b) return a ?? b;
+  if (a.updatedAt !== b.updatedAt) return a.updatedAt > b.updatedAt ? a : b;
+  if (('cleared' in a) !== ('cleared' in b)) return 'cleared' in a ? b : a;
+  return JSON.stringify(a) > JSON.stringify(b) ? a : b;
+}

@@ -253,8 +253,26 @@ function mergeImportedIds(a?: readonly string[], b?: readonly string[]) {
   return Array.from(new Set([...(a ?? []), ...(b ?? [])]));
 }
 
+function validCitation(c: unknown) {
+  if (!isRecord(c) || !Number.isFinite(c.updatedAt)) return false;
+  if ('cleared' in c) return c.cleared === true && Object.keys(c).length === 2;
+  const optional = ['venue', 'volume', 'pages', 'doi', 'arxiv', 'url'];
+  const fields = ['type', 'title', 'authors', 'year', 'key', ...optional];
+  const text = (s: unknown, max: number) => typeof s === 'string' && s.length <= max;
+  return typeof c.type === 'string' && ['article', 'inproceedings', 'misc', 'thesis', 'book'].includes(c.type)
+    && text(c.title, 500) && Array.isArray(c.authors) && c.authors.length <= 100
+    && [...c.authors].every(a => text(a, 200))
+    && (c.year === undefined || (typeof c.year === 'number' && Number.isInteger(c.year) && c.year >= 1800 && c.year <= 2200))
+    && typeof c.key === 'string' && /^[a-z0-9_:-]{1,64}$/.test(c.key)
+    && optional.every(k => c[k] === undefined || text(c[k], 300))
+    && Array.isArray(c.edited) && c.edited.length <= fields.length && new Set(c.edited).size === c.edited.length
+    && [...c.edited].every(k => fields.includes(k))
+    && Object.keys(c).every(k => fields.includes(k) || k === 'edited' || k === 'updatedAt');
+}
+
 export function sanitizeDocumentMeta(meta: PdfDocumentMeta): PdfDocumentMeta {
   const clean = { ...meta };
+  if (!validCitation(clean.citation)) delete clean.citation;
   for (const key of ['pinned', 'keepCached'] as const) {
     if (typeof clean[key] !== 'boolean') delete clean[key];
   }
@@ -377,7 +395,7 @@ export function libraryPreferences(library: unknown, indexFullText: unknown): Pi
 
 function sanitizeStoredPreferences(raw: ReaderPreferences | undefined): ReaderPreferences | undefined {
   if (!raw) return;
-  const { ambience, bufferBar, keepFigureColors, toolbar, trimMargins, vocabulary, glossary, library, indexFullText, ...rest } = raw;
+  const { ambience, bufferBar, keepFigureColors, toolbar, notesRoom, trimMargins, vocabulary, glossary, library, indexFullText, ...rest } = raw;
   const cleanAmbience = sanitizeAmbience(ambience);
   const cleanToolbar = sanitizeToolbarPreferences(toolbar);
   return {
@@ -388,6 +406,7 @@ function sanitizeStoredPreferences(raw: ReaderPreferences | undefined): ReaderPr
     ...(isBufferBarMode(bufferBar) ? { bufferBar } : {}),
     ...(cleanToolbar ? { toolbar: cleanToolbar } : {}),
     ...(keepFigureColors === 'off' || keepFigureColors === 'images' || keepFigureColors === 'images-and-charts' ? { keepFigureColors } : {}),
+    ...(typeof notesRoom === 'boolean' ? { notesRoom } : {}),
     ...(typeof trimMargins === 'boolean' ? { trimMargins } : {}),
   };
 }
@@ -535,6 +554,7 @@ export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
         const inferredOutline = existing?.inferredOutline ?? clean.inferredOutline;
         await documents.put({
           ...clean,
+          ...(existing?.citation ? { citation: existing.citation } : {}),
           addedAt: existing?.addedAt ?? clean.addedAt ?? Date.now(),
           pinned: clean.pinned ?? existing?.pinned,
           pinnedAt: clean.pinnedAt ?? existing?.pinnedAt,
@@ -626,7 +646,7 @@ export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
   },
 
   async mergeDocuments(metas) {
-    const { mergeLibraryMeta } = await import('../library/mergeLibrary');
+    const { mergeLibraryMeta, mergeCitation } = await import('../library/mergeLibrary');
     const { mergeInferredOutlines } = await import('./syncMerge');
     const { mergeGlossary } = await import('../vocab/mergePhase22');
     const valid = metas.filter(isDocumentMeta).map(sanitizeDocumentMeta);
@@ -656,6 +676,7 @@ export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
       if (glossary) merged.glossary = glossary;
       if (existing.level) merged.level = existing.level;
       const result = mergeLibraryMeta(merged, existing, incoming);
+      if (existing.citation || incoming.citation) result.citation = mergeCitation(existing.citation, incoming.citation);
       if (existing.keepCached !== undefined) result.keepCached = existing.keepCached;
       await tx.store.put(result);
       count++;
