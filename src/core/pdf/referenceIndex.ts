@@ -11,6 +11,8 @@ import { peekPageLayout } from './paragraphCache';
 export type ReferenceKind = 'figure' | 'table' | 'algorithm' | 'equation' | 'reference';
 
 export interface ReferenceEntry {
+  caption?: string;
+  text?: string;
   kind: ReferenceKind;
   /** Normalized label: "3", "3.2", "s1", "4", "iv" or a citation number. */
   label: string;
@@ -19,7 +21,17 @@ export interface ReferenceEntry {
   top: number;
 }
 
+export interface FigureEntry {
+  key: string;                // referenceKey(kind, label)
+  kind: 'figure' | 'table' | 'algorithm';
+  label: string;              // normalized, as ReferenceEntry.label
+  caption: string;            // ReferenceEntry.caption ?? ''
+  pageNumber: number;
+  top: number;                // caption line top, normalized, unrotated
+}
+
 export interface ReferenceIndex {
+  readonly figures: readonly FigureEntry[];
   entries: ReadonlyMap<string, ReferenceEntry>;
   get size(): number;
 }
@@ -146,7 +158,7 @@ export function buildReferenceIndex(pages: readonly IndexPage[]): ReferenceIndex
     for (const [key, entry] of citations) if (entry) entries.set(key, entry);
   }
 
-  return { entries, get size() { return entries.size; } };
+  return { figures: [], entries, get size() { return entries.size; } };
 }
 
 const EN_REFERENCE = /\b(Figures?|Figs?\.|Tables?|Tab\.|Algorithms?|Alg\.|Equations?|Eqs?\.|Eqn\.)\s?(S?\d+(?:\.\d+)*[a-z]?|[IVXL]+\b)/g;
