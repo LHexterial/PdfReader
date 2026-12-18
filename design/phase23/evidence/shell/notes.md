@@ -176,7 +176,7 @@ Conclusion: **whenever the reader takes longer than 500 ms to appear, desk → r
 
 ## Pre-existing entries outside the top bar and tabs (follow-ups)
 
-These are unchanged by this work and match `main`:
+These are unchanged by this work and match `main`. They are tracked as tasks LS1–LS4 in [`plans/backlog-layout-stability.md`](../../../../plans/backlog-layout-stability.md), with the exception's entries as optional LS5 and LS6:
 
 - **Reload restore.** The tab bar arrives after the desk's first paint, so `.welcome-scroll` drops 36px: 0.023889 at 1440, 0.030–0.045 at 760. In some runs `.welcome-shell` also records an entry (0.001577 at 1440, about 0.004 at 760) from the same late tab bar.
 - **Outline-scan hint.** On a document's first scan, `OutlineScanStatus` (`LeftSidebar.tsx`) shows a 47px hint that pushes `.illustrated-empty` (0.00177).
