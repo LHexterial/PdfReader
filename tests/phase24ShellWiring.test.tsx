@@ -4,6 +4,9 @@ import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import App from '../src/App';
+import { LibraryCiteItem } from '../src/components/library/LibraryCard';
+import { closeCite, useCiteRequest } from '../src/store/citeView';
+import type { CitationRecord } from '../src/types/citation';
 import { getDatabase, readerStorage } from '../src/core/storage/db';
 import { enMessages } from '../src/i18n/en';
 import { registerSelectionNote, registerMarginNavigator } from '../src/store/marginNotesView';
@@ -142,4 +145,32 @@ it('keeps mounts outside the page, gates the lamp and chip, and excludes the dev
   Reflect.deleteProperty(window, '__lexipdf');
   await openReader();
   expect(window).not.toHaveProperty('__lexipdf');
+});
+
+const citation: CitationRecord = {
+  title: 'Paper', authors: [], type: 'misc', key: 'paper', edited: ['title'], updatedAt: 1,
+};
+
+it.each([
+  [true, undefined, true],
+  [false, citation, true],
+  [false, undefined, false],
+  [false, { cleared: true, updatedAt: 2 }, false],
+] as const)('offers Cite for cached=%s and citation=%j when available', (cached, record, visible) => {
+  function Menu() {
+    const request = useCiteRequest();
+    return <>
+      <LibraryCiteItem cached={cached} meta={{ id: 'paper-id', citation: record }} />
+      <output>{request?.documentId}</output>
+    </>;
+  }
+  const view = render(<Menu />);
+  const item = screen.queryByRole('menuitem', { name: 'Cite this paper…' });
+  expect(!!item).toBe(visible);
+  if (item) {
+    fireEvent.click(item);
+    expect(view.getByRole('status')).toHaveTextContent('paper-id');
+  }
+  view.unmount();
+  closeCite();
 });

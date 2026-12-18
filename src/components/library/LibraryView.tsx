@@ -23,7 +23,7 @@ import { hasSeen, markSeen } from '../ornaments/ornamentMemory';
 import shelf from '../ornaments/art/library-shelf.svg?raw';
 import { CollectionTabs } from './CollectionTabs';
 import { CollectionsPopover } from './CollectionsPopover';
-import { LibraryCard } from './LibraryCard';
+import { LibraryCard, LibraryCiteItem } from './LibraryCard';
 import { LibraryFloat, ReadingLog } from './ReadingLog';
 import './library.css';
 
@@ -503,6 +503,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
               <KeepOnDevice aria-hidden="true" />{t('library.menu.keep')}{card.meta.keepCached && <Check aria-hidden="true" />}</button>}
             <button type="button" role="menuitem" onClick={() => setMenu({ kind: 'log', card, anchor: menu.anchor })}>
               <LogIcon aria-hidden="true" />{t('library.menu.log')}</button>
+            <LibraryCiteItem cached={card.cached} meta={card.meta} />
             <button type="button" role="menuitem" onClick={() => remove([card])}>{t('library.menu.remove')}</button>
           </> : sorts.map(key => <button key={key} type="button" role="menuitemradio" aria-checked={sort === key}
             onClick={() => library.setSort(key)}>{t(`library.sort.${key}`)}{key === sort && <Check aria-hidden="true" />}</button>)}
