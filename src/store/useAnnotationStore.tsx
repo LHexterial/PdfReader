@@ -17,6 +17,8 @@ export interface AnnotationPopoverState {
   focusComment?: boolean;
 }
 
+type HistoryLabel = NonNullable<ReturnType<HistoryActions['getSnapshot']>['undoLabel']>;
+
 interface AnnotationState {
   documentId?: string;
   annotations: AnnotationRecord[];
@@ -381,6 +383,7 @@ export function createAnnotationStore(history?: HistoryActions) {
     update(record: AnnotationRecord, change: AnnotationChange, options?: {
       previous?: Pick<AnnotationRecord, 'comment' | 'color'>;
       skipHistory?: boolean;
+      toast?: HistoryLabel;
     }) {
       const recordHistory = options?.skipHistory ? undefined : history?.captureRecord(record.documentId);
       return write(record.documentId, async () => {
@@ -406,7 +409,9 @@ export function createAnnotationStore(history?: HistoryActions) {
           if (updates.comment !== undefined || updates.color !== undefined) return updates;
         });
         if (next) upsertRecord(next);
-        if (redo.comment !== undefined || redo.color !== undefined) recordHistory?.(editCommand(record.id, undo, redo));
+        if (redo.comment !== undefined || redo.color !== undefined) recordHistory?.(
+          editCommand(record.id, undo, redo), options?.toast ? { toast: { ...options.toast, undoable: true } } : undefined,
+        );
       });
     },
     async appendComment(id: string, documentId: string, content: string) {
