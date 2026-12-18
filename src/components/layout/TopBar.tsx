@@ -1,7 +1,7 @@
 import { lazy, memo, Suspense, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { KeyboardEvent, MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { BookOpen, Check, ChevronLeft, ChevronRight, Columns2, Ellipsis, Minus, MoveHorizontal, Plus, Scan, Square } from 'lucide-react';
+import { PanelRightDashed, BookOpen, Check, ChevronLeft, ChevronRight, Columns2, Ellipsis, Minus, MoveHorizontal, Plus, Scan, Square } from 'lucide-react';
 import { FitColumn, TrimMargins } from '../icons';
 import {
   clampScale, clampZoomStepPercent, MAX_SCALE, MAX_ZOOM_STEP_PERCENT, MIN_SCALE, MIN_ZOOM_STEP_PERCENT,
@@ -34,7 +34,7 @@ const darkPaperModes = ['invert', 'dim', 'white'] as const satisfies readonly Da
 const figureColorModes = ['off', 'images', 'images-and-charts'] as const satisfies readonly KeepFigureColors[];
 const fitModes = ['fit-width', 'fit-page', 'fit-column'] as const;
 const submenus = {
-  'reading-aids': { label: 'menu.readingAids', Icon: BookOpen, items: ['lamp', 'ruler', 'auto-scroll', 'gloss', 'focus', 'bookmark'] },
+  'reading-aids': { label: 'menu.readingAids', Icon: BookOpen, items: ['lamp', 'ruler', 'auto-scroll', 'gloss', 'focus', 'bookmark', 'margin-notes', 'skim'] },
   windows: { label: 'menu.windows', Icon: Columns2, items: ['split-vertical', 'split-horizontal'] },
 } as const;
 type SubmenuId = keyof typeof submenus;
@@ -194,7 +194,9 @@ function navigateMoreMenu(event: KeyboardEvent<HTMLButtonElement>) {
 const previewQuery = '(hover: hover) and (pointer: fine) and (min-height: 640px)';
 const loadAidPreview = () => import('./AidPreview');
 const AidPreview = lazy(loadAidPreview);
-export type AidId = typeof submenus['reading-aids']['items'][number];
+export type ReadingAidId = typeof submenus['reading-aids']['items'][number];
+// The original button aids remain distinct from the binary switches.
+export type AidId = Exclude<ReadingAidId, 'margin-notes' | 'skim'>;
 
 function MoreSubmenu({ id, owner, label, trigger, focus, close, actions, run }: {
   id: string; owner: string; label: string; trigger: HTMLButtonElement; focus: boolean; close: () => void;
@@ -204,8 +206,8 @@ function MoreSubmenu({ id, owner, label, trigger, focus, close, actions, run }: 
   const aids = id === `${owner}-reading-aids`;
   const matches = useMediaQuery(previewQuery);
   const [showPreview] = useState(aids && matches);
-  const [selected, setSelected] = useState(() => (actions.find((action) => !action.disabled) ?? actions[0]).id as AidId);
-  const caption = (aid: AidId) => t(`aids.preview.${aid === 'auto-scroll' ? 'autoScroll' : aid}`);
+  const [selected, setSelected] = useState(() => (actions.find((action) => !action.disabled) ?? actions[0]).id as ReadingAidId);
+  const caption = (aid: ReadingAidId) => t(`aids.preview.${aid === 'auto-scroll' ? 'autoScroll' : aid === 'margin-notes' ? 'marginNotes' : aid}`);
   const panel = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   useBottomScrollShade(content, true);
@@ -265,11 +267,13 @@ function MoreSubmenu({ id, owner, label, trigger, focus, close, actions, run }: 
     }}>
     <div className="float-scroll scroll-area" ref={content}>
       <div className="menu-group">{actions.map((action) => {
-        const aid = action.id as AidId;
+        const aid = action.id as ReadingAidId;
+        const binary = aid === 'margin-notes' || aid === 'skim';
         const description = aids ? `${id}-${aid}` : undefined;
         const preview = showPreview ? () => setSelected(aid) : undefined;
         return <button key={action.id} type="button" disabled={action.disabled}
-          aria-label={action.label} aria-pressed={action.pressed} aria-keyshortcuts={action.keys}
+          role={binary ? 'switch' : undefined} aria-checked={binary ? action.pressed : undefined}
+          aria-label={action.label} aria-pressed={binary ? undefined : action.pressed} aria-keyshortcuts={action.keys}
           aria-describedby={description} onPointerEnter={preview} onFocus={preview}
           onKeyDown={navigateMoreMenu} onClick={(event) => run(action, event)}>
           <ActionRow action={action} />
@@ -442,8 +446,8 @@ const ZoomPercentLabel = memo(function ZoomPercentLabel({ activeWindowId, effect
 
 const ZoomMenu = memo(function ZoomMenu() {
   const { setPreferences } = useReaderActions();
-  const { activeWindowId, effectiveScale, fitMode, scale, zoomStepPercent, trimMargins } = useReaderSelector(({ state }) => ({
-    activeWindowId: state.activeWindowId, trimMargins: Boolean(state.preferences.trimMargins),
+  const { activeWindowId, effectiveScale, fitMode, scale, zoomStepPercent, trimMargins, notesRoom } = useReaderSelector(({ state }) => ({
+    activeWindowId: state.activeWindowId, notesRoom: !!state.preferences.notesRoom, trimMargins: Boolean(state.preferences.trimMargins),
     effectiveScale: state.effectiveScale, fitMode: state.preferences.fitMode,
     scale: state.preferences.scale, zoomStepPercent: state.preferences.zoomStepPercent,
   }), shallowEqual);
@@ -491,6 +495,10 @@ const ZoomMenu = memo(function ZoomMenu() {
           <button type="button" aria-pressed={trimMargins} title={t('topbar.trimMarginsHint')}
             onClick={() => setPreferences({ trimMargins: !trimMargins })}>
             <TrimMargins /> {t('topbar.trimMargins')} <span className="action-end"><MenuSwitch on={trimMargins} /></span>
+          </button>
+          <button type="button" aria-pressed={notesRoom} title={t('zoom.roomForNotesHint')}
+            onClick={() => setPreferences({ notesRoom: !notesRoom })}>
+            <PanelRightDashed /> {t('zoom.roomForNotes')} <span className="action-end"><MenuSwitch on={notesRoom} /></span>
           </button>
           <button type="button" aria-pressed={actualSize} aria-keyshortcuts="Control+0 Meta+0 0" onClick={() => setScale(1)}>
             <Square /> {t('topbar.actualSize')}

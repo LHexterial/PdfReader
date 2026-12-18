@@ -1,11 +1,12 @@
 import '../../styles/navigation.css';
-import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useSkimming } from '../../store/skimView';
+import { lazy, Suspense, memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
 import { DURATION, EASING } from '../../utils/motionTokens';
 import { groupMatches } from '../../core/pdf/search';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
 import {
-  clampScale, DEFAULT_ZOOM_STEP_PERCENT, fitScale, PAGE_GAP, PAGE_GAP_COMPACT,
+  normalizeRotation, rotateDimensions, clampScale, DEFAULT_ZOOM_STEP_PERCENT, fitScale, PAGE_GAP, PAGE_GAP_COMPACT,
   PILL_RESERVE, STAGE_INSET, STAGE_INSET_COMPACT, stepScale,
 } from '../../core/pdf/zoom';
 import { useI18n } from '../../i18n';
@@ -119,12 +120,16 @@ function chapterCardDepth(preferences: ReaderPreferences) {
 function focusAmbience(preferences: ReaderPreferences) {
   const { lamp, ruler, fadingGloss, marginMap, peek, tapZones, paper } = resolveAmbience(preferences);
   return {
-    tapZones, cleanCopy: paper.cleanCopy, columnPaging: paper.columnPaging,
+    marginNotes: paper.marginNotes, tapZones, cleanCopy: paper.cleanCopy, columnPaging: paper.columnPaging,
     storedLampMode: lamp.mode, lampDim: lamp.dim, fadingGloss,
     rulerEnabled: ruler.enabled, rulerLines: ruler.lines, rulerTint: ruler.tint,
     marginMapEnabled: marginMap, peekEnabled: peek.enabled, textReferences: peek.enabled && peek.textReferences,
   };
 }
+
+const loadMargin = () => import('./MarginNotesLayer');
+const MarginNotesLayer = lazy(loadMargin);
+const SkimLayer = lazy(() => import('./SkimLayer'));
 
 interface PdfViewerProps {
   opened: OpenDocument;
@@ -164,7 +169,7 @@ export const PdfViewer = memo(function PdfViewer({
   const {
     deskOpen, id, tabId, activeWindow, navigation, currentPage, savedViewport, visibleMatches, activeMatchIndex,
     paper, fitMode, rotation, viewMode, doublePageCover, zoomStepPercent, scale: preferredScale, chapterCardDepth: cardDepth,
-    storedLampMode, lampDim, rulerEnabled, rulerLines, rulerTint, fadingGloss, marginMapEnabled, peekEnabled, textReferences,
+    marginNotes, storedLampMode, lampDim, rulerEnabled, rulerLines, rulerTint, fadingGloss, marginMapEnabled, peekEnabled, textReferences,
     tapZones, cleanCopy, keepFigureColors, columnPaging, trimMargins,
   } = useReaderSelector(({ state }) => {
     const id = windowId ?? state.activeWindowId ?? undefined;
@@ -1414,37 +1419,62 @@ export const PdfViewer = memo(function PdfViewer({
   }, [goToPage, selectMatch, id]);
   const finishJourney = useCallback(() => setJourney(null), []);
 
+  const skimming = useSkimming(paneScrollKey);
+  const hasComments = useSyncExternalStore(annotations.subscribe, () => {
+    const snapshot = annotations.getSnapshot();
+    return snapshot.documentId === opened.docMeta.id &&
+      snapshot.annotations.some(note => note.kind === 'note' || note.comment?.trim());
+  });
+  const showMargin = marginNotes !== 'off' && hasComments;
+  const [marginReady, setMarginReady] = useState(false);
+  useEffect(() => {
+    if (showMargin && !marginReady) void loadMargin().then(() => setMarginReady(true));
+  }, [showMargin, marginReady]);
+
   // Give the folio a place on the sheet when the desk has no room beside it.
   const pageRows = useMemo(() => rows.map((row, index) => (
     <div className="page-row" style={{ gap: pageGap }} key={row[0].number}
       data-inset-folio={(Math.max(view.width, metrics.minWidth) - metrics.rowMetrics[index].width) / 2 < 48 || undefined}>
-      {row.map(({ number, geometry }, index) => (
-        <div className="pdf-page-slot" key={number}
-          data-spread-side={row.length === 2 ? (index === 0 ? 'left' : 'right') : undefined}>
-          <PdfPage
-            doc={opened.pdfDoc} docInstance={opened.instance} documentId={opened.docMeta.id}
-            geometry={geometry} number={number}
-            scale={scale} rotation={rotation} dpr={dpr} t={t}
-            active={hasViewport && !pending && canvasPages.has(number)}
-            isVisible={hasViewport && !pending && (visiblePages.has(number) || activeMatch?.pageNumber === number)}
-            paneScrollKey={paneScrollKey} getRenderPriority={getRenderPriority}
-            suppressMarkupAnnotations={Boolean(opened.docMeta.pdfAnnotationsSuppressed)}
-            matches={matches.get(number)}
-            activeMatch={activeMatch?.pageNumber === number ? activeMatch.id : null}
-            onMatchReady={onMatchReady}
-            pulseRect={navigation.pulsePage === number ? navigation.rect ?? pageLandingRect : undefined}
-            pulseSequence={navigation.pulsePage === number ? navigation.sequence : undefined}
-            resumeMarkerY={resumeMarker?.page === number ? resumeMarker.y : undefined}
-            resumeMarkerKey={resumeMarker?.page === number ? resumeMarker.key : undefined}
-            fadingGloss={fadingGloss}
-            textReferences={textReferences}
-            figureColors={paper === 'night' ? keepFigureColors : 'off'}
-          />
-          <span className="page-folio" aria-hidden="true">{number}</span>
-        </div>
-      ))}
+      {row.map(({ number, geometry }, index) => {
+        const active = visiblePages.has(number) || visiblePages.has(number - 1) || visiblePages.has(number + 1);
+        const dimensions = rotateDimensions(geometry, rotation);
+        const pageRotation = normalizeRotation(geometry.rotation + rotation);
+        return (
+          <div className="pdf-page-slot" key={number}
+            data-spread-side={row.length === 2 ? (index === 0 ? 'left' : 'right') : undefined}>
+            <PdfPage
+              doc={opened.pdfDoc} docInstance={opened.instance} documentId={opened.docMeta.id}
+              geometry={geometry} number={number}
+              scale={scale} rotation={rotation} dpr={dpr} t={t}
+              active={hasViewport && !pending && canvasPages.has(number)}
+              isVisible={hasViewport && !pending && (visiblePages.has(number) || activeMatch?.pageNumber === number)}
+              paneScrollKey={paneScrollKey} getRenderPriority={getRenderPriority}
+              suppressMarkupAnnotations={Boolean(opened.docMeta.pdfAnnotationsSuppressed)}
+              matches={matches.get(number)}
+              activeMatch={activeMatch?.pageNumber === number ? activeMatch.id : null}
+              onMatchReady={onMatchReady}
+              pulseRect={navigation.pulsePage === number ? navigation.rect ?? pageLandingRect : undefined}
+              pulseSequence={navigation.pulsePage === number ? navigation.sequence : undefined}
+              resumeMarkerY={resumeMarker?.page === number ? resumeMarker.y : undefined}
+              resumeMarkerKey={resumeMarker?.page === number ? resumeMarker.key : undefined}
+              fadingGloss={fadingGloss}
+              textReferences={textReferences}
+              figureColors={paper === 'night' ? keepFigureColors : 'off'}
+            />
+            <span className="page-folio" aria-hidden="true">{number}</span>
+            {showMargin && <Suspense fallback={null}>
+              <MarginNotesLayer documentId={opened.docMeta.id} pageNumber={number} paneId={paneScrollKey}
+                active={active} rotation={pageRotation} side={row.length === 2 && !index ? 'left' : 'right'}
+                mode="notes" width={0} pageWidth={dimensions.width * scale} pageHeight={dimensions.height * scale} />
+            </Suspense>}
+            {skimming && <Suspense fallback={null}>
+              <SkimLayer opened={opened} pageNumber={number} paneId={paneScrollKey} active={active} rotation={pageRotation} />
+            </Suspense>}
+          </div>
+        );
+      })}
     </div>
-  )), [rows, metrics, view.width, opened.pdfDoc, opened.instance, opened.docMeta.id, opened.docMeta.pdfAnnotationsSuppressed, scale, rotation, dpr,
+  )), [rows, metrics, view.width, showMargin, skimming, opened, scale, rotation, dpr,
     hasViewport, pending, canvasPages, visiblePages, t, paneScrollKey, getRenderPriority, matches, activeMatch,
     onMatchReady, navigation, pageGap, resumeMarker, fadingGloss, textReferences, paper, keepFigureColors]);
 
@@ -1454,6 +1484,7 @@ export const PdfViewer = memo(function PdfViewer({
   return (
     <main
       className="reader-scroll scroll-area"
+      data-marginalia={showMargin && marginReady ? 'notes' : undefined}
       ref={root}
       tabIndex={0}
       onFocus={focusPane}
@@ -1486,7 +1517,7 @@ export const PdfViewer = memo(function PdfViewer({
         onJump={jumpToPeek} />}
       {focusLayers && ruler.enabled && <ReadingRuler root={root} locator={pageLocator} doc={opened.pdfDoc}
         docInstance={opened.instance} pages={opened.pages} scale={scale} rotation={rotation} ruler={ruler} touch={compactTouchUi}
-        withLamp={lampMode !== 'off'} layoutKey={ambienceLayoutKey} />}
+        withLamp={lampMode !== 'off' && !skimming} layoutKey={ambienceLayoutKey} />}
       <div
         className="page-stack"
         ref={stack}
@@ -1494,7 +1525,7 @@ export const PdfViewer = memo(function PdfViewer({
         style={{ '--stage-inset': `${stageInset}px`, gap: pageGap, visibility: view.width && !blocking ? undefined : 'hidden' } as CSSProperties}
       >
         {pageRows}
-        <Presence show={focusLayers && lampMode !== 'off'}>
+        <Presence show={focusLayers && lampMode !== 'off' && !skimming}>
           <ReadingLampLayer root={root} stack={stack} locator={pageLocator}
             doc={opened.pdfDoc} docInstance={opened.instance} pages={opened.pages} rotation={rotation}
             mode={lampMode === 'off' ? 'follow-scroll' : lampMode} dim={lampDim} layoutKey={ambienceLayoutKey} />

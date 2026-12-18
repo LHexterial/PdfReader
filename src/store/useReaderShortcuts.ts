@@ -1,3 +1,5 @@
+import { navigateMarginNotes, runSelectionNote, toggleMarginNotes } from './marginNotesView';
+import { toggleSkim } from './skimView';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { isSingleWord, wordQuery } from '../core/text/cleanPdfText';
 import { getLemmaCandidates } from '../core/text/lemmatizer';
@@ -288,6 +290,12 @@ export function useReaderShortcuts({
       vocab.setInlineGloss(!vocab.getSnapshot().showInlineGloss);
     } else if (command === 'toggle-focus-mode') {
       toggleFocusMode();
+    } else if (command === 'margin-note-or-toggle') {
+      if (!runSelectionNote()) toggleMarginNotes();
+    } else if (command === 'next-margin-note' || command === 'previous-margin-note') {
+      if (!navigateMarginNotes(command === 'next-margin-note' ? 1 : -1)) return;
+    } else if (command === 'toggle-skim') {
+      toggleSkim(undefined);
     } else if (command === 'toggle-lamp') {
       toggleLamp();
     } else if (command === 'toggle-ruler') {
