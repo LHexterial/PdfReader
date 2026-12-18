@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { it, expect } from 'vitest';
 import { readerStorage, sanitizeDocumentMeta, libraryPreferences } from '../src/core/storage/db';
-import { createWorkspaceBackup, parseWorkspaceBackup, restoreWorkspaceBackup } from '../src/core/storage/backup';
+import { applyWorkspaceSync, createWorkspaceBackup, parseWorkspaceBackup, restoreWorkspaceBackup } from '../src/core/storage/backup';
 import { mergeCitation } from '../src/core/library/mergeLibrary';
 import { learningPreferences } from '../src/core/vocab/vocabularyPreferences';
 import { sanitizeToolbarPreferences } from '../src/components/annotations/toolbarRegistry';
@@ -57,6 +57,8 @@ it('round trips through reload, merge and replace with both preferences', async 
   await readerStorage.writePreferences({ ...prefs, notesRoom: 1 as unknown as boolean });
   expect(await readerStorage.readPreferences()).not.toHaveProperty('notesRoom');
   expect(resolveAmbience({}).paper.marginNotes).toBe('auto');
+  await applyWorkspaceSync({ ...file, exportedAt: Date.now() + 10 }, Date.now() + 20);
+  expect(await readerStorage.readPreferences()).toMatchObject({ notesRoom: true, ambience: prefs.ambience });
 });
 
 it('v0.14 retains every legacy preference', () => {
