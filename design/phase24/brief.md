@@ -1,11 +1,11 @@
 # Phase 24 implementation brief: think on the page (v0.15.0)
 
-**Status:** ready for delegation, 2026-12-18. Nothing is built yet. Phase 23 is closed: it was merged to `main` at `dbdae45`, the top-bar follow-up landed as `f01aa5a`, and the layout backlog was recorded as `3bdae31`. On 2026-12-18 at `3bdae31` the lead confirmed that typecheck, the build and all 161 test files (2,034 tests) pass.
+**Status:** final, ready for delegation, 2026-12-18. The owner confirmed every behaviour-changing ruling the same day ([`delegation.md`](delegation.md), *Before you start*). Nothing is built yet. Phase 23 is closed: it was merged to `main` at `dbdae45`, the top-bar follow-up landed as `f01aa5a`, and the layout backlog was recorded as `3bdae31`. On 2026-12-18 at `3bdae31` the lead confirmed that typecheck, the build and all 161 test files (2,034 tests) pass.
 **Target release:** v0.15.0
 **Author role:** design and technical lead. Agents implement the work, and the lead then reviews the result against this brief.
 **Companion files:**
 - [`work-orders.md`](work-orders.md): one self-contained work order (WP) per agent.
-- [`delegation.md`](delegation.md): the owner's confirmations before starting, the hand-out order, the branches, merge rules and the prompt for each agent.
+- [`delegation.md`](delegation.md): the refinements the owner confirmed, the hand-out order, the branches, merge rules and the prompt for each agent.
 - [`copy/strings.md`](copy/strings.md): every new en / zh-CN string, already written. Agents don't write copy.
 - [`tools/make-paper.mjs`](tools/make-paper.mjs): generates the two-column test paper used for browser evidence (§9).
 - [`plans/24-phase24-think-on-the-page.md`](../../plans/24-phase24-think-on-the-page.md): the feature plan. This brief turns it into work orders.
@@ -44,7 +44,7 @@ Phase 24 uses the room a desktop window has beside the page:
 - No sound, ambience or speech features of any kind. Nothing reads text aloud.
 - Android is on hold. Nothing touches `android-port/`. Design for desktop: keyboard, pointer, wide windows and split windows. Keep the mobile web layout from regressing: at ≤ 760px each feature falls back as its work order says.
 - No built-in sample document. Onboarding stays the short First steps card. Phase 24 adds two one-time hints, not a tour.
-- The plan's decisions D1–D8 stand, as refined by the rulings below (D2 by R1, D3 by R8, D7 by R26). The owner confirms the refinements before wave 1 ([`delegation.md`](delegation.md), *Before you start*).
+- The plan's decisions D1–D8 stand, as refined by the rulings below (D2 by R1, D3 by R8, D7 by R26). The owner confirmed these refinements, and the other behaviour-changing rulings, on 2026-12-18 ([`delegation.md`](delegation.md), *Before you start*).
 - The layout-shift backlog LS1–LS6 (`plans/backlog-layout-stability.md`) is **not** part of Phase 24.
 
 **Non-goals** (plan §11):

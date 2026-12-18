@@ -1,7 +1,7 @@
 # Phase 24 · Handing out the work orders
 
 This page is for the owner. It covers:
-- what to confirm and prepare before you start;
+- the refinements you confirmed, and what to prepare before you start;
 - the order to run the thirteen work orders in;
 - the branch each one uses;
 - a prompt for each agent's first message, plus extra notes per work order.
@@ -10,9 +10,9 @@ Phases 22 and 23 used the same pattern. The brief is [`brief.md`](brief.md), the
 
 ## Before you start
 
-### 1. Confirm the refinements
+### 1. The refinements (confirmed)
 
-The plan's decisions D1–D8 stand. The survey of the code at `3bdae31` changed how some of them, and a few other behaviours, are built. These rulings change what the reader sees, so **confirm them, or tell me which to change, before wave 1**. Everything else in brief §2 is plumbing.
+The plan's decisions D1–D8 stand. The survey of the code at `3bdae31` changed how some of them, and a few other behaviours, are built. These ten rulings change what the reader sees. **You confirmed all ten on 2026-12-18**, so they're final: an agent who follows the plan where they differ has made a deviation. Everything else in brief §2 is plumbing.
 
 | Ruling | Plan said | Brief says | Why |
 | --- | --- | --- | --- |
@@ -21,17 +21,17 @@ The plan's decisions D1–D8 stand. The survey of the code at `3bdae31` changed 
 | **R5** | Each window shows its notes | Only windows showing the **active** document show margin notes | The annotation store holds one document at a time, and highlights already work this way |
 | **R12** | Sticky notes marked with the pilcrow (¶) | Sticky notes marked with lucide `StickyNote`. The pilcrow becomes skim's mark in *Reading aids* (R43) | One mark, one meaning |
 | **R15** | A hint by the zoom control when there's no room | A toast, *Not enough room…* with *Make room*, once per document open | A toast floats, so nothing in the top bar moves |
-| **R21** | arXiv ↗ · DOI ↗ · Scholar ↗, only when an identifier is found | arXiv and DOI when found. A **Google Scholar** title search for every reference with text, on a second line of the ledger row. **Already confirmed by you (2026-12-18)** | The title search helps most where there's no identifier. It's a plain link: nothing is sent before a click, and its tooltip shows the exact query |
+| **R21** | arXiv ↗ · DOI ↗ · Scholar ↗, only when an identifier is found | arXiv and DOI when found. A **Google Scholar** title search for every reference with text, on a second line of the ledger row. | The title search helps most where there's no identifier. It's a plain link: nothing is sent before a click, and its tooltip shows the exact query |
 | **R26** (D7) | The detected citation is stored, marked *detected* or *reader* | Nothing is stored until the reader edits a field. Then the whole record syncs, newest edit wins. *Reset* writes a tombstone so the reset syncs too | Storing detection output would sync data nobody chose to keep |
 | **R28** | *Cite this paper* from the Library "once Phase 24 ships" | The Library card menu offers it when the file is on this device or a citation is stored. For a document that isn't open, it loads the cached PDF in the background, reads pages 1–2 and closes it | It's an explicit request. Phase 23 forbade background loads only for passive previews |
 | **R33** (D5) | Skim remembers the lamp, turns it off, restores it | Skim hides the lamp without writing the preference. Pressing **L** during skim ends skim first | Writing the preference would sync a temporary state |
 | **R34** | **Space** steps through skim | While skimming, **Space** steps. Space + drag hand-panning is off (a middle-button drag still pans), and column paging and auto-scroll yield | Space can't mean two things at once |
 
-If you change any of these, I'll update the brief, the work orders and the strings before handing them out.
+If you change one later, ask me first, so the brief, the work orders and the strings stay in step. After WP1 merges, a change may also affect agents already at work.
 
 ### 2. The integration branch
 
-`phase24-think` already exists. It was cut from `main` at `3bdae31` and holds this package as its first commit, so every worktree cut from it has the brief. `git status` should show nothing modified except the untracked `.claude/` and `android-port/`. If you've committed to `main` since, merge `main` into `phase24-think` before wave 1:
+`phase24-think` already exists. It was cut from `main` at `3bdae31`, and its first commits hold this package, so every worktree cut from it has the brief. `git status` should show nothing modified except the untracked `.claude/` and `android-port/`. If you've committed to `main` since, merge `main` into `phase24-think` before wave 1:
 
 ```bash
 git switch phase24-think && git merge main
