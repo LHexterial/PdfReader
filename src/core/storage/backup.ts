@@ -239,6 +239,7 @@ function sanitizeReaderPreferences(raw: unknown): ReaderPreferences | undefined 
     ...(ambience ? { ambience } : {}),
     ...(raw.keepFigureColors === 'off' || raw.keepFigureColors === 'images' || raw.keepFigureColors === 'images-and-charts'
       ? { keepFigureColors: raw.keepFigureColors } : {}),
+    ...(typeof raw.notesRoom === 'boolean' ? { notesRoom: raw.notesRoom } : {}),
     ...(typeof raw.trimMargins === 'boolean' ? { trimMargins: raw.trimMargins } : {}),
   };
 }

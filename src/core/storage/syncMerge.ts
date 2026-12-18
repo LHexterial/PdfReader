@@ -1,4 +1,4 @@
-import { mergeCollections, mergeLibraryMeta } from '../library/mergeLibrary';
+import { mergeCitation, mergeCollections, mergeLibraryMeta } from '../library/mergeLibrary';
 import { mergeEntryContexts, mergeGlossary, mergeKnownWords } from '../vocab/mergePhase22';
 import { withContexts } from '../vocab/contextsRead';
 import type { InferredOutline, PdfDocumentMeta, WorkspaceBackupV1 } from '../../types';
@@ -91,14 +91,15 @@ export function mergeInferredOutlines(
 }
 
 function mergeDocument(a: PdfDocumentMeta, b: PdfDocumentMeta): PdfDocumentMeta {
-  const { importedPdfAnnotIds: aIds, pdfAnnotationsSuppressed: aSuppressed, inferredOutline: aOutline, glossary: aGlossary, ...aProgress } = a;
-  const { importedPdfAnnotIds: bIds, pdfAnnotationsSuppressed: bSuppressed, inferredOutline: bOutline, glossary: bGlossary, ...bProgress } = b;
+  const { importedPdfAnnotIds: aIds, pdfAnnotationsSuppressed: aSuppressed, inferredOutline: aOutline, glossary: aGlossary, citation: aCitation, ...aProgress } = a;
+  const { importedPdfAnnotIds: bIds, pdfAnnotationsSuppressed: bSuppressed, inferredOutline: bOutline, glossary: bGlossary, citation: bCitation, ...bProgress } = b;
   const winner = newer(aProgress, bProgress, a.lastOpenedAt, b.lastOpenedAt);
   const importedIds = [...new Set([...(aIds ?? []), ...(bIds ?? [])])].sort();
   const glossary = mergeGlossary(aGlossary, bGlossary, a.lastOpenedAt, b.lastOpenedAt);
   const inferredOutline = mergeInferredOutlines(aOutline, bOutline, a.lastOpenedAt, b.lastOpenedAt);
   return {
     ...mergeLibraryMeta(winner, a, b),
+    ...(aCitation || bCitation ? { citation: mergeCitation(aCitation, bCitation) } : {}),
     ...(glossary ? { glossary } : {}),
     ...(inferredOutline ? { inferredOutline } : {}),
     ...(aIds || bIds ? { importedPdfAnnotIds: importedIds } : {}),

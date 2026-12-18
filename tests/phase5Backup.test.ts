@@ -166,3 +166,12 @@ it('backs up library preferences and ignores a foreign cache flag even on replac
   await restoreWorkspaceBackup(backup, 'replace');
   expect((await readerStorage.getDocument(sampleDoc.id))?.keepCached).toBe(true);
 });
+
+it('keeps a newer citation clear from a backup with older reading progress', async () => {
+  await readerStorage.saveDocument({ ...sampleDoc, citation: { cleared: true, updatedAt: 4 } }, new Uint8Array(1));
+  const file = parseWorkspaceBackup(JSON.stringify(await createWorkspaceBackup()));
+  await readerStorage.saveDocument({ ...sampleDoc, lastOpenedAt: 2000 }, new Uint8Array(1));
+  await readerStorage.updateDocumentMeta(sampleDoc.id, { citation: { cleared: true, updatedAt: 2 } });
+  await restoreWorkspaceBackup(file, 'merge');
+  expect(await readerStorage.getDocument(sampleDoc.id)).toMatchObject({ lastOpenedAt: 2000, citation: { cleared: true, updatedAt: 4 } });
+});

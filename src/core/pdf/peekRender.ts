@@ -8,6 +8,8 @@ import { normalizeRotation } from './zoom';
 
 /** A horizontal band of a page, in normalized page height (0 = top). Peeks always show the full page width. */
 export interface PeekCrop {
+  left?: number;
+  width?: number;
   pageNumber: number;
   top: number;
   height: number;
