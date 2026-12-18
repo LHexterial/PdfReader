@@ -31,6 +31,13 @@ it('uses only 60–400 words after author lines on page one', () => {
 });
 
 it('cuts at a sentence boundary', () => {
-  const text = 'Long enough. ' + 'information '.repeat(140) + 'End.';
+  const text = 'Long enough. ' + 'Information '.repeat(140) + 'End.';
   expect(extractAbstract([page(['Title', 'Authors', text])], [])?.text).toBe('Long enough.');
+});
+
+it('recognizes eligible prose after merged title and authors', () => {
+  const front = paperLayout[0].paragraphs[0].text;
+  expect(extractAbstract([page([front, expectedAbstract])], [])).toBeUndefined();
+  const text = expectedAbstract + ' Results are reproducible.';
+  expect(extractAbstract([page([front, text])], [])).toEqual({ pageNumber: 1, paragraphs: [1], text });
 });

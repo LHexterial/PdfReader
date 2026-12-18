@@ -49,3 +49,19 @@ it('plans each page including span geometry within budget', () => {
     expect(times[4]).toBeLessThanOrEqual(budget(4));
   }
 });
+
+it('adds a second sentence only below eight words and skips noise', () => {
+  for (const n of [7, 8]) {
+    const first = 'Word '.repeat(n).trim() + '.';
+    const text = first + ' Another sentence. Third sentence.';
+    const line = { ...paperLayout[2].visualLines![0], text };
+    const p = { ...inputs[2].model.paragraphs[0], text, rect: line.rect, sentences: splitSentences(text) };
+    const noise = { ...p, index: 2, noise: true };
+    const blocks = planSkim({ layout: { paragraphs: [], visualLines: [line] },
+      model: { pageNumber: 3, paragraphs: [p, noise] },
+      figures: [], headingsTop: [] });
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0].rects[0].width / line.rect.width)
+      .toBeCloseTo((n === 7 ? text.indexOf(' Third') : first.length) / text.length);
+  }
+});
