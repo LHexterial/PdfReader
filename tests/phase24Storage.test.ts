@@ -62,9 +62,10 @@ it('round trips through reload, merge and replace with both preferences', async 
 it('v0.14 retains every legacy preference', () => {
   const old = { ...DEFAULT_PREFERENCES, ambience: DEFAULT_AMBIENCE, trimMargins: true, doublePageCover: true,
     locale: 'zh-CN', bufferBar: 'auto', zoomStepPercent: 10, leftSidebarWidth: 300, rightInspectorWidth: 350,
+    toolbar: { items: ['undo', 'note'], version: 1 }, glossary: [], library: { sort: 'name', view: 'grid' }, indexFullText: true,
     keepFigureColors: 'images', darkPaperMode: 'invert', darkPdfInvert: true };
   const modern = { ...old, notesRoom: true, ambience: { ...old.ambience, paper: { ...old.ambience.paper, marginNotes: 'ticks' } } };
-  expect(sanitizeReaderPreferences(modern)).toEqual(old);
+  expect(sanitizeReaderPreferences(modern)).toStrictEqual(old);
 });
 
 // v0.14 fixture, including the nested ambience allowlist and defaults.
