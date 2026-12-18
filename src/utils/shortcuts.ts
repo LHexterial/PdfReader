@@ -10,7 +10,8 @@ type Command = 'open' | 'search' | 'previous' | 'next' | 'zoom-in' | 'zoom-out'
   | 'focus-page-input' | 'rotate-cw' | 'toggle-left-sidebar' | 'toggle-right-inspector'
   | 'prev-tab' | 'next-tab' | 'window-prefix' | 'split-vertical' | 'split-horizontal'
   | 'window-left' | 'window-down' | 'window-up' | 'window-right' | 'window-next' | 'window-prev'
-  | 'window-close' | 'window-only' | 'window-equalize' | 'toggle-lamp' | 'toggle-ruler'
+  | 'window-close' | 'window-only' | 'window-equalize' | 'margin-note-or-toggle' | 'next-margin-note' | 'previous-margin-note' | 'toggle-skim'
+  | 'toggle-lamp' | 'toggle-ruler'
   | 'toggle-auto-scroll' | 'auto-scroll-space' | 'fit-column' | 'command-palette' | 'desk-search'
   | 'know-word' | 'save-word';
 
@@ -63,6 +64,8 @@ export function getReaderShortcut(event: KeyboardEvent, windowPrefix = false, lo
     if (dialog || modifier || shiftKey || repeat) return;
     if (key === 'w' || code === 'KeyW') return { command: windowPrefix ? 'window-next' : 'window-prefix' };
     if (windowPrefix) return;
+    if (key === 'arrowdown') return { command: 'next-margin-note' };
+    if (key === 'arrowup') return { command: 'previous-margin-note' };
     if (event.key === 'ArrowLeft') return { command: 'history-back' };
     if (event.key === 'ArrowRight') return { command: 'history-forward' };
     if (event.key === '[' || code === 'BracketLeft') return { command: 'prev-tab' };
@@ -118,6 +121,7 @@ export function getReaderShortcut(event: KeyboardEvent, windowPrefix = false, lo
   }
   if (shiftKey) {
     if (repeat) return;
+    if (key === 's') return { command: 'toggle-skim' };
     if (key === 'f') return { command: 'toggle-focus-mode' };
     if (key === 'l') return { command: 'toggle-ruler' };
     if (key === 'a') return { command: 'toggle-auto-scroll' };
@@ -137,6 +141,7 @@ export function getReaderShortcut(event: KeyboardEvent, windowPrefix = false, lo
     case 'g': return repeat ? undefined : { command: 'gloss' };
     case 'b': return repeat ? undefined : { command: 'bookmark' };
     case 'r': return repeat ? undefined : { command: 'rotate-cw' };
+    case 'n': return repeat ? undefined : { command: 'margin-note-or-toggle' };
     case 'l': return repeat ? undefined : { command: 'toggle-lamp' };
     case 'k': {
       const open = lookupWordOpen || Boolean(typeof document !== 'undefined' && document.querySelector('.selection-popover .vocab-lookup-footer'));

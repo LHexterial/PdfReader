@@ -1,9 +1,13 @@
 import { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import {
-  ArrowLeft, ArrowRight, Bookmark, BookImage, BookOpenText, Columns2, Compass, DatabaseBackup, Download, FolderOpen, House, Keyboard, Languages,
+  Images, ListStart, PanelRightDashed, Quote, ArrowLeft, ArrowRight, Bookmark, BookImage, BookOpenText, Columns2, Compass, DatabaseBackup, Download, FolderOpen, House, Keyboard, Languages,
   GalleryVerticalEnd, Moon, MoveHorizontal, PanelLeft, PanelRight, RotateCw, Rows2, Scan, Search, Settings, Sun, BookOpen, Command, X,
 } from 'lucide-react';
+import { openFigures } from '../../store/pagesView';
+import { openCite } from '../../store/citeView';
+import { toggleSkim, useSkimming } from '../../store/skimView';
+import { toggleMarginNotes } from '../../store/marginNotesView';
 import { openDeskSearch } from '../../store/deskSearchView';
 import { openLibrary } from '../../store/libraryView';
 import { useI18n } from '../../i18n';
@@ -113,6 +117,7 @@ export function useShellActions(forToolbar = false, paletteIcons?: Pick<typeof i
       rotation: preferences.rotation, theme: preferences.theme, trimMargins: Boolean(preferences.trimMargins),
       pageBookmarked: !deskOpen && documentBookmarks.some(({ pageNumber }) => pageNumber === state.currentPage),
       leftSidebarOpen: preferences.leftSidebarOpen, rightInspectorOpen: preferences.rightInspectorOpen,
+      marginNotes: ambience.paper.marginNotes !== 'off', notesRoom: !!preferences.notesRoom,
       lampMode: ambience.lamp.mode, ruler: ambience.ruler.enabled,
       splitDisabled: windowCount >= MAX_WINDOWS,
       otherWindowCount: Math.max(0, windowCount - 1), bufferBarMode: resolveBufferBarMode(preferences),
@@ -120,6 +125,7 @@ export function useShellActions(forToolbar = false, paletteIcons?: Pick<typeof i
       suggestGlosses: Boolean(preferences.vocabulary?.suggestGlosses),
     };
   }, shallowEqual);
+  const skimming = useSkimming();
   const lampOn = effectiveLampMode(state.lampMode, runtime) !== 'off';
 
   return useMemo(() => {
@@ -189,6 +195,21 @@ export function useShellActions(forToolbar = false, paletteIcons?: Pick<typeof i
       needsDocument: true, disabled: docOnly,
       run: () => reader.setPreferences({ rotation: normalizeRotation(state.rotation + 90) as Rotation }) });
 
+    add({ id: 'margin-notes', group: 'reading', label: t('margin.toggle'), Icon: PanelRightDashed,
+      shortcut: 'N', keys: 'N', needsDocument: true, disabled: docOnly, stateKind: 'toggle',
+      pressed: state.marginNotes, run: toggleMarginNotes });
+    add({ id: 'skim', group: 'reading', label: t('skim.toggle'), Icon: ListStart,
+      shortcut: 'Shift + S', keys: 'Shift+S', needsDocument: true, disabled: docOnly, stateKind: 'toggle',
+      pressed: skimming, run: () => toggleSkim(undefined) });
+    if (paletteIcons) {
+      add({ id: 'figures', group: 'view', label: t('figures.open'), Icon: Images,
+        needsDocument: true, disabled: docOnly, run: () => openFigures() });
+      add({ id: 'cite', group: 'file', label: t('cite.menu'), Icon: Quote, dialog: true,
+        needsDocument: true, disabled: docOnly, run: () => { if (opened) openCite(opened.docMeta.id); } });
+      add({ id: 'notes-room', group: 'view', label: t('zoom.roomForNotes'), Icon: PanelRightDashed,
+        needsDocument: true, disabled: docOnly, stateKind: 'toggle', pressed: state.notesRoom,
+        run: () => reader.setPreferences({ notesRoom: !state.notesRoom }) });
+    }
     add({ id: 'lamp', group: 'reading', label: t('cmd.readingLamp'), Icon: ReadingLamp, shortcut: 'L', keys: 'L',
       needsDocument: true, disabled: docOnly, stateKind: 'toggle', pressed: lampOn, run: () => commands?.toggleLamp() });
     add({ id: 'ruler', group: 'reading', label: t('cmd.readingRuler'), Icon: ReadingRuler, shortcut: 'Shift + L', keys: 'Shift+L',
@@ -285,5 +306,5 @@ export function useShellActions(forToolbar = false, paletteIcons?: Pick<typeof i
     }
     return list;
   }, [t, commands, reader, translations, activeSelection, annotations, annotationsReady, exporting, vocab, showInlineGloss, reviewDue,
-    autoScrollActive, compactTouchUi, forToolbar, paletteIcons, state, lampOn, bookmarks]);
+    autoScrollActive, compactTouchUi, forToolbar, paletteIcons, state, lampOn, skimming, bookmarks]);
 }

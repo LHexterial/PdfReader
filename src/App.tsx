@@ -1,3 +1,7 @@
+import { CiteHost } from './components/layout/CiteHost';
+import { registerPreferenceWriter } from './store/marginNotesView';
+import { registerSidebarWriter } from './store/pagesView';
+import { endSkim, useSkimming } from './store/skimView';
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import type { ComponentType, CSSProperties, DragEvent, FormEvent } from 'react';
@@ -15,7 +19,6 @@ import { ToastHost, ToastPortal } from './components/layout/ToastHost';
 import { TopBar } from './components/layout/TopBar';
 import { DropZoneArt, WelcomeScreen } from './components/layout/WelcomeScreen';
 import { dismissPopovers, IconButton } from './components/layout/controls';
-import { preloadPdfViewer, SplitWorkspace } from './components/viewer/SplitWorkspace';
 import { isPdfFile } from './core/pdf/document';
 import { syncStorage, translationStorage } from './core/storage/db';
 import { formatLocalizedMessage, useI18n } from './i18n';
@@ -54,6 +57,21 @@ import { ReviewHost } from './components/vocab/ReviewHost';
 
 const themeColors = { light: '#f6f4ee', sepia: '#ece4d3', dark: '#1f1e1c' };
 
+// The pane shell and its viewer are needed together only once a document opens.
+let loadedWorkspace: typeof import('./components/viewer/SplitWorkspace').SplitWorkspace | undefined;
+async function loadWorkspace() {
+  const [workspace] = await Promise.all([import('./components/viewer/SplitWorkspace'), import('./components/viewer/PdfViewer')]);
+  await workspace.preloadPdfViewer();
+  loadedWorkspace = workspace.SplitWorkspace;
+  return { default: loadedWorkspace };
+}
+const LazyWorkspace = lazy(loadWorkspace);
+function SplitWorkspace(props: React.ComponentProps<typeof LazyWorkspace>) {
+  // Keep the same component type after the cold import resolves, preserving the pane DOM.
+  const [PaneShell] = useState(() => loadedWorkspace ?? LazyWorkspace);
+  return <PaneShell {...props} />;
+}
+const SkimChip = lazy(() => import('./components/viewer/SkimChip'));
 const DeskRuntime = lazy<ComponentType>(() => import('./components/library/DeskRuntime').catch(() => ({ default: () => null })));
 const LearningRuntime = lazy<ComponentType>(() => import('./components/learning/LearningRuntime').catch(() => ({ default: () => null })));
 const LeftSidebar = lazy(() => import('./components/layout/LeftSidebar')
@@ -303,6 +321,21 @@ function Workspace() {
   const vocab = useVocabActions();
   const openedId = opened?.docMeta.id;
   const openedInstance = opened?.instance;
+  const skimming = useSkimming();
+  useLayoutEffect(() => registerPreferenceWriter(() => readerActions.getReaderState().preferences, setPreferences),
+    [readerActions, setPreferences]);
+  useLayoutEffect(() => registerSidebarWriter(() => openedId, ({ leftTab }) => setLeftTab(leftTab)),
+    [openedId, setLeftTab]);
+  useLayoutEffect(endSkim, [activeWindowId, openedInstance, deskOpen, focused]);
+  useLayoutEffect(() => {
+    if (skimming) annotationActions.setTool('select');
+  }, [skimming, annotationActions]);
+  useEffect(() => {
+    if (import.meta.env.DEV) {
+      Object.assign(window, { __lexipdf: { annotations: annotationActions } });
+      return () => { Reflect.deleteProperty(window, '__lexipdf'); };
+    }
+  }, [annotationActions]);
   const currentPage = useReaderSelector(({ state }) => state.currentPage);
   const openDocumentIds = useMemo(() => [...new Set(tabs.map(({ documentId }) => documentId))], [tabs]);
   const finishPage = useReaderSelector(({ recents, state }) => firstFinishPage(openedId
@@ -521,7 +554,7 @@ function Workspace() {
   const deskCommit = useCallback((documentId: string, toDesk: boolean) => {
     const intent = ++deskIntent.current;
     if (!canRunViewTransition()) return undefined;
-    const viewer = toDesk ? undefined : preloadPdfViewer().catch(() => undefined);
+    const viewer = toDesk ? undefined : loadWorkspace().catch(() => undefined);
     return async (activate: () => void, signal?: AbortSignal) => {
       if (viewer) await viewer;
       if (intent !== deskIntent.current || signal?.aborted) return;
@@ -611,6 +644,7 @@ function Workspace() {
     }
   }, [focused, exitFocusMode, readerOpen, leftSidebarOpen, rightInspectorOpen, annotationActions, translations, ambience]);
   const toggleLamp = useCallback(() => {
+    endSkim();
     const current = effectiveLampMode(ambience.lamp.mode);
     const next = current === 'off' ? lastLampMode() : 'off';
     rememberLampMode(current);
@@ -747,6 +781,7 @@ function Workspace() {
         <DocumentTabs openPicker={openPicker} focusMode={focused} onExitFocusMode={exitFocusMode} onOpenBuffers={openBufferList} />
         {readerOpen && opened && (!showTabs || focused) && <ChromeProgressBar />}
       </div>
+      <CiteHost />
       {hasWorkspace && <div className="workspace" hidden={deskOpen}
         data-left={!focused && panels.leftSidebarOpen} data-right={!focused && panels.rightInspectorOpen}
         data-inspector-overlay={inspectorOverlay || undefined} data-rail={showRail || undefined}>
@@ -756,6 +791,7 @@ function Workspace() {
           <FocusSearchBar onClose={closeFocusSearch} />
           <FocusPanelInput request={focusSearch} />
         </Suspense>}
+        {skimming ? <Suspense fallback={null}><SkimChip /></Suspense> :
         <Presence show={readerOpen && !focused && activeTool !== 'select'}>
           <div className="tool-mode-chip" role="group" aria-label={t(annotationToolLabels[activeTool])}>
             <span className="tool-mode-chip-label" role="status">{t(annotationToolLabels[activeTool])}</span>
@@ -764,7 +800,7 @@ function Workspace() {
             <button type="button" className="button" aria-keyshortcuts="Escape"
               onClick={() => annotationActions.setTool('select')}>{t('annot.done')}</button>
           </div>
-        </Presence>
+        </Presence>}
         {narrow && !focused && (panels.leftSidebarOpen || panels.rightInspectorOpen) && (
           <div className="drawer-backdrop" aria-hidden="true"
             onClick={() => setPreferences({ leftSidebarOpen: false, rightInspectorOpen: false })} />
@@ -774,8 +810,8 @@ function Workspace() {
           {readerOpen && !focused && panelFocus?.id === 'reader-search-query' && panelFocus.instance === opened.instance
             && <FocusPanelInput request={panelFocus} onHandled={clearPanelFocus} />}
         </Suspense>}
-        <SplitWorkspace pillShown={pillShown} immersive={immersive}
-          onImmersiveTap={mobileReader && !focused ? toggleImmersive : undefined} />
+        <Suspense fallback={null}><SplitWorkspace pillShown={pillShown} immersive={immersive}
+          onImmersiveTap={mobileReader && !focused ? toggleImmersive : undefined} /></Suspense>
         {readerOpen && opened && (toolbarEditing
           ? <Suspense fallback={<AnnotationPill opened={opened} focused={focused} items={toolbarItems} quiet={false} editing />}>
             <ToolbarCustomizeTray opened={opened} focused={focused} items={toolbarItems} onDone={closeToolbarEditor} />

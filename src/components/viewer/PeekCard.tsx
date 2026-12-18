@@ -58,6 +58,9 @@ function viewportSize() {
   return { width: window.innerWidth || 1024, height: window.innerHeight || 768 };
 }
 
+const LedgerRow = lazy(() => import('./LedgerRow'));
+const FollowTick = lazy(() => import('./FollowTick'));
+
 function usePeekCanvas(opened: OpenDocument, crop: PeekCrop | null, cssWidth: number) {
   const [result, setResult] = useState<{ key: string; canvas?: HTMLCanvasElement; failed?: boolean }>();
   const key = crop ? `${opened.instance}:${crop.pageNumber}:${crop.top.toFixed(4)}:${crop.height.toFixed(4)}:${cssWidth}` : '';
@@ -333,6 +336,11 @@ function InternalHoverCard({ hover, subject, opened, windowId, paper, narrow, wi
     </header>
     <PeekPreview opened={opened} crop={crop} cssWidth={width} height={bodyHeight}
       label={t('peek.cardLabel', { page })} />
+    {subject.referenceKey && <div style={{ minHeight: 'var(--control-md)' }}>
+      <Suspense fallback={null}>
+        <LedgerRow opened={opened} subject={subject} windowId={windowId} onPin={pin} />
+      </Suspense>
+    </div>}
     {!narrow && <p className="peek-hint">{t('peek.keyHint')}</p>}
   </div>;
 }
@@ -449,12 +457,18 @@ function PinnedInternalCard({ pinned, subject, opened, paper, onJump }: {
       <button type="button" className="peek-action" onClick={() => onJump(subject.target)}>
         <ArrowUpRight aria-hidden="true" />{t('peek.jump')}
       </button>
+      <Suspense fallback={null}><FollowTick opened={opened} pinned={pinned} /></Suspense>
       <button type="button" className="peek-icon hit" aria-label={t('peek.close')} title={t('peek.close')}
         onClick={() => unpinPeek(pinned.id)}><X aria-hidden="true" /></button>
     </header>
     <PeekPreview opened={opened} crop={crop} cssWidth={renderWidth} height={bodyHeight}
       contentHeight={Math.round(pinned.width * pageRatio)} scrollTo={scrollTo}
       label={t('peek.pinnedLabel', { page })} />
+    {subject.referenceKey && <div style={{ minHeight: 'var(--control-md)' }}>
+      <Suspense fallback={null}>
+        <LedgerRow opened={opened} subject={subject} windowId={pinned.windowId} pinnedId={pinned.id} onPin={() => {}} />
+      </Suspense>
+    </div>}
     <span className="peek-resize" role="presentation" title={t('peek.resize')}
       onPointerDown={begin('resize')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
   </section>;

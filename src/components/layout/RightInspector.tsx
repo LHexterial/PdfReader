@@ -13,7 +13,7 @@ import { VocabPanel } from '../vocab/VocabPanel';
 import { IconButton, IndexTabs } from './controls';
 import './RightInspector.css';
 
-const ReadingLevelRow = lazy(() => import('./ReadingLevel').then(({ ReadingLevelRow: Component }) => ({ default: Component })));
+const PaperOverview = lazy(() => import('./PaperOverview'));
 
 export const RightInspector = memo(function RightInspector({ opened, hidden, resizeHandle }: {
   opened: OpenDocument; hidden?: boolean; resizeHandle?: ReactNode;
@@ -67,7 +67,7 @@ function DocumentDetails({ opened }: { opened: OpenDocument }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const currentPage = useReaderSelector(({ state }) => state.currentPage);
   const fileSize = formatBytes(size);
-  const percent = Math.round((currentPage / Math.max(1, numPages)) * 100);
+
 
   return <section className="document-details" aria-label={t('inspector.detailsTitle')} title={name}>
     <button type="button" className="details-toggle" aria-expanded={detailsOpen} aria-controls="document-details-body"
@@ -77,13 +77,25 @@ function DocumentDetails({ opened }: { opened: OpenDocument }) {
       <ChevronDown aria-hidden="true" />
     </button>
     <div id="document-details-body" className="document-details-body scroll-area" hidden={!detailsOpen}>
-      <dl><dt>{t('inspector.pages')}</dt><dd>{numPages}</dd><dt>{t('inspector.fileSize')}</dt><dd>{fileSize}</dd></dl>
-      <p className="reading-progress">{t('inspector.progressText', { current: currentPage, total: numPages, percent })}</p>
-      {detailsOpen && <Suspense fallback={
+      {!detailsOpen ? <DocumentFacts opened={opened} /> : <Suspense fallback={<>
+        <DocumentFacts opened={opened} />
         <div className="level-row-placeholder" aria-hidden="true" style={{ minHeight: 'var(--control-lg)' }} />
-      }>
-        <ReadingLevelRow opened={opened} open={detailsOpen} />
+      </>}>
+        <PaperOverview opened={opened} />
       </Suspense>}
     </div>
   </section>;
+}
+
+// Keep the existing facts visible during the first import.
+export function DocumentFacts({ opened }: { opened: OpenDocument }) {
+  const { t } = useI18n();
+  const { size, numPages } = opened.docMeta;
+  const fileSize = formatBytes(size);
+  const currentPage = useReaderSelector(({ state }) => state.currentPage);
+  const percent = Math.round((currentPage / Math.max(1, numPages)) * 100);
+  return <>
+    <dl><dt>{t('inspector.pages')}</dt><dd>{numPages}</dd><dt>{t('inspector.fileSize')}</dt><dd>{fileSize}</dd></dl>
+    <p className="reading-progress">{t('inspector.progressText', { current: currentPage, total: numPages, percent })}</p>
+  </>;
 }

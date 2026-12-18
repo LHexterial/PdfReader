@@ -1,9 +1,12 @@
+import './glossary.css';
 import { useEffect, useId, useState } from 'react';
 import { useOptionalHistoryActions } from '../../store/useHistoryStore';
 import { formatBytes } from '../../utils/format';
 import { Ornament } from '../ornaments/Ornament';
 import type { ReactNode } from 'react';
-import { Check } from 'lucide-react';
+import { toggleMarginNotes } from '../../store/marginNotesView';
+import { TextSwitcher } from './controls';
+import { PanelRightDashed, Check } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
 import { LAMP_DIM_RANGE, resolveAmbience, resolveBufferBarMode } from '../../store/readerState';
@@ -401,6 +404,24 @@ export function PreferencesContent({ category, onClose }: {
         {t('ambience.paper.columnPaging')}
       </Toggle>
       <p className="ambience-hint">{t('ambience.paper.hint')}</p>
+      <div className="ambience-row">
+        <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+          <PanelRightDashed aria-hidden="true" size={16} /> {t('ambience.paper.marginNotes')}
+        </span>
+        <div className="outline-glossary-switcher" style={{ padding: 0 }}>
+          <TextSwitcher name="margin-mode" ariaLabel={t('ambience.paper.marginNotes')}
+            active={paper.marginNotes ?? 'auto'} options={[
+              { id: 'auto', label: t('ambience.paper.marginNotesAuto') },
+              { id: 'ticks', label: t('ambience.paper.marginNotesTicks') },
+              { id: 'off', label: t('ambience.paper.marginNotesOff') },
+            ]} setMode={marginNotes => {
+              if (marginNotes === 'off') {
+                if (paper.marginNotes !== 'off') toggleMarginNotes();
+              } else change({ paper: { ...paper, marginNotes } });
+            }} />
+        </div>
+      </div>
+      <p className="ambience-hint">{t('ambience.paper.marginNotesHint')}</p>
     </section>}
   </div>;
 }

@@ -1,3 +1,5 @@
+import './glossary.css';
+import { setPagesView, usePagesView } from '../../store/pagesView';
 import { Fragment, lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import {
@@ -28,6 +30,8 @@ import './LeftSidebar.css';
 
 const GlossaryPanel = lazy(() => import('./GlossaryPanel'));
 
+const FiguresPanel = lazy(() => import('./FiguresPanel'));
+
 export const LeftSidebar = memo(function LeftSidebar({ opened, hidden, resizeHandle }: {
   opened: OpenDocument; hidden?: boolean; resizeHandle?: ReactNode;
 }) {
@@ -38,6 +42,7 @@ export const LeftSidebar = memo(function LeftSidebar({ opened, hidden, resizeHan
   const inferred = opened.outline.some(({ source }) => source === 'inferred');
   const detected = opened.docMeta.inferredOutline?.algorithm === INFER_OUTLINE_ALGORITHM && !inferredHidden;
   const leftTab = useReaderSelector(({ state }) => state.leftTab);
+  const pagesView = usePagesView(opened.docMeta.id);
   const outlineMode = useOutlineMode(opened.docMeta.id);
   const hasGlossaryTerms = useMemo(() => {
     const removed = new Set(opened.docMeta.glossary?.edits?.removed);
@@ -47,9 +52,6 @@ export const LeftSidebar = memo(function LeftSidebar({ opened, hidden, resizeHan
   }, [opened.docMeta.glossary, deskGlossary]);
   const showGlossarySwitcher = hasGlossaryTerms || outlineMode === 'glossary';
   const activeOutlineMode = showGlossarySwitcher ? outlineMode : 'contents';
-  useEffect(() => {
-    if (showGlossarySwitcher) void import('./glossary.css');
-  }, [showGlossarySwitcher]);
   const { t } = useI18n();
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const tabs = [
@@ -124,7 +126,16 @@ export const LeftSidebar = memo(function LeftSidebar({ opened, hidden, resizeHan
                   </button>
                 </>} />}
         </>)}
-        {leftTab === 'thumbnails' && <ThumbnailsPanel key={opened.instance} opened={opened} goToPage={(page) => jumpToPage(page, undefined, false)} />}
+        {leftTab === 'thumbnails' && <>
+          <div className="outline-glossary-switcher">
+            <TextSwitcher name="pages-view" ariaLabel={t('pages.switcher')}
+              options={[{ id: 'pages', label: t('nav.tabPages') }, { id: 'figures', label: t('figures.tab') }]}
+              active={pagesView.mode} setMode={mode => setPagesView(opened.docMeta.id, { mode })} />
+          </div>
+          {pagesView.mode === 'figures'
+            ? <Suspense fallback={null}><FiguresPanel opened={opened} goToPage={goToPage} /></Suspense>
+            : <ThumbnailsPanel key={opened.instance} opened={opened} goToPage={(page) => jumpToPage(page, undefined, false)} />}
+        </>}
         {leftTab === 'bookmarks' && <BookmarksPanel opened={opened} goToPage={jumpToPage} />}
         {leftTab === 'search' && <SearchPanel hidden={hidden} />}
       </div>
