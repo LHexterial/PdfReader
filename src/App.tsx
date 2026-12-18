@@ -262,13 +262,14 @@ function Workspace() {
     const root = shell.current;
     if (!root || !readerOpen) return;
     const measure = () => {
-      const desk = root.querySelector<HTMLElement>('.reader-scroll');
+      // The waiting desk reserves the same gutter, so a first measure before the viewer mounts is already right.
+      const desk = root.querySelector<HTMLElement>('.reader-scroll,.viewer-wait');
       const gutter = desk ? desk.offsetWidth - desk.clientWidth - desk.clientLeft * 2 : 0;
       root.style.setProperty('--desk-gutter', `${Math.max(0, gutter)}px`);
+      return desk;
     };
-    measure();
+    const desk = measure();
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
-    const desk = root.querySelector('.reader-scroll');
     if (desk) observer?.observe(desk);
     return () => observer?.disconnect();
   }, [readerOpen, opened?.docMeta.id]);

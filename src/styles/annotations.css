@@ -446,6 +446,17 @@ html[data-motion="reduced"] :is(.known-tick,.gloss-suggest[data-state="known"],.
   text-align: left;
 }
 .document-tab-trigger svg { width: var(--icon-xs); height: var(--icon-xs); }
+/* The label always reserves its active (560) width, so the active weight never pushes the tabs after it. */
+.document-tab-label { display: grid; grid-template-columns: minmax(0, auto); min-width: 0; }
+.document-tab-label > *, .document-tab-label::after { grid-area: 1 / 1; }
+.document-tab-label::after {
+  content: attr(data-text);
+  height: 0;
+  overflow: hidden;
+  font-weight: 560;
+  white-space: pre;
+  visibility: hidden;
+}
 .document-tab[data-in-window] .document-tab-trigger::after {
   content: "";
   flex: 0 0 5px;
@@ -508,16 +519,26 @@ html[data-motion="reduced"] :is(.known-tick,.gloss-suggest[data-state="known"],.
     height: calc(100% + 1px);
     margin-bottom: -1px; /* optical */
     margin-inline-start: calc(-1 * var(--tab-foot-size));
-    padding: 0 var(--tab-foot-size) 1px; /* optical */
+    padding: 0 var(--tab-foot-size);
   }
-  .document-tab[data-connected] {
+  /* The list's content box reaches 1px into the desk; the other tabs stand off it by that 1px more. */
+  .document-tabs[data-connected] .document-tab { margin-bottom: calc(var(--space-1) + 1px); /* optical */ }
+  /*
+   * The connected tab keeps the same top and label line as its neighbours and grows down into the desk:
+   * it fills the list's height, and the growth is padding below an unchanged content box.
+   * Its box only lengthens, so switching documents moves no tab (no layout shift).
+   */
+  .document-tabs[data-connected] .document-tab[data-connected] {
     z-index: 1;
-    margin-bottom: -1px; /* optical */
-    padding-bottom: 1px; /* optical */
+    height: 100%;
+    margin-bottom: 0;
+    padding-bottom: calc(var(--space-1) + 1px); /* optical */
     border-radius: var(--radius-sm) var(--radius-sm) 0 0;
     background: var(--desk-top);
     box-shadow: var(--tab-active-shadow);
   }
+  /* Keeps the progress line level with the neighbours' lines, above the part that grows into the desk. */
+  [data-connected] > .document-tab-progress { bottom: calc(var(--space-1) + 3px); /* optical */ }
   .document-tab[data-connected]::before, .document-tab[data-connected]::after {
     content: "";
     display: var(--tab-foot-display, block);
