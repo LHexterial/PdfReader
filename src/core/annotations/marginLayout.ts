@@ -20,27 +20,60 @@ export const layoutMarginNotes: LayoutMarginNotes = (items, opts) => {
     move(i, placed[head].y);
   };
 
-  // Walk backwards above focus so each note sees its lower neighbour's final position.
-  for (let i = focus - 1; i >= 0; i--) {
-    move(i, Math.min(notes[i].anchorY, placed[i + 1].y - gap - notes[i].height));
-  }
+  if (!notes.length) return [];
+  // A first or focused note has no fallback head. Keep its control clear of the folio too.
+  const first = Math.max(0, focus);
+  const lastTop = (i: number) => bottom - notes[i].height - (i + 1 < notes.length ? controlHeight : 0);
+  move(first, Math.max(0, Math.min(notes[first].anchorY, lastTop(first))));
 
-  let head = focus;
-  let expanding = false;
-  for (let i = focus + 1; i < notes.length; i++) {
-    const { anchorY, height } = notes[i];
-    const prev = placed[head];
-    const extra = prev?.stackCount ? controlHeight : 0;
-    const y = prev ? Math.max(anchorY, prev.y + notes[head].height + extra + gap) : anchorY;
-    if (prev && (y - anchorY > maxDisplacement || y + height > bottom)) {
-      expanding ||= !!expanded?.has(prev.id);
-      if (!expanding) {
-        stack(i, head);
+  // Above focus, defer overflow until the nearest earlier head has been placed.
+  // If no such head fits, the focus itself carries the remaining count.
+  const packAbove = () => {
+    const pending: number[] = [];
+    let next = first;
+    for (let i = first - 1; i >= 0; i--) {
+      const { anchorY, height } = notes[i];
+      const y = Math.min(anchorY, placed[next].y - gap - height - (pending.length ? controlHeight : 0));
+      if (y < 0 || (anchorY - y > maxDisplacement && !expanded?.has(notes[first].id))) {
+        pending.push(i);
         continue;
       }
-    } else {
-      expanding = false;
+      move(i, y);
+      for (const child of pending) stack(child, i);
+      pending.length = 0;
+      next = i;
     }
+    return pending;
+  };
+  let pending = packAbove();
+  const limit = Math.max(0, bottom - notes[first].height - controlHeight);
+  if (pending.length && placed[first].y > limit) {
+    // Repaginate once if a control is needed below a bottom-anchored focus.
+    move(first, limit);
+    for (let i = 0; i < first; i++) {
+      delete placed[i].stackedInto;
+      delete placed[i].stackCount;
+    }
+    pending = packAbove();
+  }
+  for (const child of pending) stack(child, first);
+
+  let head = first;
+  let expanding = false;
+  for (let i = first + 1; i < notes.length; i++) {
+    const { anchorY } = notes[i];
+    const prev = placed[head];
+    const end = prev.y + notes[head].height + gap;
+    let y = Math.max(anchorY, end + (prev.stackCount ? controlHeight : 0));
+    if (y - anchorY > maxDisplacement && !expanding && expanded?.has(prev.id)) {
+      expanding = true;
+      y = Math.max(anchorY, end + controlHeight);
+    }
+    if (y > lastTop(i) || (!expanding && y - anchorY > maxDisplacement)) {
+      stack(i, head);
+      continue;
+    }
+    if (y - anchorY <= maxDisplacement) expanding = false;
     move(i, y);
     head = i;
   }

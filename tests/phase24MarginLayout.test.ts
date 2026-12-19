@@ -46,3 +46,27 @@ it('lays out 40 notes within 1 ms', () => {
   console.log('40 notes (ms)', ms);
   expect(ms).toBeLessThanOrEqual(budget(1));
 });
+
+it('uses focus as head for top overflow and preserves its anchor and control', () => {
+  const items = [note('a', 0), note('b', 4), note('c', 8)];
+  const result = layoutMarginNotes(items, { ...opts, focusId: 'b' });
+  expect(result[0].stackedInto).toBe('b');
+  expect(result[1]).toMatchObject({ y: 4, stackCount: 1 });
+  expect(result[2].y).toBe(72);
+});
+
+it('moves a low focus only enough for the folio and any required control', () => {
+  const items = [note('a', 805), note('b', 850)];
+  const result = layoutMarginNotes(items, { ...opts, focusId: 'b' });
+  expect(result.map(p => p.y)).toEqual([764, 812]);
+  const stacked = layoutMarginNotes([...items, note('c', 860)], { ...opts, focusId: 'b' });
+  expect(stacked[1]).toMatchObject({ y: 792, stackCount: 1 });
+  expect(stacked[2].stackedInto).toBe('b');
+});
+
+it('expands what fits while retaining overflow before the folio', () => {
+  const items = Array.from({ length: 10 }, (_, i) => note(String(i), 10));
+  const result = layoutMarginNotes(items, { ...opts, pageHeight: 450, expanded: new Set(['5']) });
+  expect(result[6]).toMatchObject({ y: 318, stackCount: 3 });
+  expect(result.slice(7).every(p => p.stackedInto === '6')).toBe(true);
+});
