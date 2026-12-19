@@ -1368,7 +1368,7 @@ export const zhCNMessages: Record<MessageKey, string> = {
   'cmd.readingRuler': '阅读标尺',
   'cmd.theme': '主题：{theme}',
   'whatsNew.title': '在页面上思考',
-  'whatsNew.body': '批注现在显示在对应段落旁的页边。可在“页面 › 图表”中浏览所有图表，逐处查看一篇参考文献在文中的引用，一步生成引用，按 Shift + S 速读全文',
+  'whatsNew.body': '批注现在显示在对应段落旁的页边；可在“页面 › 图表”中浏览所有图表，逐处查看一篇参考文献在文中的引用，一步生成引用，按 Shift + S 速读全文',
   'whatsNew.dismiss': '知道了',
   'shortcuts.commandPalette': '打开命令面板',
 

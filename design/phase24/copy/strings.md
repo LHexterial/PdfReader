@@ -189,6 +189,6 @@ Existing keys the work orders reuse (not repeated here):
 | Key | English | 简体中文 |
 | --- | --- | --- |
 | `whatsNew.title` *(WP12)* | Think on the page | 在页面上思考 |
-| `whatsNew.body` *(WP12)* | Your comments now sit in the margin beside their passages. Browse every figure in Pages › Figures, follow a reference through the paper, cite it in one step, and press Shift + S to skim. | 批注现在显示在对应段落旁的页边。可在“页面 › 图表”中浏览所有图表，逐处查看一篇参考文献在文中的引用，一步生成引用，按 Shift + S 速读全文 |
+| `whatsNew.body` *(WP12)* | Your comments now sit in the margin beside their passages. Browse every figure in Pages › Figures, follow a reference through the paper, cite it in one step, and press Shift + S to skim. | 批注现在显示在对应段落旁的页边；可在“页面 › 图表”中浏览所有图表，逐处查看一篇参考文献在文中的引用，一步生成引用，按 Shift + S 速读全文 |
 
 **Total:** 130 new keys, and 2 existing keys changed at release.
