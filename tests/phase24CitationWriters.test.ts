@@ -23,6 +23,7 @@ function parse(source: string) {
     }
     if (depth || name in fields) throw Error('Malformed field ' + name);
     fields[name] = source.slice(start, i - 1);
+    take(/^\s*/);
     if (source[i] !== '}') take(/^,\s*/);
   }
   take(/^}$/);
