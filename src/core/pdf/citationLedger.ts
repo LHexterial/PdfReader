@@ -1,9 +1,10 @@
+import { spanRects } from '../text/spanRects';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import type { CitationLedger, CitationOccurrence, GetCitationLedger } from '../phase24Contracts';
+import type { CitationLedger, CitationOccurrence, CitingRect, GetCitationLedger } from '../phase24Contracts';
 import { extractPageLinks } from './links';
 import pageRenderCache from './pageRenderCache';
 import {
-  cachedLines, findTextReferences, getReferenceIndex, INDEX_SLICE_MS, linesFromTextItems, nextIdle, referenceAt,
+  cachedLines, findTextReferences, referenceKey, getReferenceIndex, INDEX_SLICE_MS, linesFromTextItems, nextIdle, referenceAt,
 } from './referenceIndex';
 import type { IndexLine, ReferenceIndex } from './referenceIndex';
 
@@ -104,4 +105,25 @@ export const getCitationLedger: GetCitationLedger = (doc, instance) => {
   cache.set(instance, handle);
   if (cache.size > 3) remove(cache.keys().next().value!);
   return handle.ready;
+};
+
+/** Resolve geometry only when the reader steps to a citation. */
+export const citingRect: CitingRect = (model, lines, occurrence, label) => {
+  if (model.pageNumber !== occurrence.pageNumber || !label) return;
+  const key = referenceKey('reference', label.replace(/^\[(\d+)\]$/, '$1'));
+  const paragraphs = [...model.paragraphs].sort((a, b) =>
+    Math.abs(a.rect.y - occurrence.top) - Math.abs(b.rect.y - occurrence.top));
+  for (const paragraph of paragraphs) {
+    for (const { start, end } of paragraph.sentences) {
+      const sentence = paragraph.text.slice(start, end);
+      if (!findTextReferences(sentence).some(match => match.keys.includes(key))
+        && !(occurrence.viaLink && sentence.normalize('NFKC').includes(label))) continue;
+      const rects = spanRects(paragraph, start, end, lines);
+      if (!rects.length) return;
+      const x = Math.min(...rects.map(rect => rect.x));
+      const y = Math.min(...rects.map(rect => rect.y));
+      return { x, y, width: Math.max(...rects.map(rect => rect.x + rect.width)) - x,
+        height: Math.max(...rects.map(rect => rect.y + rect.height)) - y };
+    }
+  }
 };

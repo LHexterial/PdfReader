@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import { getCitationLedger } from '../src/core/pdf/citationLedger';
+import { citingRect, getCitationLedger } from '../src/core/pdf/citationLedger';
 import pageRenderCache from '../src/core/pdf/pageRenderCache';
 import { getReferenceIndex, peekReferenceIndex, referenceAt } from '../src/core/pdf/referenceIndex';
 import type { IndexPage } from '../src/core/pdf/referenceIndex';
@@ -45,4 +45,35 @@ it('deduplicates linked brackets and includes a linked superscript alone', async
   expect(entries[0].snippet).toHaveLength(200);
   expect(entries[0].snippet.endsWith('[1]')).toBe(true);
   expect(referenceAt(peekReferenceIndex(42), { pageNumber: 1, top: .42 })).toBeUndefined();
+});
+
+it('bounds the nearest citing sentence across lines and falls back on missing geometry', () => {
+  const text = 'Intro. See [5–7] here.';
+  const rect = { x: 0, y: .5, width: .5, height: .25 };
+  const paragraph = { text, rect, tokens: [], index: 0, sentences: [{ start: 0, end: 6 }, { start: 7, end: text.length }] };
+  const model = { pageNumber: 1, paragraphs: [{ ...paragraph, rect: { ...rect, y: 0 } }, paragraph] };
+  const lines = ['Intro. See', '[5–7] here.'].map((text, i) => ({ text, rect: { ...rect, y: .5 + i / 8, height: .125 } }));
+  const occurrence = { pageNumber: 1, top: .51, viaLink: false, snippet: '' };
+  expect(citingRect(model, lines, occurrence, '6')).toEqual(rect);
+  expect(citingRect(model, [], occurrence, '6')).toBeUndefined();
+  expect(citingRect(model, lines, occurrence, '16')).toBeUndefined();
+});
+
+it('evicts the least recently used instance and releases cleared documents', async () => {
+  const doc = documentFor([]);
+  const first = getCitationLedger(doc, 51);
+  await first;
+  const second = getCitationLedger(doc, 52);
+  await second;
+  await getCitationLedger(doc, 53);
+  expect(getCitationLedger(doc, 51)).toBe(first);
+  await getCitationLedger(doc, 54);
+  expect(getCitationLedger(doc, 51)).toBe(first);
+  const replacement = getCitationLedger(doc, 52);
+  expect(replacement).not.toBe(second);
+  await replacement;
+  pageRenderCache.clearDocument(52);
+  const restarted = getCitationLedger(doc, 52);
+  expect(restarted).not.toBe(replacement);
+  await restarted;
 });
