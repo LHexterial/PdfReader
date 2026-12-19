@@ -12,7 +12,7 @@
   align-items: center;
   gap: var(--space-1);
   padding-inline: var(--space-3);
-  flex: 0 0 32px;
+  flex: 0 0 var(--control-md);
   overflow-x: auto;
   scrollbar-width: none;
   white-space: nowrap;
@@ -20,24 +20,25 @@
   font-variant-numeric: tabular-nums;
 }
 .figure-filters .ornament { width: 16px; height: 16px; flex: none; }
-.figure-filters input { width: 100%; height: 32px; padding-inline: var(--space-2); }
+.figure-filters input { width: 100%; height: var(--control-md); padding-inline: var(--space-2); }
 .figure-filters button, .figure-pin {
   flex: none;
   border: 0;
   background: transparent;
-  min-width: 32px;
-  height: 32px;
+  min-width: var(--control-md);
+  height: var(--control-md);
   color: inherit;
   font: inherit;
   cursor: pointer;
   padding-inline: var(--space-1);
 }
 .figure-filters button:hover, .figure-pin:hover { color: var(--ink); background: var(--inset); }
+.figure-filters button, .peek-action.figure-follow { border-bottom: 2px solid transparent; }
 .figure-filters button[aria-pressed=true], .peek-action.figure-follow[aria-pressed=true] {
   color: var(--pressed-ink);
-  box-shadow: inset 0 -2px var(--pressed-bar);
+  border-bottom: 2px solid var(--pressed-bar);
 }
-.figure-follow.peek-action { min-height: 32px; }
+.figure-follow.peek-action { min-height: var(--control-md); }
 .figure-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -120,7 +121,7 @@
 .figure-tile:is(:hover, :focus-within) .figure-pin { opacity: 1; }
 .figure-tile:focus-visible, .figures-panel :is(button,input):focus-visible { outline: 2px solid var(--focus-ring); }
 .figures-panel :is(button,input):focus-visible { outline-offset: -2px; }
-.figure-empty { position: absolute; inset: 32px 0 auto; padding: var(--space-4); text-align: center; overflow-wrap: anywhere; }
+.figure-empty { position: absolute; inset: var(--control-md) 0 auto; padding: var(--space-4); text-align: center; overflow-wrap: anywhere; }
 @media (pointer: coarse) {
   .figure-pin { opacity: 1; width: var(--hit-min); height: var(--hit-min); }
   .figure-filters button { min-width: var(--hit-min); }
