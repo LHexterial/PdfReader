@@ -4,7 +4,8 @@ import type { CitationLedger, CitationOccurrence, CitingRect, GetCitationLedger 
 import { extractPageLinks } from './links';
 import pageRenderCache from './pageRenderCache';
 import {
-  cachedLines, findTextReferences, referenceKey, getReferenceIndex, INDEX_SLICE_MS, linesFromTextItems, nextIdle, referenceAt,
+  cachedLines, findTextReferences, getReferenceIndex, INDEX_SLICE_MS, linesFromTextItems, nextIdle,
+  peekReferenceIndex, referenceAt, referenceKey,
 } from './referenceIndex';
 import type { IndexLine, ReferenceIndex } from './referenceIndex';
 
@@ -37,7 +38,7 @@ async function build(doc: PDFDocumentProxy, instance: number, signal: AbortSigna
   const citedBy: Occurrences = new Map();
   signal.throwIfAborted();
   // Without bibliography targets neither text nor annotations can resolve.
-  if (![...index.entries.values()].some(entry => entry.kind === 'reference')) return { citedBy };
+  if (!index.size || ![...index.entries.values()].some(entry => entry.kind === 'reference')) return { citedBy };
 
   let deadline = await nextIdle(signal);
   let start = performance.now();
@@ -82,9 +83,9 @@ async function build(doc: PDFDocumentProxy, instance: number, signal: AbortSigna
   return { citedBy };
 }
 
-const cache = new Map<number, { ready: Promise<CitationLedger>; controller: AbortController }>();
+const cache = new Map<number, { ready: Promise<CitationLedger>; controller?: AbortController }>();
 function remove(instance: number) {
-  cache.get(instance)?.controller.abort();
+  cache.get(instance)?.controller?.abort();
   cache.delete(instance);
 }
 
@@ -96,7 +97,10 @@ pageRenderCache.onDocumentCleared(instance => {
 export const getCitationLedger: GetCitationLedger = (doc, instance) => {
   let handle = cache.get(instance);
   if (handle) cache.delete(instance);
-  else {
+  else if (peekReferenceIndex(instance)?.size === 0) {
+    // An already indexed document with no targets needs no cancellable background job.
+    handle = { ready: Promise.resolve({ citedBy: new Map() }) };
+  } else {
     const controller = new AbortController();
     const ready = build(doc, instance, controller.signal);
     handle = { controller, ready };
