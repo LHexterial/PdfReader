@@ -242,3 +242,10 @@ it('opens Cite this paper and starts skim from the actions row', async () => {
   act(() => { fireEvent.click(skim); });
   expect(getSkim()?.paneId).toBe('pane');
 });
+
+it('bounds shared citation results across a long library session', () => {
+  for (let i = 0; i < 17; i++) detectedCitations.set(String(i), fake.detected!);
+  expect(detectedCitations.size).toBe(16);
+  expect(detectedCitations.has('0')).toBe(false);
+  expect(detectedCitations.get('16')).toBe(fake.detected);
+});

@@ -65,3 +65,35 @@ it('stops title search at the byline and ignores larger later headings', () => {
   ]];
   expect(detectCitation({ lines, info: {} }, '').record).toMatchObject({ title: 'Study of Tides', authors: ['Eva Li'] });
 });
+
+const row = (text: string, top = .3) => ({ text, top, fontSize: .012 });
+
+it.each(['References', '7. Bibliography', '参考文献'])('stops at %s even across pages', heading => {
+  const lines = [[row('Abstract'), row(heading, .7)], [row('doi:10.1234/other', .05), row('arXiv:9901.1234', .95)]];
+  expect(detectCitation({ lines, info: {} }, '').found).toEqual([]);
+});
+
+it('ignores prose, inline identifiers and wrapped citations in body text', () => {
+  const lines = [[row('This paper revisits arXiv:2301.12345 and doi:10.1234/other.'),
+    row('We compare two algorithms.'), row('Introduction'), row('doi:10.1234/other', .6)],
+    [row('arXiv:2301.12345'), row('See 10.1234/other', .92)]];
+  expect(detectCitation({ lines, info: {} }, '').found).toEqual([]);
+  expect(detectCitation({ lines: [[row('We compare two algorithms.')]], info: {} }, '').record.title).toBe('');
+});
+
+it('recognizes old arXiv years and second-page publication stamps', () => {
+  const lines = [[row('Analytical Engines Lab · arXiv:2401.01234v2')], [row('https://doi.org/10.1234/item', .94)]];
+  expect(detectCitation({ lines, info: {} }, '').record).toMatchObject({ arxiv: '2401.01234v2', doi: '10.1234/item' });
+  expect(detectCitation({ lines: [[row('arXiv:hep-th/9701234v2')]], info: {} }, '').record)
+    .toMatchObject({ arxiv: 'hep-th/9701234v2', year: 1997 });
+});
+
+it('keeps title words and abbreviations distinct from bibliography headings and prose', () => {
+  const title = 'Reference Models for U.S. Cities';
+  expect(detectCitation({ lines: [[row(title), row('Abstract', .4)]], info: {} }, '').record.title).toBe(title);
+});
+
+it('reads a bracketed DOI in a journal issue header without its closing delimiter', () => {
+  const lines = [[row('2025,36(4):1489−1529 [doi: 10.13328/j.cnki.jos.007268] [CSTR: 32375.14.jos.007268]', .04)]];
+  expect(detectCitation({ lines, info: {} }, '').record.doi).toBe('10.13328/j.cnki.jos.007268');
+});

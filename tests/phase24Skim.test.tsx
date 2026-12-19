@@ -367,3 +367,19 @@ it('lets skim take the page keys from column paging in its pane', async () => {
   act(() => startSkim('pane'));
   expect(fireEvent.keyDown(window, { key: 'PageDown' })).toBe(true);
 });
+
+it('retries a rejected page load without discarding successful plans', async () => {
+  const { loadSkimPlan } = await import('../src/components/viewer/skim/plans');
+  const pages = await import('../src/core/pdf/pageText');
+  const load = vi.spyOn(pages, 'loadPageText').mockRejectedValueOnce(new Error('temporary'));
+  const source = { pdfDoc: {} as PDFDocumentProxy, instance: 99, outline: [], pageCount: 8 };
+  try {
+    expect(await loadSkimPlan(source, 3)).toBeNull();
+    const retry = loadSkimPlan(source, 3);
+    expect(await retry).not.toBeNull();
+    expect(loadSkimPlan(source, 3)).toBe(retry);
+    expect(load).toHaveBeenCalledTimes(2);
+  } finally {
+    load.mockRestore();
+  }
+});

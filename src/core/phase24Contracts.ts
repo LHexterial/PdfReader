@@ -7,7 +7,7 @@ import type { FigureEntry, IndexLine } from './pdf/referenceIndex';
 export type SubscribeReferenceProgress = (docInstance: number, listener: (done: number, total: number) => void) => () => void;
 
 // src/core/pdf/citationLedger.ts
-export interface CitationOccurrence { pageNumber: number; top: number; snippet: string; viaLink: boolean }
+export interface CitationOccurrence { pageNumber: number; top: number; snippet: string; viaLink: boolean; ordinalOnLine?: number }
 export interface CitationLedger { readonly citedBy: ReadonlyMap<string /* referenceKey */, readonly CitationOccurrence[]> }
 export type GetCitationLedger = (doc: PDFDocumentProxy, docInstance: number) => Promise<CitationLedger>;
 export type CitingRect = (model: PageTextModel, lines: readonly Pick<LayoutLine, 'text' | 'rect'>[],

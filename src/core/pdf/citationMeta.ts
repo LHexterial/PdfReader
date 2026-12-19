@@ -87,7 +87,7 @@ const journal = /Journal|Transactions|Letters|学报|杂志/i;
 const venuePattern = /Proceedings of|In Advances in|\b(?:Conference|Symposium|Workshop|Journal|Transactions|Letters)\b|会议|学报|杂志/i;
 const affiliation = /@|University|Institute|大学|研究所|Inc\.|Lab\b|Department|School of/i;
 const boundary = /^(?:abstract\b|keywords?\b|(?:1\.?\s+)?introduction\b|摘要|关键词)/i;
-const publication = /©|copyright|arXiv:|10\.\d{4,9}\/|thesis|dissertation|学位论文|硕士|博士/i;
+const publication = /^[a-z-]+\/\d{7}|©|copyright|arXiv:|10\.\d{4,9}\/|thesis|dissertation|学位论文|硕士|博士/i;
 
 function names(value: unknown): string[] {
   const text = clean(value).replace(/[*†‡§¶∗⁰¹²³⁴⁵⁶⁷⁸⁹ᵃ-ᵿʰ-ʸⁱⁿ]+/gu, '');
@@ -131,14 +131,28 @@ function frontMatter(lines: IndexLine[]) {
     if (!candidates.length) break;
     authors.push(...candidates);
   }
-  return { title: front.slice(start, end).map(line => line.text).join(' '), authors };
+  const title = front.slice(start, end).map(line => line.text).join(' ');
+  return { title: !authors.length && /[。.]$/.test(title) ? '' : title, authors };
 }
 
 export const detectCitation: DetectCitation = ({ lines, info, xmp }, fileName) => {
-  const first = (lines[0] ?? []).map(line => ({ ...line, text: clean(line.text) }))
-    .filter(line => line.text).sort((a, b) => a.top - b.top);
+  const pages = lines.slice(0, 2).map(page => page.map(line => ({ ...line, text: clean(line.text) }))
+    .filter(line => line.text).sort((a, b) => a.top - b.top));
+  const first: IndexLine[] = [];
+  const stamps: string[] = [];
+  // After the front matter only accept publication stamps in page margins.
+  scan: for (const [i, rows] of pages.entries()) {
+    let body = i > 0;
+    for (const line of rows) {
+      const { text, top } = line;
+      if (/^(?:\d+\.?\s*)?(?:references?|bibliography|参考文献)\s*[:：.]?$/i.test(text)) break scan;
+      if (!i) first.push(line);
+      body ||= boundary.test(text);
+      if (!body || top <= .15 || top >= .9 || /^arXiv:.*\[[a-z]/i.test(text)) stamps.push(text);
+    }
+  }
   const page = first.map(line => line.text);
-  const text = [...page, ...(lines[1] ?? []).map(line => line.text)].join('\n');
+  const text = stamps.join('\n');
   const front = frontMatter(first);
   const candidate = clean(info.Title);
   const bad = candidate === fileName || /\.\w+$|[\\/]|^(untitled|microsoft word|document\d*)/i.test(candidate);
@@ -146,14 +160,15 @@ export const detectCitation: DetectCitation = ({ lines, info, xmp }, fileName) =
   const creators = xmp?.get('dc:creator');
   const authors = [(Array.isArray(creators) ? creators : [creators]).flatMap(names), names(info.Author), front.authors]
     .find(list => list.length)?.slice(0, 100) ?? [];
-  const doi = text.match(/10\.\d{4,9}\/\S+/)?.[0].replace(/[.,;)]+$/, '');
-  const arxiv = text.match(/arXiv:\s*(\d{4}\.\d{4,5}(?:v\d+)?)\b/i)?.[1]
-    ?? text.match(/(?<![\w./-])[a-z-]+\/\d{7}\b/i)?.[0];
+  const doi = text.match(/(?:^\d{4}, *\d+\(\d+\):[\d−–-]+ *\[|^|[·|] *)(?:doi: *|doi +)?(?:https?:\/\/(?:dx\.)?doi\.org\/)?(10\.\d{4,9}\/\S+)/im)?.[1].replace(/[.,;)\]]+$/, '');
+  const arxiv = text.match(/(?:^|[·|] *)arXiv: *(\d{4}\.\d{4,5}(?:v\d+)?)\b/im)?.[1]
+    ?? text.match(/^(?:arXiv: *)?([a-z-]+\/\d{7}(?:v\d+)?)\b/im)?.[1];
+  const yy = arxiv?.split('/').at(-1)?.slice(0, 2);
   const venue = page.find(line => venuePattern.test(line) && line !== title);
   const printedYear = page.filter(line => line === venue || /©|copyright/i.test(line))
     .join('\n').match(/\b(?:19|20)\d{2}\b/)?.[0];
   const year = Number(pdfDateYear(xmp?.get('xmp:CreateDate') ?? xmp?.get('xmp:createdate'))
-    ?? (arxiv && '20' + arxiv.split('/').at(-1)!.slice(0, 2)) ?? printedYear ?? pdfDateYear(info.CreationDate)) || undefined;
+    ?? (yy && (arxiv?.includes('/') && yy >= '91' ? '19' : '20') + yy) ?? printedYear ?? pdfDateYear(info.CreationDate)) || undefined;
   const type = venue && conference.test(venue) ? 'inproceedings' : venue && journal.test(venue) ? 'article'
     : /thesis|dissertation|学位论文|硕士|博士/i.test(page.join('\n')) ? 'thesis' : 'misc';
   const key = citationKey({ authors, title, year });

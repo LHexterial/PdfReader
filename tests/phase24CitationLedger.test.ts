@@ -77,3 +77,19 @@ it('evicts the least recently used instance and releases cleared documents', asy
   expect(restarted).not.toBe(replacement);
   await restarted;
 });
+
+it('steps to the matching sentence when a paragraph cites the same paper repeatedly', async () => {
+  const text = 'First [5]. Second [5].';
+  const rect = { x: 0, y: .1, width: .6, height: .2 };
+  const model = { pageNumber: 1, paragraphs: [{ text, rect, index: 0, tokens: [],
+    sentences: [{ start: 0, end: 10 }, { start: 11, end: text.length }] }] };
+  const lines = ['First [5].', 'Second [5].'].map((text, i) => ({ text, rect: { ...rect, y: .1 + i * .1, height: .1 } }));
+  const occurrence = { pageNumber: 1, top: .2, snippet: 'Second [5].', viaLink: false };
+  expect(citingRect(model, lines, occurrence, '5')?.y).toBe(.2);
+  const doc = documentFor([{ pageNumber: 1, lines: [text, 'References', '[5] Paper']
+    .map((text, i) => ({ text, top: .1 + i * .1, fontSize: .01 })) }]);
+  const items = (await getCitationLedger(doc, 43)).citedBy.get('reference:5')!;
+  expect(items).toHaveLength(2);
+  expect(citingRect(model, [{ text, rect }], items[0], '5')?.x).toBe(0);
+  expect(citingRect(model, [{ text, rect }], items[1], '5')?.x).toBeCloseTo(.3);
+});

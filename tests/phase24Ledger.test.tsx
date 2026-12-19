@@ -1,14 +1,19 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import LedgerRow from '../src/components/viewer/LedgerRow';
 import type { OpenDocument } from '../src/store/readerState';
 import { getCitationLedger } from '../src/core/pdf/citationLedger';
 
 const goToPage = vi.fn();
+let pane = 'pane', instance = 1;
+const getSnapshot = () => ({ state: {
+  windowTree: { kind: 'leaf', id: pane, tabId: 'tab' }, activeWindowId: pane,
+  tabs: [{ tabId: 'tab', runtime: { instance } }],
+} });
 const entry = '[1] Li. Attention over text. arXiv:2401.01234 doi:10.1234/example';
 vi.mock('../src/store/useReaderStore', () => ({
-  useReaderActions: () => ({ goToPage }), useOptionalReaderActions: () => null, useOptionalReaderSelector: () => 'en',
+  useReaderActions: () => ({ goToPage, getSnapshot }), useOptionalReaderActions: () => null, useOptionalReaderSelector: () => 'en',
 }));
 vi.mock('../src/core/pdf/referenceIndex', () => ({
   peekReferenceIndex: () => ({ entries: new Map([['reference:1', { text: entry, label: '1' }]]) }),
@@ -20,6 +25,8 @@ vi.mock('../src/core/pdf/paragraphCache', () => ({ loadPageLayout: async () => (
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
 function show(count: number) {
+  pane = 'pane';
+  instance = 1;
   const items = Array.from({ length: count }, (_, i) => ({ top: .5, pageNumber: i + 1, snippet: '', viaLink: false }));
   vi.mocked(getCitationLedger).mockResolvedValue({ citedBy: new Map([['reference:1', items]]) });
   const onPin = vi.fn();
@@ -67,4 +74,15 @@ it('omits stepping for uncited references', async () => {
   show(0);
   await screen.findByText('No citations found in the text');
   expect(screen.queryByLabelText('Next citation')).toBeNull();
+});
+
+it.each(['switch document', 'close pane'])('ignores a pending step after %s', async action => {
+  show(2);
+  await screen.findByText('Cited 2 times');
+  await act(async () => {
+    fireEvent.click(screen.getByLabelText('Next citation'));
+    if (action === 'close pane') pane = 'other';
+    else instance++;
+  });
+  expect(goToPage).not.toHaveBeenCalled();
 });

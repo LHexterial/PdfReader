@@ -55,7 +55,7 @@ function loadAbstract(source: SkimSource, plans: DocPlans) {
       .map(page => loadPageText(source.pdfDoc, source.instance, page)));
     const found = extractAbstract(pages, headingTops(source.outline));
     return found && { pageNumber: found.pageNumber, paragraphs: found.paragraphs };
-  })().catch(() => undefined);
+  })().catch(() => { plans.abstract = undefined; return undefined; });
   return plans.abstract;
 }
 
@@ -82,12 +82,15 @@ async function build(source: SkimSource, plans: DocPlans, pageNumber: number): P
   return planSkim({ model, layout, headingsTop: headings, figures, abstract });
 }
 
-/** Builds (or returns) one page's plan. Failures count as a page without text. */
+/** Builds (or returns) one page's plan. Retry transient failures on the next request. */
 export function loadSkimPlan(source: SkimSource, pageNumber: number): Promise<SkimPlan> {
   const plans = plansFor(source);
   let plan = plans.pages.get(pageNumber);
   if (!plan) {
-    plan = build(source, plans, pageNumber).catch(() => null);
+    plan = build(source, plans, pageNumber).catch(() => {
+      if (plans.pages.get(pageNumber) === plan) plans.pages.delete(pageNumber);
+      return null;
+    });
     plans.pages.set(pageNumber, plan);
   }
   return plan;

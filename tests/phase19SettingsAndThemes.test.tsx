@@ -133,7 +133,7 @@ describe('Phase 19 Settings', () => {
       expectDisabled();
     };
 
-    const delights = button(messages['ambience.delights']);
+    const delights = await dialog.findByRole('button', { name: messages['ambience.delights'] });
     checkDependency(() => [group(messages['ambience.chapterCards'])], messages['prefs.dep.delights'], delights, delights);
 
     fireEvent.click(dialog.getByRole('tab', { name: messages['prefs.category.reading'] }));

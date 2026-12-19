@@ -6,7 +6,7 @@ import { referenceLinks } from '../../core/pdf/referenceLinks';
 import { loadPageLayout } from '../../core/pdf/paragraphCache';
 import { loadPageText } from '../../core/pdf/pageText';
 import { useI18n } from '../../i18n';
-import type { OpenDocument } from '../../store/readerState';
+import { resolveNavigationWindow, type OpenDocument } from '../../store/readerState';
 import type { PeekSubject } from '../../store/usePeekStore';
 import { useReaderActions } from '../../store/useReaderStore';
 import { copyToClipboard } from '../../utils/clipboard';
@@ -40,7 +40,7 @@ export default function LedgerRow({ opened, subject, windowId, pinnedId, onPin }
 }) {
   const { t, locale } = useI18n();
   const { pdfDoc, instance } = opened;
-  const { goToPage } = useReaderActions();
+  const { goToPage, getSnapshot } = useReaderActions();
   const key = subject.referenceKey!;
   const entry = peekReferenceIndex(instance)?.entries.get(key);
   const row = useRef<HTMLDivElement>(null);
@@ -80,6 +80,11 @@ export default function LedgerRow({ opened, subject, windowId, pinnedId, onPin }
       .catch(() => undefined);
     if (pendingSteps.get(subject) !== item) return;
     pendingSteps.delete(subject);
+    // A closed pane would otherwise fall back to the active document.
+    const { state } = getSnapshot();
+    const target = resolveNavigationWindow(state, windowId);
+    const current = target.windowId ? target.tab?.runtime : state.opened;
+    if ((target.windowId ?? `viewer-${instance}`) !== windowId || current?.instance !== instance) return;
     goToPage(page, rect ?? { x: 0, y: top, width: 1, height: Math.min(.02, 1 - top) }, true, undefined, windowId);
   }
 

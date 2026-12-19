@@ -21,6 +21,7 @@ function append(map: Occurrences, key: string, occurrence: CitationOccurrence) {
 
 function scanLine(index: ReferenceIndex, found: Occurrences, pageNumber: number, { top, text }: IndexLine) {
   if (!text.includes('[')) return;
+  const counts = new Map<string, number>();
   for (const match of findTextReferences(text)) {
     const start = Math.max(0, Math.min(text.length - 200, Math.floor((match.start + match.end) / 2) - 100));
     for (const key of new Set(match.keys)) {
@@ -28,7 +29,9 @@ function scanLine(index: ReferenceIndex, found: Occurrences, pageNumber: number,
       if (entry?.kind !== 'reference') continue;
       // The bibliography's own number is not a citation.
       if (!match.start && entry.pageNumber === pageNumber && entry.top === top) continue;
-      append(found, key, { pageNumber, top, snippet: text.slice(start, start + 200), viaLink: false });
+      const ordinalOnLine = counts.get(key) ?? 0;
+      counts.set(key, ordinalOnLine + 1);
+      append(found, key, { pageNumber, top, snippet: text.slice(start, start + 200), viaLink: false, ordinalOnLine });
     }
   }
 }
@@ -115,19 +118,32 @@ export const getCitationLedger: GetCitationLedger = (doc, instance) => {
 export const citingRect: CitingRect = (model, lines, occurrence, label) => {
   if (model.pageNumber !== occurrence.pageNumber || !label) return;
   const key = referenceKey('reference', label.replace(/^\[(\d+)\]$/, '$1'));
-  const paragraphs = [...model.paragraphs].sort((a, b) =>
-    Math.abs(a.rect.y - occurrence.top) - Math.abs(b.rect.y - occurrence.top));
-  for (const paragraph of paragraphs) {
+  // Rank the marker itself, since a sentence can start several lines before it.
+  const candidates = [];
+  for (const paragraph of model.paragraphs) {
     for (const { start, end } of paragraph.sentences) {
       const sentence = paragraph.text.slice(start, end);
-      if (!findTextReferences(sentence).some(match => match.keys.includes(key))
-        && !(occurrence.viaLink && sentence.normalize('NFKC').includes(label))) continue;
-      const rects = spanRects(paragraph, start, end, lines);
-      if (!rects.length) return;
-      const x = Math.min(...rects.map(rect => rect.x));
-      const y = Math.min(...rects.map(rect => rect.y));
-      return { x, y, width: Math.max(...rects.map(rect => rect.x + rect.width)) - x,
-        height: Math.max(...rects.map(rect => rect.y + rect.height)) - y };
+      const matches = findTextReferences(sentence).filter(match => match.keys.includes(key));
+      if (!matches.length && occurrence.viaLink && sentence.normalize('NFKC').includes(label)) {
+        const [line] = spanRects(paragraph, start, end, lines);
+        if (line) candidates.push({ paragraph, start, end, line });
+      }
+      for (const match of matches) {
+        const [line] = spanRects(paragraph, start + match.start, start + match.end, lines);
+        if (line) candidates.push({ paragraph, start, end, line });
+      }
     }
   }
+  const distance = (y: number) => Math.abs(y - occurrence.top);
+  candidates.sort((a, b) => distance(a.line.y) - distance(b.line.y) || a.line.x - b.line.x);
+  const first = candidates[0];
+  if (!first) return;
+  const nth = candidates[occurrence.ordinalOnLine ?? 0];
+  const { paragraph, start, end } = nth?.line.y === first.line.y ? nth : first;
+  const rects = spanRects(paragraph, start, end, lines);
+  if (!rects.length) return;
+  const x = Math.min(...rects.map(rect => rect.x));
+  const y = Math.min(...rects.map(rect => rect.y));
+  return { x, y, width: Math.max(...rects.map(rect => rect.x + rect.width)) - x,
+    height: Math.max(...rects.map(rect => rect.y + rect.height)) - y };
 };
