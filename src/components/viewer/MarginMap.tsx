@@ -12,6 +12,7 @@ import { useAnnotationActions } from '../../store/useAnnotationStore';
 import { useBookmarkActions } from '../../store/useBookmarkStore';
 import type { AnnotationRecord, BookmarkRecord } from '../../types';
 import { isPaneScrolling, subscribeScrollActivity } from './scrollActivity';
+import { useSkimCoverage } from './skim/coverage';
 
 /** How long the touch rail stays after scrolling stops. */
 export const TOUCH_RAIL_LINGER_MS = 1500;
@@ -36,7 +37,7 @@ export interface MarginTarget {
  * page layout, so zoom, rotation and single / double page modes are all reflected. Clicking a mark jumps to it.
  */
 export const MarginMap = memo(function MarginMap({
-  opened, offsets, railHeight, topInset, root, matches, rotation, touch, paneScrollKey, onNavigate,
+  opened, offsets, railHeight, topInset, root, matches, rotation, touch, paneScrollKey, onNavigate, covered,
 }: {
   opened: OpenDocument;
   offsets: DocumentOffsets;
@@ -48,6 +49,8 @@ export const MarginMap = memo(function MarginMap({
   touch: boolean;
   paneScrollKey: string;
   onNavigate: (target: MarginTarget) => void;
+  /** R39 · section start pages skim has covered. Defaults to this pane's skim coverage. */
+  covered?: ReadonlySet<number>;
 }) {
   const { t } = useI18n();
   const documentId = opened.docMeta.id;
@@ -98,6 +101,17 @@ export const MarginMap = memo(function MarginMap({
     return list;
   }, [annotations, bookmarks, matches, sections, offsets, opened.pages, rotation, t]);
   const laidOut = useMemo(() => layoutMarginMarks(marks, railHeight), [marks, railHeight]);
+  const skimCovered = useSkimCoverage(paneScrollKey);
+  const coveredPages = covered ?? skimCovered;
+  // Each covered section is filled from its start to the next top-level section's start.
+  const bands = useMemo(() => {
+    if (!coveredPages?.size || !offsets.total) return [];
+    const top = (page: number) => (offsets.tops[page - 1] ?? offsets.total) / offsets.total * railHeight;
+    return sections.filter(section => coveredPages.has(section.pageNumber)).map(section => ({
+      page: section.pageNumber, y: top(section.pageNumber),
+      height: Math.max(1, top(section.endPage + 1) - top(section.pageNumber)),
+    }));
+  }, [coveredPages, sections, offsets, railHeight]);
 
   const rail = useRef<HTMLDivElement>(null);
   const viewportBlock = useRef<HTMLDivElement>(null);
@@ -154,6 +168,8 @@ export const MarginMap = memo(function MarginMap({
   // so it stays out of the accessibility tree (hundreds of marks would swamp it).
   return <div className="margin-map" ref={rail} aria-hidden="true" title={t('marginMap.label')}
     data-touch={touch || undefined} style={{ height: railHeight }}>
+    {bands.map(band => <span key={band.page} className="margin-map-covered"
+      style={{ transform: `translateY(${band.y.toFixed(1)}px)`, height: band.height }} />)}
     <div className="margin-map-viewport" ref={viewportBlock} aria-hidden="true" />
     {laidOut.map((mark) => {
       const label = mark.count > 1 ? t('marginMap.more', { label: mark.label, count: mark.count - 1 }) : mark.label;

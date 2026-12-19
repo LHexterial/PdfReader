@@ -1,0 +1,35 @@
+/* Phase 24 W4 · skim. Lazy: loaded with the first skim layer. */
+.skim-layer {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-page-overlay);
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  animation: skim-in var(--dur-3) var(--ease-standard) both;
+}
+.skim-layer[data-leaving] { animation: none; }
+.skim-shade { fill: rgb(var(--lamp-shade)); }
+@keyframes skim-in { from { opacity: 0; } }
+
+/* R39 · sections the pass has covered, under the margin map's marks. */
+.margin-map-covered {
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  border-radius: var(--radius-xs);
+  background: var(--line);
+  pointer-events: none;
+  animation: skim-in var(--dur-3) var(--ease-standard) both;
+}
+
+html[data-motion="reduced"] :is(.skim-layer, .margin-map-covered) { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) :is(.skim-layer, .margin-map-covered) { animation: none; }
+}
+@media (forced-colors: active) {
+  /* The shade stays a wash of the page colour, so lit text keeps full contrast and the rest recedes. */
+  .skim-shade { fill: Canvas; forced-color-adjust: none; }
+  .margin-map-covered { background: GrayText; forced-color-adjust: none; }
+}
