@@ -1,5 +1,5 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import { findTextReferences, getReferenceIndex, resolveReference } from '../../core/pdf/referenceIndex';
+import { findTextReferences, getReferenceIndex, referenceKey, resolveReference } from '../../core/pdf/referenceIndex';
 import type { ReferenceEntry } from '../../core/pdf/referenceIndex';
 import { keepPeek, PEEK_HOVER_DELAY_MS, schedulePeekClose, showPeek } from '../../store/usePeekStore';
 import { preloadPeekCard } from './PeekHost';
@@ -182,6 +182,7 @@ export async function attachTextReferences(options: {
         anchor: { left: anchor.left, top: anchor.top, right: anchor.right, bottom: anchor.bottom, width: anchor.width, height: anchor.height },
         subject: {
           kind: 'internal', sourcePage: pageNumber, label: hit.label,
+          ...(hit.entry.kind === 'reference' && { referenceKey: referenceKey('reference', hit.entry.label) }),
           ...(hit.entry.kind === 'figure' && { captionBelow: true }),
           target: { pageNumber: hit.entry.pageNumber, top: hit.entry.top },
         },

@@ -1,8 +1,17 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { peekReferenceIndex, referenceAt } from '../../core/pdf/referenceIndex';
+import type { HoverPeek, PinnedPeek } from '../../store/usePeekStore';
 import type { DestinationTarget } from '../../core/pdf/outline';
 import type { OpenDocument } from '../../store/readerState';
 import { clearPeeks, retainPeeksFor, usePeekState } from '../../store/usePeekStore';
+
+function withReference<T extends HoverPeek | PinnedPeek>(card: T): T {
+  const { subject } = card;
+  if (subject.kind !== 'internal' || subject.referenceKey || subject.label) return card;
+  const referenceKey = referenceAt(peekReferenceIndex(card.docInstance), subject.target);
+  return referenceKey ? { ...card, subject: { ...subject, referenceKey } } : card;
+}
 
 const loadPeekCard = () => import('./PeekCard');
 const PeekCards = lazy(loadPeekCard);
@@ -28,8 +37,8 @@ export function PeekHost({ opened, windowId, paper, compact, onJump }: {
   const instance = opened.instance;
   useEffect(() => { retainPeeksFor(windowId, instance); }, [windowId, instance]);
   useEffect(() => () => clearPeeks(windowId), [windowId]);
-  const ownHover = hover && hover.windowId === windowId && hover.docInstance === instance ? hover : null;
-  const ownPinned = pinned.filter((item) => item.windowId === windowId && item.docInstance === instance);
+  const ownHover = hover && hover.windowId === windowId && hover.docInstance === instance ? withReference(hover) : null;
+  const ownPinned = pinned.filter((item) => item.windowId === windowId && item.docInstance === instance).map(withReference);
   // Once a card has been shown the host stays, so the last card can play its exit animation.
   const [engaged, setEngaged] = useState(false);
   if (!engaged && (ownHover || ownPinned.length)) setEngaged(true);

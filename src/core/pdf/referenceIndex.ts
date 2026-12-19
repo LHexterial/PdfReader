@@ -454,3 +454,34 @@ pageRenderCache.onDocumentCleared(clearReferenceIndexes);
 export function resetReferenceIndexesForTests() {
   clearReferenceIndexes();
 }
+
+export function peekReferenceIndex(instance: number) {
+  return handles.get(instance)?.result;
+}
+
+/** Lazily group destinations by page so link-heavy documents do not rescan the bibliography per link. */
+const destinations = new WeakMap<ReferenceIndex, Map<number, ReferenceEntry[]>>();
+export function referenceAt(index: ReferenceIndex | undefined, target: { pageNumber: number; top?: number }) {
+  if (!index || target.top === undefined) return;
+  let pages = destinations.get(index);
+  if (!pages) {
+    pages = new Map();
+    for (const entry of index.entries.values()) {
+      if (entry.kind !== 'reference') continue;
+      const entries = pages.get(entry.pageNumber) ?? [];
+      entries.push(entry);
+      pages.set(entry.pageNumber, entries);
+    }
+    destinations.set(index, pages);
+  }
+  let nearest: ReferenceEntry | undefined;
+  let distance = 0.01;
+  for (const entry of pages.get(target.pageNumber) ?? []) {
+    const gap = Math.abs(entry.top - target.top);
+    if (gap <= distance) {
+      nearest = entry;
+      distance = gap;
+    }
+  }
+  return nearest && referenceKey('reference', nearest.label);
+}
