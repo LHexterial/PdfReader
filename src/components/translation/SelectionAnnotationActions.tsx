@@ -1,3 +1,7 @@
+import { registerSelectionNote, requestMarginEditor } from '../../store/marginNotesView';
+import { useOptionalHistoryActions } from '../../store/useHistoryStore';
+import { useOnceHint } from '../../store/onceHints';
+import { getActiveReader, getSelectionReader } from '../../utils/readerDom';
 import { useEffect, useRef, useState } from 'react';
 import { Bookmark, ClipboardType, MessageSquarePlus, Strikethrough, TextQuote, Underline } from 'lucide-react';
 import { annotationColorOptions } from '../../core/pdf/annotationStyles';
@@ -72,6 +76,28 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
   const glossaryWordCount = glossaryDraft ? glossaryDraft.split(' ').length : 0;
   const canAddToGlossary = glossaryDraft.length > 0 && glossaryDraft.length <= 80 && glossaryWordCount <= 6;
 
+  const pane = getSelectionReader() ?? getActiveReader();
+  const row = pane?.querySelector(`[data-page-number="${selection.pageNumber}"]`)?.closest<HTMLElement>('.page-row');
+  const margin = Boolean((row ?? pane)?.dataset.marginalia);
+  const canAddNote = !pane?.closest('[data-focus-mode="true"]') && (canOpenInspector || margin);
+  const hint = useOnceHint('marginalia');
+  const history = useOptionalHistoryActions();
+  useEffect(() => {
+    if (!canAddNote || !margin || !hint.show || !history) return;
+    history.showToast({ key: 'margin.hint' });
+    const id = history.getSnapshot().toast?.id;
+    const unsubscribe = history.subscribe(() => {
+      if (history.getSnapshot().toast?.id === id) return;
+      unsubscribe();
+      hint.spend();
+    });
+  }, [canAddNote, margin, hint.show, history]);
+  useEffect(() => registerSelectionNote(() => {
+    if (!canAddNote || !canAnnotate) return false;
+    void mark('highlight', activeColor, true);
+    return true;
+  }));
+
   async function mark(kind: AnnotationKind, color: AnnotationColor, withComment = false) {
     if (!canAnnotate || saving.current) return;
     saving.current = true;
@@ -93,7 +119,10 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
       window.getSelection()?.removeAllRanges();
       dismiss();
     }
-    if (withComment) openEditor(note);
+    if (withComment && margin) {
+      if (history?.getSnapshot().toast?.key === 'margin.hint') history.dismissToast();
+      requestMarginEditor(note.id);
+    } else if (withComment) openEditor(note);
   }
 
   async function bookmark(button: HTMLElement) {
@@ -147,7 +176,7 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
     <IconButton label={t('annot.strikethroughSelection')} disabled={!canAnnotate} onClick={() => void mark('strikethrough', activeColor)}>
       <Strikethrough />
     </IconButton>
-    {canOpenInspector && <IconButton label={t('annot.addNoteSelection')} disabled={!canAnnotate} onClick={() => void mark('highlight', activeColor, true)}>
+    {canAddNote && <IconButton label={t('annot.addNoteSelection')} disabled={!canAnnotate} onClick={() => void mark('highlight', activeColor, true)}>
       <MessageSquarePlus />
     </IconButton>}
     <IconButton label={saved ? t('annot.removeWord') : t('annot.saveWord')} aria-pressed={saved}
