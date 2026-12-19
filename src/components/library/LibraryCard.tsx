@@ -1,6 +1,8 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { DragEvent, MouseEvent } from 'react';
-import { Check, Ellipsis } from 'lucide-react';
+import { openCite } from '../../store/citeView';
+import { isCitationRecord } from '../../types/citation';
+import { Check, Ellipsis, Quote } from 'lucide-react';
 import { rowSnippet } from '../../core/search/query';
 import { resolveVocabulary } from '../../core/vocab/vocabularyPreferences';
 import { useI18n } from '../../i18n';
@@ -122,3 +124,13 @@ export const LibraryCard = memo(function LibraryCard({ card, hit, active, select
     {!cached && !leaving && <LibraryCardDrop meta={meta} onReattached={setAttached} />}
   </div>;
 });
+
+export function LibraryCiteItem({ cached, meta }: {
+  cached: boolean; meta: Pick<PdfDocumentMeta, 'id' | 'citation'>;
+}) {
+  const { t } = useI18n();
+  if (!cached && !isCitationRecord(meta.citation)) return null;
+  return <button type="button" role="menuitem" onClick={() => openCite(meta.id)}>
+    <Quote aria-hidden="true" />{t('cite.menu')}
+  </button>;
+}

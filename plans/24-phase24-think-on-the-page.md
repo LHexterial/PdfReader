@@ -1,6 +1,8 @@
 # Phase 24 plan: think on the page — marginalia, figures and references, skim and overview (v0.15.0)
 
-> **Status: draft for the owner's review, 2026-12-11.** Nothing is built. Decisions marked *assumed* follow the recommendations of `plans/proposal-functional-features.md` (revision 2) and can be changed in review (§2).
+> **Status: superseded for implementation by [`design/phase24/brief.md`](../design/phase24/brief.md), 2026-12-18.** The brief's rulings (§2) refine this plan against the code at `3bdae31`. Where the two disagree, the brief wins. This plan still describes **what** each feature does.
+>
+> **Original status: draft for the owner's review, 2026-12-11.** Nothing is built. Decisions marked *assumed* follow the recommendations of `plans/proposal-functional-features.md` (revision 2) and can be changed in review (§2).
 > **Where it comes from:** proposal features F6 (marginalia), F7 (figures and reference ledger) and F8 (skim pass and paper overview).
 > **Scope: desktop first.** These features use the room a desktop window has beside the page. At narrow widths each one falls back as described; the mobile web layout must not regress. `android-port/` stays paused.
 > **Constraints unchanged:** Local-First; main entry `< 500 kB`; entry CSS ≤ 132,960 B; zero extra `PdfPage` canvas redraws; en / zh-CN aligned with no Chinese full stops; `prefers-reduced-motion` and Settings › Motion respected; **no sound, ambience or speech features**; no built-in sample document; tokens only from `tokens.css` / `motion.css`; stable layout (style guide §4).

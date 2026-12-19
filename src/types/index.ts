@@ -1,3 +1,4 @@
+export * from './citation';
 export type * from './pdf';
 export type * from './translation';
 export type * from './annotation';

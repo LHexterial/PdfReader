@@ -9,6 +9,7 @@ import type { FitMode } from '../../types';
 import { prefersReducedMotion } from '../../utils/motion';
 import { getAutoScroll } from './autoScrollState';
 import { getActiveReader } from '../../utils/readerDom';
+import { getSkim } from '../../store/skimView';
 import {
   FIT_COLUMN_EVENT, columnAt, columnScale, columnScrollTarget, columnStart, neighbourColumn, pageColumns, stepWithinColumn,
 } from './columnView';
@@ -271,6 +272,8 @@ export function useColumnView(options: ColumnViewOptions) {
       if (!current.current || !options.paging || event.defaultPrevented || event.repeat || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
       // Keys reach the window wherever focus is; only the active pane pages.
       if (getActiveReader() !== node || document.querySelector('dialog[open]')) return;
+      // R34 · skim takes the page keys in its pane.
+      if (getSkim()?.paneId === node.dataset.windowId) return;
       if (isEditableTarget(event.target) || isEditableTarget(document.activeElement) || getAutoScroll().active) return;
       const forward = event.key === 'PageDown' || (event.key === ' ' && !event.shiftKey);
       const backward = event.key === 'PageUp' || (event.key === ' ' && event.shiftKey);

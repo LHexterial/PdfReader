@@ -611,6 +611,7 @@ function useReaderController() {
         finishedAt: previous?.finishedAt,
         lastPage: clampPage(previous?.lastPage ?? 1, pdfDoc.numPages),
         scale: previous?.scale,
+        ...(previous?.citation ? { citation: previous.citation } : {}),
         ...(previous?.glossary ? { glossary: previous.glossary } : {}),
         ...(previous?.level ? { level: previous.level } : {}),
         ...(previous?.importedPdfAnnotIds ? { importedPdfAnnotIds: previous.importedPdfAnnotIds } : {}),

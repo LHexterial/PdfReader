@@ -1,0 +1,139 @@
+.reader-scroll .page-row:is([data-marginalia="notes"], [data-marginalia="ticks"]) .annotation-marker:not([data-kind="note"]) {
+  visibility: hidden;
+}
+.mark-highlight::before { transition: background-color var(--dur-1); }
+.mark-highlight[data-linked]::before { background: rgb(var(--annotation-rgb) / calc(var(--highlight-opacity) + .08)); }
+
+.margin-region {
+  position: absolute;
+  top: 0;
+  left: calc(100% + 16px);
+  pointer-events: none;
+  z-index: calc(var(--z-page-overlay) + 3);
+  animation: motion-fade-in var(--dur-3) var(--ease-standard);
+}
+.margin-region[data-side="left"] { left: auto; right: calc(100% + 16px); }
+.margin-measure { position: absolute; visibility: hidden; contain: strict; }
+.margin-item {
+  position: absolute;
+  top: 0;
+  width: 100%;
+  pointer-events: auto;
+  transition: transform var(--dur-3) var(--ease-standard);
+}
+.margin-item[data-lit="false"] { opacity: var(--margin-dim); }
+.margin-item:focus-within { z-index: 1; }
+.margin-note {
+  position: relative;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+}
+.margin-note::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  background: rgb(var(--annotation-rgb));
+  opacity: .6;
+}
+[data-side="left"] .margin-note::before { left: auto; right: 0; }
+.margin-note:is(:hover,:focus-within) { background: var(--hover); }
+.margin-note:is(:hover,:focus-within)::before { opacity: 1; }
+.margin-text, .margin-note textarea {
+  padding: 4px 32px 4px 8px;
+  font: var(--weight-serif) var(--text-sm)/var(--leading-sm) var(--serif);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-height: var(--hit-min);
+}
+.margin-text svg { display: inline; width: var(--icon-xs); height: var(--icon-xs); margin-right: 4px; color: var(--quiet); }
+.margin-note .margin-text { max-height: min(var(--margin-limit, 100vh), calc(6lh + 8px)); overflow: hidden; }
+.margin-note:has(.margin-more) .margin-text { mask-image: linear-gradient(black calc(100% - 24px), transparent); }
+.margin-note[data-full] .margin-text { max-height: var(--margin-limit, 100vh); overflow: auto; }
+.margin-note textarea {
+  display: block;
+  width: 100%;
+  resize: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--inset);
+  color: var(--muted);
+  box-shadow: var(--focus-ring-shadow);
+}
+.margin-note:focus-visible { box-shadow: var(--focus-ring-shadow); }
+.margin-note .margin-menu, .margin-more {
+  position: absolute;
+  top: 0;
+  right: 0;
+  opacity: 0;
+}
+.margin-note:is(:hover,:focus-within) :is(.margin-menu,.margin-more) { opacity: 1; }
+.margin-more, .margin-stack {
+  font: var(--weight-sans) var(--text-xs)/var(--leading-sm) var(--sans);
+  color: var(--muted);
+}
+.margin-note .margin-more { top: auto; bottom: 0; }
+.margin-stack { display: block; min-height: 0; height: 20px; margin-left: 8px; }
+.margin-menu .popover-trigger { width: var(--hit-min); height: var(--hit-min); }
+.margin-menu-panel .margin-colors { display: flex; justify-content: space-between; }
+.margin-menu-panel .margin-colors button { width: var(--hit-min); height: var(--hit-min); }
+.margin-leader {
+  position: absolute;
+  right: 100%;
+  stroke: var(--line);
+  stroke-width: 1;
+  overflow: visible;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-2);
+}
+[data-side="left"] .margin-leader { left: 100%; }
+.margin-item:is([data-linked],:focus-within,:hover) .margin-leader { opacity: 1; }
+.margin-item .margin-tick {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  transform: translate(-4px,-16px);
+}
+.margin-tick::after {
+  content: "";
+  width: 2px;
+  height: 12px;
+  background: rgb(var(--annotation-rgb));
+  outline: 1px solid color-mix(in srgb, rgb(var(--annotation-rgb)) 45%, var(--ink) 45%);
+}
+.margin-card {
+  position: fixed;
+  z-index: var(--z-float);
+  padding: 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--float);
+  border-radius: var(--radius-md);
+  box-shadow: var(--elev-3), var(--edge-light);
+  backdrop-filter: var(--glass-filter);
+}
+@keyframes margin-rise { from { opacity: 0; transform: translateX(-4px); } }
+@keyframes margin-away { to { opacity: 0; transform: translateY(-4px); } }
+.margin-note:has(textarea), .margin-card { animation: margin-rise var(--dur-2) var(--ease-enter); }
+.margin-item[data-enter] .margin-note { animation: margin-rise var(--dur-2) var(--ease-enter) calc(var(--stagger) * var(--order)) backwards; }
+.margin-item[data-leaving] > * { animation: margin-away calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) forwards; }
+html[data-motion="reduced"] :is(.margin-region,.margin-item,.margin-item > *,.margin-note,.margin-card,.margin-leader),
+html[data-motion="reduced"] .mark-highlight::before {
+  animation: none !important; transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) :is(.margin-region,.margin-item,.margin-item > *,.margin-note,.margin-card,.margin-leader),
+  html:not([data-motion="full"]) .mark-highlight::before {
+    animation: none !important; transition: none !important;
+  }
+}
+@media (forced-colors: active) {
+  .margin-note::before, .margin-tick::after { background: CanvasText; forced-color-adjust: none; }
+  .margin-card { outline: 1px solid CanvasText; }
+}
+/* The row's layout containment otherwise traps the margin beneath the lamp's shade. */
+.page-stack:has(.reading-lamp-clip) .page-row:has(.margin-region) { contain: style; }
+.margin-leader[data-tick] { opacity: 1; right: 50%; }
+[data-side="left"] .margin-leader[data-tick] { right: auto; left: 50%; }

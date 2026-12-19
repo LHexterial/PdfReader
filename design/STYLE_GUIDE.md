@@ -1,6 +1,6 @@
 # LexiPDF UI style guide and visual design specification
 
-**Version** 1.7 · 2026-12-17 · matches app v0.14.0 (Phase 23 "a library that remembers")
+**Version** 1.8 · 2026-12-19 · matches app v0.15.0 (Phase 24 "think on the page")
 **For:** designers, illustrators, front-end contributors and AI agents creating LexiPDF interfaces or visual assets.
 **Language:** English. All interface copy is bilingual (English and Simplified Chinese); §13 has the rules.
 **Shareable copy:** the "LexiPDF Design System" artifact (https://claude.ai/artifact/FPHvZCQMjBct8WLXHXb52T) holds this guide plus the tokens, fonts, logo, icons and illustrations in browsable form. It is private until you share it; keep it in step when this file changes.
@@ -399,6 +399,8 @@ Use these shared tokens for `z-index` across component boundaries. Local stackin
 - Region recognition has its own icon (a scan frame with a T), not a sparkle.
 - One concept, one icon, everywhere (menu, toolbar, palette, settings).
 - Icons are never the only label for something unfamiliar: buttons carry an accessible name and a tooltip with the shortcut.
+- **Marks with one meaning (Phase 24).** The pilcrow means *paragraph*: the bilingual view and the Skim preview (R43). A sticky note's glyph is lucide `StickyNote` at `--icon-xs` in `--quiet`, never the pilcrow (R12). The margin bracket drawing means *notes in the margin*.
+- **Phase 24 icons are lucide only (R44).** `PanelRightDashed` notes in the margin · `ListStart` skim · `Images` Figures · `Quote` Cite this paper (`TextQuote` stays *Copy as quote*) · `StickyNote` sticky-note glyph · `ChevronLeft` / `ChevronRight` ledger stepping · `ExternalLink` arXiv and DOI links · `Pin` figure tile. No new drawn icons.
 
 ### 7.3 LexiPDF's own icons
 
@@ -699,6 +701,27 @@ All Phase 22 learning surfaces stay **quiet by default**: nothing new is drawn o
 - **Collection tabs.** Use counted index tabs and a scrollable strip. Follow the last tab immediately with +. Place one actions button at the far end outside the tablist for the active collection. At 760px and below reserve a right-aligned, muted, 24px minimum status line under the toolbar. Replace the count with cache usage while Not on this device is active. Draw a 2px `--tab-drop-rule` below the label only on a valid destination. The Collections menu provides the same operation by keyboard. The selection bar occupies the toolbar row. Reading log opens in a popover or a narrow-screen sheet.
 - **Search.** Lead row and card snippets with the match, keeping it visible before truncation. Keep focus in the input. Tab and Shift + Tab cycle the radio chips, with a spoken scope change and a sliding underline. Hide This document without an active PDF. Commands uses 640px and desk scopes use 880px, constrained by the viewport. Switch widths immediately. At 1100px and above, reserve 320px for the preview. Use an open page crop, cached page text or a snippet with the missing-file message, in that order. Previewing never opens a PDF.
 
+### 10.16 Thinking on the page (Phase 24, v0.15)
+
+Every Phase 24 surface is **calm by default**: nothing loads until it's opened, and nothing changes the zoom, the scroll position or a page canvas. Margin notes, Figures, the ledger, Cite, skim and the overview add no `PdfPage` draws. Only *Room for notes* redraws, once, like any zoom change.
+
+- **Margin notes.** A note sits on the desk beside its passage, never on the page. It's a sibling of the page in `.pdf-page-slot`, 16px from the page's outer edge, on the right of a single page and the left of a spread's left page. The gutter is computed per row (`marginGutter`). At 176px or more it shows notes, up to 280px wide. From 24px to 175px it shows ticks. Below 24px it shows nothing. The bottom 48px of a page belongs to the folio. Note text is serif `--text-sm` with a 2px rule in the annotation colour at 60% (100% on hover or focus). Text clamps at six lines with a 24px fade and `margin.more`. Notes that would move more than 240px join a stack (`margin.more` / `margin.fewer`). The leader to the passage shows only on hover, focus or link. While the lamp is lit, notes beside other paragraphs dim to `1 − dim × 0.5`. Page comment markers for non-sticky notes are hidden while the margin shows them (`visibility: hidden`, R7). The editor wraps `NoteCommentField`: one save path, Esc or a click away saves, an emptied note offers Undo.
+- **Ticks.** A 2 × 12px rule in the annotation colour with the margin map's 1px ink edge (3:1), inside a 32 × 32 hit area. A tick opens a `--float` card with the note. Turning notes on never zooms. *Room for notes* in the zoom menu reserves `240 + 32 (+12 with the map)` px per side for fit modes. The no-room hint is a toast, once per document open.
+- **Figures grid.** Pages › Figures: a `TextSwitcher` above, then filter chips (`--control-md`, a 2px `--pressed-bar` underline when pressed) and a search field. The grid has two columns with `--space-4` gaps, one column under 280px. A tile shows a `--paper` crop that fades in (`--dur-2`), a sans label with `--quiet` page, and a two-line serif caption. The current figure gets a 2px accent bar on the left, set on scroll idle. A `Pin` button appears on hover or focus. While indexing, a `Finding figures · page N of M` line shows. A pinned figure card's *Follow* switch shows a 2 × 16px accent tick when the paragraph at the reading line mentions it.
+- **Ledger row.** Under a citation's peek card, after a `--line` rule, in sans `--text-xs` `--muted`. The first row shows the count (`Cited N times`) and `ChevronLeft` / `ChevronRight` stepping with an `--accent-ink` *N of M* in tabular figures. The second row holds Copy and the plain links: arXiv and DOI with `ExternalLink` at `--icon-xs`, and Google Scholar. Links are separated by a `--quiet` middle dot. Every control has a `--hit-min` box. Links are real anchors with `noopener noreferrer`, and nothing is requested before a click. Stepping lands on the citing sentence with the paragraph pulse.
+- **Cite this paper.** A 520px dialog with `--radius-lg`. Fields sit on a 2 : 3 grid with 64px labels. Inputs sit on `--inset`, with a `--quiet` *detected* tag until the reader edits them. Below, a BibTeX / RIS `TextSwitcher` and a ten-line sans `--text-sm` preview on `--inset`, `white-space: pre`, in tabular figures. The footer has Reset on the left once a record is stored, then Copy and Done. Detection runs on demand. A record is stored only after an edit.
+- **Skim.** The active pane's pages are shaded with `rgb(var(--lamp-shade))` at the lamp's dim. Holes, padded 2px with 3px corners, are feathered by one `feGaussianBlur` (`stdDeviation` 3) and leave headings, first sentences, captions and the abstract lit. The mask fades in over `--dur-3`, and it fades out over `--dur-3` too, except under reduced motion. Forced colours use a Canvas shade. The chip takes the tool-chip slot: `Skimming` and `Read (Esc)`. Space, Shift + Space, Page Down and Page Up step in reading order, both columns, across pages. A click on a paragraph leaves skim there with the landing pulse. Sections whose heading passed the reading line get a `--line` band on the margin map until skim ends.
+- **About this document.** The Document details body, under its unchanged summary toggle, from top to bottom:
+  - the title in serif `--text-lg` 560, or the file name when nothing is detected;
+  - authors in serif `--text-sm` `--muted`, the first three then *and N more*;
+  - venue, year and arXiv id in sans `--text-xs` `--quiet`;
+  - an Abstract disclosure, closed by default, serif `--text-sm` when open;
+  - after a rule, the counts in tabular `--text-xs`, each a link to its view. The line keeps two lines from first paint, and zero counts are left out;
+  - the reading time, only with a settled pace;
+  - the reading level;
+  - Cite this paper and Skim this paper with a `⇧S` keycap, `--control-md`, on one row;
+  - after a rule, the file line: size · PDF version · added date.
+
 ---
 
 ## 11. States and interaction
@@ -813,6 +836,12 @@ Calm, plain, helpful, a little warm. We speak like a good librarian: brief, spec
 | Suggested gloss | 建议注音 | Level-aware gloss for above-tier unknown words |
 | Cloze card | 挖空卡 | Review card showing a saved word as a gap in its source sentence |
 | Reading level | 阅读难度 | Coverage band and meter in Document details and on desk cards |
+| Notes in the margin | 页边笔记 | Comments shown beside their passages. Ticks when there's little room |
+| Skim | 速读 | One pass over headings, first sentences, captions and the abstract |
+| Figures | 图表 | Pages › Figures, the grid of figures, tables and algorithms |
+| Cite this paper | 引用本文 | BibTeX / RIS for the open document |
+| Cited N times | 被引用 N 次 | The ledger row on a reference's peek card |
+| About this document | 关于本文档 | The overview in Document details |
 
 When a term is missing, search `src/i18n/en.ts` and `src/i18n/zh-CN.ts` before inventing one. Every new key must exist in both files.
 
@@ -940,6 +969,7 @@ A design or asset is done when it passes the checklist above, has been viewed at
 | Phase 16 design kit (tokens, 41 refinement details, icons, logo, copy, review board) | `design/phase16/` (start with `README.md` and `details.md`) |
 | Phase 17 kit (layered desk tokens, board, illustrations, icons, textures) | `design/phase17/README.md` |
 | Phase 21 placements, triggers and reserved artwork | [Design brief and asset inventory](phase21/README.md) |
+| Phase 24 margin notes, Figures, ledger, Cite, skim and overview | [Brief](phase24/brief.md), [work orders](phase24/work-orders.md), [copy](phase24/copy/strings.md), [evidence](phase24/evidence/), [resolution](../resolutions/24-phase24-resolution.md) |
 | Phase 23 Library, search, icons and review board | [Design kit](phase23/README.md), [brief](phase23/brief.md), [resolution](../resolutions/23-phase23-resolution.md) |
 | Phase 22 learning surfaces, tokens, icons, artwork and review board | [Design kit](phase22/README.md), [brief](phase22/brief.md), [resolution](../resolutions/22-phase22-resolution.md) |
 | Plans and decisions | `plans/16-phase16-visual-redesign.md`, `plans/17-phase17-motion-buffers-and-toolbar.md`, `plans/22-phase22-learn-what-you-read.md`, `resolutions/16-phase16-resolution.md`, `resolutions/22-phase22-resolution.md` |
@@ -950,6 +980,7 @@ A design or asset is done when it passes the checklist above, has been viewed at
 
 ## Changelog
 
+- **v1.8 (2026-12-19 · app v0.15.0, Phase 24):** Added margin notes and ticks, the Figures grid, the ledger row, Cite this paper, the skim mask and chip, and About this document (§10.16). Added the mark meanings for the pilcrow and `StickyNote` and the Phase 24 lucide icon list (§7.2, R12, R43, R44), and six terminology rows (§13.5).
 - **v1.7 (2026-12-17 · app v0.14.0, Phase 23)** documents the Library, collection tabs, unavailable files, pin lozenge and search scopes (§10.15), with Library and Collection terminology (§13.5).
 
 - **v1.6 (2026-12-14 · app v0.13.0, Phase 22):** Added the six Phase 22 concept icons (§7.3), three margin drawings and two glyphs (§9.3, §9.7), learning surface specifications for word marks, cloze face, thumb index, level rule, and glossary rows / term peek (§10.14), and five bilingual terminology rows (§13.5).

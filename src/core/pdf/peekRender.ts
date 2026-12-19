@@ -6,8 +6,10 @@ import pdfRenderScheduler from './renderScheduler';
 import type { PdfRenderScheduler } from './renderScheduler';
 import { normalizeRotation } from './zoom';
 
-/** A horizontal band of a page, in normalized page height (0 = top). Peeks always show the full page width. */
+/** A horizontal band of a page, in normalized page height (0 = top). Full page width by default. */
 export interface PeekCrop {
+  left?: number;
+  width?: number;
   pageNumber: number;
   top: number;
   height: number;
@@ -255,8 +257,9 @@ export async function renderPeek(
   const sy = Math.round(crop.top * source.height);
   const sh = Math.max(1, Math.min(source.height - sy, Math.round(crop.height * source.height)));
   const canvas = document.createElement('canvas');
-  canvas.width = source.width;
+  const sx = Math.round((crop.left ?? 0) * source.width);
+  canvas.width = Math.max(1, Math.min(source.width - sx, Math.round((crop.width ?? 1) * source.width)));
   canvas.height = sh;
-  draw(canvas, source.canvas, 0, sy, source.width, sh);
+  draw(canvas, source.canvas, sx, sy, canvas.width, sh);
   return canvas;
 }

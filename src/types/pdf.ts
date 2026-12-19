@@ -1,3 +1,4 @@
+import type { CitationRecord, CitationTombstone } from './citation';
 import type { LibraryPreferences } from './library';
 import type { DocumentGlossary, GlossaryTerm } from './glossary';
 import type { ReadingLevel, VocabularyPreferences } from './vocab';
@@ -75,7 +76,10 @@ export interface AmbiencePreferences {
 
 export type QuoteFormat = 'plain' | 'markdown';
 
+export type MarginNotesMode = 'auto' | 'ticks' | 'off';
+
 export interface PaperReadingPreferences {
+  marginNotes?: MarginNotesMode;
   /** Build an outline from the page layout when a PDF has no bookmarks. */
   inferOutline: boolean;
   /** Join hard line breaks and broken words when copying PDF text. */
@@ -159,6 +163,7 @@ export interface SearchMatch {
 }
 
 export interface PdfDocumentMeta {
+  citation?: CitationRecord | CitationTombstone;
   pinned?: boolean;
   pinnedAt?: number;              // set on pin and on unpin; merge key (R14)
   collections?: string[];         // collection ids, ≤ 12, no duplicates
@@ -195,6 +200,7 @@ export interface ToolbarPreferences {
 }
 
 export interface ReaderPreferences {
+  notesRoom?: boolean;
   library?: LibraryPreferences;
   indexFullText?: boolean;        // D2; absent = true
   vocabulary?: VocabularyPreferences;

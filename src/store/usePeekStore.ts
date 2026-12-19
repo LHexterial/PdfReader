@@ -6,6 +6,7 @@ import type { AnchorRect } from '../types';
 export type PeekSubject =
   | {
     kind: 'internal';
+    referenceKey?: string;
     target: DestinationTarget;
     /** Page the link or reference sits on, used to recognise same-page footnotes. */
     sourcePage: number;
@@ -31,6 +32,7 @@ export interface HoverPeek {
 }
 
 export interface PinnedPeek {
+  follow?: boolean;
   id: string;
   windowId: string;
   docInstance: number;
@@ -90,7 +92,7 @@ export function sameSubject(a: PeekSubject, b: PeekSubject) {
   if (a.kind === 'internal' && b.kind === 'internal') {
     return a.target.pageNumber === b.target.pageNumber && a.target.top === b.target.top
       && a.target.left === b.target.left && a.sourcePage === b.sourcePage && a.label === b.label
-      && a.captionBelow === b.captionBelow;
+      && a.captionBelow === b.captionBelow && a.referenceKey === b.referenceKey;
   }
   return false;
 }
@@ -160,12 +162,16 @@ export function clampPinnedWidth(width: number) {
   return Math.round(Math.min(PINNED_WIDTH_RANGE.max, Math.max(PINNED_WIDTH_RANGE.min, width)));
 }
 
-export function updatePinned(id: string, patch: Partial<Pick<PinnedPeek, 'x' | 'y' | 'width'>>) {
+export function setPinnedFollow(id: string, follow: boolean): void {
+  updatePinned(id, { follow });
+}
+
+export function updatePinned(id: string, patch: Partial<Pick<PinnedPeek, 'x' | 'y' | 'width' | 'follow'>>) {
   let changed = false;
   const pinned = state.pinned.map((item) => {
     if (item.id !== id) return item;
     const next = { ...item, ...patch, ...(patch.width !== undefined && { width: clampPinnedWidth(patch.width) }) };
-    changed = next.x !== item.x || next.y !== item.y || next.width !== item.width;
+    changed = next.x !== item.x || next.y !== item.y || next.width !== item.width || next.follow !== item.follow;
     return changed ? next : item;
   });
   if (changed) set({ ...state, pinned });

@@ -1,11 +1,28 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, use, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import type { HoverPeek, PinnedPeek } from '../../store/usePeekStore';
 import type { DestinationTarget } from '../../core/pdf/outline';
 import type { OpenDocument } from '../../store/readerState';
 import { clearPeeks, retainPeeksFor, usePeekState } from '../../store/usePeekStore';
 
 const loadPeekCard = () => import('./PeekCard');
-const PeekCards = lazy(loadPeekCard);
+const Cards = lazy(loadPeekCard);
+const loadIndex = () => import('../../core/pdf/referenceIndex');
+let lookup: ReturnType<typeof loadIndex> | undefined;
+
+function PeekCards({ hover, pinned, ...props }: React.ComponentProps<typeof Cards>) {
+  const internal = hover?.subject.kind === 'internal' || pinned.some(item => item.subject.kind === 'internal');
+  if (!internal) return <Cards {...props} hover={hover} pinned={pinned} />;
+  const { peekReferenceIndex, referenceAt } = use(lookup ??= loadIndex());
+  function withReference<T extends HoverPeek | PinnedPeek>(card: T): T {
+    const { subject } = card;
+    if (subject.kind !== 'internal' || subject.referenceKey || subject.label) return card;
+    const referenceKey = referenceAt(peekReferenceIndex(card.docInstance), subject.target);
+    return referenceKey ? { ...card, subject: { ...subject, referenceKey } } : card;
+  }
+  return <Cards {...props} hover={hover && withReference(hover)} pinned={pinned.map(withReference)} />;
+}
+
 let preloaded: Promise<unknown> | undefined;
 
 /** Starts fetching the preview chunk (PeekCard + peekRender) as soon as a link is hovered or pressed. */

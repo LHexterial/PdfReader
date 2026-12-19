@@ -111,7 +111,7 @@ export const DEFAULT_AMBIENCE: ResolvedAmbience = {
   edgeDimmer: true,
   haptics: true,
   volumeKeys: 'off',
-  paper: { inferOutline: true, cleanCopy: true, quoteFormat: 'plain', columnPaging: true },
+  paper: { marginNotes: 'auto', inferOutline: true, cleanCopy: true, quoteFormat: 'plain', columnPaging: true },
 };
 
 function isRecord(raw: unknown): raw is Record<string, unknown> {
@@ -193,6 +193,7 @@ export function sanitizeAmbience(raw: unknown): ResolvedAmbience | undefined {
     haptics: flag('haptics'),
     volumeKeys: oneOf(value.volumeKeys, tapModes, defaults.volumeKeys),
     paper: {
+      marginNotes: oneOf(paper.marginNotes, ['auto', 'ticks', 'off'] as const, 'auto'),
       inferOutline: booleanOr(paper.inferOutline, defaults.paper.inferOutline),
       cleanCopy: booleanOr(paper.cleanCopy, defaults.paper.cleanCopy),
       quoteFormat: oneOf(paper.quoteFormat, ['plain', 'markdown'] as const, defaults.paper.quoteFormat),
@@ -836,7 +837,7 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
 }
 
 export type DocumentMetaPatch = {
-  [K in 'glossary' | 'level' | 'pinned' | 'pinnedAt' | 'collections' | 'collectionsUpdatedAt' | 'keepCached' | 'finishedAt']?:
+  [K in 'citation' | 'glossary' | 'level' | 'pinned' | 'pinnedAt' | 'collections' | 'collectionsUpdatedAt' | 'keepCached' | 'finishedAt']?:
     PdfDocumentMeta[K] | null;
 };
 

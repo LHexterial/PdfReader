@@ -123,7 +123,7 @@ export const AnnotationLayer = memo(function AnnotationLayer({ documentId, pageN
         if (!(note.kind === 'note' || note.comment.trim()) || !note.rects[0]) return null;
         const { x, y, width } = denormalizeRect(note.rects[0], rotation);
         const fresh = freshAnnotationIds.includes(note.id);
-        return <IconButton key={note.id} className="annotation-marker" data-color={note.color}
+        return <IconButton key={note.id} className="annotation-marker" data-kind={note.kind} data-color={note.color}
           data-fresh={fresh || undefined}
           style={{ left: `clamp(10px, ${(x + width) * 100}%, calc(100% - 10px))`,
             top: `clamp(10px, ${y * 100}%, calc(100% - 10px))` }}

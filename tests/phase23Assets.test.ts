@@ -94,9 +94,10 @@ it('matches kit tokens in Paper, Sepia, Dark, high contrast and forced colours',
   }
 });
 
-it('matches every Phase 23 copy row including the release notes in both locales', () => {
+it('matches permanent Phase 23 copy in both locales', () => {
+  // The current phase owns the two release strings.
   const rows = read('design/phase23/copy/strings.md').split('\n')
-    .filter((line) => line.startsWith('| `'));
+    .filter((line) => line.startsWith('| `') && !line.includes('*(WP11)*'));
   expect(rows.length).toBeGreaterThan(0);
   for (const row of rows) {
     const cells = row.split('|').slice(1, -1).map((cell) => cell.trim());

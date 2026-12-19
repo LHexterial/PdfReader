@@ -1,3 +1,4 @@
+import { resolveAmbience } from '../src/store/readerState';
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyWorkspaceSync, createWorkspaceBackup, parseWorkspaceBackup, restoreWorkspaceBackup } from '../src/core/storage/backup';
@@ -192,4 +193,21 @@ it('syncs library clocks and collections but never uploads or overwrites local c
   expect(await db.get('documents', doc.id)).toMatchObject({ keepCached: true, pinned: true, finishedAt: 3, collections: [item.id] });
   expect(await db.get('documents', 'other')).not.toHaveProperty('keepCached');
   expect(await db.get('settings', 'libraryCollections')).toEqual({ [item.id]: removed });
+});
+
+it('syncs margin settings and the latest citation edit or clear independent of progress', () => {
+  const record = { type: 'article', title: 'A', authors: [], key: 'a', edited: [], updatedAt: 1 } as const;
+  const prefs = { ...DEFAULT_PREFERENCES, notesRoom: true, ambience: { ...resolveAmbience({}),
+    paper: { ...resolveAmbience({}).paper, marginNotes: 'ticks' as const } } };
+  for (const time of [1, 3]) {
+    const citation = { ...record, authors: [], edited: [], updatedAt: time };
+    const clear = { cleared: true, updatedAt: 2 } as const;
+    const a = snapshot({ documents: [{ ...doc, citation }] });
+    const b = snapshot({ documents: [{ ...doc, lastOpenedAt: 1, citation: clear }], readerPreferences: prefs }, now);
+    for (const [x,y] of [[a,b],[b,a]]) {
+      const { data } = mergeWorkspaceSnapshots(x,y,now);
+      expect(data.documents[0].citation).toEqual(time === 1 ? clear : citation);
+      expect(data.readerPreferences).toEqual(prefs);
+    }
+  }
 });

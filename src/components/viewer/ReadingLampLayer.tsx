@@ -1,3 +1,4 @@
+import { publishLit } from '../../store/lampLit';
 import { memo, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, RefObject } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
@@ -277,6 +278,16 @@ export const ReadingLampLayer = memo(function ReadingLampLayer({
       node.removeEventListener('pointerdown', onPointerDown);
     };
   }, [root, followPointer, layoutKey, docInstance]);
+
+  useEffect(() => {
+    const id = root.current?.dataset.windowId;
+    const rect = last.current?.rect;
+    if (id) publishLit(id, target && rect ? { page: target.page, top: rect.y, bottom: rect.y + rect.height } : null);
+  }, [target, root]);
+  useEffect(() => {
+    const id = root.current?.dataset.windowId;
+    return () => { if (id) publishLit(id, null); };
+  }, [root]);
 
   if (!target) return null;
   const shade = popoverOpen ? dim * POPOVER_DIM_FACTOR : dim;
