@@ -110,30 +110,30 @@ describe('Phase 16 welcome composer', () => {
 describe('WhatsNewCard', () => {
   it('marks the version seen without a card on a new install', async () => {
     render(<WhatsNewCard />);
-    await waitFor(() => expect(localStorage.getItem('lexipdf-whats-new')).toBe('0.14'));
-    expect(screen.queryByRole('complementary', { name: 'A library that remembers' })).toBeNull();
+    await waitFor(() => expect(localStorage.getItem('lexipdf-whats-new')).toBe('0.15'));
+    expect(screen.queryByRole('complementary', { name: 'Think on the page' })).toBeNull();
   });
 
   it('shows the card to an existing user until they dismiss it', async () => {
     const db = await getDatabase();
     await db.put('documents', docMeta);
-    localStorage.setItem('lexipdf-whats-new', '0.13');
+    localStorage.setItem('lexipdf-whats-new', '0.14');
     const view = render(<WhatsNewCard />);
-    expect(await screen.findByRole('complementary', { name: 'A library that remembers' })).toBeVisible();
+    expect(await screen.findByRole('complementary', { name: 'Think on the page' })).toBeVisible();
     act(() => openLibrary());
     expect(screen.queryByRole('complementary')).toBeNull();
     act(() => closeLibrary());
-    expect(screen.getByRole('complementary', { name: 'A library that remembers' })).toBeVisible();
-    expect(localStorage.getItem('lexipdf-whats-new')).toBe('0.13');
-    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
-    expect(screen.queryByRole('complementary', { name: 'A library that remembers' })).toBeNull();
+    expect(screen.getByRole('complementary', { name: 'Think on the page' })).toBeVisible();
     expect(localStorage.getItem('lexipdf-whats-new')).toBe('0.14');
+    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    expect(screen.queryByRole('complementary', { name: 'Think on the page' })).toBeNull();
+    expect(localStorage.getItem('lexipdf-whats-new')).toBe('0.15');
     view.unmount();
 
     const listDocuments = vi.spyOn(readerStorage, 'listDocuments');
     await act(async () => { render(<WhatsNewCard />); });
     expect(listDocuments).not.toHaveBeenCalled();
-    expect(screen.queryByRole('complementary', { name: 'A library that remembers' })).toBeNull();
+    expect(screen.queryByRole('complementary', { name: 'Think on the page' })).toBeNull();
   });
 });
 

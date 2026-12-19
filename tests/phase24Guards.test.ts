@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { it, expect } from 'vitest';
 
 // Ownership map in brief §3.1, including the styles loaded by each surface.
@@ -88,7 +88,7 @@ const baseline: Record<string, string[]> = {
 };
 
 for (const file of files) {
-  it.skipIf(!existsSync(file))(`guards ${file}`, () => {
+  it(`guards ${file}`, () => {
     const lines = readFileSync(file, 'utf8').split(/\r?\n/);
     for (const original of baseline[file] ?? []) {
       const index = lines.indexOf(original);

@@ -1365,8 +1365,8 @@ export const enMessages = {
   'cmd.readingLamp': 'Reading lamp',
   'cmd.readingRuler': 'Reading ruler',
   'cmd.theme': 'Theme: {theme}',
-  'whatsNew.title': 'A library that remembers',
-  'whatsNew.body': 'Every document you’ve read has a place in the Library, with pins, collections and the time you spent on it. Ctrl/⌘ + Shift + F searches your notes, words and the full text of every document at once',
+  'whatsNew.title': 'Think on the page',
+  'whatsNew.body': 'Your comments now sit in the margin beside their passages. Browse every figure in Pages › Figures, follow a reference through the paper, cite it in one step, and press Shift + S to skim.',
   'whatsNew.dismiss': 'Got it',
   'shortcuts.commandPalette': 'Open the command palette',
 
