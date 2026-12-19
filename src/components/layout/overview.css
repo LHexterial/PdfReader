@@ -1,0 +1,98 @@
+/* Phase 24 W5 · About this document. Lazy: loaded with the overview. */
+.paper-overview { display: flex; flex-direction: column; gap: var(--space-1); padding-top: var(--space-2); }
+.overview-title {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: var(--text-lg);
+  font-weight: 560;
+  line-height: var(--leading-lg);
+  overflow-wrap: anywhere;
+}
+.overview-authors {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--serif);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.overview-venue, .overview-file {
+  margin: 0;
+  color: var(--quiet);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-variant-numeric: tabular-nums;
+}
+.overview-abstract { display: flex; flex-direction: column; }
+.overview-disclosure {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--space-1);
+  min-height: var(--control-sm);
+  margin-inline-start: calc(-1 * var(--space-1));
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.overview-disclosure:hover { background: var(--hover); color: var(--ink); }
+.overview-disclosure svg { width: var(--icon-sm); height: var(--icon-sm); rotate: -90deg; transition: rotate var(--dur-2) var(--ease-standard); }
+.overview-disclosure[aria-expanded="true"] svg { rotate: 0deg; }
+.overview-abstract-text {
+  margin: 0;
+  padding-bottom: var(--space-1);
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+/* R41 · two lines are kept for the counts from the first paint, so the index arriving moves nothing. */
+.overview-counts {
+  min-height: calc(2 * var(--leading-xs));
+  margin-top: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: var(--rule);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-variant-numeric: tabular-nums;
+}
+.overview-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.overview-link:hover { text-decoration-color: currentColor; }
+.overview-time { margin: 0; color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-xs); }
+.overview-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); padding-bottom: var(--space-2); }
+.overview-actions .button { gap: var(--space-1); }
+.overview-actions svg { width: var(--icon-sm); height: var(--icon-sm); }
+.overview-actions kbd {
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-xs);
+  background: var(--keycap);
+  box-shadow: var(--keycap-edge);
+  color: var(--quiet);
+  font: inherit;
+  font-size: var(--text-xs);
+}
+.overview-file { padding-top: var(--space-2); border-top: var(--rule); }
+
+html[data-motion="reduced"] .overview-disclosure svg { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .overview-disclosure svg { transition: none; }
+}
+@media (forced-colors: active) {
+  .overview-link { text-decoration-color: currentColor; }
+}
