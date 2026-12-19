@@ -1,6 +1,6 @@
 # Phase 26 plan: the commonplace book — one place to think across what you've read (v0.17.0)
 
-> **Status: proposal for the owner's review, 2026-12-19.** Nothing is built.
+> **Status: approved by the owner, 2026-12-19,** as part of the Phase 25–27 split. Nothing is built. Its *Proposed* decisions stand as written unless the Phase 25 results change them before this phase's delegation package.
 > **Where it comes from:** proposal feature F10, which the owner approved as D1 on 2026-12-19. It was Part B of the Phase 25 first draft, and this plan revises it for the owner's request to join it naturally with AI conversations, annotations, quotations and vocabulary **without redundant features**.
 > **Follows:** [Phase 25](25-phase25-ask-and-write.md) (v0.16). **Precedes:** [Phase 27](27-phase27-assistant-actions.md), whose *organize into reading notes* action writes into this notebook.
 > **Constraints:** as Phase 25. The notebook itself needs no AI and works fully without an AI service. Its only AI content is what the reader brings in from Ask.

@@ -1,6 +1,6 @@
 # Phase 27 plan: assistant actions — highlights, notes, bookmarks and reading notes, with your consent (v0.18.0)
 
-> **Status: proposal for the owner's review, 2026-12-19.** Nothing is built.
+> **Status: approved by the owner, 2026-12-19,** as part of the Phase 25–27 split. Nothing is built. Its *Proposed* decisions stand as written unless the Phase 25 results change them before this phase's delegation package.
 > **Where it comes from:** the owner's request of 2026-12-19 to make LexiPDF's AI an interactive academic reading assistant that can highlight, annotate, bookmark and organize findings. Read and navigate tools ship first in [Phase 25](25-phase25-ask-and-write.md). This phase adds the **write** tools to the same registry.
 > **Follows:** Phase 25 (tool protocol, conversations) and [Phase 26](26-phase26-commonplace-book.md) (the notebook, the target of *organize into reading notes*).
 > **Constraints:** as Phase 25. AI depends entirely on a configured AI service, and these actions need a model with tool support (Phase 25 §3.8.1). No local models, embeddings, vector databases or offline AI.

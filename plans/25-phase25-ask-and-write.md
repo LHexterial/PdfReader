@@ -1,6 +1,6 @@
 # Phase 25 plan: Ask — a reading assistant that cites, remembers and finds its way (v0.16.0)
 
-> **Status: revised proposal for the owner's review, 2026-12-19.** Nothing is built and no code starts until this plan is approved.
+> **Status: approved by the owner, 2026-12-19,** including the three-phase split and O1–O4. Nothing is built yet.
 > **Revisions:** first draft 2026-12-11. Revised 2026-12-19 twice:
 > - **D8–D10:** Ask needs an AI service, with no local substitute.
 > - **Second revision**, the owner's approval and requests of 2026-12-19:
@@ -92,21 +92,21 @@ The owner's requests map as follows:
 | # | Decision | Outcome | Status |
 | --- | --- | --- | --- |
 | D1 | Build the commonplace book | **Yes**, as Phase 26 | Owner approved 2026-12-19 |
-| D2 | Where Ask lives | **Its own inspector tab:** *Translate · Ask · Notes · Words*. The first draft made Ask a third mode inside Translate, but conversations, their list and the tool activity need the whole panel | **Owner to confirm** (O1) |
+| D2 | Where Ask lives | **Its own inspector tab:** *Translate · Ask · Notes · Words*. The first draft made Ask a third mode inside Translate, but conversations, their list and the tool activity need the whole panel | Owner approved 2026-12-19 (O1) |
 | D3 | Cross-language and weak queries | A small rewrite call, **only when needed** (§3.6) | Owner approved 2026-12-19 |
-| D4 | Conversation storage | **Continuable** conversations, device-local, per document, no count cap. Included in workspace backups, not synced | Owner asked for continuation; backup vs sync is **owner to confirm** (O2) |
+| D4 | Conversation storage | **Continuable** conversations, device-local, per document, no count cap. Included in workspace backups, not synced | Owner approved 2026-12-19 (O2) |
 | D5 | Same setup guidance on all existing AI features | Yes (W2) | Owner approved 2026-12-19 |
 | D6 | *Ask about this* in the selection popover | Only when AI is set up and turned on. The Ask tab and the palette entry always show | Owner approved 2026-12-19 |
 | D7 | Version | `0.16.0`, What's New updated | — |
 | D8 | Ask without an AI service | Not available. No local question answering or passage finding. *AI is set up* means `ai.enabled && isAiConfigured(ai)`, with `visionModel` checked for area analysis | Owner decision 2026-12-19 |
 | D9 | Local AI | None. BM25 and the existing index only choose the passages sent with an API request | Owner decision 2026-12-19 |
 | D10 | No AI service set up | One setup prompt leading to Settings › Translation & AI; all non-AI features unchanged | Owner decision 2026-12-19 |
-| D11 | Tool calling | OpenAI-compatible function calling over the existing `/chat/completions` endpoint, with a tool registry shared by Phases 25 and 27 (§3.8). Models without tool support fall back to grounded answers without tools | Proposed |
-| D12 | What the assistant may read | The document, the reading position and the reader's selection. **Also the reader's own highlights and notes, but only through a tool call that the reader sees as it happens.** The first draft never sent notes | **Owner to confirm** (O3) |
-| D13 | Context window | A request budget with a conservative default of 16,000 tokens. An advanced setting raises it. Older turns are compacted locally first, and summarized by one API call only when the budget is still exceeded (§3.7) | **Owner to confirm** the default (O4) |
-| D14 | Navigation by the assistant | Runs directly when the reader's message asks for it **and** the reader hasn't moved since sending. Otherwise it becomes a *Go to* button. At most one automatic jump per message; Alt + ← returns (§3.8.3) | Proposed |
+| D11 | Tool calling | OpenAI-compatible function calling over the existing `/chat/completions` endpoint, with a tool registry shared by Phases 25 and 27 (§3.8). Models without tool support fall back to grounded answers without tools | Owner approved 2026-12-19 |
+| D12 | What the assistant may read | The document, the reading position and the reader's selection. **Also the reader's own highlights and notes, but only through a tool call that the reader sees as it happens.** The first draft never sent notes | Owner approved 2026-12-19 (O3) |
+| D13 | Context window | A request budget with a conservative default of 16,000 tokens. An advanced setting raises it. Older turns are compacted locally first, and summarized by one API call only when the budget is still exceeded (§3.7) | Owner approved 2026-12-19 (O4) |
+| D14 | Navigation by the assistant | Runs directly when the reader's message asks for it **and** the reader hasn't moved since sending. Otherwise it becomes a *Go to* button. At most one automatic jump per message; Alt + ← returns (§3.8.3) | Owner approved 2026-12-19 |
 
-**Open for the owner (O1–O4):** D2 the separate tab, D4 backup vs sync, D12 reading the reader's own notes, D13 the 16k default. Each has a recommendation, and none blocks the others.
+**O1–O4 were approved by the owner on 2026-12-19:** D2 the separate tab, D4 backup but no sync, D12 reading the reader's own notes through a visible tool call, D13 the 16k default.
 
 ---
 
@@ -138,7 +138,7 @@ The owner's requests map as follows:
    useAssistant.ts    NEW  per-document conversation state, streaming, cancellation, persistence
    assistantView.ts   NEW  tiny seam (preloaded): open Ask with a scope or a selection
  src/core/storage/db.ts   CHANGED  DB_VERSION 6: `conversations`, `conversationMessages`
- src/core/storage/backup.ts CHANGED  conversations in workspace backups (if O2 = backup)
+ src/core/storage/backup.ts CHANGED  conversations in workspace backups (O2)
 ```
 
 ### 3.2 Passages (`chunks.ts`)
@@ -260,7 +260,7 @@ interface ConversationMessage {                   // store `conversationMessages
 - **There is no automatic deletion.**
   - Deleting a document from the Library deletes its conversations, and the existing delete confirmation says so.
   - Settings › Backup & storage shows the conversations' size, with *Delete all conversations…*.
-- **Backup (O2, recommended):** included in workspace backups, because conversations are now the reader's work.
+- **Backup (O2, approved):** included in workspace backups, because conversations are now the reader's work.
 - **Sync:** not synced. They are device-local, like the AI key.
 
 #### 3.7.2 Management (W3)
@@ -365,7 +365,7 @@ interface AssistantTool<A, R> {
 | `search_document(query, scope?)` | read | Up to 6 passages (§3.3) | *Searched for: …* |
 | `read_passages(ids)` / `read_section(section)` / `read_pages(from, to)` | read | Passages, at most 1,500 words per call | *Read §4.2 Results · p. 7–8* |
 | `find_object(kind, label)` | read | A figure, table, algorithm or **equation** from the Phase 24 reference index: page, caption or equation text, the passages around it | *Found Table 2 · p. 5* |
-| `list_my_annotations(filter?)` *(if O3)* | read | The reader's highlights and notes in this document (quote, comment, page, colour), newest first, at most 60 | *Read your 14 highlights* |
+| `list_my_annotations(filter?)` (O3) | read | The reader's highlights and notes in this document (quote, comment, page, colour), newest first, at most 60 | *Read your 14 highlights* |
 | `go_to(target)` | navigate | Moves the view to a passage, page, section, object or exact quote, with the landing marker | *Took you to Table 2 · p. 5 · Back* |
 
 Formulas are reached by their number ("equation 3", "式 (3)"), using the Phase 24 index. The assistant reads an equation's text layer only; images of formulas are out of scope (§13).
@@ -411,7 +411,7 @@ Whether a message "asked to go somewhere" is the model's judgement, guided by th
 Tools return only:
 - document text;
 - the outline and reference index;
-- the reader's own highlights and notes, if O3, and only when the tool is called.
+- the reader's own highlights and notes (O3), only when the tool is called.
 
 **Never sent:**
 - the whole document;
@@ -419,7 +419,7 @@ Tools return only:
 - vocabulary;
 - other conversations.
 
-**The disclosure** (first question per document, and again after a change of host or model) names the host and the model. It says: *Sends your question, nearby passages and what the assistant looks up in this document*, plus *and your highlights when it reads them* if O3.
+**The disclosure** (first question per document, and again after a change of host or model) names the host and the model. It says: *Sends your question, nearby passages and what the assistant looks up in this document*, plus *and your highlights when it reads them* (O3).
 
 ---
 
@@ -815,3 +815,6 @@ WP2, WP3, WP4 and WP5 can run in parallel after WP1. WP7 merges last in its wave
   - Ask becomes its own inspector tab (O1);
   - conversations are kept without a count cap and backed up (O2);
   - the assistant may read the reader's highlights through a visible tool call (O3).
+
+**2026-12-19 · owner approval**
+- The owner approved the plan, the three-phase split and O1–O4 as recommended. The D-rows are marked accordingly. The next step is the Phase 25 delegation package.
