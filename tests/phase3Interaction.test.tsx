@@ -9,7 +9,7 @@ import pageRenderCache from '../src/core/pdf/pageRenderCache';
 import { createSamplePdf } from './fixtures/samplePdf';
 import { annotationStorage, bookmarkStorage, getDatabase, readerStorage, translationStorage, vocabStorage } from '../src/core/storage/db';
 import { defaultTranslationSettings } from '../src/core/translation/settings';
-import { DEFAULT_PREFERENCES } from '../src/store/readerState';
+import { DEFAULT_AMBIENCE, DEFAULT_PREFERENCES } from '../src/store/readerState';
 import { createAnnotationStore } from '../src/store/useAnnotationStore';
 import type { AnnotationRecord } from '../src/types';
 import { normalizeSelectionRect } from '../src/utils/selection';
@@ -199,6 +199,8 @@ describe('Phase 3 reading workflow', () => {
   });
 
   it('creates annotations and a bookmarked word from native selection, jumps to both, and keeps the canvases stable', async () => {
+    await readerStorage.writePreferences({ ...DEFAULT_PREFERENCES, fitMode: 'manual',
+      ambience: { ...DEFAULT_AMBIENCE, paper: { ...DEFAULT_AMBIENCE.paper, marginNotes: 'off' } } });
     const { pages, bounds, viewer, meta, inspector } = await openEdition();
     const page = pages[1];
     const canvas = page.querySelector('canvas');
@@ -328,6 +330,8 @@ describe('Phase 3 reading workflow', () => {
   });
 
   it('exports freshly edited notes and limits vocabulary downloads to the active scope and search', async () => {
+    await readerStorage.writePreferences({ ...DEFAULT_PREFERENCES, fitMode: 'manual',
+      ambience: { ...DEFAULT_AMBIENCE, paper: { ...DEFAULT_AMBIENCE.paper, marginNotes: 'off' } } });
     const payloads: Blob[] = [];
     const downloadNames: string[] = [];
     vi.stubGlobal('URL', class extends URL {
