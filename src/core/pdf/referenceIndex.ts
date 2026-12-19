@@ -1,3 +1,5 @@
+import type { SubscribeReferenceProgress } from '../phase24Contracts';
+import { cleanPdfText } from '../text/cleanPdfText';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import pageRenderCache from './pageRenderCache';
 import { peekPageLayout } from './paragraphCache';
@@ -105,7 +107,8 @@ function median(values: number[]) {
  * smaller-than-body font; a citation number listed twice is dropped. Nothing ambiguous is ever indexed.
  */
 export function buildReferenceIndex(pages: readonly IndexPage[]): ReferenceIndex {
-  const bodySize = median(pages.flatMap((page) => page.lines.map((line) => line.fontSize)).filter((size) => size > 0));
+  let bodySize: number | undefined;
+  const measureBody = () => median(pages.flatMap((page) => page.lines.map((line) => line.fontSize)).filter((size) => size > 0));
   const captions = new Map<string, Array<ReferenceEntry & { fontSize: number }>>();
   let referencesAt: { page: number; line: number } | undefined;
 
@@ -116,27 +119,48 @@ export function buildReferenceIndex(pages: readonly IndexPage[]): ReferenceIndex
       if (!caption) return;
       const key = referenceKey(caption.kind, caption.label);
       const list = captions.get(key) ?? [];
-      list.push({ ...caption, pageNumber: page.pageNumber, top: line.top, fontSize: line.fontSize });
+      let text = line.text;
+      for (let i = index + 1; i < page.lines.length && text.length < 300; i++) {
+        const next = page.lines[i];
+        const previous = page.lines[i - 1];
+        const gap = next.top - previous.top;
+        if (gap <= 0 || gap >= 1.5 * previous.fontSize || parseCaption(next.text) || REFERENCES_HEADING.test(next.text)) break;
+        text += '\n' + next.text;
+      }
+      list.push({ ...caption, caption: cleanPdfText(text).slice(0, 300), pageNumber: page.pageNumber, top: line.top, fontSize: line.fontSize });
       captions.set(key, list);
     });
   }
 
   const entries = new Map<string, ReferenceEntry>();
+  const figures: FigureEntry[] = [];
   for (const [key, list] of captions) {
     let chosen = list.length === 1 ? list[0] : undefined;
-    if (!chosen && bodySize > 0) {
-      const small = list.filter((item) => item.fontSize > 0 && item.fontSize < bodySize * 0.97);
+    if (!chosen) {
+      const size = bodySize ??= measureBody();
+      const small = list.filter((item) => item.fontSize > 0 && item.fontSize < size * 0.97);
       if (small.length === 1) chosen = small[0];
     }
     if (chosen) {
       const { fontSize: _fontSize, ...entry } = chosen;
+      // Keep the enumerable shape used by Phase 13 consumers.
+      Object.defineProperty(entry, 'caption', { enumerable: false });
       entries.set(key, entry);
+      const { kind, label, pageNumber, top } = entry;
+      if (kind !== 'equation' && kind !== 'reference') {
+        figures.push({ key, kind, label, pageNumber, top, caption: entry.caption ?? '' });
+      }
     }
   }
 
   if (referencesAt) {
     const citations = new Map<string, ReferenceEntry | null>();
     let style: 'bracket' | 'dotted' | undefined;
+    let current: ReferenceEntry | null = null;
+    let text = '';
+    const finish = () => {
+      if (current) Object.defineProperty(current, 'text', { value: cleanPdfText(text).slice(0, 600) });
+    };
     bibliography: for (const page of pages) {
       if (page.pageNumber < referencesAt.page) continue;
       const start = page.pageNumber === referencesAt.page ? referencesAt.line + 1 : 0;
@@ -145,20 +169,28 @@ export function buildReferenceIndex(pages: readonly IndexPage[]): ReferenceIndex
         const bracket = BRACKET_ENTRY.exec(line.text);
         const dotted = bracket ? null : DOTTED_ENTRY.exec(line.text);
         const number = bracket?.[1] ?? dotted?.[1];
-        if (!number) continue;
+        if (!number) {
+          if (current && text.length < 600) text += '\n' + line.text;
+          continue;
+        }
         // The list uses one numbering style; the first entry fixes it, so stray "3. Results" lines are ignored.
         const lineStyle = bracket ? 'bracket' : 'dotted';
         style ??= lineStyle;
         if (style !== lineStyle) continue;
         const label = String(Number(number));
         const key = referenceKey('reference', label);
-        citations.set(key, citations.has(key) ? null : { kind: 'reference', label, pageNumber: page.pageNumber, top: line.top });
+        finish();
+        text = line.text;
+        current = citations.has(key) ? null : { kind: 'reference', label, pageNumber: page.pageNumber, top: line.top };
+        citations.set(key, current);
       }
     }
+    finish();
     for (const [key, entry] of citations) if (entry) entries.set(key, entry);
   }
 
-  return { figures: [], entries, get size() { return entries.size; } };
+  figures.sort((a, b) => a.pageNumber - b.pageNumber || a.top - b.top);
+  return { figures, entries, get size() { return entries.size; } };
 }
 
 const EN_REFERENCE = /\b(Figures?|Figs?\.|Tables?|Tab\.|Algorithms?|Alg\.|Equations?|Eqs?\.|Eqn\.)\s?(S?\d+(?:\.\d+)*[a-z]?|[IVXL]+\b)/g;
@@ -272,7 +304,25 @@ export function linesFromTextItems(items: readonly unknown[], view: readonly num
   return lines;
 }
 
+const listeners = new Map<number, Set<(done: number, total: number) => void>>();
+export const subscribeReferenceProgress: SubscribeReferenceProgress = (instance, listener) => {
+  const total = handles.get(instance)?.total;
+  if (total !== undefined) {
+    listener(total, total);
+    return () => {};
+  }
+  const group = listeners.get(instance) ?? new Set();
+  listeners.set(instance, group);
+  group.add(listener);
+  return () => {
+    group.delete(listener);
+    if (!group.size && listeners.get(instance) === group) listeners.delete(instance);
+  };
+};
+
 interface IndexHandle {
+  result?: ReferenceIndex;
+  total?: number;
   ready: Promise<ReferenceIndex>;
   controller: AbortController;
 }
@@ -282,7 +332,7 @@ const MAX_INDEXED_DOCUMENTS = 3;
 /** Each idle slice works on pages for at most this long. */
 export const INDEX_SLICE_MS = 8;
 
-function nextIdle(signal: AbortSignal): Promise<IdleDeadline | undefined> {
+export function nextIdle(signal: AbortSignal): Promise<IdleDeadline | undefined> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
       reject(signal.reason);
@@ -309,8 +359,11 @@ function nextIdle(signal: AbortSignal): Promise<IdleDeadline | undefined> {
 }
 
 /** Lines from the shared paragraph cache when the lamp or bilingual panel already extracted the page. */
-function cachedLines(doc: PDFDocumentProxy, docInstance: number, pageNumber: number): IndexLine[] | undefined {
-  const lines = peekPageLayout(doc, docInstance, pageNumber)?.visualLines;
+export function cachedLines(doc: PDFDocumentProxy, docInstance: number, pageNumber: number): IndexLine[] | undefined {
+  const layout = peekPageLayout(doc, docInstance, pageNumber);
+  // Visual lines can interleave or even merge columns. Use PDF reading order there.
+  if (layout?.columnGutters?.length) return;
+  const lines = layout?.visualLines;
   return lines?.filter((line) => !line.noise || BRACKET_ENTRY.test(line.text))
     .map((line) => ({ text: line.text, top: line.rect.y, fontSize: line.fontHeight }));
 }
@@ -323,6 +376,7 @@ async function indexDocument(doc: PDFDocumentProxy, docInstance: number, signal:
     const elapsed = performance.now() - sliceStart;
     const remaining = deadline ? deadline.timeRemaining() : INDEX_SLICE_MS - elapsed;
     if (elapsed >= INDEX_SLICE_MS || remaining <= 1) {
+      listeners.get(docInstance)?.forEach((notify) => notify(pageNumber - 1, doc.numPages));
       deadline = await nextIdle(signal);
       sliceStart = performance.now();
     }
@@ -360,7 +414,16 @@ export function getReferenceIndex(doc: PDFDocumentProxy, docInstance: number): P
     return existing.ready;
   }
   const controller = new AbortController();
-  const ready = indexDocument(doc, docInstance, controller.signal);
+  const ready = indexDocument(doc, docInstance, controller.signal).then((result) => {
+    controller.signal.throwIfAborted();
+    const handle = handles.get(docInstance)!;
+    handle.result = result;
+    handle.total = doc.numPages;
+    const group = listeners.get(docInstance);
+    listeners.delete(docInstance);
+    group?.forEach((notify) => notify(doc.numPages, doc.numPages));
+    return result;
+  });
   ready.catch(() => {
     if (handles.get(docInstance)?.ready === ready) handles.delete(docInstance);
   });
@@ -369,6 +432,7 @@ export function getReferenceIndex(doc: PDFDocumentProxy, docInstance: number): P
     const [oldest, handle] = handles.entries().next().value!;
     handle.controller.abort();
     handles.delete(oldest);
+    listeners.delete(oldest);
   }
   return ready;
 }
@@ -377,7 +441,9 @@ function clearReferenceIndexes(docInstance?: number) {
   if (docInstance === undefined) {
     for (const handle of handles.values()) handle.controller.abort();
     handles.clear();
+    listeners.clear();
   } else {
+    listeners.delete(docInstance);
     handles.get(docInstance)?.controller.abort();
     handles.delete(docInstance);
   }
