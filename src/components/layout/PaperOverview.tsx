@@ -53,7 +53,8 @@ async function readHead(opened: OpenDocument, signal: AbortSignal): Promise<Head
   const abstract = async () => {
     const pages = await Promise.all([1, 2].filter(page => page <= pdfDoc.numPages)
       .map(page => loadPageText(pdfDoc, opened.instance, page, signal)));
-    return extractAbstract(pages, headings(outline))?.text;
+    // The fallback paragraph can still open with its own label ("Abstract—…"); the disclosure already names it.
+    return extractAbstract(pages, headings(outline))?.text.replace(/^\s*(?:abstract\b|摘要)[\s:：—–.-]*/iu, '');
   };
   const version = async () => {
     const { info } = await pdfDoc.getMetadata();

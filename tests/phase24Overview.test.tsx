@@ -22,7 +22,12 @@ const fake = vi.hoisted(() => ({
   index: undefined as ReferenceIndex | undefined,
   terms: [] as GlossaryTerm[],
   firstPages: 0,
+  abstract: undefined as { text: string; pageNumber: number; paragraphs: number[] } | undefined,
 }));
+vi.mock('../src/core/pdf/abstract', async original => {
+  const real = await original<typeof import('../src/core/pdf/abstract')>();
+  return { ...real, extractAbstract: (...args: Parameters<typeof real.extractAbstract>) => fake.abstract ?? real.extractAbstract(...args) };
+});
 vi.mock('../src/core/pdf/citationMeta', async original => ({
   ...await original<typeof import('../src/core/pdf/citationMeta')>(),
   loadFirstPages: async () => { fake.firstPages++; return { lines: [], info: {} }; },
@@ -104,6 +109,7 @@ beforeEach(() => {
   fake.index = index();
   fake.terms = [];
   fake.firstPages = 0;
+  fake.abstract = undefined;
   detectedCitations.clear();
   resetReadingPaceForTests();
   resetGlossaryViewForTests();
@@ -127,6 +133,14 @@ it('shows the detected title, authors, venue line and a closed abstract disclosu
   fireEvent.click(disclosure);
   expect(disclosure).toHaveAttribute('aria-expanded', 'true');
   expect(text).toBeVisible();
+});
+
+it('drops a label the fallback abstract paragraph still opens with', async () => {
+  fake.abstract = { text: 'Abstract - Ever since the Turing Test was proposed, humans have explored language.', pageNumber: 1, paragraphs: [1] };
+  await setup({ outlineItems: [] });
+  const disclosure = screen.getByRole('button', { name: 'Abstract' });
+  expect(document.getElementById(disclosure.getAttribute('aria-controls')!)!.textContent)
+    .toBe('Ever since the Turing Test was proposed, humans have explored language.');
 });
 
 it('cuts the author line after three and falls back to the file name without metadata', async () => {
