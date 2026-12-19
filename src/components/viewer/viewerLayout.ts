@@ -1,3 +1,4 @@
+import type { MarginGutter, MarginMode, NotesReserve } from '../../core/phase24Contracts';
 import type { PageGeometry } from '../../core/pdf/document';
 import { pageRowLength, rotateDimensions } from '../../core/pdf/zoom';
 import type { ViewMode } from '../../types';
@@ -151,3 +152,17 @@ export function computeViewerMetrics(
   });
   return { rowMetrics, byPage, minWidth: width + stageInset * 2 };
 }
+
+// Two 16px gaps plus the map and its clearance. Horizontal panning has no stable desk edge.
+const marginInsets = (map: boolean) => 32 + (map ? 12 : 0);
+
+export const marginGutter: MarginGutter = ({ paneWidth, contentWidth, rowWidth, marginMap }) =>
+  contentWidth > paneWidth ? 0 : (paneWidth - rowWidth) / 2 - marginInsets(marginMap);
+
+export const marginMode: MarginMode = (gutter, preference) => {
+  if (preference === 'off' || gutter < 24) return { mode: 'none', width: 0 };
+  if (preference === 'ticks' || gutter < 176) return { mode: 'ticks', width: 24 };
+  return { mode: 'notes', width: Math.min(gutter, 280) };
+};
+
+export const notesReserve: NotesReserve = map => 240 + marginInsets(map);

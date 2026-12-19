@@ -62,7 +62,7 @@ import type { GestureZoom, TapZoneSide } from './useTouchGestures';
 import { useAutoScroll } from './useAutoScroll';
 import { useAutoScrollPlaying } from './autoScrollState';
 import { haptic } from '../../utils/haptics';
-import { buildBaseLayout, buildPageRows, computePageBoxAtScale, computeViewerMetrics, firstIntersectingRow, pageBounds } from './viewerLayout';
+import { buildBaseLayout, buildPageRows, computePageBoxAtScale, computeViewerMetrics, firstIntersectingRow, marginGutter, marginMode, notesReserve, pageBounds } from './viewerLayout';
 
 export { buildWarmupOrder } from './usePageWarmup';
 
@@ -170,7 +170,7 @@ export const PdfViewer = memo(function PdfViewer({
     deskOpen, id, tabId, activeWindow, navigation, currentPage, savedViewport, visibleMatches, activeMatchIndex,
     paper, fitMode, rotation, viewMode, doublePageCover, zoomStepPercent, scale: preferredScale, chapterCardDepth: cardDepth,
     marginNotes, storedLampMode, lampDim, rulerEnabled, rulerLines, rulerTint, fadingGloss, marginMapEnabled, peekEnabled, textReferences,
-    tapZones, cleanCopy, keepFigureColors, columnPaging, trimMargins,
+    tapZones, cleanCopy, keepFigureColors, columnPaging, trimMargins, notesRoom,
   } = useReaderSelector(({ state }) => {
     const id = windowId ?? state.activeWindowId ?? undefined;
     const leaf = id ? findLeaf(state.windowTree, id) : undefined;
@@ -204,6 +204,7 @@ export const PdfViewer = memo(function PdfViewer({
       chapterCardDepth: chapterCardDepth(preferences),
       keepFigureColors: preferences.keepFigureColors ?? 'images',
       trimMargins: Boolean(preferences.trimMargins),
+      notesRoom: Boolean(preferences.notesRoom),
       ...focusAmbience(preferences),
     };
   }, shallowEqual);
@@ -358,15 +359,17 @@ export const PdfViewer = memo(function PdfViewer({
   const fitBox = trimMargins && fitMode !== 'manual' && contentBox?.doc === opened.pdfDoc ? contentBox.boxes?.all : undefined;
   const previousFitBox = useRef(fitBox);
   const scale = useMemo(() => {
+    // Column view applies its target as manual zoom.
     if (fitMode === 'manual') return preferredScale;
+    const reserve = notesRoom ? notesReserve(marginMapEnabled) * 2 : 0;
     const bottomInset = fitMode === 'fit-page' && pillShown ? Math.max(stageInset, view.pillReserve) : stageInset;
     return fitScale(opened.pages, {
-      width: view.width - stageInset * 2,
+      width: notesRoom ? Math.max(1, view.width - stageInset * 2 - reserve) : view.width - stageInset * 2,
       height: view.height - stageInset - bottomInset,
     }, fitMode, viewMode, rotation, pageGap, coverPage, fitBox);
   }, [
     fitMode, preferredScale, opened.pages, view.width, view.height, view.pillReserve, pillShown,
-    viewMode, rotation, coverPage, stageInset, pageGap, fitBox,
+    viewMode, rotation, coverPage, stageInset, pageGap, fitBox, notesRoom, marginMapEnabled,
   ]);
   const baseLayout = useMemo(() => buildBaseLayout(rows, rotation), [rows, rotation]);
 
@@ -1425,7 +1428,11 @@ export const PdfViewer = memo(function PdfViewer({
     return snapshot.documentId === opened.docMeta.id &&
       snapshot.annotations.some(note => note.kind === 'note' || note.comment?.trim());
   });
-  const showMargin = marginNotes !== 'off' && hasComments;
+  const margins = useMemo(() => metrics.rowMetrics.map(row => marginMode(marginGutter({
+    paneWidth: view.width, contentWidth: metrics.minWidth, rowWidth: row.width, marginMap: marginMapEnabled,
+  }), marginNotes ?? 'auto')), [metrics, view.width, marginMapEnabled, marginNotes]);
+  const showMargin = useMemo(() => hasComments && margins.some(margin => margin.mode !== 'none'), [hasComments, margins]);
+  const paneMode = margins[baseLayout.byPage[currentPage - 1]?.rowIndex]?.mode;
   const [marginReady, setMarginReady] = useState(false);
   useEffect(() => {
     if (showMargin && !marginReady) void loadMargin().then(() => setMarginReady(true));
@@ -1434,14 +1441,16 @@ export const PdfViewer = memo(function PdfViewer({
   // Give the folio a place on the sheet when the desk has no room beside it.
   const pageRows = useMemo(() => rows.map((row, index) => (
     <div className="page-row" style={{ gap: pageGap }} key={row[0].number}
+      data-marginalia={showMargin && marginReady && margins[index].mode !== 'none' ? margins[index].mode : undefined}
       data-inset-folio={(Math.max(view.width, metrics.minWidth) - metrics.rowMetrics[index].width) / 2 < 48 || undefined}>
-      {row.map(({ number, geometry }, index) => {
+      {row.map(({ number, geometry }, col) => {
+        const { mode, width } = margins[index];
         const active = visiblePages.has(number) || visiblePages.has(number - 1) || visiblePages.has(number + 1);
         const dimensions = rotateDimensions(geometry, rotation);
         const pageRotation = normalizeRotation(geometry.rotation + rotation);
         return (
           <div className="pdf-page-slot" key={number}
-            data-spread-side={row.length === 2 ? (index === 0 ? 'left' : 'right') : undefined}>
+            data-spread-side={row.length === 2 ? (col === 0 ? 'left' : 'right') : undefined}>
             <PdfPage
               doc={opened.pdfDoc} docInstance={opened.instance} documentId={opened.docMeta.id}
               geometry={geometry} number={number}
@@ -1462,10 +1471,10 @@ export const PdfViewer = memo(function PdfViewer({
               figureColors={paper === 'night' ? keepFigureColors : 'off'}
             />
             <span className="page-folio" aria-hidden="true">{number}</span>
-            {showMargin && <Suspense fallback={null}>
+            {showMargin && mode !== 'none' && <Suspense fallback={null}>
               <MarginNotesLayer documentId={opened.docMeta.id} pageNumber={number} paneId={paneScrollKey}
-                active={active} rotation={pageRotation} side={row.length === 2 && !index ? 'left' : 'right'}
-                mode="notes" width={0} pageWidth={dimensions.width * scale} pageHeight={dimensions.height * scale} />
+                active={active} rotation={pageRotation} side={row.length === 2 && !col ? 'left' : 'right'}
+                mode={mode} width={width} pageWidth={dimensions.width * scale} pageHeight={dimensions.height * scale} />
             </Suspense>}
             {skimming && <Suspense fallback={null}>
               <SkimLayer opened={opened} pageNumber={number} paneId={paneScrollKey} active={active} rotation={pageRotation} />
@@ -1474,7 +1483,7 @@ export const PdfViewer = memo(function PdfViewer({
         );
       })}
     </div>
-  )), [rows, metrics, view.width, showMargin, skimming, opened, scale, rotation, dpr,
+  )), [rows, metrics, view.width, margins, showMargin, marginReady, skimming, opened, scale, rotation, dpr,
     hasViewport, pending, canvasPages, visiblePages, t, paneScrollKey, getRenderPriority, matches, activeMatch,
     onMatchReady, navigation, pageGap, resumeMarker, fadingGloss, textReferences, paper, keepFigureColors]);
 
@@ -1484,7 +1493,7 @@ export const PdfViewer = memo(function PdfViewer({
   return (
     <main
       className="reader-scroll scroll-area"
-      data-marginalia={showMargin && marginReady ? 'notes' : undefined}
+      data-marginalia={showMargin && marginReady && paneMode !== 'none' ? paneMode : undefined}
       ref={root}
       tabIndex={0}
       onFocus={focusPane}
