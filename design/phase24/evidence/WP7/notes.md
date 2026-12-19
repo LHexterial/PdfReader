@@ -24,10 +24,11 @@ PdfViewer now exposes each row’s available mode before the first comment and h
 | Mixed modes and overflow | Owner through WP3 | Use each row's mode. Keep overflow stacked and reserve 48px |
 | Integration ownership and first-note routing | Owner via lead | Minimum PdfViewer and App integration allowed. PdfViewer alone sufficed, using the existing global toast host |
 | Identical anchors | Owner via lead | Offset the hit areas and draw short leaders back to the original anchors |
+| Legacy inspector workflows | Owner via lead | Set marginNotes to off in the two affected phase3Interaction cases only. Preserve every assertion |
 
 ## Open questions
 
-The new first-note behavior conflicts with two older inspector tests. Asked the lead whether these cases may explicitly select Off before testing the inspector.
+None.
 
 ## Contracts
 
@@ -72,14 +73,16 @@ Measuring the two separately after the tick fix reproduced the same 0.00060685 d
 
 ## Tests
 
-New tests/phase24MarginNotes.test.tsx covers article descriptions, sticky and uncommented filtering, active pages, hover links, lamp, both navigation directions, Escape, Chinese IME, Ctrl/⌘+Enter, outside press, clearing and Undo, keyboard menu navigation, recoloring, copying, opening Notes, deleting and Undo, tick card dismissal and focus, N in both modes, the hint, empty new highlight, focus mode, stack expansion and hidden-note navigation, area description and More. A further case with a real PdfPage verifies one draw and unchanged width across mode changes and editing. No older test changed. Existing phase24MarginViewer draw assertions pass unedited.
+New tests/phase24MarginNotes.test.tsx covers article descriptions, sticky and uncommented filtering, active pages, hover links, lamp, both navigation directions, Escape, Chinese IME, Ctrl/⌘+Enter, outside press, clearing and Undo, keyboard menu navigation, recoloring, copying, opening Notes, deleting and Undo, tick card dismissal and focus, N in both modes, the hint, empty new highlight, focus mode, stack expansion and hidden-note navigation, area description and More. A further case with a real PdfPage verifies one draw and unchanged width across mode changes and editing. Existing phase24MarginViewer draw assertions pass unedited.
 
 Initial unflagged runs 1–3 each failed the same two phase19Scales checks for literal sizes and missing scroll-area classes. Fixed both in margin code. Added two focused cases. Run 4 failed phase19SettingsAndThemes (zh-CN dependent control), run 5 passed. Run 6 failed seven existing tests under load across historyUndo, phase11Delights, phase19Labels, phase19Menu, phase19SettingsAndThemes, phase21About and phase5I18n. Runs 7 and 8 passed. Run 9 failed phase11Delights (timeout), phase19Overflow (pill clearance), phase23Catalogue (1329.49ms vs 800), phase24ShellWiring (ticks setting) and phase5Ui (backup). Run 10 passed. Added the real page draw case and confirmed all 11 focused tests. Run 11 failed the same zh-CN lookup as run 4. Runs 12 and 13 passed. Run 14 failed 11 existing tests in phase11Delights, phase16CommandPalette, phase19Labels, phase19SettingsAndThemes (2), phase21AidPreview, phase22VocabList, phase23Catalogue, phase24ShellWiring and phase5Ui (2). No changes to those suites or timeouts.
 Runs 15–17 were three consecutive unflagged npx vitest run passes, each with 179 files, 2,217 passed, 6 skipped. Paused between 16 and 17 to let system load settle.
 
 After owner approval, added first-note N tests in both modes, a no-room eligibility and manual-fit action test, and offset, leader and bottom-boundary tests. The first tick save initially dismissed the card before the queued write completed. Waiting on flushComments corrected that failure. Focused run passed 26 tests across phase24MarginNotes (15), phase24MarginViewer and phase24ShellWiring.
 
-Post-approval full run 18 had 178 passing files and one failing file, 2,219 passed, 6 skipped and 2 failed. Both failures in phase3Interaction expected Add note to open the inspector with ticks available. The native annotation and bookmark workflow expected the Notes tab selected (line 236). The export workflow expected a Comment on highlight textbox inside the inspector (line 359). The shell scheduling additional runs terminated after run 18. Post-approval three-run green verification is pending.
+Post-approval full run 18 had 178 passing files and one failing file, 2,219 passed, 6 skipped and 2 failed. Both failures in phase3Interaction expected Add note to open the inspector with ticks available. The native annotation and bookmark workflow expected the Notes tab selected (line 236). The export workflow expected a Comment on highlight textbox inside the inspector (line 359). The shell scheduling additional runs terminated after run 18. The owner approved setting marginNotes to off in those two test setups. The only legacy change is the DEFAULT_AMBIENCE import and preference setup in those two cases, with their original manual fit and every assertion preserved.
+
+After that setup change, typecheck and production build passed. The focused suite passed 47 tests across phase3Interaction, phase24MarginNotes, phase24MarginViewer and phase24ShellWiring. Final unflagged npx vitest run attempts 19, 20 and 21 passed consecutively, each with 179 files, 2,221 passing tests and 6 skipped. There was a seven-second pause between runs.
 
 TypeScript and production build passed. Spacing audit found 37 optical values, zero unmarked. Phase 24, 16 and 17 contrast checks passed, including 221/221 and 45/45 in the latter two.
 
