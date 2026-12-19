@@ -424,6 +424,7 @@ Two features for academic papers, both extending the Phase 13 and 15 infrastruct
 
 **Interaction.**
 - **Enter** sends and **Shift + Enter** starts a new line. Follow-up questions keep the thread, as `StudyThread` does now. **Save to notes** and **Copy** are available as today, and a saved answer keeps its folio chips.
+- *(Superseded 2026-12-19 by Phase 25 decisions D8–D10: Ask needs an AI service and shows a setup prompt without one; no Find passages, no embeddings or other local AI. See `plans/25-phase25-ask-and-write.md`.)*
 - **Without an AI provider**, *Ask* still works as **Find passages**: it shows the best-matching passages from local retrieval, with no generation and nothing sent anywhere. It's a useful semantic-ish search for any reader.
 - The answer can't silently invent quotations. Each quoted span is fuzzy-matched against the passages that were sent, and any span that doesn't match gets the ⚠ mark.
 - Glossary terms (F3) are included in the prompt, so answers use your translations of the document's terms.

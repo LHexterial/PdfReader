@@ -1,10 +1,10 @@
 # Phase 25 plan: ask and write — grounded answers and the commonplace book (v0.16.0)
 
-> **Status: draft for the owner's review, 2026-12-11.** Nothing is built. **Part A (Ask this document) is proposed for approval. Part B (Commonplace book) is gated on the owner's decision D1**: if it isn't approved, Part B is removed and the phase ships Part A alone as v0.16.0.
+> **Status: revised draft for the owner's review, 2026-12-19** (first draft 2026-12-11). Nothing is built. **Revised for the owner's decisions D8–D10 (2026-12-19):** Ask needs a configured AI service. With no service there is no local substitute, only a prompt that leads to AI settings (§4 W2). The revision log is at the end. **Part A (Ask this document) is proposed for approval. Part B (Commonplace book) is gated on the owner's decision D1**: if it isn't approved, Part B is removed and the phase ships Part A alone as v0.16.0.
 > **Where it comes from:** proposal features F9 (Ask this document) and F10 (Commonplace book).
 > **Scope: desktop first.** Ask lives in the inspector and the notebook in a split window, both desktop surfaces. At `≤ 760px` Ask works in the inspector sheet; the notebook opens as a full-screen sheet. The mobile web layout must not regress. `android-port/` stays paused.
-> **Constraints unchanged:** Local-First; main entry `< 500 kB`; entry CSS ≤ 132,960 B; zero extra `PdfPage` canvas redraws; en / zh-CN aligned with no Chinese full stops; `prefers-reduced-motion` and Settings › Motion respected; **no sound, ambience or speech features**; no built-in sample document; tokens only from `tokens.css` / `motion.css`; stable layout (style guide §4). **Sparkles** only marks AI-generated content (style guide §0 rule 13).
-> **Follows:** Phase 24 (v0.15). Uses Phase 22's page text model and glossary, Phase 23's text index and desk search, and Phase 24's marginalia and citation record.
+> **Constraints unchanged:** Local-First; main entry `< 500 kB`; entry CSS ≤ 132,960 B; zero extra `PdfPage` canvas redraws; en / zh-CN aligned with no Chinese full stops; `prefers-reduced-motion` and Settings › Motion respected; **no sound, ambience or speech features**; no built-in sample document; tokens only from `tokens.css` / `motion.css`; stable layout (style guide §4). **Sparkles** only marks AI-generated content (style guide §0 rule 13). **No local language models, embedding models, vector databases or offline AI** (D9).
+> **Follows:** Phase 24 (v0.15). Uses Phase 22's page text model and glossary, Phase 23's tokenizer and text index (inside Ask's retrieval only) and desk search, and Phase 24's marginalia and citation record.
 
 ---
 
@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | G1 | The AI explains a **selection**. Questions about the whole document ("which datasets?", "how does §4 differ from §2?") mean searching and reading | `StudyThread.tsx` sends the selected passage and its context only |
 | G2 | AI answers can't be traced to the text, so the reader can't tell a grounded answer from an invented one | `streamChatCompletion` returns prose; no citation handling |
-| G3 | Without an AI provider there's no way to find passages *about* something rather than containing an exact phrase | `search.ts` is literal; Phase 23 desk search is keyword-based across documents |
+| G3 | Without an AI service, AI entry points let the reader type a request and only then say AI isn't set up | `StudyThread` and area analysis publish the `configuration` error (`phase7.configureAi`) after sending |
 | G4 | Reading produces fragments (highlights, notes, words) that can only leave the app as an export. There's nowhere to put them together | Exporters in `exporters.ts`; no writing surface |
 
 ---
@@ -23,9 +23,10 @@
 
 > **Every answer shows where it came from. Every quote you collect remembers its page.**
 
-1. **Grounded or nothing.** An answer cites the passages it used; a quote that isn't in them is flagged. With no provider, Ask still finds the passages.
+1. **Grounded or nothing.** An answer cites the passages it used; a quote that isn't in them is flagged.
 2. **Nothing leaves without a click, and the reader sees what leaves.** The first question in a document says what will be sent and to whom.
-3. **Writing stays small.** The notebook has five kinds of block and no formatting toolbar. It's a commonplace book, not a word processor.
+3. **AI when it's set up, and a clear way to set it up when it isn't.** Ask has no local stand-in. Without a service the reader sees one prompt leading to AI settings, and every non-AI feature works as it does today.
+4. **Writing stays small.** The notebook has five kinds of block and no formatting toolbar. It's a commonplace book, not a word processor.
 
 ---
 
@@ -40,6 +41,9 @@
 | D5 | Notebook location (if D1) | A **split window** beside the document (a new window-tree leaf kind) | A panel in the inspector |
 | D6 | Notebook sync (if D1) | Yes, with tombstones | Device-local |
 | D7 | Version | `0.16.0`, What's New updated | — |
+| D8 | **Ask without an AI service** *(owner decision, 2026-12-19)* | **Not available.** No *Find passages* mode, no local question answering or passage finding. *AI is set up* means `ai.enabled && isAiConfigured(ai)`, with `visionModel` checked for area analysis. Whether the key and endpoint actually work is shown by Settings › **Test connection**, and by Ask's own errors (§4 W2) | — |
+| D9 | **Local AI** *(owner decision, 2026-12-19)* | **None.** No local language models, embedding models, vector databases or offline AI. BM25 and the existing document index stay, but only inside Ask, to choose the passages sent with an API request | — |
+| D10 | **No AI service set up** *(owner decision, 2026-12-19)* | AI surfaces show **one setup prompt** that opens Settings › Translation & AI. Dictionary lookup, machine translation, page bilingual, document and desk search, annotations, margin notes and vocabulary are unchanged | — |
 
 ---
 
@@ -50,7 +54,7 @@
 ```
  src/core/ask/
    chunks.ts          NEW  pure: passages from the page text model, with section labels
-   retrieve.ts        NEW  pure: BM25 over chunks, glossary expansion, scope filters, diversity
+   retrieve.ts        NEW  pure, internal: BM25 picks the passages to send; never shown as results (D9)
    prompt.ts          NEW  pure: system and user messages, citation protocol, glossary block
    citations.ts       NEW  pure: streaming parser for [p.N ¶k] markers → chips
    verify.ts          NEW  pure: quoted spans vs sent passages (fuzzy)
@@ -58,7 +62,7 @@
  src/components/translation/
    AskPanel.tsx       NEW  (lazy) the Ask mode
    AskAnswer.tsx      NEW  answer rendering with chips and flags
-   FindPassages.tsx   NEW  (lazy) the no-AI results
+   AiSetupPrompt.tsx  NEW  the setup prompt shared by Ask, Study follow-ups and area analysis (D10)
  src/store/
    useAsk.ts          NEW  per-document thread state, streaming, cancellation
  src/core/storage/db.ts  CHANGED  DB_VERSION 6: askThreads (and notebook stores if D1)
@@ -66,11 +70,13 @@
 
 ### 3.2 Passages (`chunks.ts`)
 
-- Built from the Phase 22 page text model for every page, in idle slices, the first time Ask opens in a document (with progress, §4.1). Cached in memory per document instance.
+- Built from the Phase 22 page text model for every page, in idle slices, the first time Ask opens in a document **with AI set up** (with progress, §4.1). Without AI nothing is built, so readers without a service pay no cost. Cached in memory per document instance.
 - **A passage** is one paragraph, or consecutive paragraphs in the same section and column joined until 120–320 words. Long paragraphs are split at sentence boundaries. Captions are separate passages. Running heads, page numbers and the References section are excluded (References can be included through the scope menu).
 - Each passage: `{ id: 'p7¶3', page: 7, paragraphs: [3, 4], section: '5.4 Regularization', text, rects }`. The id is what the model cites.
 
 ### 3.3 Retrieval (`retrieve.ts`)
+
+Retrieval is an internal step of an API request (D9). It chooses which passages go to the model. Its ranked list is never shown as a result set, and it never runs without a configured service.
 
 1. **Tokens:** the Phase 23 shared tokenizer (Latin lemmas, Han bigrams).
 2. **Glossary expansion:** query tokens that match a glossary term add the term's expansion (and vice versa): *LLM* also searches *large language model*.
@@ -94,7 +100,7 @@
 
 ### 3.6 Query rewrite (D3)
 
-When the question's dominant script differs from the document's (Han vs Latin) and AI is configured, a short request asks for 3–8 search terms in the document's language as JSON. It's sent before retrieval, includes only the question, is covered by the disclosure, and is cached per question text. Without AI, a cross-language question shows *Ask in the document's language to find passages* under the field.
+When the question's dominant script differs from the document's (Han vs Latin) and AI is configured, a short request asks for 3–8 search terms in the document's language as JSON. It's sent before retrieval, includes only the question, is covered by the disclosure, and is cached per question text.
 
 ### 3.7 Storage and privacy
 
@@ -115,7 +121,8 @@ When the question's dominant script differs from the document's (Han vs Latin) a
 | Retrieval | ≤ 20 ms for 2,000 passages |
 | Stream parsing | ≤ 1 ms per chunk received |
 | Verification | ≤ 30 ms after the stream ends |
-| Lazy chunk | Ask ≤ 22 kB gzip |
+| Lazy chunk | Ask ≤ 20 kB gzip (22 kB in the first draft, which included Find passages) |
+| Without AI | First-load +0 B: the setup prompt lives in the lazy translation chunks. No passage build, retrieval or network request |
 
 ---
 
@@ -160,7 +167,7 @@ When the question's dominant script differs from the document's (Han vs Latin) a
 | Alt + 1–4 | Choose scope (whole document, chapter, page, selection) while the field is focused |
 | Tab from the field | Moves through chips in reading order; Enter on a chip jumps |
 
-**Entry points:** the palette (*Ask this document*, which opens the inspector in Ask mode with the field focused); the selection popover (*Ask about this*, which sets scope *Selection*); a first-use hint the first time Ask opens: *Answers cite pages. Hover a page chip to check it.*
+**Entry points:** the palette (*Ask this document*, which opens the inspector in Ask mode with the field focused, or with the setup prompt when AI isn't set up); the selection popover (*Ask about this*, which sets scope *Selection*; shown **only when AI is set up**, so the popover stays short for readers without a service); a first-use hint the first time Ask opens with AI set up: *Answers cite pages. Hover a page chip to check it.* The *Ask* segment of the switcher is always there, so the feature can be found.
 
 **Motion (W1):**
 
@@ -175,11 +182,31 @@ When the question's dominant script differs from the document's (Han vs Latin) a
 
 **Accessibility:** the answer is a `log` region (polite) that announces once at the end of the stream, not per token; chips are links named *page 7, passage 3*; flags are announced with the answer (*1 quote not found in the passages*).
 
-### W2 · Find passages (no AI)
+### W2 · Without an AI service: the setup prompt (D8, D10)
 
-- With no provider configured (`isAiConfigured` false), the Ask mode is titled **Find passages** and the field's placeholder reads *Find passages about…*. **Enter** runs local retrieval and shows the top 8 passages: section and page (sans `--text-xs`), the passage's best two sentences in serif with matched words marked, and a jump link. Nothing is sent anywhere; no disclosure appears.
-- A quiet line under the results: *Connect an AI provider in Settings › Translation & AI to get written answers.*
-- With a provider configured, *Find passages* stays available from the **Sources ▾** menu as *Only find passages* (and **Alt + Enter** in the field).
+When AI isn't set up, the Ask mode shows a prompt **in place of** the field and scopes. There's no disabled field and no greyed-out controls, and nothing local stands in for an answer.
+
+```
+  Lookup · Page bilingual · Ask
+  ──────────────────────────────────────────────
+  Ask this document                                   ← sans --text-md, 560
+  Connect an AI service to ask questions about       ← serif --text-md / --leading-lg
+  this document. Answers cite the pages they
+  come from.
+  Each question sends only the passages it needs,    ← sans --text-xs, --muted
+  and you'll see what before the first one.
+  [ Set up AI service ]                               ← primary button, --control-md
+```
+
+- **The button** opens Settings › Translation & AI (`translations.openSettings()`), where **Test connection** already confirms the key and endpoint.
+- **Live switch:** when the settings are saved with AI set up, the prompt is replaced by the field and scopes without reopening anything. Focus goes to the field if the reader came from the button.
+- **Three states, one prompt:**
+  - *Not set up* (no model, or no key for a host that needs one): the text above.
+  - *Turned off* (a configuration exists but `ai.enabled` is off): *AI is turned off in Settings*, with **Open AI settings**.
+  - *Connection problem* (a request fails with an authentication, endpoint or model error): the answer shows the existing localized error with **Check AI settings** under it. Earlier turns stay.
+- **Existing AI entry points get the same prompt before the reader types,** not an error after sending. This covers the Study follow-up field in the lookup card and area analysis, which also checks the vision model. Their non-AI parts don't change: the dictionary entry, machine translation and the captured image.
+- **Style:** no Sparkles, because the prompt isn't AI content (§0 rule 13), and no new illustration. It uses the inspector's existing type scale and tokens, and the mockup fixes the layout (§7). The prompt never appears unasked: it isn't a toast, a modal or a badge.
+- **Unchanged without AI:** dictionary lookup, machine translation and *Page bilingual* with it, in-document search, desk search, annotations and margin notes, vocabulary and the glossary.
 
 ### W3 · Save, copy and hand-off
 
@@ -302,7 +329,7 @@ export interface QuoteSource {
 
 | Path | What it is |
 | --- | --- |
-| `mockups/ask.html` | Ask mode: disclosure, streaming, chips, verified and flagged quotes, Sources, errors, Find passages, three themes |
+| `mockups/ask.html` | Ask mode: disclosure, streaming, chips, verified and flagged quotes, Sources, errors, the setup prompt in its three states, three themes |
 | `mockups/notebook.html` *(if D1)* | Notebook pane beside a document; every block kind; drag in; index; export dialog |
 | `copy/strings.md` | All new strings, en / zh-CN |
 | `prompts/ask-v1.md` | The exact system prompt and three worked examples with expected citations, reviewed before implementation |
@@ -316,7 +343,7 @@ Kit art used: `loop-writing` (building passages), `margin-bracket` (quotes), `an
 | PR | Contents | Depends on | Size |
 | --- | --- | --- | --- |
 | A | **Ask core**: `chunks`, `retrieve`, `prompt`, `citations`, `verify`, `rewrite`; DB v6 `askThreads` | Phases 22–23 merged | M |
-| B | **Ask UI** (W1–W3): mode, scopes, disclosure, answers, chips, Sources, threads, Find passages, entry points | A | M |
+| B | **Ask UI** (W1–W3): mode, scopes, disclosure, answers, chips, Sources, threads, the setup prompt and its use in Study and area analysis, entry points | A | M |
 | C *(D1)* | **Notebook core**: model, Markdown, links, store, sync and tombstones, DB v6 `notebookPages`, window-tree leaf kind | Phase 24 merged | M |
 | D *(D1)* | **Notebook UI** (W4–W6): pane, blocks, quote / word blocks, drag in from every source, index, export, undo | C, B (Ask hand-off) | L |
 | E | Hints, shortcuts, snapshots, `0.16.0`, What's New, style guide v1.8 (Ask, citation chips, notebook), `resolutions/25-*.md` | B (and D) | S |
@@ -326,7 +353,7 @@ A and C can be built in parallel. If D1 isn't approved, C and D are dropped and 
 **Task breakdown:**
 
 - **A:** passage builder + section labels + exclusions · BM25 + glossary expansion + diversity + scopes · prompt builder + version + fixtures · incremental citation parser (variants, held-back markers) · verification with normalisation and LCS · rewrite request + cache · DB v6 upgrade + thread store with the 20-thread cap.
-- **B:** `AskPanel` (switcher integration, scopes, field, keys) · disclosure per document · `AskAnswer` (chips, verified quotes, flags, Sources) · passage peek via `peekRender` · threads + history · Stop + errors · building state · `FindPassages` · copy / save · palette + popover entries · a11y log behaviour.
+- **B:** `AskPanel` (switcher integration, scopes, field, keys) · disclosure per document · `AskAnswer` (chips, verified quotes, flags, Sources) · passage peek via `peekRender` · threads + history · Stop + errors · building state · `AiSetupPrompt` (three states, live switch, settings link) and its use in `StudyThread` and area analysis · copy / save · palette + popover entries (popover only with AI set up) · a11y log behaviour.
 - **C:** block model + operations + undo · Markdown round trip · links + backlinks · store + IndexedDB + sync merge per block + tombstones + backup · `WindowLeaf` union + split commands.
 - **D:** pane + title + menu · `BlockEditor` with shortcuts and growth · quote and word blocks · drag handle + keyboard moves · `[[` menu · six ways in (popover, Notes panel, margin note, vocabulary, desk search, Ask, paste) · insertion feedback · folio jump into the neighbouring window · index + search · export formats + zip · motion + reduced motion.
 
@@ -335,7 +362,7 @@ A and C can be built in parallel. If D1 isn't approved, C and D are dropped and 
 ## 9. Dependencies
 
 - **Incoming:** Phase 22 (`PageTextModel`, glossary and its prompt block), Phase 23 (`textIndex` postings, shared tokenizer, catalogue for notebook search, `Ctrl/⌘ + Enter` reserved in desk search), Phase 24 (margin notes as a drag source, `CitationRecord` for quote citations), Phase 13 (peek renderer, landing marker), the existing split windows, Phase 21 (`margin-bracket`, `anim-split-open`, `loop-writing`).
-- **Outgoing:** none planned. Later candidates (not scheduled): optional embeddings for retrieval (off by default), Ask across a Library collection.
+- **Outgoing:** none planned. Later candidates (not scheduled): Ask across a Library collection. Embeddings and any other local AI are ruled out (D9).
 
 ---
 
@@ -343,11 +370,13 @@ A and C can be built in parallel. If D1 isn't approved, C and D are dropped and 
 
 **Part A**
 
-1. Typecheck, all tests and build pass; main entry `< 500 kB`; entry CSS ≤ 132,960 B; Ask chunk within budget.
+1. Typecheck, all tests and build pass; main entry `< 500 kB`; entry CSS ≤ 132,960 B; Ask chunk within budget; first-load JS unchanged by the setup prompt.
 2. The first question in a document shows the disclosure naming the provider host and model; no request is made before **Enter**; the request contains only the question, at most 6 passages, relevant glossary terms and (for follow-ups) the previous turn (verified by a request-capture test).
 3. On the 10-question fixture set over the reader-edition fixture and three corpus papers (with a recorded model response fixture), every citation chip opens the cited passage; a fabricated quote in a recorded response is flagged; a citation to an unsent id is flagged.
 4. Retrieval puts the passage containing the answer in the top 6 for at least 9 of the 10 fixture questions; glossary expansion finds *large language model* for *LLM*.
-5. With no provider, *Find passages* returns relevant passages with no network request.
+5. With AI not set up or turned off, Ask shows the setup prompt in the right state. No passages are built, no retrieval runs and no request is made. **Set up AI service** opens Settings › Translation & AI, and saving a working configuration replaces the prompt with the field without reopening. The Study follow-up and area analysis show the prompt before typing.
+5a. With AI not set up, dictionary lookup, machine translation, page bilingual, document and desk search, annotations, margin notes and vocabulary behave as in v0.15. Their existing tests pass unedited.
+5b. No local model, embedding model, vector database or offline-AI dependency is added: a guard test checks `package.json` and the source tree.
 6. A Chinese question on an English paper, with AI configured, triggers one rewrite call (disclosed) and then answers with citations.
 7. Stop keeps the partial answer; errors are the existing localized messages; the answer region announces once.
 8. Zero extra `PdfPage` canvas draws while asking, hovering chips or jumping; CLS 0 in the inspector while streaming.
@@ -375,7 +404,8 @@ A and C can be built in parallel. If D1 isn't approved, C and D are dropped and 
 | `phase25Verify.test.ts` | Normalisation, hyphenation, LCS threshold, CJK quotes |
 | `phase25Rewrite.test.ts` | Script detection, request shape, JSON parsing, cache |
 | `phase25Ask.test.tsx` | Mode switching, scopes and keys, disclosure once per document, streaming with recorded responses, chips and peeks, Sources, Stop, errors, threads and history cap, a11y announcements |
-| `phase25FindPassages.test.tsx` | No-provider flow, no network, results and jumps |
+| `phase25AiSetup.test.tsx` | Setup prompt in three states; no passage build, retrieval or network without AI; settings link; live switch and focus; *Ask about this* hidden without AI; Study follow-up and area analysis prompt before typing |
+| `phase25Guards.test.ts` | No local-AI dependencies (D9); no *Find passages* strings or modules |
 | `phase25Privacy.test.ts` | Request capture: only allowed fields leave |
 | `phase25NotebookModel.test.ts` *(D1)* | Operations, undo stack, Markdown round trip, links and backlinks, caps |
 | `phase25NotebookSync.test.ts` *(D1)* | Per-block merge, block and page tombstones, backup round trip |
@@ -388,7 +418,8 @@ A and C can be built in parallel. If D1 isn't approved, C and D are dropped and 
 | Risk | Mitigation |
 | --- | --- |
 | Models ignore the citation format | Lenient parser for common variants; flags for unknown ids; a prompt fixture tested against recorded responses from two model families |
-| Keyword retrieval misses paraphrased questions | Glossary expansion; section-title boost; *This chapter* scope; the rewrite call for cross-language questions; embeddings remain a later, optional step |
+| Keyword retrieval misses paraphrased questions | Glossary expansion; section-title boost; *This chapter* scope; the rewrite call for cross-language questions. If the fixture set (criterion 4) shows misses, the same rewrite call can expand same-language questions too, at the cost of one more small request. That is decided when PR A's results are reviewed. Local embeddings are ruled out (D9) |
+| The setup prompt reads as nagging | It appears only where the reader chose an AI feature. It is never a toast, modal or badge, and the popover hides *Ask about this* without AI |
 | Fuzzy verification flags paraphrases wrongly | Only text in “double quotes” is checked; the flag says *not found in the passages*, not *false* |
 | Readers assume Ask saw the whole paper | *Sources ▾* lists exactly what was sent; the disclosure says *up to 6 passages* |
 | Token cost surprises | One request per question (plus one rewrite only for cross-language questions); passage cap; follow-up truncation |
@@ -398,7 +429,8 @@ A and C can be built in parallel. If D1 isn't approved, C and D are dropped and 
 ## 13. Non-goals
 
 - Asking across several documents or a Library collection;
-- Embeddings, vector stores or server-side retrieval;
+- A local fallback for questions or passage finding without an AI service (D8);
+- Local language models, embedding models, vector databases, offline AI, or server-side retrieval (D9);
 - AI-generated summaries, flashcards or notebook text without a request;
 - Rich text, tables, images or collaboration in the notebook;
 - Syncing Ask threads;
@@ -411,9 +443,7 @@ A and C can be built in parallel. If D1 isn't approved, C and D are dropped and 
 | Key | en | zh-CN |
 | --- | --- | --- |
 | `ask.mode` | Ask | 提问 |
-| `ask.findMode` | Find passages | 查找段落 |
 | `ask.placeholder` | Ask about this document | 就本文档提问 |
-| `ask.findPlaceholder` | Find passages about… | 查找关于…的段落 |
 | `ask.scopeDocument` | Whole document | 全文 |
 | `ask.scopeChapter` | This chapter | 本章 |
 | `ask.scopePage` | This page | 本页 |
@@ -424,9 +454,28 @@ A and C can be built in parallel. If D1 isn't approved, C and D are dropped and 
 | `ask.notFound` | Not found in the passages | 在所发送的段落中未找到 |
 | `ask.unknownSource` | Not among the passages sent | 不在所发送的段落中 |
 | `ask.reading` | Reading the document · page {page} of {total} | 正在读取文档 · 第 {page} / {total} 页 |
-| `ask.connectHint` | Connect an AI provider in Settings › Translation & AI to get written answers | 在设置 › 翻译与 AI 中连接 AI 服务后可获得书面回答 |
-| `ask.sameLanguage` | Ask in the document’s language to find passages | 请用文档的语言提问以查找段落 |
+| `ask.setupTitle` | Ask this document | 就本文档提问 |
+| `ask.setupBody` | Connect an AI service to ask questions about this document. Answers cite the pages they come from | 连接 AI 服务后即可就本文档提问，回答会注明出处页码 |
+| `ask.setupPrivacy` | Each question sends only the passages it needs, and you’ll see what before the first one | 每次提问只发送所需段落，首次提问前会告诉你将发送哪些内容 |
+| `ask.setupAction` | Set up AI service | 设置 AI 服务 |
+| `ask.aiOff` | AI is turned off in Settings | AI 已在设置中关闭 |
+| `ask.openSettings` | Open AI settings | 打开 AI 设置 |
+| `ask.checkSettings` | Check AI settings | 检查 AI 设置 |
+| `study.setupHint` | Connect an AI service to ask follow-up questions | 连接 AI 服务后即可继续追问 |
+| `area.setupHint` | Connect an AI service with a vision model to analyse this area | 连接支持图像识别的 AI 服务后即可分析此区域 |
 | `notebook.pageFor` | Notes on {title} | {title} 的笔记 |
 | `notebook.send` | Send to notebook | 发送到笔记本 |
 | `notebook.allPages` | All notebook pages | 全部笔记页 |
 | `notebook.linkedFrom` | Linked from | 被以下页面链接 |
+
+---
+
+## Revision log
+
+**2026-12-19 · owner decisions D8–D10**
+- Ask is available only with a configured AI service. *Find passages* (the first draft's W2), `FindPassages.tsx`, its test, its strings and its acceptance criterion are removed.
+- New W2: one setup prompt leading to Settings › Translation & AI, in three states (not set up, turned off, connection problem). The Study follow-up and area analysis now show it before the reader types.
+- Retrieval (BM25 with the existing index) stays, but only to choose the passages sent with an API request. No passages are built without AI.
+- Local language models, embedding models, vector databases and offline AI are excluded, with a guard test. Embeddings are removed from the later candidates.
+- Non-AI features are listed as unchanged, with an acceptance criterion (5a).
+- G3 is replaced, and *Ask about this* in the selection popover shows only with AI set up.
