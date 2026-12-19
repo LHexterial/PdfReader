@@ -94,7 +94,7 @@ Plan §8, as amended by the rulings:
 | 4 | Keyboard create, edit, recolour, delete, Alt + ↓ / ↑, Undo | `phase24MarginNotes.test.tsx`, WP7 | Holds |
 | 5 | Figures in document order with pages. Follow tick within one scroll idle | Walk: Figure 1 p. 2, Figure 2 p. 4, Table 1 p. 5. `phase24Figures`, WP8 | Holds |
 | 6 | *Cited N times* matches a hand count. Steps land on citing sentences | WP9: 28 of 28 on the generated paper with a pulse at each. Survey entry [1] matched WP4's count of 4. `phase24CitationLedger` | Holds. Author–year citations are out of scope (R19) |
-| 7 | Cite: title, first author, year on ≥ 25 of 30. BibTeX parses. Edits persist and sync | WP5: 30 of 30 on `papers30.ts`. `phase24CitationWriters` round trip. `phase24CiteDialog`, `phase24Storage` merge. Walk: title, three authors, 2024 | Holds |
+| 7 | Cite: title, first author, year on ≥ 25 of 30. BibTeX parses. Edits persist and sync | WP5: 30 of 30 on `papers30.ts`. `phase24CitationWriters` round trip. `phase24CiteDialog`, `phase24Storage` merge. Walk: title, three authors, 2024. Review: an edit is kept after a reload, and a second edit keeps the first (`phase24CitationReopen`) | Holds after the review fix below |
 | 8 | Skim lights headings, first sentences, captions. Space in reading order. Click ends there. Lamp restored | `phase24Skim`, WP10 evidence. Walk: lamp on → hidden while skimming → back after Esc, preference `follow-scroll` unchanged | Holds |
 | 9 | Overview: title, authors, abstract, linked counts, time with a pace | WP11 evidence and `phase24Overview` | Holds |
 | 10 | Contrast (margin text ≥ 4.5:1, ticks and rules ≥ 3:1), locales aligned, no `android-port/` change, no sound or speech | Contrast tools, `phase24Assets`, `phase24Guards` | Holds |
@@ -111,7 +111,7 @@ Rulings:
 | R16–R18 index text, lazy regions, separate ledger | `phase24ReferenceIndex`, `phase24FigureRegion`, `phase24CitationLedger` |
 | R19–R21 counted citations, citation cards, plain links | `phase24CitationLedger`, `phase24Ledger`, `phase24ReferenceLinks`. WP9: no requests before a click |
 | R22–R25 progress, Pages switcher, current figure, Follow | `phase24Figures`, WP8 |
-| R26–R30 stored edits, detection, Library entry, parser, corpus | `phase24Storage`, `phase24CitationMeta`, `phase24CitationWriters`, `phase24CiteDialog` |
+| R26–R30 stored edits, detection, Library entry, parser, corpus | `phase24Storage`, `phase24CitationReopen`, `phase24CitationMeta`, `phase24CitationWriters`, `phase24CiteDialog` |
 | R31–R39 skim | `phase24SpanRects`, `phase24SkimPlan`, `phase24Skim`, `phase24ShellWiring`. WP10 evidence. Walk lamp check |
 | R40–R42, R48 overview | `phase24Overview`, WP11 evidence |
 | R45 hints | `phase24Skim`, `phase24MarginNotes` |
@@ -136,11 +136,15 @@ Themes, language and modes: margin notes in Paper, Sepia, Dark, Chinese and forc
 | Overview actions wrapped to two rows (96px) in the 272px column | WP11 | `--control-md` buttons on one 40px row (86a1c41) |
 | The fallback abstract repeated its own "Abstract —" label | WP11 | Strip a leading label in the overview, with a test (6ee8b43) |
 | Chinese release note contained `。`, failing `phase18Ornaments` | WP12 | `；`, matching §13.3 (deviation above) |
+| **Release review:** opening a document dropped its stored citation from memory, though IndexedDB kept it. After a reopen, Cite and Document details showed detected values, Reset was missing, and the next edit in Cite overwrote the earlier ones | WP5's record, fixed on `phase24-think` | The document's metadata now carries `citation` when it opens, as it does `glossary` and `level`. New `tests/phase24CitationReopen.test.tsx` fails without the fix. Checked in Electron: an edit survives a reload, and a second edit keeps the first (`edited: title, year`) |
 
-No bigger defects for the lead beyond the open questions.
+The first version of this checklist marked criterion 7 as holding on the strength of storage tests alone. The walk never reopened a document, which is how the release review found the citation bug above.
+
+Also found in the review and left for a later phase: arXiv IDs in the old `archive/YYMMNNN` form give the year `20YY`, so `hep-th/9901001` reads as 2099.
 
 ## Tests
 
+- New `tests/phase24CitationReopen.test.tsx`, 2 tests: reopening keeps an edited citation and a reset, in the tab and in the recents.
 - New `tests/phase24Release.test.tsx`, 4 tests: version and What's New gate, the five Shortcuts rows on Apple and other keyboards, and the reader binding behind each row.
 - `phase24Assets` now checks all 132 rows, including the release notes. `phase24Guards` no longer skips missing files.
 - `npm run typecheck` and `npm run build` passed. `npm run test:perf` passed 68.
@@ -149,6 +153,7 @@ No bigger defects for the lead beyond the open questions.
   - **Runs 4–6, during the screenshot capture:** run 4 passed. Runs 5 and 6 failed older app tests (phase11Delights, phase19*, phase21*, phase5*, phase24ShellWiring, a different set each time).
   - **Runs 7–14, back to back with no other work:** passed, passed, failed (5 older tests), passed, passed, failed (14 older app tests), passed, passed. The machine's load average reached 24.
   - **Runs 15–20, with 30 s cooldowns:** passed, passed, failed (`phase19Overflow` at 1920 × 1080), then **18, 19 and 20 passed consecutively**.
+- **After the release-review fix, with 30 s cooldowns:** 187 files and 2,290 tests passed in runs 1, 2 and 3, consecutively.
 - The failing tests change from run to run, and none fails alone. They match the WP9 merge-base control (13d34ee): runs 1 and 2 passed, run 3 failed phase11Delights, phase19SettingsAndThemes ×2, phase23Catalogue and phase24ShellWiring. WP4, WP6, WP7, WP8 and WP9 recorded the same load flakes.
 
 ## Temporary edits for evidence
