@@ -9,7 +9,7 @@ it.each([
   ['[2] A. Author2 and B. Writer. A study of topic 2. In Proceedings.', 'A study of topic 2'],
   ['M. Green: Slow rep- resentation. LNCS.', 'Slow representation'],
   ['12. Woods, M., "Bounded attention spans." Elsevier.', 'Bounded attention spans'],
-  ['Adams, R. et al. 1989. In Nature. doi:10.1234/example', 'Adams, R. et al. 1989. In Nature.'],
+  ['Adams, R. et al. Neural maps of sound. Nature 14, 23 (1989). doi:10.1234/example', 'Adams, R. et al. Neural maps of sound. Nature 14, 23 (1989).'],
   ['Qin. Attention over text. arXiv:2301.12345', 'Attention over text'],
   ['王明．面向软件工程的机器学习方法研究[J]. 软件学报.', '面向软件工程的机器学习方法研究'],
   ['张三. 基于人工智能的软件缺陷检测方法[EB/OL].', '基于人工智能的软件缺陷检测方法'],
