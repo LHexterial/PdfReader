@@ -24,7 +24,7 @@ import { PageSkeleton } from './PageSkeleton';
 import { Presence } from '../../utils/presence';
 import { rectStyle } from './overlayPosition';
 import {
-  clearPaneScrolling, isAnyPaneScrolling, isAnyPaneZooming, isPaneScrolling, isPaneZooming, subscribeScrollActivity,
+  clearPaneScrolling, isPaneJumping, isAnyPaneScrolling, isAnyPaneZooming, isPaneScrolling, isPaneZooming, subscribeScrollActivity,
 } from './scrollActivity';
 import { registerTextLayer } from './textSelectionManager';
 
@@ -308,7 +308,7 @@ const RenderedPage = memo(function RenderedPage({
       });
     }
     function renderWhenIdle() {
-      if (isPaneScrolling(paneScrollKey) || isPaneZooming(paneScrollKey)) {
+      if (isPaneScrolling(paneScrollKey) || isPaneZooming(paneScrollKey) || isPaneJumping(paneScrollKey)) {
         unsubscribe ??= subscribeScrollActivity(renderWhenIdle);
         return;
       }
@@ -337,7 +337,10 @@ const RenderedPage = memo(function RenderedPage({
           }
         }
       }
-      if (isPaneScrolling(paneScrollKey) || isPaneZooming(paneScrollKey)) {
+      // The observer already limits new mounts to the viewport and its preload margin.
+      // During a glide, paint missing pages but defer replacing a usable preview.
+      if (isPaneZooming(paneScrollKey) || isPaneJumping(paneScrollKey)
+        || (isPaneScrolling(paneScrollKey) && previous.drawnKey)) {
         renderWhenIdle();
       } else if (hadDrawnCanvas && drawnKey?.scaleKey !== undefined && drawnKey.scaleKey !== scaleKey) {
         timer = window.setTimeout(renderWhenIdle, BUTTON_ZOOM_RENDER_DELAY);
@@ -453,13 +456,22 @@ function PageTextLayer({
       if (!live) return;
       const builtScale = scaleRef.current;
       const viewport = page.getViewport({ scale: builtScale, rotation: normalizeRotation(page.rotate + rotation) });
-      layer = new TextLayer({ container: text, viewport, textContentSource: page.streamTextContent(TEXT_OPTIONS) });
-      setTextLayerDimensions(text, viewport);
+      // PDF.js alternates measureText with span insertion. Keep those writes off the live
+      // document so each measurement doesn't force style recalculation for the reader.
+      const staging = document.createElement('div');
+      layer = new TextLayer({ container: staging, viewport, textContentSource: page.streamTextContent(TEXT_OPTIONS) });
       const current = { layer, page, viewport, ready: false };
       layerRef.current = current;
       await layer.render();
       if (!live) return;
       if (builtScale !== current.viewport.scale) layer.update?.({ viewport: current.viewport });
+      setTextLayerDimensions(text, current.viewport);
+      text.style.setProperty('--min-font-size', staging.style.getPropertyValue('--min-font-size'));
+      text.dataset.mainRotation = String(current.viewport.rotation);
+      // Move, don't clone: search and reference hit testing use TextLayer.textDivs.
+      const fragment = document.createDocumentFragment();
+      while (staging.firstChild) fragment.append(staging.firstChild);
+      text.replaceChildren(fragment);
       current.ready = true;
       const end = document.createElement('div');
       end.className = 'end-of-content';

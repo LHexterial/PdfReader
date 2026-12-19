@@ -28,8 +28,6 @@ import { intersectionArea, mostVisiblePage, READING_LINE_RATIO, viewportBounds }
 import type { Bounds } from './geometry';
 import { ChapterCard } from './ChapterCard';
 import { EndColophon } from './EndColophon';
-import loopWriting from '../ornaments/art/loop-writing.svg?raw';
-import { Ornament } from '../ornaments/Ornament';
 import { JourneyRail } from './JourneyRail';
 import type { Journey } from './JourneyRail';
 import { MarginMap } from './MarginMap';
@@ -440,13 +438,15 @@ export const PdfViewer = memo(function PdfViewer({
       && (busy || (page >= 1 && page <= pageCount)));
     for (const page of touched) order.push(page);
     const canvases = new Set(order);
-    if (!busy) {
+    // Keep a short return trail during a fling, but never accumulate a whole book of live canvases.
+    const limit = busy ? keepAliveLimit * 2 : keepAliveLimit;
+    if (canvases.size > limit) {
       for (const page of order) {
-        if (canvases.size <= keepAliveLimit) break;
+        if (canvases.size <= limit) break;
         if (!near.current.has(page) && !visibleMembership.current.has(page)) canvases.delete(page);
       }
     }
-    keepAliveOrder.current = busy ? order : order.filter((page) => canvases.has(page));
+    keepAliveOrder.current = order.filter((page) => canvases.has(page));
     if (!samePages(canvasMembership.current, canvases)) {
       canvasMembership.current = canvases;
       setCanvasPages(canvases);
@@ -998,9 +998,9 @@ export const PdfViewer = memo(function PdfViewer({
     element?.setAttribute('data-reading-page', '');
     readingPageMark.current = element;
   };
-  const { pending, blocking, done, total, skip, cancelIdle, resumeIdle } = usePageWarmup({
+  const { cancelIdle, resumeIdle } = usePageWarmup({
     opened, openTabCount, windowCount, scale, rotation, dpr, compactTouchUi, hasViewport,
-    deskOpen, isScrolling: false, currentPage, reportedPage, navigationSequence: navigation.sequence, active: canvasPages,
+    deskOpen, currentPage, reportedPage, navigationSequence: navigation.sequence, active: canvasPages,
   });
 
   const clearLiveZoomDom = useCallback((node: HTMLElement | null, pageStack: HTMLElement | null) => {
@@ -1396,7 +1396,7 @@ export const PdfViewer = memo(function PdfViewer({
   }, [clearProgrammaticTracking, releaseTracking]);
 
   const autoScrollPlaying = useAutoScrollPlaying();
-  const autoScrollRunning = autoScrollPlaying && activeWindow && !deskOpen && hasViewport && !pending && !blocking;
+  const autoScrollRunning = autoScrollPlaying && activeWindow && !deskOpen && hasViewport;
   useLayoutEffect(() => {
     if (autoScrollRunning) smoothWheel.current?.cancel();
   }, [autoScrollRunning, paneScrollKey]);
@@ -1442,7 +1442,7 @@ export const PdfViewer = memo(function PdfViewer({
   const showMargin = useMemo(() => (hasComments || drafting) && margins.some(margin => margin.mode !== 'none'),
     [hasComments, drafting, margins]);
   const paneMode = margins[baseLayout.byPage[currentPage - 1]?.rowIndex]?.mode;
-  const noRoom = activeWindow && !deskOpen && hasViewport && !pending && !blocking && hasComments &&
+  const noRoom = activeWindow && !deskOpen && hasViewport && hasComments &&
     marginNotes !== 'off' && paneMode === 'none' && window.innerWidth > 760;
   const makeRoom = useEffectEvent(() => {
     history?.dismissToast();
@@ -1480,8 +1480,8 @@ export const PdfViewer = memo(function PdfViewer({
               doc={opened.pdfDoc} docInstance={opened.instance} documentId={opened.docMeta.id}
               geometry={geometry} number={number}
               scale={scale} rotation={rotation} dpr={dpr} t={t}
-              active={hasViewport && !pending && canvasPages.has(number)}
-              isVisible={hasViewport && !pending && (visiblePages.has(number) || activeMatch?.pageNumber === number)}
+              active={hasViewport && canvasPages.has(number)}
+              isVisible={hasViewport && (visiblePages.has(number) || activeMatch?.pageNumber === number)}
               paneScrollKey={paneScrollKey} getRenderPriority={getRenderPriority}
               suppressMarkupAnnotations={Boolean(opened.docMeta.pdfAnnotationsSuppressed)}
               matches={matches.get(number)}
@@ -1509,11 +1509,11 @@ export const PdfViewer = memo(function PdfViewer({
       })}
     </div>
   )), [rows, metrics, view.width, margins, showMargin, marginReady, skimming, opened, scale, rotation, dpr,
-    hasViewport, pending, canvasPages, visiblePages, t, paneScrollKey, getRenderPriority, matches, activeMatch,
+    hasViewport, canvasPages, visiblePages, t, paneScrollKey, getRenderPriority, matches, activeMatch,
     onMatchReady, navigation, pageGap, resumeMarker, fadingGloss, textReferences, paper, keepFigureColors]);
 
   // Lamp and ruler belong to the active window only; inactive panes are shaded by CSS instead.
-  const focusLayers = activeWindow && hasViewport && !pending && !blocking && !deskOpen;
+  const focusLayers = activeWindow && hasViewport && !deskOpen;
 
   return (
     <main
@@ -1537,7 +1537,7 @@ export const PdfViewer = memo(function PdfViewer({
       <div className="visually-hidden" aria-live="polite">
         {resumeMarker && <span role="status">{t('progress.resumedHere', { page: resumeMarker.page })}</span>}
       </div>
-      {hasViewport && !deskOpen && !blocking && (marginMapEnabled || journey || (!compactTouchUi && jumpOrigin)) && <div className="pane-rail-anchor">
+      {hasViewport && !deskOpen && (marginMapEnabled || journey || (!compactTouchUi && jumpOrigin)) && <div className="pane-rail-anchor">
         {marginMapEnabled && <MarginMap opened={opened} offsets={offsets} railHeight={view.height} topInset={view.topInset}
           root={root} matches={visibleMatches} rotation={rotation} touch={compactTouchUi} paneScrollKey={paneScrollKey} onNavigate={jumpToMark} />}
         {journey && <JourneyRail key={`journey-${journey.key}`} journey={journey} height={view.height} onDone={finishJourney} />}
@@ -1555,8 +1555,7 @@ export const PdfViewer = memo(function PdfViewer({
       <div
         className="page-stack"
         ref={stack}
-        inert={blocking}
-        style={{ '--stage-inset': `${stageInset}px`, gap: pageGap, visibility: view.width && !blocking ? undefined : 'hidden' } as CSSProperties}
+        style={{ '--stage-inset': `${stageInset}px`, gap: pageGap, visibility: view.width ? undefined : 'hidden' } as CSSProperties}
       >
         {pageRows}
         <Presence show={focusLayers && lampMode !== 'off' && !skimming}>
@@ -1565,21 +1564,7 @@ export const PdfViewer = memo(function PdfViewer({
             mode={lampMode === 'off' ? 'follow-scroll' : lampMode} dim={lampDim} layoutKey={ambienceLayoutKey} />
         </Presence>
       </div>
-      {hasViewport && !pending && !blocking && !columnView.view && <EndColophon pages={pageCount} documentId={opened.docMeta.id} finishedBefore={finishedBefore} near={visiblePages.has(pageCount)} root={root} />}
-      {blocking && (
-        <div className="viewer-warmup-overlay" role="status">
-          <div className="viewer-warmup-panel">
-            {/* O11 · lines being written, the one loop besides syncing, and only while pages are prepared. */}
-            <Ornament svg={loopWriting} name="loop-writing" className="warmup-art" />
-            <span>{t('viewer.prerendering', { done, total })}</span>
-            <progress aria-label={t('viewer.prerendering', { done, total })} value={done} max={total} />
-            <button type="button" className="button secondary" onClick={() => {
-              skip();
-              root.current?.focus({ preventScroll: true });
-            }}>{t('viewer.skipPrerender')}</button>
-          </div>
-        </div>
-      )}
+      {hasViewport && !columnView.view && <EndColophon pages={pageCount} documentId={opened.docMeta.id} finishedBefore={finishedBefore} near={visiblePages.has(pageCount)} root={root} />}
     </main>
   );
 });

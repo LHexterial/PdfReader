@@ -537,7 +537,7 @@ describe('reader rendering and scrolling', () => {
     expect(reader.store().state.currentPage).toBe(limit + 1);
     expect(intermediate.querySelector('.pdf-canvas')).toBeInTheDocument();
     expect(intermediate.querySelector('.textLayer')).toBeNull();
-    expect(pdf.render).toHaveBeenCalledTimes(renderCount);
+    expect(pdf.render).toHaveBeenCalledTimes(renderCount + 1);
 
     fireEvent.wheel(scroll, { deltaY: 80 });
     scroll.scrollTop += 800 + PAGE_GAP;
@@ -553,7 +553,7 @@ describe('reader rendering and scrolling', () => {
     expect(destination.querySelector('.pdf-canvas')).toBeInTheDocument();
     expect(scroll.querySelectorAll('.pdf-canvas')).toHaveLength(limit + 2);
     for (const canvas of originalCanvases) expect(canvas).toBeInTheDocument();
-    expect(pdf.render).toHaveBeenCalledTimes(renderCount);
+    expect(pdf.render).toHaveBeenCalledTimes(renderCount + 2);
 
     if (settleBy === 'idle timer') await advance(1);
     else await act(async () => fireEvent(scroll, new Event('scrollend')));
@@ -588,7 +588,7 @@ describe('reader rendering and scrolling', () => {
     await advance(SCROLL_IDLE_MS / 2);
     expect(firstText).toBeInTheDocument();
     expect(third.querySelector('.textLayer')).toBeNull();
-    expect(pdf.render).not.toHaveBeenCalledWith(3);
+    expect(pdf.render).toHaveBeenCalledWith(3);
 
     await act(async () => fireEvent.pointerDown(third, { button: 0 }));
     expect(firstText).not.toBeInTheDocument();

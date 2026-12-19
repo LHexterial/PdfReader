@@ -890,8 +890,6 @@ export const zhCNMessages: Record<MessageKey, string> = {
   'viewer.endOfDocument': '文档结束 · 共 {count} 页',
   'viewer.endOfDocumentOne': '文档结束 · 共 1 页',
   'viewer.pageAria': '第 {page} 页',
-  'viewer.prerendering': '正在预渲染页面 {done} / {total}…',
-  'viewer.skipPrerender': '立即进入',
   'mobile.navigation': '移动端阅读操作',
   'mobile.immerseAtPage': '进入沉浸阅读，第 {page} 页，共 {total} 页',
   'mobile.zoomGestures': '双指捏合可缩放，双击可在适合宽度与放大视图之间切换',

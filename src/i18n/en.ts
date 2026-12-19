@@ -888,8 +888,6 @@ export const enMessages = {
   'viewer.endOfDocument': 'End of document · {count} pages',
   'viewer.endOfDocumentOne': 'End of document · 1 page',
   'viewer.pageAria': 'Page {page}',
-  'viewer.prerendering': 'Preparing pages {done} / {total}…',
-  'viewer.skipPrerender': 'Skip',
   'mobile.navigation': 'Mobile reading controls',
   'mobile.immerseAtPage': 'Enter immersive reading, page {page} of {total}',
   'mobile.zoomGestures': 'Pinch to zoom or double-tap to switch between fit width and zoom.',

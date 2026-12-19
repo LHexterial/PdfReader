@@ -40,7 +40,6 @@ function bitmapKey(key: PageRenderKey) {
 export class PageRenderCache {
   private readonly bitmaps = new Map<string, CachedBitmap>();
   private readonly links = new Map<string, { docInstance: number; links: PdfPageLink[] }>();
-  private readonly warmedDocs = new Set<number>();
   private readonly documentClearListeners = new Set<(docInstance: number | undefined) => void>();
   private bytes = 0;
   private budget: BitmapBudget;
@@ -133,14 +132,6 @@ export class PageRenderCache {
     if (this.links.size > MAX_LINK_PAGES) this.links.delete(this.links.keys().next().value!);
   }
 
-  isWarmedUp(docInstance: number): boolean {
-    return this.warmedDocs.has(docInstance);
-  }
-
-  markWarmedUp(docInstance: number): void {
-    this.warmedDocs.add(docInstance);
-  }
-
   /** Lazy caches subscribe here. An undefined instance means every document was cleared. */
   onDocumentCleared(listener: (docInstance: number | undefined) => void): () => void {
     this.documentClearListeners.add(listener);
@@ -148,7 +139,6 @@ export class PageRenderCache {
   }
 
   clearDocument(docInstance: number) {
-    this.warmedDocs.delete(docInstance);
     for (const [id, entry] of this.bitmaps) {
       if (entry.docInstance === docInstance) this.removeBitmap(id, entry);
     }
@@ -161,7 +151,6 @@ export class PageRenderCache {
   clearAll() {
     for (const [id, entry] of this.bitmaps) this.removeBitmap(id, entry);
     this.links.clear();
-    this.warmedDocs.clear();
     for (const listener of this.documentClearListeners) listener(undefined);
   }
 

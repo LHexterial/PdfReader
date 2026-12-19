@@ -824,37 +824,6 @@
 .reader-scroll[data-pan] .textLayer { pointer-events: none; user-select: none; }
 .reader-scroll[data-pan] .textLayer :is(span, br) { -webkit-user-select: none; user-select: none; }
 .app-shell[data-immersive="true"] .reader-scroll { padding-block: var(--safe-top) var(--safe-bottom); }
-.reader-scroll:has(> .viewer-warmup-overlay) {
-  display: grid;
-  grid-template: 100% / 100%;
-  overflow: hidden;
-}
-.reader-scroll:has(> .viewer-warmup-overlay) > * { grid-area: 1 / 1; }
-.viewer-warmup-overlay {
-  position: sticky;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: var(--space-4);
-}
-.warmup-art { width: 96px; color: var(--muted); }
-.viewer-warmup-panel {
-  width: min(100%, 300px);
-  display: grid;
-  justify-items: center;
-  gap: var(--space-3);
-  padding: var(--space-6);
-  border: var(--rule);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  box-shadow: var(--elev-3), var(--edge-light);
-  font-size: var(--text-md);
-}
-.viewer-warmup-panel progress {
-  inline-size: 100%;
-  block-size: 5px;
-  accent-color: var(--accent);
-}
 .page-stack { display: grid; width: max-content; min-width: 100%; padding: var(--stage-inset); }
 .page-row {
   display: flex;

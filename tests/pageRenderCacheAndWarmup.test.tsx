@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import 'fake-indexeddb/auto';
-import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -90,8 +90,6 @@ describe('page render cache', () => {
     cache.setBitmap(renderKey(1, { docInstance: 2 }), otherDoc, 10, 20);
     cache.setBitmap(renderKey(1, { rotation: 90 }), imageBitmap(), 20, 10);
     cache.setBitmap(renderKey(1, { suppressMarkupAnnotations: true }), imageBitmap(), 10, 20);
-    cache.markWarmedUp(1);
-    cache.markWarmedUp(2);
     expect(cache.findFallbackBitmap(1, 1, 0, false)?.bitmap).toBe(zoomed);
     cache.getBitmap(renderKey(1));
     expect(cache.findFallbackBitmap(1, 1, 0, false)?.bitmap).toBe(first);
@@ -101,8 +99,6 @@ describe('page render cache', () => {
     cache.setLinks(2, 1, []);
     expect(cache.getLinks(1, 2)).toBeUndefined();
     cache.clearDocument(1);
-    expect(cache.isWarmedUp(1)).toBe(false);
-    expect(cache.isWarmedUp(2)).toBe(true);
     expect(cache.getLinks(1, 1)).toBeUndefined();
     expect(cache.getLinks(2, 1)).toEqual([]);
     expect(cache.findFallbackBitmap(1, 1, 0, false)).toBeUndefined();
@@ -110,7 +106,6 @@ describe('page render cache', () => {
     expect(zoomed.close).toHaveBeenCalledOnce();
     expect(otherDoc.close).not.toHaveBeenCalled();
     cache.clearAll();
-    expect(cache.isWarmedUp(2)).toBe(false);
     expect(otherDoc.close).toHaveBeenCalledOnce();
   });
 });
@@ -264,24 +259,22 @@ describe('viewer bitmap warm-up', () => {
     HTMLElement.prototype.scrollTo = vi.fn();
   });
 
-  it('warms all 20 pages, reports progress, and releases the offscreen canvas buffers', async () => {
+  it('shows the first page without waiting for 19 other pages and warms them only when idle', async () => {
     const pdf = mockDocument(20);
     const first = pendingRender();
-    const second = pendingRender();
-    pdf.renderPage.mockReturnValueOnce(first).mockReturnValueOnce(second);
+    pdf.renderPage.mockReturnValueOnce(first);
     const viewer = openViewer(pdf.opened);
-    expect(screen.getByRole('status')).toHaveTextContent('Preparing pages 0 / 20…');
-    expect(viewer.page(1).querySelector('canvas')).toBeNull();
     await settle();
-    expect(pdf.renderedPages()).toEqual([1, 2]);
-    await act(async () => first.finish());
-    expect(screen.getByRole('status')).toHaveTextContent('Preparing pages 19 / 20…');
-    expect(screen.getByRole('progressbar')).toHaveValue(19);
-    await act(async () => second.finish());
     expect(viewer.overlay()).toBeNull();
+    expect(viewer.page(1).closest('.page-stack')).toBeVisible();
+    expect(pdf.renderedPages()).toEqual([1]);
+    await act(async () => first.finish());
+    expect(viewer.page(1).querySelector('.pdf-canvas-stage')).toHaveAttribute('data-painted');
+    expect(pdf.renderedPages()).toEqual([1]);
+    await advance(150 * 20);
     expect(pdf.renderedPages()).toEqual(buildWarmupOrder(20, 1));
-    expect(pdf.renderPage.mock.calls.every(([, canvas]) => !canvas.isConnected && canvas.width === 0 && canvas.height === 0))
-      .toBe(true);
+    expect(pdf.renderPage.mock.calls.slice(1).every(([, canvas]) =>
+      !canvas.isConnected && canvas.width === 0 && canvas.height === 0)).toBe(true);
     expect(viewer.page(1).querySelector('canvas')?.width).toBe(240);
   });
 
@@ -290,7 +283,7 @@ describe('viewer bitmap warm-up', () => {
     const renders = Array.from({ length: 40 }, pendingRender);
     for (const task of renders) pdf.renderPage.mockReturnValueOnce(task);
     const viewer = openViewer(pdf.opened);
-    fireEvent.click(within(screen.getByRole('status')).getByRole('button', { name: 'Skip' }));
+    expect(viewer.overlay()).toBeNull();
     await settle();
     expect(viewer.page(1).querySelector('.page-skeleton i')).not.toBeNull();
     expect(viewer.page(1).querySelector('.pdf-canvas-stage')).not.toHaveAttribute('data-painted');
@@ -311,29 +304,23 @@ describe('viewer bitmap warm-up', () => {
       });
       const pdf = mockDocument(40);
       const viewer = openViewer(pdf.opened, 19);
-      expect(screen.getByRole('status')).toHaveTextContent(`Preparing pages 0 / ${total}…`);
+      expect(viewer.overlay()).toBeNull();
       await settle();
       expect(viewer.overlay()).toBeNull();
-      expect(pdf.renderedPages()).toEqual(buildWarmupOrder(40, 19, total));
+      expect(pdf.renderedPages()).toEqual([19, 18]);
+      await advance(150 * (total - 2));
+      expect(pdf.renderedPages()).toEqual([19, 18, 20, ...buildWarmupOrder(40, 19, total).slice(3)]);
     },
   );
 
-  it('skips immediately, cancels in-flight warm-up and resumes low-priority work via the idle callback', async () => {
+  it('captures the first page before idle preloading and cancels background work while scrolling', async () => {
     const { callbacks, runIdle } = mockIdleCallbacks();
     const scheduler = vi.spyOn(pdfRenderScheduler, 'schedule');
     const pdf = mockDocument(30);
-    const initial = [pendingRender(), pendingRender()];
-    pdf.renderPage.mockReturnValueOnce(initial[0]).mockReturnValueOnce(initial[1]);
     const viewer = openViewer(pdf.opened);
     await settle();
-    const skip = within(screen.getByRole('status')).getByRole('button', { name: 'Skip' });
-    fireEvent.click(skip);
     expect(viewer.overlay()).toBeNull();
-    expect(pageRenderCache.isWarmedUp(pdf.opened.instance)).toBe(true);
-    expect(viewer.page(1).querySelector('canvas')).toBeTruthy();
-    await settle();
-    expect(initial.every((task) => task.cancel.mock.calls.length === 1)).toBe(true);
-    expect(pdf.renderedPages()).toEqual([1, 2, 1]);
+    expect(pdf.renderedPages()).toEqual([1]);
     expect(callbacks.size).toBe(2);
     await runIdle();
     expect(pageRenderCache.hasBitmap(renderKey(1))).toBe(true);
@@ -358,7 +345,6 @@ describe('viewer bitmap warm-up', () => {
   it('cancels pending and running warm-up in another pane until scrolling, zooming, and resizing have cleared', async () => {
     const { callbacks, runIdle } = mockIdleCallbacks();
     const pdf = mockDocument(30);
-    pageRenderCache.markWarmedUp(pdf.opened.instance);
     openViewer(pdf.opened, 1, { windowCount: 2, windowId: 'pane-b' });
     await settle();
     expect(pdf.renderedPages()).toEqual([1]);
@@ -402,26 +388,19 @@ describe('viewer bitmap warm-up', () => {
     expect(callbacks.size).toBe(1);
   });
 
-  it('pauses the initial warm-up of a pane and completes its unfinished pages after global activity clears', async () => {
+  it('defers measuring and warming a new pane while its split is resizing', async () => {
     const pdf = mockDocument(3);
-    const first = pendingRender();
-    pdf.renderPage.mockReturnValueOnce(first);
     act(() => setSplitResizing(true));
     const viewer = openViewer(pdf.opened, 1, { windowId: 'pane-b' });
     await settle();
+    await advance(300);
+    expect(viewer.overlay()).toBeNull();
     expect(pdf.renderedPages()).toEqual([]);
     act(() => setSplitResizing(false));
     await settle();
-    expect(screen.getByRole('progressbar')).toHaveValue(2);
-
-    act(() => markPaneScrolling('pane-a'));
-    expect(first.cancel).toHaveBeenCalledOnce();
-    await settle();
-    expect(screen.getByRole('progressbar')).toHaveValue(2);
-    act(() => clearPaneScrolling('pane-a'));
-    await settle();
-    expect(viewer.overlay()).toBeNull();
-    expect(pdf.renderedPages()).toEqual([1, 2, 3, 1]);
+    expect(pdf.renderedPages()).toEqual([1]);
+    await advance(300);
+    expect(pdf.renderedPages()).toEqual([1, 2, 3]);
   });
 
   it('cancels idle work on zoom, rotation, and jumps, then warms around the new page', async () => {
@@ -433,9 +412,9 @@ describe('viewer bitmap warm-up', () => {
     pdf.renderPage.mockImplementation((number) => idleTasks.get(number)
       ?? { promise: Promise.resolve(), cancel: vi.fn() });
     const first = pendingRender();
-    idleTasks.set(13, first);
+    idleTasks.set(2, first);
     await advance(150);
-    expect(pdf.renderedPages().at(-1)).toBe(13);
+    expect(pdf.renderedPages().at(-1)).toBe(2);
     viewer.state.preferences.scale = 1.5;
     viewer.refresh();
     expect(first.cancel).toHaveBeenCalledOnce();
@@ -502,7 +481,7 @@ describe('viewer bitmap warm-up', () => {
     expect(first.querySelector('.textLayer')).toBeNull();
     await act(async () => fireEvent.pointerDown(first));
     expect(first.querySelector('.pdf-link-hotspot')).toBeTruthy();
-    expect(pdf.renderedPages()).toEqual([1, 2, 3]);
+    expect(pdf.renderedPages()).toEqual([1, 3, 2]);
     expect(pdf.annotations.mock.calls.filter(([number]) => number === 1)).toHaveLength(1);
   });
 
@@ -514,6 +493,8 @@ describe('viewer bitmap warm-up', () => {
     const preloaded = Array.from({ length: 9 }, (_, index) => viewer.page(index + 2));
     act(() => Observer.latest.emit(preloaded.map((page) => [page, true])));
     const second = viewer.page(2).querySelector('canvas');
+    await settle();
+    await advance(50);
     const third = viewer.page(3).querySelector('canvas')!;
     const cached = pageRenderCache.getBitmap(renderKey(3))!;
     expect(viewer.scroll.querySelectorAll('.pdf-canvas')).toHaveLength(canvasKeepAliveLimit(1, false));
@@ -624,6 +605,7 @@ describe('viewer bitmap warm-up', () => {
     const other = mockDocument(2, 2);
     const viewer = openViewer(pdf.opened, 1, { fitMode: 'fit-page', openTabCount: 2 });
     await settle();
+    await advance(300);
     const firstViewer = viewer.scroll;
     const cached = pageRenderCache.findFallbackBitmap(1, 1, 0, false)!;
     const secondPage = pageRenderCache.findFallbackBitmap(1, 2, 0, false)!;
@@ -632,8 +614,9 @@ describe('viewer bitmap warm-up', () => {
     const clearDocument = vi.spyOn(pageRenderCache, 'clearDocument');
     viewer.switchDocument(other.opened);
     expect(firstViewer).not.toBeInTheDocument();
-    expect(viewer.overlay()).toBeInTheDocument();
+    expect(viewer.overlay()).toBeNull();
     await settle();
+    await advance(300);
     expect(other.renderedPages()).toEqual([1, 2]);
     viewer.switchDocument(null);
 
@@ -673,7 +656,6 @@ describe('viewer bitmap warm-up', () => {
     { openTabCount: 4, windowCount: 2, expected: 16 },
   ])('warms $expected pages with $openTabCount open tabs and $windowCount panes', async ({ openTabCount, windowCount, expected }) => {
     const pdf = mockDocument(70);
-    pageRenderCache.markWarmedUp(pdf.opened.instance);
     openViewer(pdf.opened, 1, { openTabCount, windowCount });
     await settle();
     await advance(150 * 70);
@@ -684,7 +666,6 @@ describe('viewer bitmap warm-up', () => {
     vi.stubGlobal('devicePixelRatio', 3);
     // A 1024 px square page at DPR 2 is 16 MiB, so four pages fit within the 75 MiB share.
     const pdf = mockDocument(30, 1, { width: 1024, height: 1024 });
-    pageRenderCache.markWarmedUp(pdf.opened.instance);
     const viewer = openViewer(pdf.opened, 1, { windowCount: 4 });
     await settle();
     await advance(150 * 30);
@@ -789,7 +770,6 @@ it('clears every bitmap for discarded ReaderProvider runtimes when closing one t
         pageRenderCache.setBitmap(key, bitmap, 10, 10);
         return { key, bitmap };
       });
-      pageRenderCache.markWarmedUp(docInstance);
       return { tabId, docInstance, bitmaps };
     });
 
@@ -812,8 +792,7 @@ it('clears every bitmap for discarded ReaderProvider runtimes when closing one t
     });
     expect(result.current.state.tabs).toHaveLength(0);
     expect(clearDocument.mock.calls).toEqual([first, ...others].map(({ docInstance }) => [docInstance]));
-    for (const { docInstance, bitmaps } of [first, ...others]) {
-      expect(pageRenderCache.isWarmedUp(docInstance)).toBe(false);
+    for (const { bitmaps } of [first, ...others]) {
       for (const { key, bitmap } of bitmaps) {
         expect(pageRenderCache.hasBitmap(key)).toBe(false);
         expect(bitmap.close).toHaveBeenCalledOnce();

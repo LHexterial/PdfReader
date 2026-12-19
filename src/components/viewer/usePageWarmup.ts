@@ -1,4 +1,4 @@
-import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 import pageRenderCache, {
   desktopBitmapBudget, renderPageToBitmap, supportsBitmapCache, touchBitmapBudget,
 } from '../../core/pdf/pageRenderCache';
@@ -68,7 +68,6 @@ interface WarmupOptions {
   compactTouchUi: boolean;
   hasViewport: boolean;
   deskOpen: boolean;
-  isScrolling: boolean;
   currentPage: number;
   reportedPage: React.RefObject<number>;
   navigationSequence: number;
@@ -76,19 +75,13 @@ interface WarmupOptions {
 }
 
 export function usePageWarmup({
-  opened, openTabCount = 1, windowCount = 1, scale, rotation, dpr, compactTouchUi, hasViewport, deskOpen, isScrolling,
+  opened, openTabCount = 1, windowCount = 1, scale, rotation, dpr, compactTouchUi, hasViewport, deskOpen,
   currentPage, reportedPage, navigationSequence, active,
 }: WarmupOptions) {
   const { instance: docInstance, pdfDoc, pages } = opened;
   const suppressMarkupAnnotations = Boolean(opened.docMeta.pdfAnnotationsSuppressed);
   const supported = supportsBitmapCache();
   const budget = compactTouchUi ? touchBitmapBudget : desktopBitmapBudget;
-  const total = pages.length <= 20 ? pages.length : compactTouchUi ? 6 : 12;
-  const [done, setDone] = useState(0);
-  const pending = supported && pages.length > 1 && !pageRenderCache.isWarmedUp(docInstance);
-  const blocking = pending && hasViewport && !deskOpen;
-  const initialCenter = useRef<{ instance: number; page: number } | null>(null);
-  const readCurrentPage = useEffectEvent(() => currentPage);
   const idleWork = useRef<{ start: () => void; stop: () => void } | null>(null);
   const idlePaused = useRef(false);
   const cancelIdle = useCallback(() => {
@@ -107,51 +100,7 @@ export function usePageWarmup({
   }, [budget]);
 
   useLayoutEffect(() => {
-    if (initialCenter.current?.instance !== docInstance) {
-      initialCenter.current = { instance: docInstance, page: readCurrentPage() };
-    }
-    if (!blocking) return;
-    setDone(0);
-    const order = buildWarmupOrder(pages.length, initialCenter.current.page, total);
-    const remaining = new Map(order.map((pageNumber, priority) => [pageNumber, priority]));
-    let stopWork: (() => void) | undefined;
-    function stop() {
-      stopWork?.();
-      stopWork = undefined;
-    }
-    const unsubscribe = subscribeWarmupActivity(() => {
-      if (warmupBlocked()) {
-        stop();
-        return;
-      }
-      if (stopWork || !remaining.size) return;
-      let live = true;
-      const jobs = Array.from(remaining, ([pageNumber, priority]) => {
-        const key = { docInstance, pageNumber, scaleKey: scale.toFixed(3), rotation, dpr, suppressMarkupAnnotations };
-        const job = scheduleWarmupPage(pdfDoc, key, scale, priority);
-        function finish() {
-          if (!live) return;
-          remaining.delete(pageNumber);
-          if (!remaining.size) pageRenderCache.markWarmedUp(docInstance);
-          setDone(order.length - remaining.size);
-        }
-        void job.promise.then(finish, finish);
-        return job;
-      });
-      stopWork = () => {
-        live = false;
-        // Remove queued jobs before aborting the running jobs that free their slots.
-        for (const job of jobs.reverse()) job.cancel();
-      };
-    });
-    return () => {
-      unsubscribe();
-      stop();
-    };
-  }, [blocking, docInstance, pdfDoc, pages.length, total, scale, rotation, dpr, suppressMarkupAnnotations]);
-
-  useLayoutEffect(() => {
-    if (!supported || pending || !hasViewport || deskOpen || isScrolling) return;
+    if (!supported || !hasViewport || deskOpen) return;
     const center = reportedPage.current;
     const shareCount = Math.max(1, openTabCount, windowCount);
     const pageLimit = Math.max(compactTouchUi ? 6 : 8, Math.floor(budget.maxPages / shareCount));
@@ -222,14 +171,9 @@ export function usePageWarmup({
       stop();
       idleWork.current = null;
     };
-  }, [supported, pending, hasViewport, deskOpen, isScrolling, reportedPage, currentPage, navigationSequence,
+  }, [supported, hasViewport, deskOpen, reportedPage, currentPage, navigationSequence,
     docInstance, pdfDoc, pages, budget, openTabCount, windowCount, compactTouchUi, scale, rotation, dpr,
     suppressMarkupAnnotations, active]);
 
-  function skip() {
-    pageRenderCache.markWarmedUp(docInstance);
-    setDone(total);
-  }
-
-  return { pending, blocking, done, total, skip, cancelIdle, resumeIdle };
+  return { cancelIdle, resumeIdle };
 }
