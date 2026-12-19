@@ -12,6 +12,7 @@ import { prefersReducedMotion } from '../../utils/motion';
 import { MarginNote, NoteText } from './marginNotes/MarginNote';
 import { MarginTick } from './marginNotes/MarginTick';
 import { useMeasurements } from './marginNotes/measure';
+import { useTickPositions } from './marginNotes/ticks';
 import { step } from './marginNotes/navigation';
 import './marginNotes/margin.css';
 
@@ -53,6 +54,7 @@ function PageMargin({ documentId, paneId, pageNumber, rotation, side, width, mod
 
   // Tick cards use 8px of padding per side. A stack reserves 20px above the 48px folio zone.
   const { measure, sizes } = useMeasurements(ticks ? 264 : width, items, editing);
+  const points = useTickPositions(region, side, items, pageHeight, ticks);
   const limit = Math.max(0, pageHeight - 48 - 20);
   const readHeight = 6 * 18 + 8; // Six lines at --leading-sm, plus the text's vertical padding.
   const placements = useMemo(() => ticks ? [] : layoutMarginNotes(items.map(({ id, anchorY, createdAt }, i) => ({
@@ -66,8 +68,14 @@ function PageMargin({ documentId, paneId, pageNumber, rotation, side, width, mod
         !annotations.some(n => n.id === request.id && n.pageNumber === pageNumber && n.documentId === documentId)) return;
     edit(request.id);
     if (ticks) toggle(request.id);
-    takeMarginEditorRequest(request.nonce);
+    // Keep a first, still-empty highlight mounted until the shared field commits or exits.
+    if (annotations.some(n => n.id === request.id && n.comment.trim())) takeMarginEditorRequest(request.nonce);
   }, [request, annotations, pageNumber, documentId, ticks]);
+
+  useLayoutEffect(() => {
+    if (!editing || request?.id !== editing) return;
+    return () => takeMarginEditorRequest(request.nonce);
+  }, [editing, request]);
 
   useEffect(() => registerMarginNavigator(paneId, { step: direction => step(annotations, direction, getReaderState()) }),
     [annotations, paneId, getReaderState]);
@@ -148,22 +156,33 @@ function PageMargin({ documentId, paneId, pageNumber, rotation, side, width, mod
       const count = placement?.stackCount?.toLocaleString(locale);
       const open = !ticks && expanded?.id === id;
       const index = expanded?.children.indexOf(id) ?? -1;
-      const y = placement?.y ?? anchorY;
+      const y = placement?.y ?? points[i].y;
+      const offset = points[i]?.offset ?? 0;
+      const shifted = ticks && (offset !== 0 || y !== anchorY);
+      const leader = ticks ? offset + 28 : 16;
       const dimmed = lit && (lit.page !== pageNumber || rect.y + rect.height < lit.top || rect.y > lit.bottom);
       const content = <MarginNote note={note} editing={editing === id} edit={() => edit(id)}
-        exit={() => edit(undefined)} full={full === id} clipped={full !== id && sizes[i] > Math.min(readHeight, limit)}
+        exit={() => {
+          if (request?.id !== id) edit(undefined);
+          else {
+            // A quick save can precede the very first persisted comment. Let the queued write
+            // make it visible before releasing the request that keeps this layer mounted.
+            void actions.flushComments(documentId).then(() => edit(previous => previous === id ? undefined : previous));
+          }
+        }} full={full === id} clipped={full !== id && sizes[i] > Math.min(readHeight, limit)}
         expand={() => read(id)} remove={() => remove(note)} />;
       return <div key={id} className="margin-item" data-margin-id={id} data-full={full === id || undefined}
         data-lit={dimmed ? 'false' : undefined} data-linked={hover === id || undefined}
         data-enter={index >= 0 || undefined}
-        style={{ transform: `translateY(${y}px)`, '--order': index } as CSSProperties}
+        style={{ transform: `translateY(${y}px) translateX(${side === 'left' ? -offset : offset}px)`, '--order': index } as CSSProperties}
         onPointerEnter={() => setHover(id)} onPointerLeave={event => {
           if (!event.currentTarget.contains(document.activeElement)) setHover(undefined);
         }} onFocus={() => setHover(id)} onBlur={event => {
           if (!event.currentTarget.contains(event.relatedTarget)) setHover(undefined);
         }}>
-        {placement?.displaced && <svg className="margin-leader" aria-hidden="true" width="16" height="1">
-          <line x1={side === 'left' ? 0 : 16} x2={side === 'left' ? 16 : 0} y1="0" y2={anchorY - y} />
+        {(placement?.displaced || shifted) && <svg className="margin-leader" data-tick={shifted || undefined}
+          aria-hidden="true" width={leader} height="1">
+          <line x1={side === 'left' ? 0 : leader} x2={side === 'left' ? leader : 0} y1="0" y2={anchorY - y} />
         </svg>}
         {ticks ? <MarginTick note={note} open={card === id} toggle={toggle}>{content}</MarginTick> : content}
         {(count || open) && <button className="margin-stack hit" aria-expanded={open}

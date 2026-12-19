@@ -135,3 +135,5 @@ html[data-motion="reduced"] .mark-highlight::before {
 }
 /* The row's layout containment otherwise traps the margin beneath the lamp's shade. */
 .page-stack:has(.reading-lamp-clip) .page-row:has(.margin-region) { contain: style; }
+.margin-leader[data-tick] { opacity: 1; right: 50%; }
+[data-side="left"] .margin-leader[data-tick] { right: auto; left: 50%; }

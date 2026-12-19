@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { PdfViewer } from '../src/components/viewer/PdfViewer';
 import pageRenderCache from '../src/core/pdf/pageRenderCache';
 import { DEFAULT_AMBIENCE, type OpenDocument } from '../src/store/readerState';
+import { placeTicks } from '../src/components/viewer/marginNotes/ticks';
 import MarginNotesLayer from '../src/components/viewer/MarginNotesLayer';
 import { SelectionAnnotationActions } from '../src/components/translation/SelectionAnnotationActions';
 import { publishLit } from '../src/store/lampLit';
@@ -221,7 +222,14 @@ vi.mock('pdfjs-dist', () => ({
   TextLayer: class { async render() {} update() {} cancel() {} },
 }));
 
-it('keeps a real PdfPage at one draw and unchanged width across modes and editing', async () => {
+async function withViewer(run: (fixture: {
+  mount(mode: 'off' | 'auto' | 'ticks', manual?: boolean, selection?: boolean, active?: boolean): void;
+  draw: ReturnType<typeof vi.fn>;
+  preferences: ReturnType<typeof vi.fn>;
+  history: ReturnType<typeof useHistoryActions>;
+  add(): Promise<void>;
+}) => Promise<void>) {
+  const doc = 'draw' + sequence++;
   class Observer { observe() {} disconnect() {} }
   vi.stubGlobal('ResizeObserver', Observer);
   vi.stubGlobal('IntersectionObserver', Observer);
@@ -231,7 +239,7 @@ it('keeps a real PdfPage at one draw and unchanged width across modes and editin
   HTMLElement.prototype.scrollTo = vi.fn();
   const draw = vi.fn(() => ({ promise: Promise.resolve(), cancel: vi.fn() }));
   const opened = {
-    instance: 12, docMeta: { id: 'draw', numPages: 1 }, outline: [],
+    instance: 12, docMeta: { id: doc, numPages: 1 }, outline: [],
     pages: [{ width: 612, height: 792, rotation: 0 }],
     pdfDoc: { getPage: async () => ({
       rotate: 0, render: draw, streamTextContent: () => new ReadableStream(),
@@ -241,40 +249,113 @@ it('keeps a real PdfPage at one draw and unchanged width across modes and editin
     }) },
   } as unknown as OpenDocument;
   let actions!: ReturnType<typeof useAnnotationActions>;
-  function Viewer() {
+  let history!: ReturnType<typeof useHistoryActions>;
+  const preferences = vi.fn();
+  function Viewer({ selection, active }: { selection: boolean; active: boolean }) {
     actions = useAnnotationActions();
-    return <PdfViewer opened={opened} />;
+    history = useHistoryActions();
+    return <>
+      <PdfViewer opened={opened} isActiveWindow={active} />
+      {selection && <SelectionAnnotationActions selection={{ text: 'paper', cleanedText: 'paper', pageNumber: 1,
+        isSingleWord: false, normalizedRects: rects, contextSentence: 'paper', anchorRect: new DOMRect() }}
+        document={{ id: doc, name: 'Paper.pdf', size: 1, numPages: 1, lastOpenedAt: 1, lastPage: 1 }}
+        pending={false} dismiss={() => {}} canOpenInspector={false} />}
+    </>;
   }
-  function tree(marginNotes: 'off' | 'auto' | 'ticks') {
-    const store = { state: initialState({ ...DEFAULT_PREFERENCES, locale: 'en', ambience: {
-      ...DEFAULT_AMBIENCE, paper: { ...DEFAULT_AMBIENCE.paper, marginNotes },
-    } }), setVisiblePage: vi.fn(), setEffectiveScale: vi.fn(), setPreferences: vi.fn() };
-    return <ReaderContext.Provider value={store as unknown as ReaderStoreValue}>
-      <AnnotationProvider><Viewer /></AnnotationProvider>
-    </ReaderContext.Provider>;
+  function tree(marginNotes: 'off' | 'auto' | 'ticks', manual = false, selection = false, active = true) {
+    const store = { state: initialState({ ...DEFAULT_PREFERENCES, locale: 'en', fitMode: manual ? 'manual' : 'fit-page',
+      scale: 3, ambience: { ...DEFAULT_AMBIENCE, paper: { ...DEFAULT_AMBIENCE.paper, marginNotes } } }),
+      setVisiblePage: vi.fn(), setEffectiveScale: vi.fn(), setPreferences: preferences };
+    return <HistoryProvider><ReaderContext.Provider value={store as unknown as ReaderStoreValue}>
+      <TranslationProvider><VocabProvider><AnnotationProvider><Viewer active={active} selection={selection} /></AnnotationProvider></VocabProvider></TranslationProvider>
+    </ReaderContext.Provider></HistoryProvider>;
   }
   try {
-    const { container, rerender } = render(tree('off'));
-    await act(async () => {
-      await actions.openDocument('draw');
-      await actions.create({ documentId: 'draw', pageNumber: 1, kind: 'highlight', color: 'amber', quote: 'Quote', rects, comment: 'Here' });
+    const { rerender } = render(tree('off'));
+    await act(async () => { history.setActiveDocument(doc); await actions.openDocument(doc); });
+    await run({
+      draw, history, preferences,
+      mount: (...args) => rerender(tree(...args)),
+      add: async () => {
+        await act(async () => {
+          await actions.create({ documentId: doc, pageNumber: 1, kind: 'highlight', color: 'amber', quote: 'Quote', rects, comment: 'Here' });
+        });
+      },
     });
-    await waitFor(() => expect(draw).toHaveBeenCalledTimes(1));
-    const page = container.querySelector<HTMLElement>('.pdf-page')!;
-    const width = page.style.width;
-    rerender(tree('auto'));
-    fireEvent.doubleClick(await screen.findByRole('article'));
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Here\nand there' } });
-    fireEvent.blur(screen.getByRole('textbox'));
-    rerender(tree('ticks'));
-    await screen.findByRole('button', { name: 'Note: Here' });
-    rerender(tree('off'));
-    expect(page.style.width).toBe(width);
-    expect(draw).toHaveBeenCalledTimes(1);
   } finally {
     cleanup();
     pageRenderCache.clearAll();
     Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo');
     vi.unstubAllGlobals();
   }
+}
+
+it('keeps a real PdfPage at one draw and unchanged width across modes and editing', () =>
+  withViewer(async ({ draw, mount, add }) => {
+    await add();
+    await waitFor(() => expect(draw).toHaveBeenCalledTimes(1));
+    const page = document.querySelector<HTMLElement>('.pdf-page')!;
+    const width = page.style.width;
+    mount('auto');
+    fireEvent.doubleClick(await screen.findByRole('article'));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Here\nand there' } });
+    fireEvent.blur(screen.getByRole('textbox'));
+    mount('ticks');
+    await screen.findByRole('button', { name: 'Note: Here' });
+    mount('off');
+    expect(page.style.width).toBe(width);
+    expect(draw).toHaveBeenCalledTimes(1);
+  }));
+
+it.each(['notes', 'ticks'] as const)('routes the very first N into %s without an inspector or a preloaded layer', mode =>
+  withViewer(async ({ mount }) => {
+    const setting = mode === 'notes' ? 'auto' : 'ticks';
+    mount(setting);
+    expect(document.querySelector('.margin-region')).toBeNull();
+    expect(document.querySelector('.page-row')).toHaveAttribute('data-margin-mode', mode);
+    mount(setting, false, true);
+    act(() => { expect(runSelectionNote()).toBe(true); });
+    const field = await screen.findByRole('textbox');
+    expect(field).toHaveFocus();
+    expect(Boolean(field.closest('.margin-card'))).toBe(mode === 'ticks');
+    fireEvent.change(field, { target: { value: 'First note' } });
+    fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(screen.getByRole('article')).toHaveTextContent('First note'));
+  }));
+
+it('offers room once, only for a commented active desktop with no room and margins enabled', () =>
+  withViewer(async ({ mount, add, history, preferences }) => {
+    const toast = () => history.getSnapshot().toast;
+    mount('auto', true);
+    expect(toast()).toBeUndefined();
+    mount('off', true);
+    await add();
+    expect(toast()?.key).not.toBe('margin.noRoom');
+    mount('auto', true, false, false);
+    expect(toast()?.key).not.toBe('margin.noRoom');
+    vi.stubGlobal('innerWidth', 760);
+    mount('auto', true);
+    expect(toast()?.key).not.toBe('margin.noRoom');
+    vi.stubGlobal('innerWidth', 1440);
+    mount('auto');
+    expect(toast()?.key).not.toBe('margin.noRoom');
+    mount('auto', true);
+    expect(toast()?.key).toBe('margin.noRoom');
+    expect(toast()?.action?.labelKey).toBe('margin.makeRoom');
+    act(() => toast()!.action!.onAction());
+    expect(preferences).toHaveBeenCalledWith({ notesRoom: true, fitMode: 'fit-page' });
+    mount('auto');
+    mount('auto', true);
+    expect(toast()).toBeUndefined();
+  }));
+
+it('offsets equal anchors outward, packs narrow ticks clear of the folio and links displaced ticks', async () => {
+  const pair = [{ anchorY: 60 }, { anchorY: 60 }];
+  expect(placeTicks(pair, 180, { lanes: 2, hit: 32 })).toEqual([{ y: 60, offset: 0 }, { y: 60, offset: 32 }]);
+  expect(placeTicks(pair, 150, { lanes: 1, hit: 32 })).toEqual([{ y: 54, offset: 0 }, { y: 86, offset: 0 }]);
+  const { create, container } = await setup('ticks');
+  await create('Second');
+  const ticks = container.querySelectorAll<HTMLElement>('.margin-item');
+  expect(ticks[0].style.transform).not.toBe(ticks[1].style.transform);
+  expect(ticks[1].querySelector('.margin-leader line')).toHaveAttribute('y2', '-32');
 });

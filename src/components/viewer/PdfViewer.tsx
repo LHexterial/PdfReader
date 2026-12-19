@@ -1,4 +1,5 @@
 import '../../styles/navigation.css';
+import { useMarginEditorRequest } from '../../store/marginNotesView';
 import { useSkimming } from '../../store/skimView';
 import { lazy, Suspense, memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
@@ -67,6 +68,8 @@ import { buildBaseLayout, buildPageRows, computePageBoxAtScale, computeViewerMet
 export { buildWarmupOrder } from './usePageWarmup';
 
 const darkPaperStyles = { invert: 'night', dim: 'dim', white: 'white' } as const;
+// Shared by split panes, released with this open document's PDF proxy.
+const roomHintShown = new WeakSet<object>();
 const noSearchMatches = [] as const;
 const VISIBLE_MARGIN = 120;
 export const SCROLL_IDLE_MS = 220;
@@ -1431,8 +1434,29 @@ export const PdfViewer = memo(function PdfViewer({
   const margins = useMemo(() => metrics.rowMetrics.map(row => marginMode(marginGutter({
     paneWidth: view.width, contentWidth: metrics.minWidth, rowWidth: row.width, marginMap: marginMapEnabled,
   }), marginNotes ?? 'auto')), [metrics, view.width, marginMapEnabled, marginNotes]);
-  const showMargin = useMemo(() => hasComments && margins.some(margin => margin.mode !== 'none'), [hasComments, margins]);
+  // A first Add note creates an empty highlight. Keep the layer alive through its first edit.
+  const requested = useMarginEditorRequest();
+  const drafting = useSyncExternalStore(annotations.subscribe, () => Boolean(activeWindow && requested &&
+    annotations.getSnapshot().documentId === opened.docMeta.id &&
+    annotations.getSnapshot().annotations.some(note => note.id === requested.id)));
+  const showMargin = useMemo(() => (hasComments || drafting) && margins.some(margin => margin.mode !== 'none'),
+    [hasComments, drafting, margins]);
   const paneMode = margins[baseLayout.byPage[currentPage - 1]?.rowIndex]?.mode;
+  const noRoom = activeWindow && !deskOpen && hasViewport && !pending && !blocking && hasComments &&
+    marginNotes !== 'off' && paneMode === 'none' && window.innerWidth > 760;
+  const makeRoom = useEffectEvent(() => {
+    history?.dismissToast();
+    setPreferences(fitMode === 'manual' ? { notesRoom: true, fitMode: 'fit-page' } : { notesRoom: true });
+  });
+  useEffect(() => {
+    if (!noRoom || !history || roomHintShown.has(opened.pdfDoc)) return;
+    roomHintShown.add(opened.pdfDoc);
+    history.showToast({ key: 'margin.noRoom', action: { labelKey: 'margin.makeRoom', onAction: makeRoom } }, opened.docMeta.id);
+    const id = history.getSnapshot().toast?.id;
+    return () => {
+      if (history.getSnapshot().toast?.id === id) history.dismissToast();
+    };
+  }, [noRoom, history, opened.pdfDoc, opened.docMeta.id]);
   const [marginReady, setMarginReady] = useState(false);
   useEffect(() => {
     if (showMargin && !marginReady) void loadMargin().then(() => setMarginReady(true));
@@ -1441,6 +1465,7 @@ export const PdfViewer = memo(function PdfViewer({
   // Give the folio a place on the sheet when the desk has no room beside it.
   const pageRows = useMemo(() => rows.map((row, index) => (
     <div className="page-row" style={{ gap: pageGap }} key={row[0].number}
+      data-margin-mode={margins[index].mode}
       data-marginalia={showMargin && marginReady && margins[index].mode !== 'none' ? margins[index].mode : undefined}
       data-inset-folio={(Math.max(view.width, metrics.minWidth) - metrics.rowMetrics[index].width) / 2 < 48 || undefined}>
       {row.map(({ number, geometry }, col) => {

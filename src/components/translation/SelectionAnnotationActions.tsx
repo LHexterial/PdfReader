@@ -78,7 +78,8 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
 
   const pane = getSelectionReader() ?? getActiveReader();
   const row = pane?.querySelector(`[data-page-number="${selection.pageNumber}"]`)?.closest<HTMLElement>('.page-row');
-  const margin = Boolean((row ?? pane)?.dataset.marginalia);
+  const destination = row?.dataset.marginMode ?? (row ?? pane)?.dataset.marginalia;
+  const margin = destination === 'notes' || destination === 'ticks';
   const canAddNote = !pane?.closest('[data-focus-mode="true"]') && (canOpenInspector || margin);
   const hint = useOnceHint('marginalia');
   const history = useOptionalHistoryActions();
