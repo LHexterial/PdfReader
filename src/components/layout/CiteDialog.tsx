@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { citationKey, detectCitation, loadFirstPages, toBibTeX, toRis } from '../../core/pdf/citationMeta';
+import { detectedCitations as cache } from '../../core/pdf/detectedCitations';
 import { readerStorage } from '../../core/storage/db';
 import { useI18n } from '../../i18n';
 import { useReaderActions } from '../../store/useReaderStore';
@@ -9,7 +10,6 @@ import { Presence, useModalDialog } from '../../utils/presence';
 import { CopyStateIcon, TextSwitcher, useCopyConfirmation } from './controls';
 import './cite.css';
 
-const cache = new Map<string, DetectedCitation>();
 const types: CitationType[] = ['article', 'inproceedings', 'misc', 'thesis', 'book'];
 const fields: CitationField[] = ['type', 'title', 'authors', 'year', 'venue', 'volume', 'pages', 'doi', 'arxiv', 'url', 'key'];
 const empty: DetectedCitation = { record: { type: 'misc', title: '', authors: [], key: '' }, found: [] };
