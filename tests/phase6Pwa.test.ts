@@ -188,7 +188,7 @@ it('limits the complete first-load JavaScript set against v0.13 (R38)', async ()
     // A ratchet, not an allowance. v0.13 baseline 749,093 B. Phase 23 measured 755,068 B and locked the next
     // 256 B step (R38). A later phase that adds first-load code raises this in its own change, within its own
     // budget, and records why (design/phase23/evidence/FX3/notes.md, "The first-load guard is a ratchet").
-    // Phase 24 measured 756,638 B at WP12 (+1,570 B over Phase 23, inside its 4,096 B allowance, brief §4.3) and
+    // Phase 24 measured 756,638 B at WP12 (+1,455 B over 755,183 B at its start, inside its 4,096 B allowance, brief §4.3) and
     // locked the next 256 B step (design/phase24/evidence/WP12/notes.md, "Sizes").
     expect(sizes.reduce((sum, bytes) => sum + bytes, 0)).toBeLessThanOrEqual(756736);
   }
