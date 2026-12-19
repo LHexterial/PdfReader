@@ -1,3 +1,4 @@
+import type { FigureRegion } from '../phase24Contracts';
 import type { PDFPageProxy } from 'pdfjs-dist';
 import type { NormalizedRect } from '../../types';
 import { renderedAnnotationMode } from './render';
@@ -457,3 +458,21 @@ export function figureColorRegions(
   return mergeRects([...images, ...charts])
     .filter((rect) => area(rect) < BACKGROUND_AREA && !edgeBand(rect, 0.06) && !thin(rect));
 }
+
+/** Only called for a visible tile, after the caller has loaded its drawings. */
+export const figureRegion: FigureRegion = (drawings, paragraphs, entry) => {
+  const caption = paragraphs.filter(p => isCaptionParagraph(p.text))
+    .sort((a, b) => Math.abs(a.rect.y - entry.top) - Math.abs(b.rect.y - entry.top))[0]?.rect;
+  if (!caption || Math.abs(caption.y - entry.top) > caption.height) return;
+  let best: NormalizedRect | undefined;
+  let nearest = Infinity;
+  for (const rect of detectPageFigures(drawings, paragraphs)) {
+    const gap = entry.kind === 'table' ? rect.y - (caption.y + caption.height) : entry.top - (rect.y + rect.height);
+    const overlap = Math.min(caption.x + caption.width, rect.x + rect.width) - Math.max(caption.x, rect.x);
+    if (gap >= 0 && gap <= 0.06 && gap < nearest && overlap >= 0.25 * Math.min(caption.width, rect.width)) {
+      best = rect;
+      nearest = gap;
+    }
+  }
+  return best;
+};
