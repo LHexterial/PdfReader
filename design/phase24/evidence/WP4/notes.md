@@ -57,6 +57,7 @@ None. Engine checks have no UI interaction.
 - No existing test edited. An initial full run caught delayed external peeks in phase14TouchAndAutoScroll. External cards now bypass the internal lookup import.
 - npx tsc --noEmit and npm run build passed. Focused WP4, Phase 13 and Phase 14 touch checks passed 102 tests across 8 files.
 - Three consecutive unflagged npx vitest run invocations passed 176 files each, 2,161 passed and 13 skipped each, in 14.40, 14.38 and 14.62 seconds. The preceding sequence passed twice, then saw ten UI failures in eight files during elevated load. Repeated without code changes.
+- Independent integration review passed 28 focused tests, typecheck and build. Three later unflagged full-suite runs showed intermittent failures outside WP4. Runs 1 and 3 failed phase19Labels (Focus state Off when On was expected). Run 2 failed phase19SettingsAndThemes (missing aria-disabled). The isolated phase19Labels test passed. No unrelated tests or source files were changed.
 
 ## Temporary edits for evidence
 
