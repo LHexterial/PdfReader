@@ -4,14 +4,14 @@ const { readFileSync, createReadStream, mkdtempSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join, resolve, extname, sep } = require('node:path');
 const { createServer } = require('node:http');
-const { createHash } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const [file, ...builds] = process.argv.slice(2);
 const bytes = readFileSync(file);
 const hash = createHash('sha256').update(bytes).digest('hex');
 app.setPath('userData', mkdtempSync(join(tmpdir(), 'reading-')));
 app.disableHardwareAcceleration();
 
-async function measure(mode, steps, dpr) {
+async function measure(mode, steps, dpr, fixture) {
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const events = [], frames = [], long = [], samples = [];
   window.__readingTrace = (...args) => events.push([performance.now(), ...args]);
@@ -20,7 +20,7 @@ async function measure(mode, steps, dpr) {
     for (const e of list.getEntries()) long.push([e.startTime, e.duration]);
   }).observe({ type: 'longtask' });
   const data = new DataTransfer();
-  data.items.add(new File([await (await fetch('/fixture')).blob()], 'fixture.pdf', {type:'application/pdf'}));
+  data.items.add(new File([await (await fetch(fixture)).blob()], 'fixture.pdf', {type:'application/pdf'}));
   const input = document.querySelector('input[multiple][type=file][accept*="pdf"]');
   input.files = data.files;
   const t = performance.now();
@@ -35,15 +35,49 @@ async function measure(mode, steps, dpr) {
   const canvas = root.querySelector('[data-painted] canvas');
   const density = canvas.width / canvas.getBoundingClientRect().width;
   await wait(1100 - first);
-  let last, peak = 0, moved = performance.now(), top = root.scrollTop;
+  if (mode === 'soak') {
+    const resources = {cache:0, scratch:0, pending:0};
+    window.__readingTrace = (key, page, value) => {
+      if (Object.hasOwn(resources, key)) resources[key] = value;
+    };
+    window.readingCycle = async () => {
+      for (const sign of [1,-1]) {
+        for (let i=0; i<35; i++) {
+          root.scrollTop += sign*450;
+          await wait(65);
+        }
+        await wait(1000);
+      }
+      const bytes = selector => [...root.querySelectorAll(selector)].reduce((n,c)=>n+c.width*c.height*4,0);
+      return {...resources, front:bytes('.pdf-canvas'), back:bytes('.pdf-canvas-preview'),
+        y:root.scrollTop, painted:!!root.querySelector('[data-page-number="1"] [data-painted]')};
+    };
+    return {mode, dpr, density, first};
+  }
+  const visiblePages = new Set();
+  const visibility = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      const page = entry.target;
+      if (entry.isIntersecting) {
+        visiblePages.add(page);
+        window.__readingTrace('visible', +page.dataset.pageNumber, +!!page.querySelector('[data-painted]'));
+      } else visiblePages.delete(page);
+    }
+  }, {root});
+  for (const page of root.querySelectorAll('[data-page-number]')) visibility.observe(page);
+  let ready, last, peak = 0, moved = performance.now(), top = root.scrollTop;
   const begin = moved;
   const tick = now => {
     if (last) frames.push(now-last);
     last = now;
     if (top !== root.scrollTop) {
+      ready = undefined;
       moved = performance.now();
       top = root.scrollTop;
     }
+    if (visiblePages.size && [...visiblePages].every(el=>el.querySelector('[data-painted]:not([data-preview])'))) {
+      ready ??= performance.now();
+    } else ready = undefined;
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
@@ -72,7 +106,8 @@ async function measure(mode, steps, dpr) {
     return r.bottom > box.top && r.top < box.bottom;
   });
   return { mode, dpr, density, first, begin, end, moved, peak, frames, long, samples, events,
-    settled: visible.every(el=>el.querySelector('[data-painted]')),
+    recovery: ready === undefined ? null : ready - moved,
+    settled: visible.length > 0 && visible.every(el=>el.querySelector('[data-painted]:not([data-preview])')),
     p95: intervals[Math.ceil(intervals.length*.95)-1], blank:samples.filter(s=>!s[3]).length, valid:samples.length };
 }
 
@@ -82,8 +117,9 @@ app.whenReady().then(async () => {
   for (let run=0; run<Number(process.env.RUNS || 1); run++) {
     for (const build of run%2 ? [...builds].reverse() : builds) {
       const base = resolve(build);
+      const fixture = '/' + randomUUID();
       const server = createServer((req,res)=>{
-        if (req.url === '/fixture') return res.end(bytes);
+        if (req.url === fixture) return res.end(bytes);
         const path = resolve(base, '.' + (req.url === '/' ? '/index.html' : req.url.split('?')[0]));
         if (!path.startsWith(base+sep)) return res.writeHead(403).end();
         res.setHeader('Content-Type', ({'.mjs':'text/javascript','.html':'text/html','.js':'text/javascript','.css':'text/css',
@@ -92,12 +128,30 @@ app.whenReady().then(async () => {
       });
       await new Promise(done=>server.listen(0,'127.0.0.1',done));
       const win = new BrowserWindow({width:1440,height:900, show:false,
-        webPreferences:{offscreen:true,backgroundThrottling:false, partition:require('node:crypto').randomUUID()}});
+        webPreferences:{offscreen:true,backgroundThrottling:false, partition:randomUUID()}});
       win.webContents.on("console-message", (details)=>{if(details.level==="error") console.error(details.message)});
       await win.loadURL('http://127.0.0.1:'+server.address().port);
-      const opts = [process.env.MODE || 'wheel', Number(process.env.STEPS ?? 35), Number(process.env.DPR || 2)];
-      const result = await win.webContents.executeJavaScript('('+measure+')(...'+JSON.stringify(opts)+')');
+      const opts = [process.env.MODE || 'wheel', Number(process.env.STEPS ?? 35), Number(process.env.DPR || 2), fixture];
+      const execute = () => win.webContents.executeJavaScript('('+measure+')(...'+JSON.stringify(opts)+')');
+      const result = await execute();
       console.log(JSON.stringify({run, build, hash, electron:process.versions.electron, ...result}));
+      if (process.env.WARM && !opts[1] && result.mode !== 'soak') {
+        // Isolated benchmark partition only. Keep IndexedDB and browser caches,
+        // but prevent session restore from racing the manual file selection.
+        await win.webContents.executeJavaScript("localStorage.removeItem('lexipdf:session-tabs')");
+        await win.loadURL('http://127.0.0.1:'+server.address().port);
+        const warm = await execute();
+        console.log(JSON.stringify({run, build, hash, electron:process.versions.electron, warm:true, ...warm}));
+      }
+      if (result.mode === 'soak') {
+        const start = Date.now();
+        while (Date.now()-start < Number(process.env.MINUTES || 30)*60000) {
+          const sample = await win.webContents.executeJavaScript('window.readingCycle()');
+          const pid = win.webContents.getOSProcessId();
+          const memory = app.getAppMetrics().find(m=>m.pid === pid)?.memory;
+          console.log(JSON.stringify({ms:Date.now()-start, memory, ...sample}));
+        }
+      }
       win.destroy();
       server.close();
     }
