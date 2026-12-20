@@ -8,7 +8,7 @@ import { denormalizeRect } from '../../core/pdf/annotationCoords';
 import pageRenderCache, { supportsBitmapCache } from '../../core/pdf/pageRenderCache';
 import type { PageRenderKey } from '../../core/pdf/pageRenderCache';
 import { isCancelled, renderBitmap } from '../../core/pdf/render';
-import pdfRenderScheduler from '../../core/pdf/renderScheduler';
+import pdfRenderScheduler, { VISIBLE_AFTER_GAP } from '../../core/pdf/renderScheduler';
 import { decorateMatches, TEXT_OPTIONS } from '../../core/pdf/search';
 import type { IndexedMatch } from '../../core/pdf/search';
 import type { PageGeometry } from '../../core/pdf/document';
@@ -320,7 +320,14 @@ const RenderedPage = memo(function RenderedPage({
 
     function startRender() {
       traceReading('queue', number);
-      scheduled = pdfRenderScheduler.schedule({ tracePage: number, getPriority: () => getRenderPriority(number), run: renderPage });
+      scheduled = pdfRenderScheduler.schedule({
+        pane: paneScrollKey, tracePage: number, run: renderPage,
+        getPriority() {
+          const priority = getRenderPriority(number);
+          // A usable preview can wait for its full-resolution replacement.
+          return previous.drawnKey && priority === VISIBLE_AFTER_GAP ? 1 : priority;
+        },
+      });
       void scheduled.promise.catch((error: unknown) => {
         traceReading(isCancelled(error) ? 'cancel' : 'error', number);
         if (!live) return;

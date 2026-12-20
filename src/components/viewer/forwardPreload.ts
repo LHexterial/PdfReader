@@ -77,10 +77,11 @@ export class RapidScroll {
   private time = -Infinity;
   private velocity = 0;
   private sign = 0;
+  private interval = 0;
 
   reset() {
     this.time = -Infinity;
-    this.velocity = this.sign = 0;
+    this.velocity = this.sign = this.interval = 0;
   }
 
   move(top: number, now: number) {
@@ -93,6 +94,13 @@ export class RapidScroll {
     this.top = top;
     this.time = now;
     this.velocity = speed;
+    this.interval = speed ? (this.interval ? (this.interval + elapsed) / 2 : elapsed) : 0;
+  }
+
+  // Give the next scroll event at least two 60 Hz frames to arrive.
+  // Slower gestures use their own smoothed cadence.
+  late(now: number) {
+    return now - this.time >= Math.max(34, this.interval);
   }
 
   // Stop favoring speculative work between gestures even if no new scroll

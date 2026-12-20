@@ -1,3 +1,4 @@
+import { PREDICTED, VISIBLE_AFTER_GAP } from '../../core/pdf/renderScheduler';
 import { forwardPages, projectedPages, RapidScroll, ScrollDirection } from './forwardPreload';
 import '../../styles/navigation.css';
 import { useMarginEditorRequest } from '../../store/marginNotesView';
@@ -489,10 +490,14 @@ export const PdfViewer = memo(function PdfViewer({
       const top = node.scrollTop;
       const viewport = { left, right: left + view.width, top, bottom: top + view.height };
       const bounds = pageBounds(entry.row, entry.page, Math.max(view.width, metrics.minWidth), view.topInset);
-      const predicting = landing.current.size && rapid.direction(performance.now());
+      const now = performance.now();
+      const predicting = landing.current.size && rapid.direction(now);
       // A stationary pane's visible jobs retain priority zero.
-      if (predicting && landing.current.has(number)) return 0.5;
-      if (intersectionArea(bounds, viewport) > 0) return predicting ? 1 : 0;
+      if (predicting && landing.current.has(number)) return PREDICTED;
+      if (intersectionArea(bounds, viewport) > 0) {
+        if (!predicting) return 0;
+        return rapid.late(now) ? VISIBLE_AFTER_GAP : 1;
+      }
     }
     return Math.min(10, 1 + Math.abs(number - reportedPage.current));
   }, [rapid]);
