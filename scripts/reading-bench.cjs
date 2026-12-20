@@ -11,7 +11,7 @@ const hash = createHash('sha256').update(bytes).digest('hex');
 app.setPath('userData', mkdtempSync(join(tmpdir(), 'reading-')));
 app.disableHardwareAcceleration();
 
-async function measure(mode, steps, dpr, fixture) {
+async function measure(mode, steps, dpr, fixture, verifyPixels) {
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const events = [], frames = [], long = [], samples = [];
   window.__readingTrace = (...args) => events.push([performance.now(), ...args]);
@@ -168,11 +168,25 @@ async function measure(mode, steps, dpr, fixture) {
     const r = el.getBoundingClientRect();
     return r.bottom > box.top && r.top < box.bottom;
   });
-  return { mode, steps, dpr, density, first, begin, end, moved, peak, frames, scrollFrames, long, samples, events,
+  const result = { mode, steps, dpr, density, first, begin, end, moved, peak, frames, scrollFrames, long, samples, events,
     landing: visible.map(el=>+el.dataset.pageNumber),
     recovery: ready === undefined ? null : ready - moved,
     settled: visible.length > 0 && visible.every(el=>el.querySelector('[data-painted]:not([data-preview])')),
     p95: intervals[Math.ceil(intervals.length*.95)-1], blank:samples.filter(s=>!s[3]).length, valid:samples.length };
+  if (verifyPixels && result.settled) {
+    // Freeze the trace before pixel readback. Never store the page pixels.
+    const snapshot = structuredClone(result);
+    snapshot.pixels = await Promise.all(visible.map(async el=>{
+      const canvas = el.querySelector('[data-painted] canvas.pdf-canvas');
+      const {width,height} = canvas;
+      const pixels = canvas.getContext('2d').getImageData(0,0,width,height).data;
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', pixels));
+      const hash = Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('');
+      return {page:+el.dataset.pageNumber,width,height,hash};
+    }));
+    return snapshot;
+  }
+  return result;
 }
 
 app.on('window-all-closed', () => {});
@@ -195,7 +209,7 @@ app.whenReady().then(async () => {
         webPreferences:{offscreen:true,backgroundThrottling:false, partition:randomUUID()}});
       win.webContents.on("console-message", (details)=>{if(details.level==="error") console.error(details.message)});
       await win.loadURL('http://127.0.0.1:'+server.address().port);
-      const opts = [process.env.MODE || 'wheel', Number(process.env.STEPS ?? 35), Number(process.env.DPR || 2), fixture];
+      const opts = [process.env.MODE || 'wheel', Number(process.env.STEPS ?? 35), Number(process.env.DPR || 2), fixture, process.env.VERIFY_PIXELS === '1'];
       const execute = () => win.webContents.executeJavaScript('('+measure+')(...'+JSON.stringify(opts)+')');
       const result = await execute();
       console.log(JSON.stringify({run, build, hash, electron:process.versions.electron, ...result}));

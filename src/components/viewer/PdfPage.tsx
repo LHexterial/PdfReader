@@ -290,17 +290,26 @@ const RenderedPage = memo(function RenderedPage({
       traceReading('start', number);
       const page = await doc.getPage(number);
       signal.throwIfAborted();
+      traceReading('page-ready', number);
       const viewport = page.getViewport({ scale, rotation: normalizeRotation(page.rotate + rotation) });
       const canvas = renderingCanvas = previous.drawnKey ? previous.back : previous.front;
       const preview = !previous.drawnKey && dpr >= 1.75 && isPaneScrolling(paneScrollKey)
         && direction?.needsPreview();
       const started = performance.now();
+      traceReading(preview ? 'draft' : previous.drawnKey?.preview ? 'upgrade' : 'full', number, preview ? 1 : dpr);
       const task = renderBitmap(page, canvas, viewport, preview ? 1 : dpr, suppressMarkupAnnotations);
+      if ('__readingTrace' in globalThis && !task.onContinue) {
+        task.onContinue = (resume: () => void) => {
+          traceReading('continue', number, Number(task.isWorkerRendering));
+          resume();
+        };
+      }
       const cancel = () => task.cancel();
       signal.addEventListener('abort', cancel, { once: true });
       try {
         await task.promise;
         signal.throwIfAborted();
+        traceReading('raster-done', number);
         renderingCanvas = undefined;
         show(canvas, preview);
         if (preview) {
