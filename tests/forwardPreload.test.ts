@@ -1,0 +1,26 @@
+import { expect, it } from 'vitest';
+import { ScrollDirection, forwardPages } from '../src/components/viewer/forwardPreload';
+import { buildPageRows, computeViewerMetrics } from '../src/components/viewer/viewerLayout';
+
+it('requires sustained movement and releases immediately on reversal or idle', () => {
+  const pane = new ScrollDirection();
+  const other = new ScrollDirection();
+  expect(pane.sample(0, 0)).toBe(0);
+  expect(pane.sample(200, 20)).toBe(0);
+  expect(pane.sample(400, 40)).toBe(1);
+  expect(other.sample(200, 40)).toBe(0);
+  expect(pane.sample(480, 60)).toBe(1);
+  expect(pane.sample(479, 70)).toBe(1);
+  expect(pane.sample(300, 90)).toBe(0);
+  expect(pane.sample(100, 110)).toBe(-1);
+  expect(pane.sample(0, 400)).toBe(0);
+});
+
+it('mirrors the extra range across a double-page viewport and clips at document ends', () => {
+  const pages = Array.from({ length: 12 }, () => ({ width: 500, height: 800, rotation: 0 }));
+  const rows = computeViewerMetrics(buildPageRows(pages, 'double', false), 1, 0, 0, 0).rowMetrics;
+  expect([...forwardPages(rows, 1600, 800, 800, 1)]).toEqual([7,8,9,10]);
+  expect([...forwardPages(rows, 1600, 800, 800, -1)]).toEqual([1,2,3,4]);
+  expect(forwardPages(rows, 0, 800, 800, -1).size).toBe(0);
+  expect(forwardPages(rows, 0, 800, 800, 0).size).toBe(0);
+});

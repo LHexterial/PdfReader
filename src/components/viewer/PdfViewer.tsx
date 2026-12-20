@@ -1,3 +1,4 @@
+import { forwardPages, ScrollDirection } from './forwardPreload';
 import '../../styles/navigation.css';
 import { useMarginEditorRequest } from '../../store/marginNotesView';
 import { useSkimming } from '../../store/skimView';
@@ -50,7 +51,7 @@ import type { ContentBoxes } from '../../core/pdf/contentBox';
 import { loadPageDrawings, scanPageLayout } from '../../core/pdf/paragraphCache';
 import { useOptionalHistoryActions } from '../../store/useHistoryStore';
 import {
-  clearPaneJumping, clearPaneScrolling, clearPaneZooming, isPaneScrolling, isPaneZooming, isSplitResizing,
+  clearPaneJumping, clearPaneScrolling, clearPaneZooming, isPaneScrolling, isPaneZooming, isPaneJumping, isSplitResizing,
   markPaneJumping, markPaneScrolling, markPaneZooming, setLiveZoomScale, subscribeScrollActivity, subscribeSplitResizing,
 } from './scrollActivity';
 import { createSmoothWheelController } from './smoothWheel';
@@ -396,11 +397,28 @@ export const PdfViewer = memo(function PdfViewer({
     renderLayout.current = { metrics, view, scale };
   }, [metrics, view, scale]);
 
-  const updatePageSets = useEffectEvent((nearTouches?: number[]) => {
+  const ahead = useRef(new Set<number>());
+  const direction = useRef(new ScrollDirection());
+  const sampleAhead = useEffectEvent((moving: boolean) => {
+    const node = root.current;
+    const enabled = moving && node && !compactTouchUi && !deskOpen && !document.hidden
+      && !programmaticScroll.current && !isSplitResizing() && !isPaneZooming(paneScrollKey)
+      && !isPaneJumping(paneScrollKey);
+    if (!enabled) direction.current.reset();
+    const sign = enabled ? direction.current.sample(node.scrollTop, performance.now()) : 0;
+    if (!sign && !ahead.current.size) return false;
+    const next = sign && node ? forwardPages(metrics.rowMetrics, node.scrollTop - view.topInset,
+      node.clientHeight, preloadMarginPx, sign) : new Set<number>();
+    if (samePages(ahead.current, next)) return false;
+    ahead.current = next;
+    return true;
+  });
+
+  const updatePageSets = useEffectEvent((nearTouches?: number[], aheadChanged = false) => {
     const node = root.current;
     if (!node) return;
     const busy = isPaneScrolling(paneScrollKey) || isPaneZooming(paneScrollKey);
-    if (busy && !nearTouches?.length) return;
+    if (busy && !aheadChanged && !nearTouches?.length) return;
     for (const page of near.current) {
       if (page < 1 || page > pageCount) near.current.delete(page);
     }
@@ -437,13 +455,15 @@ export const PdfViewer = memo(function PdfViewer({
     const order = keepAliveOrder.current.filter((page) => !touched.has(page)
       && (busy || (page >= 1 && page <= pageCount)));
     for (const page of touched) order.push(page);
-    const canvases = new Set(order);
+    // Speculative mounts share the canvas budget but never enter the return trail
+    // until the normal observer sees them. Reversing drops them immediately.
+    const canvases = new Set([...order, ...ahead.current]);
     // Keep a short return trail during a fling, but never accumulate a whole book of live canvases.
     const limit = busy ? keepAliveLimit * 2 : keepAliveLimit;
     if (canvases.size > limit) {
       for (const page of order) {
         if (canvases.size <= limit) break;
-        if (!near.current.has(page) && !visibleMembership.current.has(page)) canvases.delete(page);
+        if (!near.current.has(page) && !visibleMembership.current.has(page) && !ahead.current.has(page)) canvases.delete(page);
       }
     }
     keepAliveOrder.current = order.filter((page) => canvases.has(page));
@@ -1280,10 +1300,12 @@ export const PdfViewer = memo(function PdfViewer({
     const isActive = () => isPaneScrolling(paneScrollKey) || isPaneZooming(paneScrollKey);
     let active = isActive();
     const unsubscribe = subscribeScrollActivity(() => {
+      if (isPaneJumping(paneScrollKey) || isPaneZooming(paneScrollKey)) resetAhead();
       const nextActive = isActive();
       if (active === nextActive) return;
       active = nextActive;
       if (!active) {
+        sampleAhead(false);
         updatePageSets();
         resumeIdle();
       }
@@ -1292,7 +1314,7 @@ export const PdfViewer = memo(function PdfViewer({
 
     function runTracking() {
       frame = undefined;
-      updatePageSets();
+      updatePageSets(undefined, trackingSource === 'scroll' && sampleAhead(isPaneScrolling(paneScrollKey)));
       track(trackingSource);
     }
     function schedule(source: TrackingSource) {
@@ -1326,6 +1348,11 @@ export const PdfViewer = memo(function PdfViewer({
       if (isPaneScrolling(paneScrollKey)) clearPaneScrolling(paneScrollKey);
       else updatePageSets();
     }
+    const resetAhead = () => {
+      if (sampleAhead(false)) updatePageSets(undefined, true);
+    };
+    const stopResize = subscribeSplitResizing(resetAhead);
+    document.addEventListener('visibilitychange', resetAhead);
     scheduleTracking.current = schedule;
     markScrollActivity.current = markScrolling;
     node.addEventListener('scroll', onScroll, { passive: true });
@@ -1334,6 +1361,8 @@ export const PdfViewer = memo(function PdfViewer({
     const onKeyDown = (event: KeyboardEvent) => { if (!event.defaultPrevented) releaseTracking(); };
     node.addEventListener('keydown', onKeyDown);
     return () => {
+      stopResize();
+      document.removeEventListener('visibilitychange', resetAhead);
       scheduleTracking.current = undefined;
       markScrollActivity.current = undefined;
       node.removeEventListener('scroll', onScroll);
