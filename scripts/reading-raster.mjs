@@ -84,6 +84,32 @@ function summarize(runs) {
   };
 }
 
+// Compare the same page and round only when both first attempts completed.
+// Matching reduces page-mix bias, but does not control for scheduling order.
+function matchedCosts(runs) {
+  const matches = new Map();
+  for (const pair of Map.groupBy(runs,r=>r.run).values()) {
+    if (pair.length!==2 || pair[0].build===pair[1].build) continue;
+    const [left,right] = pair.map(r=>Map.groupBy(analyze(r),j=>j.page));
+    for (const [page,[a]] of left) {
+      const b = right.get(page)?.[0];
+      if (a.shown==null || b?.shown==null) continue;
+      const draft = a.kind==='draft' ? a : b;
+      const full = draft===a ? b : a;
+      if (draft.kind!=='draft' || full.kind!=='full') continue;
+      const draftIndex = draft===a ? 0 : 1;
+      const key = basename(pair[draftIndex].build)+'@'+draft.dpr+' vs '+basename(pair[1-draftIndex].build)+'@'+full.dpr;
+      if (!matches.has(key)) matches.set(key, {draft:[], full:[]});
+      const group = matches.get(key);
+      group.draft.push(draft.shown-draft.start);
+      group.full.push(full.shown-full.start);
+    }
+  }
+  return Object.fromEntries([...matches].map(([key,{draft,full}])=>[key,{
+    count:draft.length, draft:durations(draft), full:durations(full),
+  }]));
+}
+
 for (const file of process.argv.slice(2)) {
   const bytes = readFileSync(file);
   const lines = (file.endsWith('.gz') ? gunzipSync(bytes) : bytes).toString().trim().split('\n');
@@ -98,6 +124,6 @@ for (const file of process.argv.slice(2)) {
       } else if (JSON.stringify(pair[0].pixels)===JSON.stringify(pair[1].pixels)) equal++;
       else different++;
     }
-    console.log(JSON.stringify({file:basename(file),group,builds,pixelPairs:{equal,different,unchecked}}));
+    console.log(JSON.stringify({file:basename(file),group,builds,matched:matchedCosts(runs),pixelPairs:{equal,different,unchecked}}));
   }
 }

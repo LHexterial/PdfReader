@@ -35,6 +35,15 @@ it('separates draft, upgrade and cancelled slot costs and compares only complete
         'upgrade@2': { count:3, previewLifetime:{mean:22} },
       },
     });
+    const direct = { ...sample, run:0, build:'direct', events:[
+      [10,'slot-start',2,1], [11,'page-ready',2], [12,'full',2,2], [15,'continue',2,1],
+      [22,'raster-done',2], [23,'finish',2], [24,'slot-end',2,1],
+    ] };
+    writeFileSync(path, [direct,records[0]].map(r=>JSON.stringify(r)).join('\n'));
+    const matched = JSON.parse(execFileSync(process.execPath, ['scripts/reading-raster.mjs', path]).toString());
+    expect(matched.matched['base@1.25 vs direct@2']).toMatchObject({
+      count:1, draft:{mean:11}, full:{mean:13},
+    });
   } finally {
     rmSync(dir, {recursive:true, force:true});
   }
