@@ -1,3 +1,4 @@
+import { forgetGeometry } from '../pdf/geometryCache';
 import { openDB } from 'idb';
 import type { DBSchema, IDBPDatabase, IDBPTransaction } from 'idb';
 import type {
@@ -716,6 +717,7 @@ export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
       tx.objectStore('textIndex').delete(id),
       tx.done,
     ]);
+    forgetGeometry(id);
     for (const listener of documentRemovedListeners) {
       try { listener(id); } catch { /* A subscriber cannot roll back the committed deletion. */ }
     }

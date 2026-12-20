@@ -1,3 +1,4 @@
+import { readCachedGeometry } from '../core/pdf/geometryCache';
 import { timeOpening } from '../core/pdf/readingTrace';
 import {
   createContext, use, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState,
@@ -593,7 +594,7 @@ function useReaderController() {
       setPasswordPrompt(null);
 
       const [pages, bookmarks, previous] = await Promise.all([
-        timeOpening('geometry', () => readPageGeometry(pdfDoc, signal)),
+        timeOpening('geometry', () => readCachedGeometry(pdfDoc, signal, id)),
         timeOpening('outline', () => readOutline(pdfDoc).catch(() => [])),
         timeOpening('history', () => writes.current.then(() => readerStorage.getDocument(id)).catch(() => undefined)),
       ]);
