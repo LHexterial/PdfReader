@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import 'fake-indexeddb/auto';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import App from '../src/App';
 import { LibraryCiteItem } from '../src/components/library/LibraryCard';
@@ -81,6 +81,10 @@ it('routes selection first, consumes successful navigation only and ends skim on
   fireEvent.click(menuAction('Reading aids'));
   expect(screen.getByRole('switch', { name: 'Notes in the margin' })).toHaveAttribute('aria-checked', 'false');
   expect(screen.getByRole('button', { name: 'Reading lamp' })).toHaveAttribute('aria-pressed', 'true');
+  // Let this test's queued preference write finish before the next fixture
+  // clears IndexedDB and seeds the default margin-note setting.
+  fireEvent(window, new Event('pagehide'));
+  await waitFor(async () => expect((await readerStorage.readPreferences())?.ambience?.paper?.marginNotes).toBe('off'));
 });
 
 it('adds two keyboard switches with descriptions to the six existing reading aids', async () => {
