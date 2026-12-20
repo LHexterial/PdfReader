@@ -24,3 +24,15 @@ it('mirrors the extra range across a double-page viewport and clips at document 
   expect(forwardPages(rows, 0, 800, 800, -1).size).toBe(0);
   expect(forwardPages(rows, 0, 800, 800, 0).size).toBe(0);
 });
+
+it('rides through a slow wheel frame but exits on sustained deceleration', () => {
+  const pane = new ScrollDirection();
+  pane.sample(0, 0);
+  pane.sample(200, 20);
+  expect(pane.sample(400, 40)).toBe(1);
+  expect(pane.sample(440, 60)).toBe(1);
+  expect(pane.sample(480, 100)).toBe(1);
+  expect(pane.sample(520, 140)).toBe(0);
+  pane.reset();
+  expect(pane.sample(1200, 150)).toBe(0);
+});
