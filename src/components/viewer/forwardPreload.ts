@@ -70,9 +70,6 @@ export function forwardPages(rows: RowMetrics[], top: number, height: number, ma
   return pages;
 }
 
-// Approximately 150 ms of travel at 23 CSS px/ms.
-const RAPID_LOOKAHEAD = 3500;
-
 // Direct scrollbar moves may each emit scrollend before the next animation
 // frame. Detect consecutive large steps independently of wheel-glide sampling.
 export class RapidScroll {
@@ -80,33 +77,22 @@ export class RapidScroll {
   private time = -Infinity;
   private velocity = 0;
   private sign = 0;
-  private turn?: number;
 
   reset() {
     this.time = -Infinity;
     this.velocity = this.sign = 0;
-    this.turn = undefined;
   }
 
   move(top: number, now: number) {
     const elapsed = now - this.time;
     const delta = top - this.top;
     const speed = elapsed > 0 && elapsed < 110 && Math.abs(delta) >= 500 ? delta / elapsed : 0;
-    const moving = this.direction(now);
-    if (moving * speed < 0) this.turn = this.top;
-    if (!speed || (this.turn !== undefined && Math.abs(top - this.turn) >= RAPID_LOOKAHEAD)) this.turn = undefined;
-    const threshold = moving ? 7 : 13;
+    const threshold = this.direction(now) ? 7 : 13;
     this.sign = speed * this.velocity > 0 && Math.min(Math.abs(speed), Math.abs(this.velocity)) > threshold
       ? Math.sign(speed) : 0;
     this.top = top;
     this.time = now;
     this.velocity = speed;
-  }
-
-  // Give the existing canvas trail a chance to serve a reversal before
-  // mounting another projected viewport in the opposite direction.
-  prediction(now: number) {
-    return this.turn === undefined ? this.direction(now) : 0;
   }
 
   // Stop favoring speculative work between gestures even if no new scroll
@@ -116,6 +102,7 @@ export class RapidScroll {
   }
 }
 
+// The fast-path horizon approximates 150 ms of movement at 23 CSS px/ms.
 // Near a document boundary, use the known final viewport instead. The last
 // page can take much longer to paint than an interior page.
 export function projectedPages(
@@ -124,7 +111,7 @@ export function projectedPages(
   const pages = new Set<number>();
   if (!sign || !height) return pages;
   const edge = sign > 0 ? maxTop : 0;
-  const target = Math.abs(edge - top) <= 8500 ? edge : top + sign * RAPID_LOOKAHEAD;
+  const target = Math.abs(edge - top) <= 8500 ? edge : top + sign * 3500;
   const start = target - inset;
   const end = start + height;
   for (let i = firstIntersectingRow(rows, start); i < rows.length && rows[i].top < end; i++) {
