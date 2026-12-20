@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { ScrollDirection, forwardPages } from '../src/components/viewer/forwardPreload';
+import { RapidScroll, ScrollDirection, forwardPages, projectedPages } from '../src/components/viewer/forwardPreload';
 import { buildPageRows, computeViewerMetrics } from '../src/components/viewer/viewerLayout';
 
 it('requires sustained movement and releases immediately on reversal or idle', () => {
@@ -50,4 +50,49 @@ it('only requests a preview when a recent full render exceeds the available lead
   expect(pane.needsPreview()).toBe(false);
   pane.reset();
   expect(pane.needsPreview()).toBe(false);
+});
+
+it('predicts only consecutive large steps, with independent expiry and immediate reversal', () => {
+  const pane = new RapidScroll();
+  const other = new RapidScroll();
+  pane.move(0, 0);
+  pane.move(850, 32);
+  expect(pane.direction(32)).toBe(0);
+  pane.move(1700, 64);
+  expect(pane.direction(64)).toBe(1);
+  expect(other.direction(64)).toBe(0);
+  pane.move(1200, 96);
+  expect(pane.direction(96)).toBe(0);
+  pane.move(350, 128);
+  expect(pane.direction(128)).toBe(-1);
+  expect(pane.direction(190)).toBe(0);
+  pane.reset();
+  pane.move(2000, 200);
+  expect(pane.direction(200)).toBe(0);
+});
+
+it('ignores wheel-sized increments, pauses and isolated large jumps', () => {
+  const pane = new RapidScroll();
+  for (const [time, top] of [[0, 0], [16, 450], [32, 900], [48, 3500], [250, 5000], [280, 6100]]) {
+    pane.move(top, time);
+    expect(pane.direction(time)).toBe(0);
+  }
+});
+
+it('predicts one viewport in either direction, accounting for the layout inset and document limits', () => {
+  const pages = Array.from({ length: 40 }, () => ({ width: 500, height: 500, rotation: 0 }));
+  const rows = computeViewerMetrics(buildPageRows(pages, 'single', false), 1, 0, 0, 0).rowMetrics;
+  const predict = (top: number, sign: number) => [...projectedPages(rows, top, 500, 19520, 20, sign)];
+  expect(predict(9020, 1)).toEqual([26]);
+  expect(predict(9020, -1)).toEqual([12]);
+  expect(predict(12020, 1)).toEqual([40]);
+  expect(predict(8020, -1)).toEqual([1]);
+  expect(predict(9020, 0)).toEqual([]);
+});
+
+it('bounds speculative mounts to four pages even when many spreads fit', () => {
+  const pages = Array.from({ length: 40 }, () => ({ width: 50, height: 100, rotation: 0 }));
+  const rows = computeViewerMetrics(buildPageRows(pages, 'double', false), 1, 0, 0, 0).rowMetrics;
+  expect([...projectedPages(rows, 800, 600, 1400, 0, 1)]).toEqual([29, 30, 31, 32]);
+  expect([...projectedPages(rows, 800, 600, 1400, 0, -1)]).toEqual([1, 2, 3, 4]);
 });

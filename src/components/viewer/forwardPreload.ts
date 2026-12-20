@@ -69,3 +69,59 @@ export function forwardPages(rows: RowMetrics[], top: number, height: number, ma
   }
   return pages;
 }
+
+// Direct scrollbar moves may each emit scrollend before the next animation
+// frame. Detect consecutive large steps independently of wheel-glide sampling.
+export class RapidScroll {
+  private top = 0;
+  private time = -Infinity;
+  private velocity = 0;
+  private sign = 0;
+
+  reset() {
+    this.time = -Infinity;
+    this.velocity = this.sign = 0;
+  }
+
+  move(top: number, now: number) {
+    const elapsed = now - this.time;
+    const delta = top - this.top;
+    const speed = elapsed > 0 && elapsed < 110 && Math.abs(delta) >= 500 ? delta / elapsed : 0;
+    const threshold = this.direction(now) ? 7 : 13;
+    this.sign = speed * this.velocity > 0 && Math.min(Math.abs(speed), Math.abs(this.velocity)) > threshold
+      ? Math.sign(speed) : 0;
+    this.top = top;
+    this.time = now;
+    this.velocity = speed;
+  }
+
+  // Stop favoring speculative work between gestures even if no new scroll
+  // event arrives. This does not change the pane's scrollend or idle timing.
+  direction(now: number) {
+    return now - this.time < 55 ? this.sign : 0;
+  }
+}
+
+// The fast-path horizon approximates 150 ms of movement at 23 CSS px/ms.
+// Near a document boundary, use the known final viewport instead. The last
+// page can take much longer to paint than an interior page.
+export function projectedPages(
+  rows: RowMetrics[], top: number, height: number, maxTop: number, inset: number, sign: number,
+) {
+  const pages = new Set<number>();
+  if (!sign || !height) return pages;
+  const edge = sign > 0 ? maxTop : 0;
+  const target = Math.abs(edge - top) <= 8500 ? edge : top + sign * 3500;
+  const start = target - inset;
+  const end = start + height;
+  for (let i = firstIntersectingRow(rows, start); i < rows.length && rows[i].top < end; i++) {
+    const row = rows[i];
+    // Limit extra canvases at small zoom without splitting a spread.
+    if (pages.size + row.pages.length > 4) break;
+    for (const page of row.pages) {
+      const y = row.top + page.topOffset;
+      if (y < end && y + page.height > start) pages.add(page.number);
+    }
+  }
+  return pages;
+}

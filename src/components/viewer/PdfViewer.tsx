@@ -1,4 +1,4 @@
-import { forwardPages, ScrollDirection } from './forwardPreload';
+import { forwardPages, projectedPages, RapidScroll, ScrollDirection } from './forwardPreload';
 import '../../styles/navigation.css';
 import { useMarginEditorRequest } from '../../store/marginNotesView';
 import { useSkimming } from '../../store/skimView';
@@ -397,6 +397,8 @@ export const PdfViewer = memo(function PdfViewer({
     renderLayout.current = { metrics, view, scale };
   }, [metrics, view, scale]);
 
+  const [rapid] = useState(() => new RapidScroll());
+  const landing = useRef(new Set<number>());
   const ahead = useRef(new Set<number>());
   const direction = useMemo(() => new ScrollDirection(2 * preloadMarginPx), [preloadMarginPx]);
   const sampleAhead = useEffectEvent((moving: boolean) => {
@@ -452,11 +454,16 @@ export const PdfViewer = memo(function PdfViewer({
       }
     }
 
+    // Use existing canvas slots. Predicted pages never enter the visible set
+    // or acquire text and annotation layers until the viewport reaches them.
+    if (landing.current.size && rapid.direction(performance.now())) {
+      for (const page of landing.current) touched.add(page);
+    }
     const order = keepAliveOrder.current.filter((page) => !touched.has(page)
       && (busy || (page >= 1 && page <= pageCount)));
     for (const page of touched) order.push(page);
-    // Speculative mounts share the canvas budget but never enter the return trail
-    // until the normal observer sees them. Reversing drops them immediately.
+    // Wheel preloads stay outside the return trail until observed. Rapid
+    // steps use the trail above so each scrollend needn't restart the job.
     const canvases = new Set([...order, ...ahead.current]);
     // Keep a short return trail during a fling, but never accumulate a whole book of live canvases.
     const limit = busy ? keepAliveLimit * 2 : keepAliveLimit;
@@ -482,10 +489,13 @@ export const PdfViewer = memo(function PdfViewer({
       const top = node.scrollTop;
       const viewport = { left, right: left + view.width, top, bottom: top + view.height };
       const bounds = pageBounds(entry.row, entry.page, Math.max(view.width, metrics.minWidth), view.topInset);
-      if (intersectionArea(bounds, viewport) > 0) return 0;
+      const predicting = landing.current.size && rapid.direction(performance.now());
+      // A stationary pane's visible jobs retain priority zero.
+      if (predicting && landing.current.has(number)) return 0.5;
+      if (intersectionArea(bounds, viewport) > 0) return predicting ? 1 : 0;
     }
     return Math.min(10, 1 + Math.abs(number - reportedPage.current));
-  }, []);
+  }, [rapid]);
 
   function getZoomAnchor(clientX: number, clientY: number) {
     const hit = document.elementFromPoint?.(clientX, clientY)?.closest<HTMLElement>('.pdf-page');
@@ -1326,6 +1336,17 @@ export const PdfViewer = memo(function PdfViewer({
       cancelIdle();
     }
     function onScroll() {
+      const now = performance.now();
+      if (compactTouchUi || programmaticScroll.current || isSplitResizing() || document.hidden
+        || isPaneZooming(paneScrollKey) || isPaneJumping(paneScrollKey)) rapid.reset();
+      else rapid.move(node.scrollTop, now);
+      const sign = rapid.direction(now);
+      landing.current.clear();
+      if (sign) {
+        const { metrics, view } = renderLayout.current;
+        landing.current = projectedPages(metrics.rowMetrics, node.scrollTop, node.clientHeight,
+          node.scrollHeight - node.clientHeight, view.topInset, sign);
+      }
       if (!node.dataset.folioVisible) node.dataset.folioVisible = 'true';
       window.clearTimeout(folioTimer.current);
       folioTimer.current = window.setTimeout(() => {
@@ -1349,6 +1370,7 @@ export const PdfViewer = memo(function PdfViewer({
       else updatePageSets();
     }
     const resetAhead = () => {
+      rapid.reset();
       if (sampleAhead(false)) updatePageSets(undefined, true);
     };
     const stopResize = subscribeSplitResizing(resetAhead);
@@ -1361,6 +1383,7 @@ export const PdfViewer = memo(function PdfViewer({
     const onKeyDown = (event: KeyboardEvent) => { if (!event.defaultPrevented) releaseTracking(); };
     node.addEventListener('keydown', onKeyDown);
     return () => {
+      rapid.reset();
       stopResize();
       document.removeEventListener('visibilitychange', resetAhead);
       scheduleTracking.current = undefined;
@@ -1384,7 +1407,7 @@ export const PdfViewer = memo(function PdfViewer({
       if (frame !== undefined) cancelAnimationFrame(frame);
       window.clearTimeout(guardTimer.current);
     };
-  }, [releaseTracking, cancelIdle, resumeIdle, clearLiveZoomDom, paneScrollKey, opened.instance]);
+  }, [releaseTracking, cancelIdle, resumeIdle, clearLiveZoomDom, paneScrollKey, opened.instance, compactTouchUi, rapid]);
 
   useEffect(() => {
     const node = root.current!;

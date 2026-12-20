@@ -597,6 +597,30 @@ describe('reader rendering and scrolling', () => {
     expect(pdf.render).toHaveBeenCalledWith(3);
   });
 
+  it('prepares predicted canvases without delaying scrollend or moving reading layers ahead', async () => {
+    mockReaderTimers();
+    pdf.count = 40;
+    const reader = setupReader();
+    await reader.open();
+    const scroll = reader.scroll();
+    Object.defineProperty(scroll, 'scrollHeight', { value: 40000 });
+    fireEvent(scroll, new Event('scrollend'));
+    for (let step = 1; step <= 4; step++) {
+      scroll.scrollTop = STAGE_INSET + step * (800 + PAGE_GAP);
+      fireEvent.scroll(scroll);
+      fireEvent(scroll, new Event('scrollend'));
+      await advance(32);
+    }
+    expect(isAnyPaneScrolling()).toBe(false);
+    expect(reader.page(10).querySelector('.pdf-canvas')).toBeInTheDocument();
+    expect(reader.page(10).querySelector('.textLayer')).toBeNull();
+    await advance(80);
+    expect(isAnyPaneScrolling()).toBe(false);
+    expect(reader.store().state.currentPage).toBe(5);
+    expect(reader.page(5).querySelector('.textLayer')).toBeInTheDocument();
+    expect(reader.page(10).querySelector('.pdf-link-hotspot')).toBeNull();
+  });
+
   it('reprioritizes queued raster jobs for a newly visible page before the tracking frame', async () => {
     mockReaderTimers();
     const first = pendingRender();
