@@ -1492,7 +1492,9 @@ export const PdfViewer = memo(function PdfViewer({
   }, [showMargin, marginReady]);
 
   // Give the folio a place on the sheet when the desk has no room beside it.
-  const pageRows = useMemo(() => rows.map((row, index) => (
+  const renderRow = useCallback((
+    row: typeof rows[number], index: number, canvasPages: ReadonlySet<number>, visiblePages: ReadonlySet<number>,
+  ) => (
     <div className="page-row" style={{ gap: pageGap }} key={row[0].number}
       data-margin-mode={margins[index].mode}
       data-marginalia={showMargin && marginReady && margins[index].mode !== 'none' ? margins[index].mode : undefined}
@@ -1537,9 +1539,32 @@ export const PdfViewer = memo(function PdfViewer({
         );
       })}
     </div>
-  )), [rows, metrics, view.width, margins, showMargin, marginReady, skimming, opened, scale, rotation, dpr,
-    hasViewport, canvasPages, visiblePages, t, paneScrollKey, getRenderPriority, direction, matches, activeMatch,
+  ), [metrics, view.width, margins, showMargin, marginReady, skimming, opened, scale, rotation, dpr,
+    hasViewport, t, paneScrollKey, getRenderPriority, direction, matches, activeMatch,
     onMatchReady, navigation, pageGap, resumeMarker, fadingGloss, textReferences, paper, keepFigureColors]);
+
+  // Keep the full document's DOM anchors. Reuse inactive row elements when
+  // only the viewport moves, including the two neighbors used by margin notes.
+  const inactiveRows = useMemo(() => {
+    const empty = new Set<number>();
+    return rows.map((row, index) => renderRow(row, index, empty, empty));
+  }, [rows, renderRow]);
+  const pageRows = useMemo(() => {
+    const result = inactiveRows.slice();
+    const indices = new Set<number>();
+    function include(page: number) {
+      const entry = baseLayout.byPage[page - 1];
+      if (entry) indices.add(entry.rowIndex);
+    }
+    for (const page of canvasPages) include(page);
+    for (const page of visiblePages) {
+      include(page - 1);
+      include(page);
+      include(page + 1);
+    }
+    for (const index of indices) result[index] = renderRow(rows[index], index, canvasPages, visiblePages);
+    return result;
+  }, [rows, baseLayout, inactiveRows, renderRow, canvasPages, visiblePages]);
 
   // Lamp and ruler belong to the active window only; inactive panes are shaded by CSS instead.
   const focusLayers = activeWindow && hasViewport && !deskOpen;
