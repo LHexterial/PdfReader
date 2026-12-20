@@ -28,6 +28,7 @@ function scheduleWarmupPage(
 ) {
   const { pageNumber, rotation, dpr, suppressMarkupAnnotations } = key;
   return pdfRenderScheduler.schedule({
+    tracePage: -pageNumber,
     getPriority: () => priority,
     async run(signal) {
       if (warmupBlocked() || pageRenderCache.hasBitmap(key)) return;

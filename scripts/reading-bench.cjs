@@ -113,6 +113,7 @@ async function measure(mode, steps, dpr, fixture) {
     return r.bottom > box.top && r.top < box.bottom;
   });
   return { mode, steps, dpr, density, first, begin, end, moved, peak, frames, scrollFrames, long, samples, events,
+    landing: visible.map(el=>+el.dataset.pageNumber),
     recovery: ready === undefined ? null : ready - moved,
     settled: visible.length > 0 && visible.every(el=>el.querySelector('[data-painted]:not([data-preview])')),
     p95: intervals[Math.ceil(intervals.length*.95)-1], blank:samples.filter(s=>!s[3]).length, valid:samples.length };

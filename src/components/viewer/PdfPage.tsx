@@ -265,6 +265,7 @@ const RenderedPage = memo(function RenderedPage({
         return false;
       }
       show(canvas);
+      traceReading('blit', number);
       return true;
     }
     const hadDrawnCanvas = Boolean(previous.drawnKey);
@@ -319,7 +320,7 @@ const RenderedPage = memo(function RenderedPage({
 
     function startRender() {
       traceReading('queue', number);
-      scheduled = pdfRenderScheduler.schedule({ getPriority: () => getRenderPriority(number), run: renderPage });
+      scheduled = pdfRenderScheduler.schedule({ tracePage: number, getPriority: () => getRenderPriority(number), run: renderPage });
       void scheduled.promise.catch((error: unknown) => {
         traceReading(isCancelled(error) ? 'cancel' : 'error', number);
         if (!live) return;

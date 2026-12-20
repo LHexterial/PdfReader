@@ -1,9 +1,14 @@
+import { traceReading } from './readingTrace';
+
 interface RenderJob {
+  // Diagnostics only. Negative numbers distinguish background warmup pages.
+  tracePage?: number;
   getPriority: () => number;
   run: (signal: AbortSignal) => Promise<void>;
 }
 
 interface PendingJob extends RenderJob {
+  id: number;
   controller: AbortController;
   status: 'queued' | 'running' | 'finished';
   resolve: () => void;
@@ -13,14 +18,16 @@ interface PendingJob extends RenderJob {
 export class PdfRenderScheduler {
   private readonly queue: PendingJob[] = [];
   private running = 0;
+  private sequence = 0;
 
   constructor(private readonly maxConcurrent = 2) {}
 
   schedule(job: RenderJob) {
     let pending!: PendingJob;
     const promise = new Promise<void>((resolve, reject) => {
-      pending = { ...job, controller: new AbortController(), status: 'queued', resolve, reject };
+      pending = { ...job, id: ++this.sequence, controller: new AbortController(), status: 'queued', resolve, reject };
     });
+    traceReading('slot-queue', job.tracePage, pending.id);
     this.queue.push(pending);
     this.drain();
     return { promise, cancel: () => this.cancel(pending) };
@@ -40,6 +47,7 @@ export class PdfRenderScheduler {
       const [job] = this.queue.splice(next, 1);
       job.status = 'running';
       this.running++;
+      traceReading('slot-start', job.tracePage, job.id);
       void this.run(job);
     }
   }
@@ -53,6 +61,7 @@ export class PdfRenderScheduler {
     } finally {
       if (job.status === 'running') {
         job.status = 'finished';
+        traceReading('slot-end', job.tracePage, job.id);
         this.running--;
         this.drain();
       }
@@ -63,6 +72,7 @@ export class PdfRenderScheduler {
     const { status } = job;
     if (status === 'finished') return;
     job.status = 'finished';
+    traceReading('slot-cancel', job.tracePage, job.id);
     const error = new Error('PDF render cancelled');
     error.name = 'AbortException';
     job.reject(error);
