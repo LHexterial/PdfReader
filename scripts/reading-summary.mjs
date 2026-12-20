@@ -13,7 +13,7 @@ function percentile(values, fraction) {
 
 function summarize(runs) {
   const waits = [], renders = [], geometry = [], recovery = [], frames = [];
-  let slowFrames = 0, scrollFrames = 0;
+  let slowFrames = 0, scrollFrames = 0, runningCancels = 0;
   let missing = 0, valid = 0, longest = 0, long = 0, cancels = 0, previews = 0, errors = 0, starts = 0;
   for (const run of runs) {
     const queued = new Map(), running = new Map();
@@ -23,14 +23,23 @@ function summarize(runs) {
       if (event === 'start') {
         starts++;
         if (queued.has(page)) waits.push(time - queued.get(page));
+        queued.delete(page);
         running.set(page,time);
       }
       if (event === 'finish' || event === 'preview') {
         if (running.has(page)) renders.push(time - running.get(page));
+        running.delete(page);
         if (event === 'preview') previews++;
       }
-      if (event === 'cancel') cancels++;
-      if (event === 'error') errors++;
+      // Single-pane traces have at most one active raster job per page.
+      if (event === 'cancel' || event === 'error') {
+        if (event === 'cancel') {
+          cancels++;
+          if (running.has(page)) runningCancels++;
+        } else errors++;
+        queued.delete(page);
+        running.delete(page);
+      }
     }
     let since;
     for (const [time,,,painted] of run.samples) {
@@ -55,7 +64,8 @@ function summarize(runs) {
     geometryMedian:percentile(geometry,.5), frameP95Median:percentile(frames,.5), long,
     over20msPercent:scrollFrames ? Math.round(1000*slowFrames/scrollFrames)/10 : null,
     waitP95:percentile(waits,.95), renderP95:percentile(renders,.95), recoveryP95:percentile(recovery,.95),
-    unsettled:runs.filter(r=>!r.settled).length, starts, cancels, previews, errors,
+    unsettled:runs.filter(r=>!r.settled).length, starts, cancels,
+    queuedCancels:cancels-runningCancels, runningCancels, previews, errors,
     canvasPeakMiB:percentile(runs.map(r=>r.peak/2**20),1),
   };
 }
