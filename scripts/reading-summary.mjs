@@ -95,5 +95,15 @@ for (const file of process.argv.slice(2)) {
     continue;
   }
   const groups = Map.groupBy(records,r=>[basename(r.build),r.hash.slice(0,8),r.mode,r.dpr,r.warm?'warm':'cold'].join('/'));
-  for (const [group,runs] of groups) console.log(JSON.stringify({file:basename(file),group,...summarize(runs)}));
+  for (const [group,runs] of groups) {
+    if (runs[0].mode === 'split-fling') {
+      const panes = runs[0].panes.map((_,i)=>{
+        const samples = runs.map(r=>r.panes[i]);
+        const waits = samples.map(p=>p.recovery).filter(t=>t!=null);
+        return { missing:samples.reduce((n,p)=>n+p.blank,0), valid:samples.reduce((n,p)=>n+p.valid,0),
+          recoveryMedian:percentile(waits,.5), recoveryP95:percentile(waits,.95), unsettled:runs.length-waits.length };
+      });
+      console.log(JSON.stringify({file:basename(file),group,runs:runs.length,panes}));
+    } else console.log(JSON.stringify({file:basename(file),group,...summarize(runs)}));
+  }
 }

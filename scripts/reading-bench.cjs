@@ -35,6 +35,62 @@ async function measure(mode, steps, dpr, fixture) {
   const canvas = root.querySelector('[data-painted] canvas');
   const density = canvas.width / canvas.getBoundingClientRect().width;
   await wait(1100 - first);
+  if (mode === 'split-fling') {
+    // The same document is open twice. Measure each DOM viewport directly,
+    // since the two panes can have jobs with identical page numbers.
+    for (const key of ['w','v']) {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', {
+        key, code:'Key'+key.toUpperCase(), altKey:key==='w', bubbles:true, cancelable:true,
+      }));
+      await wait(50);
+    }
+    await wait(900);
+    const roots = [...document.querySelectorAll('.reader-scroll')];
+    if (roots.length !== 2) throw Error('Expected two PDF panes');
+    const panes = roots.map(()=>({blank:0, valid:0, recovery:null}));
+    const visible = node => {
+      const box = node.getBoundingClientRect();
+      return [...node.querySelectorAll('[data-page-number]')].filter(page=>{
+        const r = page.getBoundingClientRect();
+        return r.top < box.bottom && r.bottom > box.top && r.left < box.right && r.right > box.left;
+      });
+    };
+    roots[1].scrollTop = roots[1].scrollHeight;
+    await wait(1100);
+    const begin = performance.now();
+    for (let i=0; i<steps; i++) {
+      roots.forEach((node,index)=>{
+        const top = node.scrollTop;
+        node.scrollTop += index ? -850 : 850;
+        if (node.scrollTop !== top) panes[index].moved = performance.now();
+      });
+      if (i === steps-1) break;
+      await wait(32);
+      roots.forEach((node,index)=>{
+        const box = node.getBoundingClientRect();
+        const page = document.elementFromPoint(box.x+box.width/2, box.y+box.height/2)?.closest('[data-page-number]');
+        if (!page || !node.contains(page)) return;
+        panes[index].valid++;
+        if (!page.querySelector('[data-painted]')) panes[index].blank++;
+      });
+    }
+    const targets = roots.map(visible);
+    const end = performance.now();
+    while (performance.now()-end < 1400) {
+      targets.forEach((pages,index)=>{
+        const pane = panes[index];
+        if (pages.length && pages.every(p=>p.querySelector('[data-painted]:not([data-preview])'))) {
+          pane.recovery ??= performance.now()-pane.moved;
+        } else pane.recovery = null;
+      });
+      await new Promise(resolve=>requestAnimationFrame(resolve));
+    }
+    panes.forEach((pane,index)=>{
+      if (!pane.valid || !pane.moved) throw Error('Missing split samples or movement');
+      pane.landing = targets[index].map(page=>+page.dataset.pageNumber);
+    });
+    return {mode, steps, dpr, first, begin, end, panes, events};
+  }
   if (mode === 'soak') {
     const resources = {cache:0, scratch:0, pending:0};
     window.__readingTrace = (key, page, value) => {

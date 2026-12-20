@@ -37,7 +37,7 @@ it('counts overlapping blockers once and lets another visible page limit the rep
         [0,'slot-queue',-4,1], [1,'slot-start',-4,1], [2,'slot-queue',5,2], [3,'slot-start',5,2],
         [4,'slot-queue',1,3], [5,'slot-queue',2,4], [120,'slot-cancel',-4,1],
         [120,'slot-queue',6,5], [120,'slot-start',6,5], [130,'slot-end',5,2],
-        [130,'slot-start',1,3], [200,'slot-end',6,5], [200,'slot-start',2,4],
+        [130,'slot-yield',1,3], [130,'slot-start',1,3], [200,'slot-end',6,5], [200,'slot-start',2,4],
         [250,'finish',1], [250,'slot-end',1,3], [260,'finish',2], [260,'slot-end',2,4],
       ],
     };
@@ -47,6 +47,7 @@ it('counts overlapping blockers once and lets another visible page limit the rep
     const result = JSON.parse(output.toString());
     expect(result).toMatchObject({ attributed: 1, unsettled: 1, overtaken: 1, bothOutside: 1 });
     expect(result.rows[0]).toMatchObject({
+      promotions: [{ page: 1, start: 30, landing: true, outcome: 'ended' }],
       slots: [{ page: -4, remaining: 20 }, { page: 5, remaining: 30 }],
       last: 2, wait: 100, raster: 60, observation: 15, overtakes: [{ page: 6, start: 20 }],
       blocked: 100, after55: 45, idealRecovery: 165, immediateRecovery: 135,

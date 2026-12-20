@@ -13,6 +13,7 @@ function analyze(run) {
   for (const [time, event, page, id] of run.events) {
     const t = time - run.moved;
     if (event === 'slot-queue') jobs.set(id, { id, page, queued:t, end:Infinity });
+    if (event === 'slot-yield') jobs.get(id).promoted = true;
     if (event === 'slot-start') {
       const job = jobs.get(id);
       job.start = t;
@@ -21,6 +22,7 @@ function analyze(run) {
     if (event === 'slot-end' || event === 'slot-cancel') {
       const job = jobs.get(id);
       job.end = t;
+      job.cancelled = event === 'slot-cancel';
       if (active.get(page) === job) active.delete(page);
     }
     if (pages.has(page) && (event === 'finish' || event === 'blit')) {
@@ -30,7 +32,11 @@ function analyze(run) {
   const running = [...jobs.values()].filter(j => j.start !== undefined);
   const slots = running.filter(j => j.start <= 0 && j.end > 0)
     .map(j => ({page:j.page, remaining:Number.isFinite(j.end) ? round(j.end) : null}));
-  const row = {run:run.run, landing:run.landing, slots, recovery:run.recovery == null ? null : round(run.recovery)};
+  const promotions = running.filter(j => j.promoted).map(j => ({
+    page:j.page, start:round(j.start), landing:pages.has(j.page),
+    outcome:j.cancelled ? 'cancelled' : Number.isFinite(j.end) ? 'ended' : 'pending',
+  }));
+  const row = {run:run.run, landing:run.landing, slots, promotions, recovery:run.recovery == null ? null : round(run.recovery)};
   if (!run.settled || run.recovery == null) return {...row, status:'unsettled'};
   // The last full paint determines when the whole landing can become ready.
   // A blit or a page painted before the last movement incurs no raster wait.
@@ -77,7 +83,11 @@ function summarize(rows) {
     const a = ok.map(r=>r[key]).sort((a,b)=>a-b);
     if (a.length) stats[key] = {mean:round(a.reduce((x,y)=>x+y,0)/a.length),p95:a[Math.ceil(a.length*.95)-1]};
   }
-  return {runs:rows.length, attributed:ok.length, unsettled:rows.filter(r=>r.status==='unsettled').length,
+  const promotions = rows.flatMap(r=>r.promotions);
+  return {runs:rows.length, promotions:promotions.length,
+    promotedAfterStop:promotions.filter(p=>p.start>=0 && p.landing).length,
+    promotedCancelled:promotions.filter(p=>p.outcome==='cancelled').length,
+    attributed:ok.length, unsettled:rows.filter(r=>r.status==='unsettled').length,
     bothOutside:ok.filter(r=>r.slots.length===2 && r.slots.every(s=>!r.landing.includes(s.page))).length,
     overtaken:ok.filter(r=>r.overtakes.length).length, over200:ok.filter(r=>r.recovery>200).length,
     idealOver200:ok.filter(r=>r.idealRecovery>200).length,
