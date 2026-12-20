@@ -194,6 +194,10 @@ function Workspace() {
   ));
   const { locale, t } = useI18n();
   const hasWorkspace = Boolean(opened) || windowCount > 1;
+  // Overlap the first viewer import with file reading and PDF.js setup.
+  useEffect(() => {
+    if (loading && !loadedWorkspace) void loadWorkspace().catch(() => undefined);
+  }, [loading]);
   const readerOpen = hasWorkspace && !deskOpen;
   const mobile = useSyncExternalStore(subscribeRuntimeViewport, isMobileViewport);
   const narrow = useSyncExternalStore(subscribeRuntimeViewport, isNarrowReaderViewport);
