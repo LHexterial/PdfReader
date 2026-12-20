@@ -1536,7 +1536,7 @@ export const PdfViewer = memo(function PdfViewer({
               scale={scale} rotation={rotation} dpr={dpr} t={t}
               active={hasViewport && canvasPages.has(number)}
               isVisible={hasViewport && (visiblePages.has(number) || activeMatch?.pageNumber === number)}
-              paneScrollKey={paneScrollKey} getRenderPriority={getRenderPriority} direction={direction}
+              paneScrollKey={paneScrollKey} getRenderPriority={getRenderPriority} direction={direction} rapid={rapid}
               suppressMarkupAnnotations={Boolean(opened.docMeta.pdfAnnotationsSuppressed)}
               matches={matches.get(number)}
               activeMatch={activeMatch?.pageNumber === number ? activeMatch.id : null}
@@ -1563,7 +1563,7 @@ export const PdfViewer = memo(function PdfViewer({
       })}
     </div>
   ), [metrics, view.width, margins, showMargin, marginReady, skimming, opened, scale, rotation, dpr,
-    hasViewport, t, paneScrollKey, getRenderPriority, direction, matches, activeMatch,
+    hasViewport, t, paneScrollKey, getRenderPriority, direction, rapid, matches, activeMatch,
     onMatchReady, navigation, pageGap, resumeMarker, fadingGloss, textReferences, paper, keepFigureColors]);
 
   // Keep the full document's DOM anchors. Reuse inactive row elements when
