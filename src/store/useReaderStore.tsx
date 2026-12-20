@@ -1,3 +1,4 @@
+import { timeOpening } from '../core/pdf/readingTrace';
 import {
   createContext, use, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState,
   useSyncExternalStore,
@@ -592,9 +593,9 @@ function useReaderController() {
       setPasswordPrompt(null);
 
       const [pages, bookmarks, previous] = await Promise.all([
-        readPageGeometry(pdfDoc, signal),
-        readOutline(pdfDoc).catch(() => []),
-        writes.current.then(() => readerStorage.getDocument(id)).catch(() => undefined),
+        timeOpening('geometry', readPageGeometry(pdfDoc, signal)),
+        timeOpening('outline', readOutline(pdfDoc).catch(() => [])),
+        timeOpening('history', writes.current.then(() => readerStorage.getDocument(id)).catch(() => undefined)),
       ]);
       signal.throwIfAborted();
       if (sourceFile && bytes.byteLength > MAX_CACHED_PDF_SIZE) largeFiles.current.set(id, sourceFile);

@@ -1,0 +1,106 @@
+// electron43 scripts/reading-bench.cjs sample.pdf dist [other-build ...]
+const { app, BrowserWindow } = require('electron');
+const { readFileSync, createReadStream, mkdtempSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const { join, resolve, extname, sep } = require('node:path');
+const { createServer } = require('node:http');
+const { createHash } = require('node:crypto');
+const [file, ...builds] = process.argv.slice(2);
+const bytes = readFileSync(file);
+const hash = createHash('sha256').update(bytes).digest('hex');
+app.setPath('userData', mkdtempSync(join(tmpdir(), 'reading-')));
+app.disableHardwareAcceleration();
+
+async function measure(mode, steps, dpr) {
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const events = [], frames = [], long = [], samples = [];
+  window.__readingTrace = (...args) => events.push([performance.now(), ...args]);
+  Object.defineProperty(window, 'devicePixelRatio', { value: dpr });
+  new PerformanceObserver(list => {
+    for (const e of list.getEntries()) long.push([e.startTime, e.duration]);
+  }).observe({ type: 'longtask' });
+  const data = new DataTransfer();
+  data.items.add(new File([await (await fetch('/fixture')).blob()], 'fixture.pdf', {type:'application/pdf'}));
+  const input = document.querySelector('input[multiple][type=file][accept*="pdf"]');
+  input.files = data.files;
+  const t = performance.now();
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  while (!document.querySelector('[data-painted]')) {
+    if (performance.now() - t > 15000) throw Error('First paint timed out '+document.body.innerText.slice(0,500)+JSON.stringify(events.slice(-5)));
+    await wait(5);
+  }
+  const first = performance.now() - t;
+  const root = document.querySelector('.reader-scroll');
+  const box = root.getBoundingClientRect();
+  const canvas = root.querySelector('[data-painted] canvas');
+  const density = canvas.width / canvas.getBoundingClientRect().width;
+  await wait(1100 - first);
+  let last, peak = 0, moved = performance.now(), top = root.scrollTop;
+  const begin = moved;
+  const tick = now => {
+    if (last) frames.push(now-last);
+    last = now;
+    if (top !== root.scrollTop) {
+      moved = performance.now();
+      top = root.scrollTop;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  for (let i=0; i<steps; i++) {
+    if (mode === 'wheel' || mode === 'reverse') {
+      root.dispatchEvent(new WheelEvent('wheel', {deltaY: mode === 'reverse' && i>=steps/2 ? -450 : 450,
+        bubbles:true, cancelable:true, clientX:box.x+box.width/2, clientY:box.y+box.height/2}));
+      await wait(40);
+    } else {
+      root.scrollTop += mode === 'fling' ? 850 : 320;
+      await wait(mode === 'fling' ? 32 : 65);
+    }
+    const y = box.y + box.height/2;
+    const page = [...root.querySelectorAll('[data-page-number]')].find(el => {
+      const r = el.getBoundingClientRect();
+      return r.top <= y && r.bottom > y;
+    });
+    if (page) samples.push([performance.now(), root.scrollTop, +page.dataset.pageNumber, !!page.querySelector('[data-painted]')]);
+    peak = Math.max(peak, [...root.querySelectorAll('canvas')].reduce((n,c)=>n+c.width*c.height*4,0));
+  }
+  const end = performance.now();
+  const intervals = frames.slice().sort((a,b)=>a-b);
+  await wait(700);
+  const visible = [...root.querySelectorAll('[data-page-number]')].filter(el=>{
+    const r = el.getBoundingClientRect();
+    return r.bottom > box.top && r.top < box.bottom;
+  });
+  return { mode, dpr, density, first, begin, end, moved, peak, frames, long, samples, events,
+    settled: visible.every(el=>el.querySelector('[data-painted]')),
+    p95: intervals[Math.ceil(intervals.length*.95)-1], blank:samples.filter(s=>!s[3]).length, valid:samples.length };
+}
+
+app.on('window-all-closed', () => {});
+app.whenReady().then(async () => {
+  if (!builds.length) throw Error('Pass a production build directory');
+  for (let run=0; run<Number(process.env.RUNS || 1); run++) {
+    for (const build of run%2 ? [...builds].reverse() : builds) {
+      const base = resolve(build);
+      const server = createServer((req,res)=>{
+        if (req.url === '/fixture') return res.end(bytes);
+        const path = resolve(base, '.' + (req.url === '/' ? '/index.html' : req.url.split('?')[0]));
+        if (!path.startsWith(base+sep)) return res.writeHead(403).end();
+        res.setHeader('Content-Type', ({'.mjs':'text/javascript','.html':'text/html','.js':'text/javascript','.css':'text/css',
+          '.wasm':'application/wasm','.svg':'image/svg+xml'})[extname(path)] || 'application/octet-stream');
+        createReadStream(path).on('error',()=>res.writeHead(404).end()).pipe(res);
+      });
+      await new Promise(done=>server.listen(0,'127.0.0.1',done));
+      const win = new BrowserWindow({width:1440,height:900, show:false,
+        webPreferences:{offscreen:true,backgroundThrottling:false, partition:require('node:crypto').randomUUID()}});
+      win.webContents.on("console-message", (details)=>{if(details.level==="error") console.error(details.message)});
+      await win.loadURL('http://127.0.0.1:'+server.address().port);
+      const opts = [process.env.MODE || 'wheel', Number(process.env.STEPS ?? 35), Number(process.env.DPR || 2)];
+      const result = await win.webContents.executeJavaScript('('+measure+')(...'+JSON.stringify(opts)+')');
+      console.log(JSON.stringify({run, build, hash, electron:process.versions.electron, ...result}));
+      win.destroy();
+      server.close();
+    }
+  }
+  app.quit();
+}).catch(error=>{console.error(error);app.exit(1)});

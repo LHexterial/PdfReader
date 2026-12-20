@@ -1,3 +1,4 @@
+import { traceReading } from '../../core/pdf/readingTrace';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
 import { TextLayer } from 'pdfjs-dist';
@@ -281,6 +282,7 @@ const RenderedPage = memo(function RenderedPage({
     }
 
     async function renderPage(signal: AbortSignal) {
+      traceReading('start', number);
       const page = await doc.getPage(number);
       signal.throwIfAborted();
       const viewport = page.getViewport({ scale, rotation: normalizeRotation(page.rotate + rotation) });
@@ -293,6 +295,7 @@ const RenderedPage = memo(function RenderedPage({
         signal.throwIfAborted();
         renderingCanvas = undefined;
         show(canvas);
+        traceReading('finish', number);
         if (supportsBitmapCache()) cancelCapture = deferBitmapCapture(() => { void captureBitmap(canvas); });
       } finally {
         signal.removeEventListener('abort', cancel);
@@ -300,8 +303,10 @@ const RenderedPage = memo(function RenderedPage({
     }
 
     function startRender() {
+      traceReading('queue', number);
       scheduled = pdfRenderScheduler.schedule({ getPriority: () => getRenderPriority(number), run: renderPage });
       void scheduled.promise.catch((error: unknown) => {
+        traceReading(isCancelled(error) ? 'cancel' : 'error', number);
         if (!live) return;
         if (renderingCanvas) clearCanvas(renderingCanvas);
         if (!isCancelled(error)) setFailed(true);
