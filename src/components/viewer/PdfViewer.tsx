@@ -1340,7 +1340,7 @@ export const PdfViewer = memo(function PdfViewer({
       if (compactTouchUi || programmaticScroll.current || isSplitResizing() || document.hidden
         || isPaneZooming(paneScrollKey) || isPaneJumping(paneScrollKey)) rapid.reset();
       else rapid.move(node.scrollTop, now);
-      const sign = rapid.direction(now);
+      const sign = rapid.prediction(now);
       landing.current.clear();
       if (sign) {
         const { metrics, view } = renderLayout.current;

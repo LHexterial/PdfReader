@@ -96,3 +96,39 @@ it('bounds speculative mounts to four pages even when many spreads fit', () => {
   expect([...projectedPages(rows, 800, 600, 1400, 0, 1)]).toEqual([29, 30, 31, 32]);
   expect([...projectedPages(rows, 800, 600, 1400, 0, -1)]).toEqual([1, 2, 3, 4]);
 });
+
+it('reuses the return trail for one prediction distance after a rapid reversal', () => {
+  for (const sign of [1, -1]) {
+    const pane = new RapidScroll();
+    const move = (offset: number, ms: number) => pane.move(10000 + sign * offset, ms);
+    move(-1700, 0);
+    move(-850, 32);
+    move(0, 64);
+    expect(pane.prediction(64)).toBe(sign);
+    move(-850, 96);
+    move(-1700, 128);
+    expect(pane.direction(128)).toBe(-sign);
+    expect(pane.prediction(128)).toBe(0);
+    move(-2600, 160);
+    expect(pane.prediction(160)).toBe(0);
+    move(-3500, 192);
+    expect(pane.prediction(192)).toBe(-sign);
+    expect(pane.prediction(260)).toBe(0);
+  }
+});
+
+it('drops the reversal guard after a pause or pane reset', () => {
+  for (const reset of [true, false]) {
+    const pane = new RapidScroll();
+    pane.move(0, 0);
+    pane.move(850, 32);
+    pane.move(1700, 64);
+    pane.move(850, 96);
+    if (reset) pane.reset();
+    const next = reset ? 128 : 300;
+    pane.move(0, next);
+    pane.move(850, next + 32);
+    pane.move(1700, next + 64);
+    expect(pane.prediction(next + 64)).toBe(1);
+  }
+});
