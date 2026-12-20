@@ -14,6 +14,7 @@ function percentile(values, fraction) {
 function summarize(runs) {
   const waits = [], renders = [], geometry = [], recovery = [], frames = [];
   let slowFrames = 0, scrollFrames = 0, runningCancels = 0;
+  let returnMissing = 0, returnValid = 0;
   let missing = 0, valid = 0, longest = 0, long = 0, cancels = 0, previews = 0, errors = 0, starts = 0;
   for (const run of runs) {
     const queued = new Map(), running = new Map();
@@ -42,7 +43,17 @@ function summarize(runs) {
       }
     }
     let since;
-    for (const [time,,,painted] of run.samples) {
+    // Split the actual path at the first upward sample, not the midpoint
+    // of the sample array (steps over page gaps are not sampled).
+    const reversing = run.mode === 'fling-reverse' || run.mode === 'reverse';
+    let previousTop = -Infinity, returning = false;
+    for (const [time,top,,painted] of run.samples) {
+      if (reversing && top < previousTop) returning = true;
+      previousTop = top;
+      if (returning) {
+        returnValid++;
+        if (!painted) returnMissing++;
+      }
       if (!painted) since ??= time;
       if (since !== undefined) longest = Math.max(longest, time-since);
       if (painted) since = undefined;
@@ -59,7 +70,8 @@ function summarize(runs) {
     if (run.settled && run.recovery != null) recovery.push(run.recovery);
   }
   return {
-    runs:runs.length, missing, valid, longestSampledBlankMs:Math.round(longest),
+    runs:runs.length, missing, valid, returnMissing, returnValid,
+    longestSampledBlankMs:Math.round(longest),
     firstMedian:percentile(runs.map(r=>r.first),.5), firstMax:Math.round(Math.max(...runs.map(r=>r.first))),
     geometryMedian:percentile(geometry,.5), frameP95Median:percentile(frames,.5), long,
     over20msPercent:scrollFrames ? Math.round(1000*slowFrames/scrollFrames)/10 : null,
