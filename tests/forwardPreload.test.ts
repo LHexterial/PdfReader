@@ -96,3 +96,20 @@ it('bounds speculative mounts to four pages even when many spreads fit', () => {
   expect([...projectedPages(rows, 800, 600, 1400, 0, 1)]).toEqual([29, 30, 31, 32]);
   expect([...projectedPages(rows, 800, 600, 1400, 0, -1)]).toEqual([1, 2, 3, 4]);
 });
+
+it('selects the central spread in transit but both visible rows at a known boundary', () => {
+  const pages = Array.from({ length: 80 }, () => ({ width: 500, height: 500, rotation: 0 }));
+  const rows = computeViewerMetrics(buildPageRows(pages, 'double', false), 1, 0, 0, 0).rowMetrics;
+  const predict = (top: number, sign: number) => [...projectedPages(rows, top, 600, 19400, 0, sign)];
+  expect(predict(9100, 1)).toEqual([51, 52]);
+  expect(predict(9100, -1)).toEqual([23, 24]);
+  expect(predict(9200, 1)).toEqual([53, 54]);
+  expect(predict(11000, 1)).toEqual([77, 78, 79, 80]);
+  expect(predict(8000, -1)).toEqual([1, 2, 3, 4]);
+});
+
+it('keeps multiple small interior rows eligible at low zoom', () => {
+  const pages = Array.from({ length: 200 }, () => ({ width: 100, height: 100, rotation: 0 }));
+  const rows = computeViewerMetrics(buildPageRows(pages, 'single', false), 1, 0, 0, 0).rowMetrics;
+  expect([...projectedPages(rows, 9000, 400, 19600, 0, 1)]).toEqual([126, 127, 128, 129]);
+});
