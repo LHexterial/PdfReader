@@ -460,12 +460,12 @@ function PageTextLayer({
       // document so each measurement doesn't force style recalculation for the reader.
       const staging = document.createElement('div');
       layer = new TextLayer({ container: staging, viewport, textContentSource: page.streamTextContent(TEXT_OPTIONS) });
+      setTextLayerDimensions(text, viewport);
       const current = { layer, page, viewport, ready: false };
       layerRef.current = current;
       await layer.render();
       if (!live) return;
       if (builtScale !== current.viewport.scale) layer.update?.({ viewport: current.viewport });
-      setTextLayerDimensions(text, current.viewport);
       text.style.setProperty('--min-font-size', staging.style.getPropertyValue('--min-font-size'));
       text.dataset.mainRotation = String(current.viewport.rotation);
       // Move, don't clone: search and reference hit testing use TextLayer.textDivs.

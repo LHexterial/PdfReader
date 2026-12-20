@@ -485,6 +485,22 @@ describe('viewer bitmap warm-up', () => {
     expect(pdf.annotations.mock.calls.filter(([number]) => number === 1)).toHaveLength(1);
   });
 
+  it('bounds live canvases during continuous scrolling and trims them again at rest', async () => {
+    const viewer = openViewer(mockDocument(60).opened);
+    await settle();
+    fireEvent(viewer.scroll, new Event('scrollend'));
+    const limit = canvasKeepAliveLimit(1, false);
+    fireEvent.scroll(viewer.scroll);
+    for (let n = 2; n <= 2 * limit + 3; n++) {
+      act(() => Observer.latest.emit([[viewer.page(n - 1), false], [viewer.page(n), true]]));
+      await settle();
+      expect(viewer.scroll.querySelectorAll('.pdf-canvas').length).toBeLessThanOrEqual(2 * limit);
+    }
+    expect(viewer.page(2 * limit + 3).querySelector('.pdf-canvas')).toBeInTheDocument();
+    fireEvent(viewer.scroll, new Event('scrollend'));
+    expect(viewer.scroll.querySelectorAll('.pdf-canvas').length).toBeLessThanOrEqual(limit);
+  });
+
   it('evicts the least recently used offscreen canvas and blits its cached bitmap on return', async () => {
     const pdf = mockDocument(14);
     const viewer = openViewer(pdf.opened);

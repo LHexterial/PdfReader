@@ -14,7 +14,7 @@ import type { ReaderStoreValue } from '../src/store/useReaderStore';
 import type { ReaderPreferences } from '../src/types';
 
 const textLayer = vi.hoisted(() => ({
-  render: vi.fn<() => Promise<void>>(), update: vi.fn(), cancel: vi.fn(),
+  render: vi.fn<(container: HTMLDivElement) => Promise<void>>(), update: vi.fn(), cancel: vi.fn(),
 }));
 
 vi.mock('pdfjs-dist', () => ({
@@ -25,7 +25,8 @@ vi.mock('pdfjs-dist', () => ({
     }
     render() {
       this.options.container.append(document.createElement('span'));
-      return textLayer.render();
+      this.options.container.style.setProperty('--min-font-size', '1.25');
+      return textLayer.render(this.options.container);
     }
     update(options: unknown) { textLayer.update(options); }
     cancel() { textLayer.cancel(); }
@@ -254,8 +255,10 @@ describe('Desktop PDF interactions', () => {
     const { page, refresh, store } = openViewer();
     await act(async () => {});
     const text = page.querySelector<HTMLElement>('.textLayer')!;
-    const span = text.querySelector('span');
-    expect(span).toBeInTheDocument();
+    const staging = textLayer.render.mock.calls[0][0];
+    const span = staging.querySelector('span');
+    expect(staging.isConnected).toBe(false);
+    expect(text).toBeEmptyDOMElement();
     expect(text.style.getPropertyValue('--scale-factor')).toBe('1');
 
     store.setPreferences({ scale: 1.25 });
@@ -264,6 +267,9 @@ describe('Desktop PDF interactions', () => {
     expect(text.style.getPropertyValue('--scale-factor')).toBe('1.25');
     expect(text).toHaveStyle({ width: '750px', height: '1000px' });
     await act(async () => finish());
+    expect(span).toBeInTheDocument();
+    expect(text.querySelector('span')).toBe(span);
+    expect(text.style.getPropertyValue('--min-font-size')).toBe('1.25');
     expect(textLayer.update).toHaveBeenCalledExactlyOnceWith({ viewport: expect.objectContaining({ scale: 1.25 }) });
     expect(text.style.getPropertyValue('--scale-factor')).toBe('1.25');
     expect(text).toHaveStyle({ width: '750px', height: '1000px' });
@@ -461,6 +467,8 @@ describe('PDF page virtualization', () => {
     await waitFor(() => expect(store.setVisiblePage).toHaveBeenCalledWith(5));
     expect(cancelTasks[0]).not.toHaveBeenCalled();
     expect(slots[0].querySelector('canvas')).toBe(firstCanvas);
+    // A cold canvas can paint before scrolling settles and text visibility catches up.
+    fireEvent(reader, new Event('scrollend'));
     expect(slots[0].querySelector('.textLayer')).toBeNull();
     expect(slots[0]).toHaveStyle({ width: '600px', height: '800px' });
     const fifthCanvas = slots[4].querySelector('canvas')!;
