@@ -9,7 +9,6 @@ import { MAX_CACHED_PDF_SIZE, readerStorage } from '../core/storage/db';
 import { anchorsClose, isReadingAnchor } from '../core/reading/anchor';
 import { isPdfFile, readPageGeometry } from '../core/pdf/document';
 import type { loadPdf } from '../core/pdf/loadPdf';
-import { readOutline } from '../core/pdf/outline';
 import { clearDocumentParagraphCache } from '../core/pdf/paragraphCache';
 import pageRenderCache from '../core/pdf/pageRenderCache';
 import { nextMatchIndex, searchDocument } from '../core/pdf/search';
@@ -554,8 +553,8 @@ function useReaderController() {
     pending.current = request;
     dispatch({ type: 'opening', name });
     try {
-      const [bytes, { loadPdf: load }, { sha256 }] = await Promise.all([
-        getBytes(), import('../core/pdf/loadPdf'), import('../utils/sha256'),
+      const [bytes, { loadPdf: load }, { sha256 }, { readOutline }] = await Promise.all([
+        getBytes(), import('../core/pdf/loadPdf'), import('../utils/sha256'), import('../core/pdf/outline'),
       ]);
       signal.throwIfAborted();
       const id = await sha256(bytes);
@@ -761,7 +760,9 @@ function useReaderController() {
     const { signal } = request.controller;
     const result = (async () => {
       try {
-        const [bytes, { loadPdf: load }] = await Promise.all([readTabBytes(tab.documentId), import('../core/pdf/loadPdf')]);
+        const [bytes, { loadPdf: load }, { readOutline }] = await Promise.all([
+          readTabBytes(tab.documentId), import('../core/pdf/loadPdf'), import('../core/pdf/outline'),
+        ]);
         signal.throwIfAborted();
         if (activeRuntimes.current.has(tab.documentId)) return true;
         const task = load(bytes);
