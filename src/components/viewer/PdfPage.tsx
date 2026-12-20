@@ -1,4 +1,4 @@
-import type { RapidScroll, ScrollDirection } from './forwardPreload';
+import type { ScrollDirection } from './forwardPreload';
 import { traceReading } from '../../core/pdf/readingTrace';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
@@ -44,7 +44,6 @@ interface PageProps {
   paneScrollKey: string;
   t: ReturnType<typeof useI18n>['t'];
   direction?: ScrollDirection;
-  rapid?: RapidScroll;
   getRenderPriority: (pageNumber: number) => number;
   suppressMarkupAnnotations?: boolean;
   matches?: IndexedMatch[];
@@ -64,7 +63,7 @@ interface PageProps {
 }
 
 type CanvasProps = Pick<PageProps, 'doc' | 'docInstance' | 'number' | 'scale' | 'rotation' | 'dpr'
-  | 'isVisible' | 'direction' | 'rapid' | 'paneScrollKey' | 'getRenderPriority' | 'suppressMarkupAnnotations' | 't' | 'figureColors'> & {
+  | 'isVisible' | 'direction' | 'paneScrollKey' | 'getRenderPriority' | 'suppressMarkupAnnotations' | 't' | 'figureColors'> & {
     /** Page rotation plus view rotation, for the placeholder lines. */
     pageRotation: number;
   };
@@ -157,7 +156,7 @@ export const PdfPage = memo(function PdfPage(props: PageProps) {
       onPointerDownCapture={() => clearPaneScrolling(paneScrollKey)}
     >
       {active && <RenderedPage doc={doc} docInstance={docInstance} number={number} scale={scale} rotation={rotation}
-        dpr={dpr} isVisible={isVisible} paneScrollKey={paneScrollKey} direction={props.direction} rapid={props.rapid} getRenderPriority={getRenderPriority}
+        dpr={dpr} isVisible={isVisible} paneScrollKey={paneScrollKey} direction={props.direction} getRenderPriority={getRenderPriority}
         suppressMarkupAnnotations={suppressMarkupAnnotations} t={t} pageRotation={effectiveRotation}
         figureColors={figureColors} />}
       {isVisible && <VisiblePageLayers {...props} />}
@@ -178,7 +177,7 @@ export const PdfPage = memo(function PdfPage(props: PageProps) {
 
 const RenderedPage = memo(function RenderedPage({
   doc, docInstance, number, scale, rotation, dpr, suppressMarkupAnnotations = false, isVisible, paneScrollKey,
-  getRenderPriority, direction, rapid, t, pageRotation, figureColors = 'off',
+  getRenderPriority, direction, t, pageRotation, figureColors = 'off',
 }: CanvasProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const canvases = useRef<CanvasStage | null>(null);
@@ -294,13 +293,11 @@ const RenderedPage = memo(function RenderedPage({
       traceReading('page-ready', number);
       const viewport = page.getViewport({ scale, rotation: normalizeRotation(page.rotate + rotation) });
       const canvas = renderingCanvas = previous.drawnKey ? previous.back : previous.front;
-      const predicting = rapid?.direction(performance.now()) && getRenderPriority(number) === 0.5;
-      const preview = !previous.drawnKey && dpr >= 1.75 &&
-        (predicting || (isPaneScrolling(paneScrollKey) && direction?.needsPreview()));
-      const density = preview ? (predicting ? 1.25 : 1) : dpr;
+      const preview = !previous.drawnKey && dpr >= 1.75 && isPaneScrolling(paneScrollKey)
+        && direction?.needsPreview();
       const started = performance.now();
-      traceReading(preview ? 'draft' : previous.drawnKey?.preview ? 'upgrade' : 'full', number, density);
-      const task = renderBitmap(page, canvas, viewport, density, suppressMarkupAnnotations);
+      traceReading(preview ? 'draft' : previous.drawnKey?.preview ? 'upgrade' : 'full', number, preview ? 1 : dpr);
+      const task = renderBitmap(page, canvas, viewport, preview ? 1 : dpr, suppressMarkupAnnotations);
       if ('__readingTrace' in globalThis && !task.onContinue) {
         task.onContinue = (resume: () => void) => {
           traceReading('continue', number, Number(task.isWorkerRendering));
@@ -347,10 +344,6 @@ const RenderedPage = memo(function RenderedPage({
       }
       unsubscribe?.();
       unsubscribe = undefined;
-      if (previous.drawnKey?.preview && rapid?.direction(performance.now())) {
-        timer = window.setTimeout(renderWhenIdle, 55);
-        return;
-      }
       if (drawCached(pageRenderCache.getBitmap(key))) return;
       if ((hadDrawnCanvas || previous.drawnKey?.preview) && !visibleRef.current) {
         renderWhenVisible.current = prepareRender;
@@ -378,7 +371,7 @@ const RenderedPage = memo(function RenderedPage({
       // The observer already limits new mounts to the viewport and its preload margin.
       // During a glide, paint missing pages but defer replacing a usable preview.
       if (isPaneZooming(paneScrollKey) || isPaneJumping(paneScrollKey)
-        || previous.drawnKey?.preview || (isPaneScrolling(paneScrollKey) && previous.drawnKey)) {
+        || (isPaneScrolling(paneScrollKey) && previous.drawnKey)) {
         renderWhenIdle();
       } else if (hadDrawnCanvas && drawnKey?.scaleKey !== undefined && drawnKey.scaleKey !== scaleKey) {
         timer = window.setTimeout(renderWhenIdle, BUTTON_ZOOM_RENDER_DELAY);
@@ -402,7 +395,7 @@ const RenderedPage = memo(function RenderedPage({
       if (renderingCanvas) clearCanvas(renderingCanvas);
     };
   }, [doc, docInstance, number, scale, rotation, dpr, suppressMarkupAnnotations, paneScrollKey, key,
-    scaleKey, getRenderPriority, direction, rapid]);
+    scaleKey, getRenderPriority, direction]);
 
   useLayoutEffect(() => {
     if (!isVisible) return;
