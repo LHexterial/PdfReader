@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import 'fake-indexeddb/auto';
+import { ScrollDirection } from '../src/components/viewer/forwardPreload';
 import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { StrictMode } from 'react';
@@ -744,6 +745,30 @@ describe('viewer bitmap warm-up', () => {
     viewer.unmount();
     expect(callbacks.size).toBe(0);
     expect(createBitmap).not.toHaveBeenCalled();
+  });
+
+  it('keeps the transient preview until a visible full-resolution render succeeds', async () => {
+    vi.spyOn(ScrollDirection.prototype, 'needsPreview').mockReturnValue(true);
+    const pdf = mockDocument(20);
+    const viewer = openViewer(pdf.opened);
+    await settle();
+    fireEvent(viewer.scroll, new Event('scrollend'));
+    viewer.scroll.scrollTop = 180;
+    fireEvent.scroll(viewer.scroll);
+    await act(async () => Observer.latest.emit([[viewer.page(2), true]]));
+    const page = viewer.page(2);
+    const preview = page.querySelector<HTMLCanvasElement>('[data-preview] .pdf-canvas')!;
+    expect(preview.width).toBe(120);
+    expect(pageRenderCache.hasBitmap(renderKey(2))).toBe(false);
+    const upgrade = pendingRender();
+    pdf.renderPage.mockReturnValueOnce(upgrade);
+    fireEvent(viewer.scroll, new Event('scrollend'));
+    await settle();
+    expect(page.querySelector('.pdf-canvas')).toBe(preview);
+    await act(async () => upgrade.finish());
+    expect(page.querySelector('[data-preview]')).toBeNull();
+    expect(page.querySelector<HTMLCanvasElement>('.pdf-canvas')?.width).toBe(240);
+    expect(preview.width).toBe(0);
   });
 
   it('waits for scrolling to settle before running a foreground capture', async () => {

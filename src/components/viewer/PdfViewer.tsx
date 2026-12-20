@@ -398,14 +398,14 @@ export const PdfViewer = memo(function PdfViewer({
   }, [metrics, view, scale]);
 
   const ahead = useRef(new Set<number>());
-  const direction = useRef(new ScrollDirection());
+  const direction = useMemo(() => new ScrollDirection(2 * preloadMarginPx), [preloadMarginPx]);
   const sampleAhead = useEffectEvent((moving: boolean) => {
     const node = root.current;
     const enabled = moving && node && !compactTouchUi && !deskOpen && !document.hidden
       && !programmaticScroll.current && !isSplitResizing() && !isPaneZooming(paneScrollKey)
       && !isPaneJumping(paneScrollKey);
-    if (!enabled) direction.current.reset();
-    const sign = enabled ? direction.current.sample(node.scrollTop, performance.now()) : 0;
+    if (!enabled) direction.reset();
+    const sign = enabled ? direction.sample(node.scrollTop, performance.now()) : 0;
     if (!sign && !ahead.current.size) return false;
     const next = sign && node ? forwardPages(metrics.rowMetrics, node.scrollTop - view.topInset,
       node.clientHeight, preloadMarginPx, sign) : new Set<number>();
@@ -1511,7 +1511,7 @@ export const PdfViewer = memo(function PdfViewer({
               scale={scale} rotation={rotation} dpr={dpr} t={t}
               active={hasViewport && canvasPages.has(number)}
               isVisible={hasViewport && (visiblePages.has(number) || activeMatch?.pageNumber === number)}
-              paneScrollKey={paneScrollKey} getRenderPriority={getRenderPriority}
+              paneScrollKey={paneScrollKey} getRenderPriority={getRenderPriority} direction={direction}
               suppressMarkupAnnotations={Boolean(opened.docMeta.pdfAnnotationsSuppressed)}
               matches={matches.get(number)}
               activeMatch={activeMatch?.pageNumber === number ? activeMatch.id : null}
@@ -1538,7 +1538,7 @@ export const PdfViewer = memo(function PdfViewer({
       })}
     </div>
   )), [rows, metrics, view.width, margins, showMargin, marginReady, skimming, opened, scale, rotation, dpr,
-    hasViewport, canvasPages, visiblePages, t, paneScrollKey, getRenderPriority, matches, activeMatch,
+    hasViewport, canvasPages, visiblePages, t, paneScrollKey, getRenderPriority, direction, matches, activeMatch,
     onMatchReady, navigation, pageGap, resumeMarker, fadingGloss, textReferences, paper, keepFigureColors]);
 
   // Lamp and ruler belong to the active window only; inactive panes are shaded by CSS instead.

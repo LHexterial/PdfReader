@@ -36,3 +36,18 @@ it('rides through a slow wheel frame but exits on sustained deceleration', () =>
   pane.reset();
   expect(pane.sample(1200, 150)).toBe(0);
 });
+
+it('only requests a preview when a recent full render exceeds the available lead time', () => {
+  const pane = new ScrollDirection();
+  pane.sample(0, 0);
+  pane.sample(240, 20);
+  pane.sample(480, 40);
+  pane.recordRender(80);
+  expect(pane.needsPreview()).toBe(false);
+  pane.recordRender(300);
+  expect(pane.needsPreview()).toBe(true);
+  pane.sample(200, 60);
+  expect(pane.needsPreview()).toBe(false);
+  pane.reset();
+  expect(pane.needsPreview()).toBe(false);
+});

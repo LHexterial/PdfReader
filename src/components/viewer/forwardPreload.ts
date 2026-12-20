@@ -7,9 +7,22 @@ export class ScrollDirection {
   private previous = 0;
   private fast = 0;
   private slowSince?: number;
+  private speed = 0;
+  private lastRender = 0;
+
+  constructor(private readonly leadPx = 1600) {}
+
+  recordRender(ms: number) {
+    this.lastRender = ms;
+  }
+
+  needsPreview() {
+    return this.fast !== 0 && this.lastRender * this.speed > this.leadPx;
+  }
 
   reset() {
     this.time = -Infinity;
+    this.speed = this.lastRender = 0;
     this.slowSince = undefined;
     this.previous = this.fast = 0;
   }
@@ -20,12 +33,14 @@ export class ScrollDirection {
     this.top = top;
     this.time = time;
     if (dt <= 0 || dt > 150) {
+      this.speed = this.lastRender = 0;
       this.slowSince = undefined;
       this.previous = this.fast = 0;
       return 0;
     }
     if (Math.abs(delta) < 2) return this.fast;
     const direction = Math.sign(delta);
+    this.speed = this.speed * 0.65 + Math.abs(delta / dt) * 0.35;
     const threshold = this.fast === direction ? 3 : 6; // CSS pixels per millisecond
     // A wheel glide decelerates between ticks. Don't discard in-flight pages
     // on a single slow frame, but revoke the range immediately on reversal.

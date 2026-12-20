@@ -1,3 +1,4 @@
+import type { ScrollDirection } from './forwardPreload';
 import { traceReading } from '../../core/pdf/readingTrace';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
@@ -42,6 +43,7 @@ interface PageProps {
   isVisible: boolean;
   paneScrollKey: string;
   t: ReturnType<typeof useI18n>['t'];
+  direction?: ScrollDirection;
   getRenderPriority: (pageNumber: number) => number;
   suppressMarkupAnnotations?: boolean;
   matches?: IndexedMatch[];
@@ -61,7 +63,7 @@ interface PageProps {
 }
 
 type CanvasProps = Pick<PageProps, 'doc' | 'docInstance' | 'number' | 'scale' | 'rotation' | 'dpr'
-  | 'isVisible' | 'paneScrollKey' | 'getRenderPriority' | 'suppressMarkupAnnotations' | 't' | 'figureColors'> & {
+  | 'isVisible' | 'direction' | 'paneScrollKey' | 'getRenderPriority' | 'suppressMarkupAnnotations' | 't' | 'figureColors'> & {
     /** Page rotation plus view rotation, for the placeholder lines. */
     pageRotation: number;
   };
@@ -69,7 +71,7 @@ type CanvasProps = Pick<PageProps, 'doc' | 'docInstance' | 'number' | 'scale' | 
 interface CanvasStage {
   front: HTMLCanvasElement;
   back: HTMLCanvasElement;
-  drawnKey?: { suppressMarkupAnnotations: boolean; scaleKey?: string; dpr?: number };
+  drawnKey?: { suppressMarkupAnnotations: boolean; scaleKey?: string; dpr?: number; preview?: boolean };
 }
 
 const noMatches: IndexedMatch[] = [];
@@ -154,7 +156,7 @@ export const PdfPage = memo(function PdfPage(props: PageProps) {
       onPointerDownCapture={() => clearPaneScrolling(paneScrollKey)}
     >
       {active && <RenderedPage doc={doc} docInstance={docInstance} number={number} scale={scale} rotation={rotation}
-        dpr={dpr} isVisible={isVisible} paneScrollKey={paneScrollKey} getRenderPriority={getRenderPriority}
+        dpr={dpr} isVisible={isVisible} paneScrollKey={paneScrollKey} direction={props.direction} getRenderPriority={getRenderPriority}
         suppressMarkupAnnotations={suppressMarkupAnnotations} t={t} pageRotation={effectiveRotation}
         figureColors={figureColors} />}
       {isVisible && <VisiblePageLayers {...props} />}
@@ -175,7 +177,7 @@ export const PdfPage = memo(function PdfPage(props: PageProps) {
 
 const RenderedPage = memo(function RenderedPage({
   doc, docInstance, number, scale, rotation, dpr, suppressMarkupAnnotations = false, isVisible, paneScrollKey,
-  getRenderPriority, t, pageRotation, figureColors = 'off',
+  getRenderPriority, direction, t, pageRotation, figureColors = 'off',
 }: CanvasProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const canvases = useRef<CanvasStage | null>(null);
@@ -238,7 +240,7 @@ const RenderedPage = memo(function RenderedPage({
       previous.drawnKey = undefined;
     }
 
-    function show(canvas: HTMLCanvasElement) {
+    function show(canvas: HTMLCanvasElement, preview = false) {
       if (canvas !== previous.front) {
         const oldFront = previous.front;
         oldFront.className = 'pdf-canvas-preview';
@@ -250,7 +252,8 @@ const RenderedPage = memo(function RenderedPage({
         previous.front = canvas;
         previous.back = oldFront;
       }
-      previous.drawnKey = key;
+      stage.toggleAttribute('data-preview', preview);
+      previous.drawnKey = preview ? { suppressMarkupAnnotations, preview: true } : key;
       markPainted();
     }
 
@@ -288,14 +291,25 @@ const RenderedPage = memo(function RenderedPage({
       signal.throwIfAborted();
       const viewport = page.getViewport({ scale, rotation: normalizeRotation(page.rotate + rotation) });
       const canvas = renderingCanvas = previous.drawnKey ? previous.back : previous.front;
-      const task = renderBitmap(page, canvas, viewport, dpr, suppressMarkupAnnotations);
+      const preview = !previous.drawnKey && dpr >= 1.75 && isPaneScrolling(paneScrollKey)
+        && direction?.needsPreview();
+      const started = performance.now();
+      const task = renderBitmap(page, canvas, viewport, preview ? 1 : dpr, suppressMarkupAnnotations);
       const cancel = () => task.cancel();
       signal.addEventListener('abort', cancel, { once: true });
       try {
         await task.promise;
         signal.throwIfAborted();
         renderingCanvas = undefined;
-        show(canvas);
+        show(canvas, preview);
+        if (preview) {
+          traceReading('preview', number);
+          // A transient preview never enters the full-resolution bitmap cache.
+          // Keep it on the front canvas until the visible replacement succeeds.
+          renderWhenIdle();
+          return;
+        }
+        if (isPaneScrolling(paneScrollKey)) direction?.recordRender(performance.now() - started);
         traceReading('finish', number);
         if (supportsBitmapCache()) cancelCapture = deferBitmapCapture(() => { void captureBitmap(canvas); });
       } finally {
@@ -310,7 +324,7 @@ const RenderedPage = memo(function RenderedPage({
         traceReading(isCancelled(error) ? 'cancel' : 'error', number);
         if (!live) return;
         if (renderingCanvas) clearCanvas(renderingCanvas);
-        if (!isCancelled(error)) setFailed(true);
+        if (!isCancelled(error) && !previous.drawnKey?.preview) setFailed(true);
       });
     }
     function renderWhenIdle() {
@@ -321,8 +335,9 @@ const RenderedPage = memo(function RenderedPage({
       unsubscribe?.();
       unsubscribe = undefined;
       if (drawCached(pageRenderCache.getBitmap(key))) return;
-      if (hadDrawnCanvas && !visibleRef.current) renderWhenVisible.current = prepareRender;
-      else startRender();
+      if ((hadDrawnCanvas || previous.drawnKey?.preview) && !visibleRef.current) {
+        renderWhenVisible.current = prepareRender;
+      } else startRender();
     }
 
     function prepareRender() {
@@ -370,7 +385,7 @@ const RenderedPage = memo(function RenderedPage({
       if (renderingCanvas) clearCanvas(renderingCanvas);
     };
   }, [doc, docInstance, number, scale, rotation, dpr, suppressMarkupAnnotations, paneScrollKey, key,
-    scaleKey, getRenderPriority]);
+    scaleKey, getRenderPriority, direction]);
 
   useLayoutEffect(() => {
     if (!isVisible) return;
