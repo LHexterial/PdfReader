@@ -13,6 +13,7 @@ function percentile(values, fraction) {
 
 function summarize(runs) {
   const waits = [], renders = [], geometry = [], recovery = [], frames = [];
+  let slowFrames = 0, scrollFrames = 0;
   let missing = 0, valid = 0, longest = 0, long = 0, cancels = 0, previews = 0, errors = 0, starts = 0;
   for (const run of runs) {
     const queued = new Map(), running = new Map();
@@ -41,6 +42,10 @@ function summarize(runs) {
     missing += run.blank;
     valid += run.valid;
     long += run.long.filter(([t])=>t>=run.begin && t<=run.end).length;
+    if (run.scrollFrames) {
+      scrollFrames += run.scrollFrames;
+      slowFrames += run.frames.slice(0, run.scrollFrames).filter(ms=>ms>20).length;
+    }
     if (run.p95) frames.push(run.p95);
     if (run.settled && run.recovery != null) recovery.push(run.recovery);
   }
@@ -48,6 +53,7 @@ function summarize(runs) {
     runs:runs.length, missing, valid, longestSampledBlankMs:Math.round(longest),
     firstMedian:percentile(runs.map(r=>r.first),.5), firstMax:Math.round(Math.max(...runs.map(r=>r.first))),
     geometryMedian:percentile(geometry,.5), frameP95Median:percentile(frames,.5), long,
+    over20msPercent:scrollFrames ? Math.round(1000*slowFrames/scrollFrames)/10 : null,
     waitP95:percentile(waits,.95), renderP95:percentile(renders,.95), recoveryP95:percentile(recovery,.95),
     unsettled:runs.filter(r=>!r.settled).length, starts, cancels, previews, errors,
     canvasPeakMiB:percentile(runs.map(r=>r.peak/2**20),1),

@@ -54,6 +54,10 @@ async function measure(mode, steps, dpr, fixture) {
     };
     return {mode, dpr, density, first};
   }
+  if (mode === 'fling-up') {
+    root.scrollTop = root.scrollHeight;
+    await wait(1100);
+  }
   const visiblePages = new Set();
   const visibility = new IntersectionObserver(entries => {
     for (const entry of entries) {
@@ -87,8 +91,10 @@ async function measure(mode, steps, dpr, fixture) {
         bubbles:true, cancelable:true, clientX:box.x+box.width/2, clientY:box.y+box.height/2}));
       await wait(40);
     } else {
-      root.scrollTop += mode === 'fling' ? 850 : 320;
-      await wait(mode === 'fling' ? 32 : 65);
+      const rapid = ['fling','fling-up','fling-reverse'].includes(mode);
+      const up = mode === 'fling-up' || (mode === 'fling-reverse' && i >= steps/2);
+      root.scrollTop += rapid ? (up ? -850 : 850) : 320;
+      await wait(rapid ? 32 : 65);
     }
     const y = box.y + box.height/2;
     const page = [...root.querySelectorAll('[data-page-number]')].find(el => {
@@ -99,13 +105,14 @@ async function measure(mode, steps, dpr, fixture) {
     peak = Math.max(peak, [...root.querySelectorAll('canvas')].reduce((n,c)=>n+c.width*c.height*4,0));
   }
   const end = performance.now();
+  const scrollFrames = frames.length;
   const intervals = frames.slice().sort((a,b)=>a-b);
   await wait(700);
   const visible = [...root.querySelectorAll('[data-page-number]')].filter(el=>{
     const r = el.getBoundingClientRect();
     return r.bottom > box.top && r.top < box.bottom;
   });
-  return { mode, dpr, density, first, begin, end, moved, peak, frames, long, samples, events,
+  return { mode, steps, dpr, density, first, begin, end, moved, peak, frames, scrollFrames, long, samples, events,
     recovery: ready === undefined ? null : ready - moved,
     settled: visible.length > 0 && visible.every(el=>el.querySelector('[data-painted]:not([data-preview])')),
     p95: intervals[Math.ceil(intervals.length*.95)-1], blank:samples.filter(s=>!s[3]).length, valid:samples.length };
