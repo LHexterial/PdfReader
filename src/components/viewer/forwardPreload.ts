@@ -111,16 +111,11 @@ export function projectedPages(
   const pages = new Set<number>();
   if (!sign || !height) return pages;
   const edge = sign > 0 ? maxTop : 0;
-  const atBoundary = Math.abs(edge - top) <= 8500;
-  const target = atBoundary ? edge : top + sign * 3500;
+  const target = Math.abs(edge - top) <= 8500 ? edge : top + sign * 3500;
   const start = target - inset;
   const end = start + height;
-  const center = start + height / 2;
   for (let i = firstIntersectingRow(rows, start); i < rows.length && rows[i].top < end; i++) {
     const row = rows[i];
-    // Avoid reserving both raster slots for large rows that only clip the
-    // prediction. Keep small rows and the entire known landing at either end.
-    if (!atBoundary && row.height >= height / 2 && (row.bottom <= center || row.top > center)) continue;
     // Limit extra canvases at small zoom without splitting a spread.
     if (pages.size + row.pages.length > 4) break;
     for (const page of row.pages) {
