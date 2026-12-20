@@ -270,7 +270,8 @@ const RenderedPage = memo(function RenderedPage({
       if (!live) return;
       const { width, height } = canvas;
       try {
-        const image = await createImageBitmap(canvas);
+        const image = await pageRenderCache.work.copy(canvas);
+        if (!image) return;
         if (live && previous.drawnKey === key) {
           pageRenderCache.setBitmap(key, image, width, height);
         } else {

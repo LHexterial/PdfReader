@@ -31,9 +31,11 @@ function scheduleWarmupPage(
     getPriority: () => priority,
     async run(signal) {
       if (warmupBlocked() || pageRenderCache.hasBitmap(key)) return;
-      const { bitmap, width, height } = await renderPageToBitmap(
+      const result = await renderPageToBitmap(
         doc, pageNumber, scale, rotation, dpr, suppressMarkupAnnotations, signal,
       );
+      if (!result) return;
+      const { bitmap, width, height } = result;
       if (signal.aborted || pageRenderCache.hasBitmap(key)) {
         bitmap.close?.();
         return;
@@ -45,14 +47,16 @@ function scheduleWarmupPage(
 }
 
 function warmupBlocked() {
-  return isAnyPaneScrolling() || isAnyPaneZooming() || isAnyPaneJumping() || isSplitResizing();
+  return document.hidden || isAnyPaneScrolling() || isAnyPaneZooming() || isAnyPaneJumping() || isSplitResizing();
 }
 
 function subscribeWarmupActivity(listener: () => void) {
+  document.addEventListener('visibilitychange', listener);
   const unsubscribeScroll = subscribeScrollActivity(listener);
   const unsubscribeResize = subscribeSplitResizing(listener);
   listener();
   return () => {
+    document.removeEventListener('visibilitychange', listener);
     unsubscribeScroll();
     unsubscribeResize();
   };

@@ -1,6 +1,8 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { PdfPageLink } from './links';
-import { renderBitmap } from './render';
+import { BitmapWork } from './bitmapWork';
+import { traceReading } from './readingTrace';
+import { rasterSize, renderBitmap } from './render';
 import { normalizeRotation } from './zoom';
 
 export interface PageRenderKey {
@@ -43,6 +45,7 @@ export class PageRenderCache {
   private readonly documentClearListeners = new Set<(docInstance: number | undefined) => void>();
   private bytes = 0;
   private budget: BitmapBudget;
+  readonly work = new BitmapWork(() => this.budget.maxBytes);
 
   constructor(budget: Partial<BitmapBudget> = {}) {
     this.budget = { ...desktopBitmapBudget, ...budget };
@@ -77,6 +80,7 @@ export class PageRenderCache {
       return;
     }
     this.bytes += byteSize;
+    traceReading('cache', undefined, this.bytes);
     this.bitmaps.set(id, { bitmap, width, height, byteSize, docInstance, pageNumber, rotation, suppressMarkupAnnotations });
     this.evictBitmaps();
   }
@@ -169,6 +173,7 @@ export class PageRenderCache {
   private removeBitmap(id: string, entry: CachedBitmap, close = true) {
     this.bitmaps.delete(id);
     this.bytes -= entry.byteSize;
+    traceReading('cache', undefined, this.bytes);
     if (close) entry.bitmap.close?.();
   }
 }
@@ -184,9 +189,12 @@ export async function renderPageToBitmap(
   signal.throwIfAborted();
   const page = await doc.getPage(pageNumber);
   signal.throwIfAborted();
+  const viewport = page.getViewport({ scale, rotation: normalizeRotation(page.rotate + rotation) });
+  const { pixelWidth, pixelHeight } = rasterSize(viewport.width, viewport.height, dpr);
   const scratch = document.createElement('canvas');
+  const release = pageRenderCache.work.reserve('scratch', pixelWidth * pixelHeight * 4);
+  if (!release) return;
   try {
-    const viewport = page.getViewport({ scale, rotation: normalizeRotation(page.rotate + rotation) });
     const task = renderBitmap(page, scratch, viewport, dpr, suppressMarkupAnnotations);
     const cancel = () => task.cancel();
     signal.addEventListener('abort', cancel, { once: true });
@@ -197,7 +205,8 @@ export async function renderPageToBitmap(
     }
     signal.throwIfAborted();
     const { width, height } = scratch;
-    const bitmap = await createImageBitmap(scratch);
+    const bitmap = await pageRenderCache.work.copy(scratch);
+    if (!bitmap) return;
     if (signal.aborted) {
       bitmap.close?.();
       signal.throwIfAborted();
@@ -205,6 +214,7 @@ export async function renderPageToBitmap(
     return { bitmap, width, height };
   } finally {
     scratch.width = scratch.height = 0;
+    release();
   }
 }
 
