@@ -593,9 +593,9 @@ function useReaderController() {
       setPasswordPrompt(null);
 
       const [pages, bookmarks, previous] = await Promise.all([
-        timeOpening('geometry', readPageGeometry(pdfDoc, signal)),
-        timeOpening('outline', readOutline(pdfDoc).catch(() => [])),
-        timeOpening('history', writes.current.then(() => readerStorage.getDocument(id)).catch(() => undefined)),
+        timeOpening('geometry', () => readPageGeometry(pdfDoc, signal)),
+        timeOpening('outline', () => readOutline(pdfDoc).catch(() => [])),
+        timeOpening('history', () => writes.current.then(() => readerStorage.getDocument(id)).catch(() => undefined)),
       ]);
       signal.throwIfAborted();
       if (sourceFile && bytes.byteLength > MAX_CACHED_PDF_SIZE) largeFiles.current.set(id, sourceFile);

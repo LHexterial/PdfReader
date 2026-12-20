@@ -747,7 +747,24 @@ describe('viewer bitmap warm-up', () => {
     expect(createBitmap).not.toHaveBeenCalled();
   });
 
-  it('keeps the transient preview until a visible full-resolution render succeeds', async () => {
+  it('stops speculative rendering in a hidden tab and restarts on return', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    const pdf = mockDocument(12);
+    openViewer(pdf.opened);
+    await settle();
+    await advance(500);
+    expect(pdf.renderedPages()).toEqual([1]);
+    hidden.mockReturnValue(false);
+    fireEvent(document, new Event('visibilitychange'));
+    await advance(150);
+    expect(pdf.renderedPages()).toEqual([1, 2]);
+    hidden.mockReturnValue(true);
+    fireEvent(document, new Event('visibilitychange'));
+    await advance(500);
+    expect(pdf.renderedPages()).toEqual([1, 2]);
+  });
+
+  it.each(['success', 'failure'])('preserves a transient preview through full-resolution upgrade (%s)', async outcome => {
     vi.spyOn(ScrollDirection.prototype, 'needsPreview').mockReturnValue(true);
     const pdf = mockDocument(20);
     const viewer = openViewer(pdf.opened);
@@ -761,11 +778,18 @@ describe('viewer bitmap warm-up', () => {
     expect(preview.width).toBe(120);
     expect(pageRenderCache.hasBitmap(renderKey(2))).toBe(false);
     const upgrade = pendingRender();
-    pdf.renderPage.mockReturnValueOnce(upgrade);
+    pdf.renderPage.mockReturnValueOnce(outcome === 'success' ? upgrade : {
+      ...upgrade, promise: upgrade.promise.then(() => { throw new Error('failed upgrade'); }),
+    });
     fireEvent(viewer.scroll, new Event('scrollend'));
     await settle();
     expect(page.querySelector('.pdf-canvas')).toBe(preview);
     await act(async () => upgrade.finish());
+    if (outcome === 'failure') {
+      expect(page.querySelector('[data-painted][data-preview] .pdf-canvas')).toBe(preview);
+      expect(preview.width).toBe(120);
+      return;
+    }
     expect(page.querySelector('[data-preview]')).toBeNull();
     expect(page.querySelector<HTMLCanvasElement>('.pdf-canvas')?.width).toBe(240);
     expect(preview.width).toBe(0);
