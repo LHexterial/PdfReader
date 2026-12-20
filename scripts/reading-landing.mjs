@@ -85,6 +85,7 @@ function summarize(rows) {
   }
   const promotions = rows.flatMap(r=>r.promotions);
   return {runs:rows.length, promotions:promotions.length,
+    promotedLanding:promotions.filter(p=>p.landing).length,
     promotedAfterStop:promotions.filter(p=>p.start>=0 && p.landing).length,
     promotedCancelled:promotions.filter(p=>p.outcome==='cancelled').length,
     attributed:ok.length, unsettled:rows.filter(r=>r.status==='unsettled').length,

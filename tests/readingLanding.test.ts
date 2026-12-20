@@ -46,6 +46,7 @@ it('counts overlapping blockers once and lets another visible page limit the rep
     const output = execFileSync(process.execPath, ['scripts/reading-landing.mjs', '--detail', path]);
     const result = JSON.parse(output.toString());
     expect(result).toMatchObject({ attributed: 1, unsettled: 1, overtaken: 1, bothOutside: 1 });
+    expect(result).toMatchObject({ promotions: 3, promotedLanding: 2, promotedAfterStop: 2, promotedCancelled: 0 });
     expect(result.rows[0]).toMatchObject({
       promotions: [{ page: 1, start: 30, landing: true, outcome: 'ended' }],
       slots: [{ page: -4, remaining: 20 }, { page: 5, remaining: 30 }],
