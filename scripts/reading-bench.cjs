@@ -6,14 +6,32 @@ const { join, resolve, extname, sep } = require('node:path');
 const { createServer } = require('node:http');
 const { createHash, randomUUID } = require('node:crypto');
 const [file, ...builds] = process.argv.slice(2);
+const profiles = new Map();
+if (process.env.PROFILE_BUILD) {
+  const names = process.env.PROFILE_BUILD.split(',');
+  const sizes = process.env.PROFILE_CHUNKS?.split(',').map(Number);
+  if (['soak','split-fling'].includes(process.env.MODE) || names.some(name=>!builds.includes(name))
+    || (sizes && sizes.length!==names.length)) {
+    throw Error('Expected one profile size per named single-pane build');
+  }
+  names.forEach((name,i)=>profiles.set(name,require('./reading-worker-probes.cjs')(sizes?.[i])));
+} else if (process.env.PROFILE_CHUNKS) throw Error('PROFILE_CHUNKS requires PROFILE_BUILD');
 const bytes = readFileSync(file);
 const hash = createHash('sha256').update(bytes).digest('hex');
 app.setPath('userData', mkdtempSync(join(tmpdir(), 'reading-')));
 app.disableHardwareAcceleration();
 
-async function measure(mode, steps, dpr, fixture, verifyPixels) {
+async function measure(mode, steps, dpr, fixture, verifyPixels, profile) {
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const events = [], frames = [], long = [], samples = [];
+  const workers = [];
+  const channel = profile ? new BroadcastChannel('pdf-reading-profile') : null;
+  if (channel) channel.onmessage = ({data}) => {
+    for (const field of ['start','ready','first','frame','end']) {
+      if (data[field]!=null) data[field] -= performance.timeOrigin;
+    }
+    workers.push(data);
+  };
   window.__readingTrace = (...args) => events.push([performance.now(), ...args]);
   Object.defineProperty(window, 'devicePixelRatio', { value: dpr });
   new PerformanceObserver(list => {
@@ -173,6 +191,13 @@ async function measure(mode, steps, dpr, fixture, verifyPixels) {
     recovery: ready === undefined ? null : ready - moved,
     settled: visible.length > 0 && visible.every(el=>el.querySelector('[data-painted]:not([data-preview])')),
     p95: intervals[Math.ceil(intervals.length*.95)-1], blank:samples.filter(s=>!s[3]).length, valid:samples.length };
+  if (channel) {
+    channel.close();
+    if (!workers.some(row=>row.type==='render') || !workers.some(row=>row.type==='parse')) {
+      throw Error('Missing PDF.js worker telemetry');
+    }
+    result.workers = workers;
+  }
   if (verifyPixels && result.settled) {
     // Freeze the trace before pixel readback. Never store the page pixels.
     const snapshot = structuredClone(result);
@@ -195,6 +220,7 @@ app.whenReady().then(async () => {
   for (let run=0; run<Number(process.env.RUNS || 1); run++) {
     for (const build of run%2 ? [...builds].reverse() : builds) {
       const base = resolve(build);
+      const probes = profiles.get(build);
       const fixture = '/' + randomUUID();
       const server = createServer((req,res)=>{
         if (req.url === fixture) return res.end(bytes);
@@ -202,6 +228,8 @@ app.whenReady().then(async () => {
         if (!path.startsWith(base+sep)) return res.writeHead(403).end();
         res.setHeader('Content-Type', ({'.mjs':'text/javascript','.html':'text/html','.js':'text/javascript','.css':'text/css',
           '.wasm':'application/wasm','.svg':'image/svg+xml'})[extname(path)] || 'application/octet-stream');
+        const worker = /\/pdf\.(worker|renderer)\.min-[\w-]+\.mjs$/.exec(path);
+        if (worker && probes) return res.end(probes[worker[1]]);
         createReadStream(path).on('error',()=>res.writeHead(404).end()).pipe(res);
       });
       await new Promise(done=>server.listen(0,'127.0.0.1',done));
@@ -209,17 +237,17 @@ app.whenReady().then(async () => {
         webPreferences:{offscreen:true,backgroundThrottling:false, partition:randomUUID()}});
       win.webContents.on("console-message", (details)=>{if(details.level==="error") console.error(details.message)});
       await win.loadURL('http://127.0.0.1:'+server.address().port);
-      const opts = [process.env.MODE || 'wheel', Number(process.env.STEPS ?? 35), Number(process.env.DPR || 2), fixture, process.env.VERIFY_PIXELS === '1'];
+      const opts = [process.env.MODE || 'wheel', Number(process.env.STEPS ?? 35), Number(process.env.DPR || 2), fixture, process.env.VERIFY_PIXELS === '1', Boolean(probes)];
       const execute = () => win.webContents.executeJavaScript('('+measure+')(...'+JSON.stringify(opts)+')');
       const result = await execute();
-      console.log(JSON.stringify({run, build, hash, electron:process.versions.electron, ...result}));
+      console.log(JSON.stringify({run, build, hash, chunkSize:probes?.chunkSize, electron:process.versions.electron, ...result}));
       if (process.env.WARM && !opts[1] && result.mode !== 'soak') {
         // Isolated benchmark partition only. Keep IndexedDB and browser caches,
         // but prevent session restore from racing the manual file selection.
         await win.webContents.executeJavaScript("localStorage.removeItem('lexipdf:session-tabs')");
         await win.loadURL('http://127.0.0.1:'+server.address().port);
         const warm = await execute();
-        console.log(JSON.stringify({run, build, hash, electron:process.versions.electron, warm:true, ...warm}));
+        console.log(JSON.stringify({run, build, hash, chunkSize:probes?.chunkSize, electron:process.versions.electron, warm:true, ...warm}));
       }
       if (result.mode === 'soak') {
         const start = Date.now();
