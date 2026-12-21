@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { AnnotationColor } from '../types';
 import { getActiveReader } from '../utils/readerDom';
 import { createExternalState } from './externalState';
-import { endSkim, onSkimStart } from './skimView';
+import { endSkim, getSkim, subscribeSkim } from './skimView';
 
 /** Phase 28 · second pass (W4). Like skim: one pane at a time, never persisted. */
 export type Pass = { paneId: string; documentId?: string; startedAt: number };
@@ -54,4 +54,4 @@ export function usePassColors(documentId: string): readonly AnnotationColor[] | 
   return useSyncExternalStore(state.subscribe, () => getPassColors(documentId));
 }
 
-onSkimStart(endPass);
+subscribeSkim(() => { if (getSkim()) endPass(); });

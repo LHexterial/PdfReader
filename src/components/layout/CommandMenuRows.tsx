@@ -3,6 +3,7 @@ import type { ComponentType, KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import { get, menuCommands, runCommand } from '../../core/commands/catalogue';
 import type { CommandName } from '../../core/commands/types';
 import { useI18n } from '../../i18n';
+import { usePassing } from '../../store/passView';
 import { usePlaceholders } from '../../store/placeholdersView';
 import { shallowEqual, useReaderSelector } from '../../store/useReaderStore';
 import { Placeholder } from '../icons/craft';
@@ -38,6 +39,7 @@ function Rows({ kind, Row, describedBy, focus, run, onKeyDown, onPreview }: {
     documentId: state.opened?.docMeta.id ?? '', numPages: state.opened?.docMeta.numPages, paneId: state.activeWindowId ?? undefined,
   }), shallowEqual);
   const placeholders = usePlaceholders(documentId, numPages);
+  const passing = usePassing(paneId);
   const first = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (focus) first.current?.focus();
@@ -53,7 +55,8 @@ function Rows({ kind, Row, describedBy, focus, run, onKeyDown, onPreview }: {
     };
   };
   const actions = kind === 'second-pass'
-    ? [row('start_second_pass', t('pass.start'), { toggle: true }, { id: 'second-pass', keys: 'Shift+H' })]
+    ? [row('start_second_pass', t('pass.start'), { toggle: true },
+      { id: 'second-pass', keys: 'Shift+H', stateKind: 'toggle', pressed: passing })]
     : [
       row('drop_placeholder', t('placeholder.drop'), undefined, { keys: 'M' }),
       ...(none
@@ -66,7 +69,10 @@ function Rows({ kind, Row, describedBy, focus, run, onKeyDown, onPreview }: {
 
   return actions.filter(({ command }) => menuCommands.has(command)).map((action, index) => {
     const description = describedBy && `${describedBy}-${action.id}`;
+    // A toggle is a switch, as Skim and Notes in the margin are in the same submenu.
+    const toggle = action.stateKind === 'toggle';
     return <button key={action.id} ref={index ? undefined : first} type="button" disabled={action.disabled}
+      role={toggle ? 'switch' : undefined} aria-checked={toggle ? action.pressed : undefined}
       aria-label={action.label} aria-keyshortcuts={action.keys} aria-describedby={description || undefined}
       data-tip-detail={action.disabled ? t('placeholder.none') : undefined}
       onPointerEnter={onPreview} onFocus={onPreview} onKeyDown={onKeyDown} onClick={(event) => run(action, event)}>
@@ -75,3 +81,4 @@ function Rows({ kind, Row, describedBy, focus, run, onKeyDown, onPreview }: {
     </button>;
   });
 }
+

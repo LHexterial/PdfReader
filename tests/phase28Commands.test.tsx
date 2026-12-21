@@ -226,6 +226,7 @@ describe('menu seams', () => {
     expect(within(panel).queryByRole('button', { name: 'Placeholders' })).toBeNull();
     fireEvent.click(within(panel).getByRole('button', { name: 'Reading aids' }));
     const aids = screen.getByRole('group', { name: 'Reading aids' });
+    expect(within(aids).queryByRole('switch', { name: 'Second pass' })).toBeNull();
     expect(within(aids).queryByRole('button', { name: 'Second pass' })).toBeNull();
   });
 
@@ -249,7 +250,7 @@ describe('menu seams', () => {
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Reading aids' }));
     const aids = screen.getByRole('group', { name: 'Reading aids' });
-    const pass = await within(aids).findByRole('button', { name: 'Second pass' });
+    const pass = await within(aids).findByRole('switch', { name: 'Second pass', checked: false });
     expect(pass).toHaveAccessibleDescription(en['aids.preview.secondPass']);
     expect(pass).toHaveAttribute('aria-keyshortcuts', 'Shift+H');
     const errors = vi.spyOn(console, 'error');
