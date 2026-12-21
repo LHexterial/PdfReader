@@ -195,7 +195,7 @@ export const BookmarkRibbon = memo(function BookmarkRibbon({ documentId, pageNum
       aria-label={t('bookmarks.ribbonAria', { page: pageNumber })}
       aria-description={bookmark.title}
       aria-expanded={open}
-      title={bookmark.title}
+      data-tip={bookmark.title}
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => {
         event.stopPropagation();

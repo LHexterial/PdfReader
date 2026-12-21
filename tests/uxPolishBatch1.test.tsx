@@ -161,7 +161,7 @@ describe('Batch 1 reader navigation', () => {
     await openPdf('Alpha.pdf', 1);
     const inspector = () => within(screen.getByRole('banner')).getByRole('button', { name: /inspector/i });
     expect(inspector()).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+\\ Meta+Shift+\\');
-    expect(inspector().title).toContain('Ctrl + Shift + \\');
+    expect(inspector().dataset.tipKeys).toContain('Ctrl + Shift + \\');
     fireEvent.keyDown(document, { key: '|', ctrlKey: true, shiftKey: true });
     expect(inspector()).toHaveAttribute('aria-expanded', 'false');
     fireEvent.keyDown(document, { key: 'Unidentified', code: 'Backslash', metaKey: true, shiftKey: true });

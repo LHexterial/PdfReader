@@ -121,7 +121,7 @@ it('uses one row for the three icon fit modes and shows the active mode', async 
     const button = fitButtons()[index];
     expect(button).toHaveAccessibleName(label);
     expect(button).toHaveAttribute('aria-keyshortcuts', shortcut);
-    expect(button.title).toContain(label);
+    expect(button.dataset.tip).toContain(label);
     expect(button.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   }
   expect(fitButtons().map((button) => button.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);

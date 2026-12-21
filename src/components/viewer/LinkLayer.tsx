@@ -198,7 +198,7 @@ export const LinkLayer = memo(function LinkLayer({
               type="button"
               className="pdf-link-hotspot"
               style={rectStyle(box)}
-              title={canPeek ? undefined : label}
+              data-tip={canPeek ? undefined : label}
               aria-label={label}
               tabIndex={interactive ? undefined : -1}
               {...handlers(link)}
@@ -215,7 +215,7 @@ export const LinkLayer = memo(function LinkLayer({
             target="_blank"
             rel="noopener noreferrer"
             style={rectStyle(box)}
-            title={canPeek ? undefined : label}
+            data-tip={canPeek ? undefined : label}
             aria-label={label}
             tabIndex={interactive ? undefined : -1}
             {...handlers(link)}

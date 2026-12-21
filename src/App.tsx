@@ -2,6 +2,7 @@ import { CiteHost } from './components/layout/CiteHost';
 import { registerPreferenceWriter } from './store/marginNotesView';
 import { registerSidebarWriter } from './store/pagesView';
 import { endSkim, useSkimming } from './store/skimView';
+import { installTooltips } from './components/layout/tooltipHost';
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import type { ComponentType, CSSProperties, DragEvent, FormEvent } from 'react';
@@ -166,9 +167,7 @@ function ChromeProgressBar() {
       {sections.length > 1 && sections.length <= MAX_PROGRESS_TICKS && sections.slice(1).map(({ id, pageNumber }) =>
         <b key={id} className="chrome-progress-tick" style={{ left: `${ratio(pageNumber) * 100}%` }} />)}
     </div>
-    {hint && <div className="chrome-progress-hit" role="group" tabIndex={0} aria-label={hint} title={hint}>
-      <span className="chrome-progress-tooltip" aria-hidden="true">{hint}</span>
-    </div>}
+    {hint && <div className="chrome-progress-hit" role="group" tabIndex={0} aria-label={hint} data-tip={hint} />}
   </>;
 }
 
@@ -278,6 +277,7 @@ function Workspace() {
     document.documentElement.lang = locale;
   }, [locale]);
   const shell = useRef<HTMLDivElement>(null);
+  useEffect(() => installTooltips(shell.current!), []);
   const reducedMotion = useReducedMotion();
   // Phase 20 · R7: the page centres on the desk minus its scrollbar gutter, so the page pill counts the gutter too.
   useLayoutEffect(() => {

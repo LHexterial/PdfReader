@@ -117,11 +117,11 @@ describe('reader workbench', () => {
     render(<App />);
     await openOutlineDocument();
     const sidebar = screen.getByRole('complementary', { name: 'Document navigation' });
-    const chapter1 = () => within(sidebar).getByTitle('Chapter 1');
-    const chapter2 = within(sidebar).getByTitle('Chapter 2');
+    const chapter1 = () => within(sidebar).getByText('Chapter 1').closest('button')!;
+    const chapter2 = within(sidebar).getByText('Chapter 2').closest('button')!;
     expect(chapter1()).not.toHaveAttribute('aria-current');
     fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
-    expect(within(sidebar).queryByTitle('Chapter 1')).toBeNull();
+    expect(within(sidebar).queryByText('Chapter 1')).toBeNull();
 
     jumpFromToolbar('3');
     const row = chapter1().closest('.outline-row');
@@ -167,7 +167,7 @@ describe('reader workbench', () => {
       expect(screen.queryByRole('complementary', { name: 'Document navigation' })).toBeNull();
     };
     openNavigation();
-    fireEvent.click(screen.getByTitle('Chapter 1'));
+    fireEvent.click(screen.getByText('Chapter 1'));
     expectJump('2');
     fireEvent.click(screen.getByRole('button', { name: 'Bookmark this page' }));
 
@@ -178,7 +178,7 @@ describe('reader workbench', () => {
 
     openNavigation();
     fireEvent.click(screen.getByRole('tab', { name: 'Bookmarks' }));
-    fireEvent.click(await screen.findByTitle('Page 2'));
+    fireEvent.click(await screen.findByText('Page 2'));
     expectJump('2');
   });
 

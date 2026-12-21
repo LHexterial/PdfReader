@@ -165,7 +165,7 @@ export default function BufferListPopover({ anchor, onClose, openPicker }: {
         return <div key={tabId} className="buffer-row" role="presentation" data-selected={index === current || undefined}>
           <div className="buffer-option" id={optionId(index)} role="option" aria-selected={index === current}
             aria-label={`${docMeta.name}, ${subtitle}`} aria-current={active || undefined}
-            data-current={active || undefined} title={docMeta.name} onClick={() => activate(tabId)}>
+            data-current={active || undefined} data-tip={docMeta.name} onClick={() => activate(tabId)}>
             <span className="buffer-thumb" aria-hidden="true"><i /><i /><i /></span>
             <span className="buffer-option-copy">
               <strong><MiddleEllipsisText name={docMeta.name} /></strong>

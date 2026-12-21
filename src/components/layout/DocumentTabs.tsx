@@ -156,7 +156,7 @@ export const DocumentTabs = memo(function DocumentTabs({ openPicker, focusMode =
                 aria-selected={active}
                 aria-label={tab.docMeta.name}
                 aria-description={inOtherWindow ? t('windows.tabInOtherWindow') : undefined}
-                title={tab.docMeta.name}
+                data-tip={tab.docMeta.name}
                 onClick={() => {
                   if (deskOpen && commands?.switchDeskTab) commands.switchDeskTab(tab.tabId, tab.docMeta.id);
                   else void switchTab(tab.tabId);

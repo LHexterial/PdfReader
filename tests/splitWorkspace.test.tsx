@@ -98,7 +98,7 @@ it('blocks modified wheel on reader chrome while the workspace is open', async (
     expect(fireEvent.wheel(chrome, { deltaY: 80 })).toBe(true);
   }
 
-  fireEvent.click(toolbar().getByTitle('Back to reading desk'));
+  fireEvent.click(toolbar().getByRole('button', { name: 'LexiPDF' }));
   expect(fireEvent.wheel(topBar, zoom)).toBe(true);
 });
 

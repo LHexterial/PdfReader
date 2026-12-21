@@ -64,7 +64,7 @@ it('copies the full entry and offers only plain no-referrer links without reques
     expect(a.rel).toBe('noopener noreferrer');
     expect(a.getAttribute('referrerpolicy')).toBe('no-referrer');
   }
-  expect(links[2].title).toBe('Searches for “Attention over text”');
+  expect(links[2].getAttribute('data-tip')).toBe('Searches for “Attention over text”');
   fireEvent.click(screen.getByLabelText('Copy reference'));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith(entry));
   expect(fetch).not.toHaveBeenCalled();

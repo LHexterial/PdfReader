@@ -49,7 +49,7 @@ export function TranslatePanel({ opened, pageNumber }: { opened?: OpenDocument; 
             setInput('');
             manualInput.current?.focus();
           }}><X /></IconButton>}
-          <button type="submit" className="icon-button" title={t('translate.submit')} aria-label={t('translate.submit')} disabled={!input.trim()}>
+          <button type="submit" className="icon-button" data-tip={t('translate.submit')} aria-label={t('translate.submit')} disabled={!input.trim()}>
             <ArrowRight />
           </button>
         </form>

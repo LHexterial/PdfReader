@@ -202,7 +202,7 @@ describe('Phase 13 peek triggers on PDF links', () => {
     act(() => { vi.advanceTimersByTime(PEEK_HOVER_DELAY_MS * 2); });
     expect(getPeekState().hover).toBeNull();
     // With previews off the native tooltip comes back.
-    expect(off.internal).toHaveAttribute('title', 'Jump to page 9');
+    expect(off.internal).toHaveAttribute('data-tip', 'Jump to page 9');
   });
 });
 

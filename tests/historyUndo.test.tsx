@@ -81,7 +81,7 @@ it('undoes annotation creation, color and one debounced edit, then restores a de
   const color = () => screen.getByRole('combobox', { name: /color of highlight/i });
   await waitFor(() => expect(editor()).toHaveValue(''));
   const [record] = await annotationStorage.listAll();
-  expect(toolbarButton('Undo')).toHaveAttribute('title', expect.stringContaining('annotation creation'));
+  expect(toolbarButton('Undo')).toHaveAttribute('data-tip', expect.stringContaining('annotation creation'));
 
   fireEvent.change(color(), { target: { value: 'mint' } });
   await waitFor(() => expect(color()).toHaveValue('mint'));
@@ -104,7 +104,7 @@ it('undoes annotation creation, color and one debounced edit, then restores a de
   expect(toolbarButton('Undo')).toBeDisabled();
 
   fireEvent.click(toolbarButton('Redo'));
-  await waitFor(() => expect(toolbarButton('Undo')).toHaveAttribute('title', expect.stringContaining('annotation creation')));
+  await waitFor(() => expect(toolbarButton('Undo')).toHaveAttribute('data-tip', expect.stringContaining('annotation creation')));
   fireEvent.click(toolbarButton('Redo'));
   await waitFor(() => expect(color()).toHaveValue('mint'));
   fireEvent.click(toolbarButton('Redo'));

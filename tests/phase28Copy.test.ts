@@ -27,8 +27,8 @@ const rows = readCopyTable();
 const checked = rows.filter(row => !row.key.startsWith('whatsNew.'));
 
 describe('Phase 28 copy', () => {
-  it('reads the whole strings table: 113 new keys, one changed value and two release values', () => {
-    expect(rows).toHaveLength(116);
+  it('reads the whole strings table: 119 new keys, one changed value and two release values', () => {
+    expect(rows).toHaveLength(122);
     expect(new Set(rows.map(row => row.key)).size).toBe(rows.length);
     expect(rows.filter(row => row.changed).map(row => row.key).sort())
       .toEqual(['backup.includeReadingStats', 'whatsNew.body', 'whatsNew.title']);

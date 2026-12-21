@@ -325,7 +325,7 @@ function InternalHoverCard({ hover, subject, opened, windowId, paper, narrow, wi
     <header className="peek-head">
       <div className="peek-title" id={titleId}>
         <strong>{label}</strong>
-        {section && <span className="peek-section" title={section}>{section}</span>}
+        {section && <span className="peek-section" data-tip={section}>{section}</span>}
       </div>
       <button type="button" className="peek-action" onClick={() => onJump(subject.target)}>
         <ArrowUpRight aria-hidden="true" />{t('peek.jump')}
@@ -449,16 +449,16 @@ function PinnedInternalCard({ pinned, subject, opened, paper, onJump }: {
   return <section className="peek-card peek-pinned float-rise" aria-labelledby={titleId} data-paper={paper} tabIndex={-1}
     style={{ left: pinned.x, top: pinned.y, width: pinned.width }} onKeyDown={onKeyDown}>
     <header className="peek-head" onPointerDown={begin('move')} onPointerMove={move} onPointerUp={end}
-      onPointerCancel={end} title={t('peek.dragHint')}>
+      onPointerCancel={end} data-tip={t('peek.dragHint')}>
       <div className="peek-title" id={titleId}>
         <strong>{label}</strong>
-        {section && <span className="peek-section" title={section}>{section}</span>}
+        {section && <span className="peek-section" data-tip={section}>{section}</span>}
       </div>
       <button type="button" className="peek-action" onClick={() => onJump(subject.target)}>
         <ArrowUpRight aria-hidden="true" />{t('peek.jump')}
       </button>
       <Suspense fallback={null}><FollowTick opened={opened} pinned={pinned} /></Suspense>
-      <button type="button" className="peek-icon hit" aria-label={t('peek.close')} title={t('peek.close')}
+      <button type="button" className="peek-icon hit" aria-label={t('peek.close')} data-tip={t('peek.close')}
         onClick={() => unpinPeek(pinned.id)}><X aria-hidden="true" /></button>
     </header>
     <PeekPreview opened={opened} crop={crop} cssWidth={renderWidth} height={bodyHeight}
@@ -469,7 +469,7 @@ function PinnedInternalCard({ pinned, subject, opened, paper, onJump }: {
         <LedgerRow opened={opened} subject={subject} windowId={pinned.windowId} pinnedId={pinned.id} onPin={() => {}} />
       </Suspense>
     </div>}
-    <span className="peek-resize" role="presentation" title={t('peek.resize')}
+    <span className="peek-resize" role="presentation" data-tip={t('peek.resize')}
       onPointerDown={begin('resize')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
   </section>;
 }

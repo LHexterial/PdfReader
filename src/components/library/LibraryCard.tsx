@@ -105,7 +105,7 @@ export const LibraryCard = memo(function LibraryCard({ card, hit, active, select
         {(!cached || attached) && <span className="library-thumb-hatch" />}
       </span>
       <span className="library-card-text">
-        <strong className="library-card-title" title={meta.name}><MiddleEllipsisText name={meta.name} /></strong>
+        <strong className="library-card-title" data-tip={meta.name}><MiddleEllipsisText name={meta.name} /></strong>
         <span className="library-card-meta" id={id + '-meta'}>{!cached ? t('library.notHere') : <>
           {card.finished ? <span className="library-finished"><Check aria-hidden="true" /> {t('welcome.finished')}</span>
             : t('library.progress', { percent: Math.round(card.progress * 100) + '%' })}

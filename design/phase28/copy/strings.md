@@ -14,6 +14,12 @@ Rules (style guide §13):
 
 | Key | English | 简体中文 | Used by |
 | --- | --- | --- | --- |
+| `tip.firstPage` | Already on the first page | 已是第一页 | WP2 |
+| `tip.lastPage` | Already on the last page | 已是最后一页 | WP2 |
+| `tip.minZoom` | Minimum zoom reached | 已缩至最小 | WP2 |
+| `tip.maxZoom` | Maximum zoom reached | 已放至最大 | WP2 |
+| `tip.noUndo` | Nothing to undo | 没有可撤销的操作 | WP2 |
+| `tip.noRedo` | Nothing to redo | 没有可重做的操作 | WP2 |
 | `tip.disabledNoDocument` | Open a document first | 请先打开文档 | WP2 |
 | `tip.openNote` | Open note | 打开笔记 | WP10 |
 | `tip.moreLines` | {count} more lines | 还有 {count} 行 | WP10 |

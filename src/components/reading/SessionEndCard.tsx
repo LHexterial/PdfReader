@@ -117,7 +117,7 @@ export function SessionEndCard({ session, theme, onOpenWord }: {
       <blockquote>{session.firstHighlightText}</blockquote>
     </figure>}
     {words.length > 0 && <div className="session-end-words" role="group" aria-label={t('session.savedWords')}>
-      {words.map((word) => onOpenWord ? <button key={word} type="button" title={t('session.openWord', { word })}
+      {words.map((word) => onOpenWord ? <button key={word} type="button" data-tip={t('session.openWord', { word })}
         aria-label={t('session.openWord', { word })} onClick={() => onOpenWord(word)}>{word}</button>
         : <span key={word}>{word}</span>)}
     </div>}

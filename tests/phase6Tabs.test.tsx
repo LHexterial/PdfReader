@@ -337,7 +337,9 @@ describe('Phase 6 UI: smart document tabs, bookmarks shortcut, and history navig
     expect([page.selectionStart, page.selectionEnd]).toEqual([0, 1]);
     page.blur();
 
-    expect(screen.getByRole('button', { name: 'Hide navigation' })).toHaveAttribute('title', 'Hide navigation (Ctrl + \\)');
+    const navigation = screen.getByRole('button', { name: 'Hide navigation' });
+    expect(navigation).toHaveAttribute('data-tip', 'Hide navigation');
+    expect(navigation).toHaveAttribute('data-tip-keys', 'Ctrl + \\');
     fireEvent.keyDown(document, { key: '\\', metaKey: true });
     expect(screen.queryByRole('complementary', { name: 'Document navigation' })).not.toBeInTheDocument();
     fireEvent.keyDown(document, { key: '\\', ctrlKey: true });
