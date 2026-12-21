@@ -12,7 +12,7 @@ import { isPdfFile, readPageGeometry } from '../core/pdf/document';
 import type { loadPdf } from '../core/pdf/loadPdf';
 import { clearDocumentParagraphCache } from '../core/pdf/paragraphCache';
 import pageRenderCache from '../core/pdf/pageRenderCache';
-import { nextMatchIndex, searchDocument } from '../core/pdf/search';
+import { nextMatchIndex } from '../core/pdf/nextMatchIndex';
 import type { LocalizedMessage } from '../i18n';
 import { getRenderBudget, isMobileViewport, isNarrowReaderViewport, subscribeRuntimeViewport } from '../platform/runtime';
 import type { DocumentMetaPatch } from './readerState';
@@ -863,7 +863,8 @@ function useReaderController() {
     if (!pdfDoc || openedInstance === undefined || !searchQuery.trim()) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      void searchDocument(pdfDoc, searchQuery, controller.signal).then((matches) => {
+      void import('../core/pdf/search').then(({ searchDocument }) =>
+        searchDocument(pdfDoc, searchQuery, controller.signal)).then((matches) => {
         dispatch({ type: 'results', query: searchQuery, instance: openedInstance, matches });
       }).catch(() => {
         if (!controller.signal.aborted) {
