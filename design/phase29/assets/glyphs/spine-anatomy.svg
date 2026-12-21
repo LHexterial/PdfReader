@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 470 252" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" font-family="DM Sans, sans-serif" font-size="10">
+  <title>Spine anatomy: a Library card edge-on, drawn like the Library hero — laid paper, head and tail bands, serif title, ink gauge, a double-ruled year label with the pin set into its top rule, page flags in the reader's highlight colours, on a double-rule shelf</title>
+  <!-- Phase 29 · reference only, not shipped. Revised 2026-12-19 (third pass: paper stocks, page flags): a 36 × 176 spine at 1× with call-outs, a
+       28 × 152 ghost on the left. Values in plan W5. -->
+  <!-- shelf: top rule, second rule 8 in, brackets (library-shelf.svg) -->
+  <path d="M16 216h208" opacity=".7"/>
+  <path d="M24 223v-6h192v6" opacity=".4"/>
+  <!-- spine -->
+  <rect x="100" y="40" width="36" height="176" rx="4" style="fill: var(--ornament-paper)"/>
+  <path d="M100 43.5h36M100 46.5h36M100 49.5h36M100 52.5h36M100 55.5h36M100 58.5h36M100 61.5h36M118 40v14" stroke-width=".4" opacity=".25"/>
+  <path d="M100 46h36M100 210h36" opacity=".45"/>
+  <!-- page flags: most-used colour nearest the fore edge; 7 / 5px tall for 20+ / 5–19 highlights -->
+  <rect x="126" y="33" width="5" height="7.5" rx="1" stroke-width=".5" style="fill: #f0b847"/>
+  <rect x="119" y="35" width="5" height="5.5" rx="1" stroke-width=".5" style="fill: #5cabdb"/>
+  <text transform="translate(113 60) rotate(90)" fill="currentColor" stroke="none" font-family="Newsreader, serif" font-size="13">Attention Is All…</text>
+  <path d="M133 50v118" stroke-width="2" opacity=".2"/><path d="M133 50v52" stroke-width="2" opacity=".6"/>
+  <rect x="104" y="172" width="28" height="34" rx="2" style="fill: var(--ornament-paper)" opacity=".9"/>
+  <rect x="106.5" y="174.5" width="23" height="29" rx="1" stroke-width=".5" opacity=".5"/>
+  <path d="M118 168.5l3.5 3.5-3.5 3.5-3.5-3.5z" stroke="none" style="fill: var(--ornament-accent)"/>
+  <text transform="translate(114 178) rotate(90)" fill="currentColor" stroke="none" font-size="11" opacity=".75">2017</text>
+  <g opacity=".7">
+    <path d="M131 34h49"/><text x="184" y="37" fill="currentColor" stroke="none">page flags: highlight colours, 3 · 5 · 7px by count</text>
+    <path d="M136 46h44"/><text x="184" y="49" fill="currentColor" stroke="none">head band, 6px in · tail band the same</text>
+    <path d="M136 58h44"/><text x="184" y="61" fill="currentColor" stroke="none">laid paper (--motif-ink, the Settings tile)</text>
+    <path d="M135 80h45"/><text x="184" y="83" fill="currentColor" stroke="none">progress: 2px gauge, --line track, --quiet fill</text>
+    <path d="M124 120h56"/><text x="184" y="123" fill="currentColor" stroke="none">title: serif 13 / 400, --ink, vertical-rl, mixed</text>
+    <path d="M122 172h58"/><text x="184" y="175" fill="currentColor" stroke="none">pin: clay lozenge set into the label's top rule</text>
+    <path d="M132 190h48"/><text x="184" y="193" fill="currentColor" stroke="none">label: double rule, year (tabular) or “212 p”</text>
+    <text x="184" y="211" fill="currentColor" stroke="none">stock: ivory, cream, buff or stone · --elev-1 · r 4</text>
+    <path d="M136 216h44"/><text x="184" y="226" fill="currentColor" stroke="none">shelf: rule, second rule 8px in, brackets</text>
+    <path d="M100 234h36M100 231v6M136 231v6"/><text x="80" y="248" fill="currentColor" stroke="none">28–44, 4px steps (√pages)</text>
+    <path d="M90 40v176M87 40h6M87 216h6"/><text transform="translate(84 160) rotate(-90)" fill="currentColor" stroke="none">152 · 176 (&gt; 40 p)</text>
+  </g>
+  <rect x="28" y="64" width="28" height="152" rx="4" stroke-dasharray="2 2" opacity=".55"/>
+  <rect x="32" y="172" width="20" height="34" rx="2" stroke-dasharray="2 2" opacity=".45"/>
+  <text x="14" y="56" fill="currentColor" stroke="none" opacity=".7">ghost: no texture</text>
+</svg>

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 368 96" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+  <title>Connections thread: the paper in the centre, papers it cites on the right, papers citing it on the left</title>
+  <!-- Phase 29 · motion reference for ConnectionsFloat. The app draws this from data; this file fixes the geometry and
+       the motion vocabulary: curves use .m-draw (pathLength 1, stroke-dashoffset 1 → 0), dots .m-pop, staggered by
+       token:i from the centre outwards. Under reduced motion everything is drawn complete (motion.css rule 1).
+       Papers are drawn as small sheets (7 × 9, the Library's paper), solid edge = exact match, dashed = matched by title.
+       The current paper's clay top edge is the drawing's one accent. -->
+  <rect x="166" y="30" width="36" height="44" rx="2" style="fill: var(--ornament-paper)" stroke-width="1.5"/>
+  <path d="M166 30h36" stroke-width="2.5" style="stroke: var(--ornament-accent)"/>
+  <path d="M173 42h22M173 50h18M173 58h20" opacity=".45"/>
+  <g style="stroke: var(--strong-line, currentColor)">
+    <path class="m-draw" style="--i: 0" pathLength="1" d="M202 46C240 46 250 18 290 18"/>
+    <path class="m-draw" style="--i: 1" pathLength="1" d="M202 52C244 52 254 48 298 48"/>
+    <path class="m-draw" style="--i: 2" pathLength="1" d="M202 58C240 58 252 80 290 80"/>
+    <path class="m-draw" style="--i: 0" pathLength="1" d="M166 50C128 50 120 30 80 30"/>
+    <path class="m-draw" style="--i: 1" pathLength="1" d="M166 56C130 56 118 70 86 70"/>
+  </g>
+  <rect class="m-pop" style="--i: 3; fill: var(--ornament-paper)" x="289.5" y="13.5" width="7" height="9" rx="1" stroke-width="1"/>
+  <rect class="m-pop" style="--i: 4; fill: var(--ornament-paper)" x="297.5" y="43.5" width="7" height="9" rx="1" stroke-width="1"/>
+  <rect class="m-pop" style="--i: 5; fill: var(--ornament-paper)" x="289.5" y="75.5" width="7" height="9" rx="1" stroke-width="1" stroke-dasharray="1.5 1.5"/>
+  <rect class="m-pop" style="--i: 3; fill: var(--ornament-paper)" x="73.5" y="25.5" width="7" height="9" rx="1" stroke-width="1"/>
+  <rect class="m-pop" style="--i: 4; fill: var(--ornament-paper)" x="79.5" y="65.5" width="7" height="9" rx="1" stroke-width="1"/>
+</svg>

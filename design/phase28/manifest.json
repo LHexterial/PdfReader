@@ -1,0 +1,292 @@
+{
+  "$comment": "Phase 28 asset manifest. Machine-readable twin of ASSETS.md and README.md §2. Paths are relative to design/phase28/. target is where the asset goes in src/; wo is the work order in work-orders.md that integrates or uses it. Brief §3.1 is the authority on file ownership.",
+  "phase": 28,
+  "version": "0.16.0",
+  "icons": [
+    {
+      "name": "SecondPass",
+      "en": "Second pass",
+      "zh": "回看批注",
+      "file": "icons/svg/second-pass.svg",
+      "target": "src/components/icons/craft.tsx",
+      "integrate": "WP0",
+      "wo": [
+        "WP1",
+        "WP9"
+      ],
+      "placement": [
+        "Reading aids row",
+        "command palette",
+        "pass chip"
+      ]
+    },
+    {
+      "name": "Placeholder",
+      "en": "Placeholder",
+      "zh": "夹页条",
+      "file": "icons/svg/placeholder.svg",
+      "target": "src/components/icons/craft.tsx",
+      "integrate": "WP0",
+      "wo": [
+        "WP1",
+        "WP4",
+        "WP5"
+      ],
+      "placement": [
+        "page pill ⋯ menu",
+        "command palette",
+        "page finder rows",
+        "scrub card marks"
+      ]
+    },
+    {
+      "name": "ColorMeanings",
+      "en": "Colour meanings",
+      "zh": "颜色含义",
+      "file": "icons/svg/color-meanings.svg",
+      "target": "src/components/icons/craft.tsx",
+      "integrate": "WP0",
+      "wo": [
+        "WP8"
+      ],
+      "placement": [
+        "Settings › Papers › Highlight colours",
+        "Notes filter",
+        "command palette"
+      ]
+    },
+    {
+      "name": "DragQuote",
+      "en": "Drag out as quote",
+      "zh": "拖出引文",
+      "file": "icons/svg/drag-quote.svg",
+      "target": "src/components/icons/craft.tsx",
+      "integrate": "WP0",
+      "wo": [
+        "WP7"
+      ],
+      "placement": [
+        "Notes row drag hint",
+        "margin note header drag hint"
+      ]
+    }
+  ],
+  "lucide": [
+    "Footprints",
+    "History",
+    "Tags",
+    "GripVertical",
+    "Hash",
+    "ListTree",
+    "Image",
+    "Table2",
+    "Sigma",
+    "Bookmark",
+    "FileText"
+  ],
+  "artwork": [
+    {
+      "name": "empty-second-pass",
+      "file": "assets/artwork/empty-second-pass.svg",
+      "target": "src/components/ornaments/art/empty-second-pass.svg",
+      "integrate": "WP9",
+      "tool": "tools/export-art.mjs",
+      "size": "160 × 120 (96 × 72 in the toast)",
+      "placement": [
+        "second-pass empty toast"
+      ],
+      "trigger": "still, once per document open"
+    },
+    {
+      "name": "spot-lookup-history",
+      "file": "assets/artwork/spot-lookup-history.svg",
+      "target": "src/components/ornaments/art/spot-lookup-history.svg",
+      "integrate": "WP11",
+      "tool": "tools/export-art.mjs",
+      "size": "160 × 120 (120 × 90)",
+      "placement": [
+        "Translate › Lookup at rest, before the first lookup"
+      ],
+      "trigger": "still"
+    },
+    {
+      "name": "spot-color-meanings",
+      "file": "assets/artwork/spot-color-meanings.svg",
+      "target": "src/components/ornaments/art/spot-color-meanings.svg",
+      "integrate": "WP8",
+      "tool": "tools/export-art.mjs",
+      "size": "160 × 120 (120 × 90)",
+      "placement": [
+        "Settings › Papers › Highlight colours, before any meaning"
+      ],
+      "trigger": "still"
+    }
+  ],
+  "glyphs": [
+    {
+      "name": "tooltip-anatomy",
+      "file": "assets/glyphs/tooltip-anatomy.svg",
+      "shipped": false,
+      "wo": "WP2"
+    },
+    {
+      "name": "placeholder-slip",
+      "file": "assets/glyphs/placeholder-slip.svg",
+      "shipped": false,
+      "wo": "WP5"
+    },
+    {
+      "name": "scrub-card-anatomy",
+      "file": "assets/glyphs/scrub-card-anatomy.svg",
+      "shipped": false,
+      "wo": "WP6"
+    },
+    {
+      "name": "page-finder-anatomy",
+      "file": "assets/glyphs/page-finder-anatomy.svg",
+      "shipped": false,
+      "wo": "WP4"
+    },
+    {
+      "name": "drag-quote-anatomy",
+      "file": "assets/glyphs/drag-quote-anatomy.svg",
+      "shipped": false,
+      "wo": "WP7"
+    },
+    {
+      "name": "review-stack-anatomy",
+      "file": "assets/glyphs/review-stack-anatomy.svg",
+      "shipped": false,
+      "wo": "WP12"
+    }
+  ],
+  "animated": [
+    {
+      "name": "anim-second-pass",
+      "file": "assets/animated/anim-second-pass.svg",
+      "shipped": false,
+      "wo": "WP9",
+      "spec": [
+        "P1",
+        "P2"
+      ]
+    },
+    {
+      "name": "anim-ink-lift",
+      "file": "assets/animated/anim-ink-lift.svg",
+      "shipped": false,
+      "wo": "WP10",
+      "spec": [
+        "I1",
+        "I2",
+        "I5"
+      ]
+    }
+  ],
+  "motifs": [],
+  "reused": [
+    {
+      "name": "outline-leader (contents dot leaders)",
+      "source": "src/components/ornaments/ornaments.css",
+      "wo": "WP4",
+      "surface": "page finder contents rows"
+    },
+    {
+      "name": "type-lines motif",
+      "source": "src/components/ornaments/motifs/type-lines.css",
+      "wo": "WP6",
+      "surface": "scrub card band before the bitmap"
+    },
+    {
+      "name": "ruled-lines motif (unchanged)",
+      "source": "src/components/vocab/ReviewDeck.css",
+      "wo": "WP12",
+      "surface": "review answer area while blank"
+    },
+    {
+      "name": "PopoverTail",
+      "source": "src/components/layout/PopoverTail.css",
+      "wo": "WP2",
+      "surface": "tooltip tail"
+    },
+    {
+      "name": "RollingDigits",
+      "source": "src/components/layout/RollingDigits.tsx",
+      "wo": "WP4",
+      "surface": "page field"
+    },
+    {
+      "name": "paragraph pulse",
+      "source": "PdfPage pulseRect",
+      "wo": "WP5",
+      "surface": "placeholder jump landing"
+    },
+    {
+      "name": "skim mask fade",
+      "source": "src/components/viewer/skim/skim.css",
+      "wo": "WP9",
+      "surface": "second-pass shade"
+    },
+    {
+      "name": "note-pop reversed",
+      "source": "src/styles/annotations.css",
+      "wo": "WP10",
+      "surface": "sticky marker removal"
+    }
+  ],
+  "tokens": {
+    "new": 0,
+    "rule": "No new tokens (brief R2, §4.6)",
+    "contrast": {
+      "tool": "tools/contrast.py",
+      "report": "contrast.md",
+      "pairs": 23,
+      "checks": 69
+    }
+  },
+  "components": {
+    "file": "components/phase28.next.css",
+    "rule": "Each block's header names its src/ file (README §2)",
+    "entryCss": "0 B planned; ≤ 256 B to WP1 and WP4 only (brief §4.3, R30)"
+  },
+  "motion": {
+    "file": "motion/phase28.next.css",
+    "spec": "motion/spec.md",
+    "rows": 38,
+    "rule": "Copy each block into the file its header names, with its reduced-motion and Small-touches blocks"
+  },
+  "copy": {
+    "file": "copy/strings.md",
+    "target": [
+      "src/i18n/en.ts",
+      "src/i18n/zh-CN.ts"
+    ],
+    "integrate": "WP0",
+    "keys": 113
+  },
+  "board": {
+    "index": "mockups/index.html",
+    "query": "?theme=<light|sepia|dark>&locale=<en|zh-CN>",
+    "scenes": [
+      "tooltips",
+      "selection",
+      "scrub",
+      "second-pass",
+      "meanings",
+      "lookups",
+      "placeholders",
+      "page-finder",
+      "drag-out",
+      "ink",
+      "review",
+      "search-ticks",
+      "icons-art"
+    ]
+  },
+  "tools": [
+    "tools/build-icons.mjs",
+    "tools/export-art.mjs",
+    "tools/contrast.py",
+    "tools/build-prompts.py"
+  ]
+}

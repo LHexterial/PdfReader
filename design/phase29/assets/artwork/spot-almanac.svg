@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <title>Almanac: a month page with a few days inked, today ringed</title>
+  <!-- Phase 29 · spot-almanac · 160 × 120 spot. The reading calendar before any session. One clay touch: today's ring.
+       Dots echo the calendar's four sizes; nothing joins them (no streak lines, by design). -->
+  <ellipse cx="80" cy="108" rx="52" ry="5" style="fill: var(--ornament-shadow)" stroke="none"/>
+  <path d="M36 22h88v80H36z" style="fill: var(--ornament-paper)"/>
+  <path d="M36 36h88"/>
+  <path d="M52 16v12M80 16v12M108 16v12" stroke-width="2.5"/>
+  <g opacity=".3"><path d="M48 48h1M62 48h1M76 48h1M90 48h1M104 48h1M118 48h1M48 62h1M62 62h1M90 62h1M118 62h1M48 76h1M76 76h1M104 76h1M118 76h1M48 90h1M62 90h1M90 90h1" stroke-width="3"/></g>
+  <circle cx="76" cy="62" r="3" style="fill: currentColor" stroke="none" opacity=".55"/>
+  <circle cx="104" cy="62" r="5" style="fill: currentColor" stroke="none" opacity=".55"/>
+  <circle cx="62" cy="76" r="2" style="fill: currentColor" stroke="none" opacity=".55"/>
+  <circle cx="90" cy="76" r="4" style="fill: currentColor" stroke="none" opacity=".55"/>
+  <circle cx="76" cy="90" r="7" style="stroke: var(--ornament-accent)" stroke-width="1.75"/>
+</svg>

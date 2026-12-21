@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" font-family="DM Sans, sans-serif" font-size="11">
+  <title>Tooltip anatomy: control, 6px tail, 8px radius body, label and keycaps</title>
+  <!-- Phase 28 · reference only, not shipped. Measurements in px at 1×. -->
+  <rect x="140" y="8" width="32" height="32" rx="8" opacity=".5"/>
+  <path d="M148 24h16" />
+  <path d="M156 52l-6 6h12z" style="fill: var(--ornament-paper)"/>
+  <rect x="64" y="58" width="184" height="28" rx="8" style="fill: var(--ornament-paper)"/>
+  <text x="76" y="76" fill="currentColor" stroke="none">Hide navigation</text>
+  <rect x="172" y="64" width="34" height="16" rx="4"/>
+  <text x="178" y="76" fill="currentColor" stroke="none">Ctrl</text>
+  <rect x="210" y="64" width="16" height="16" rx="4"/>
+  <text x="215" y="76" fill="currentColor" stroke="none">\</text>
+  <path d="M156 42v8M64 96h184M64 93v6M248 93v6" opacity=".45"/>
+  <text x="140" y="110" fill="currentColor" stroke="none" opacity=".6">≤ 280 · pad 4 × 8</text>
+  <text x="164" y="48" fill="currentColor" stroke="none" opacity=".6">4 gap + 6 tail</text>
+</svg>

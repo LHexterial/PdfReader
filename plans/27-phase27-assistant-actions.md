@@ -1,4 +1,6 @@
-# Phase 27 plan: assistant actions — highlights, notes, bookmarks and reading notes, with your consent (v0.18.0)
+# Phase 27 plan: assistant actions — highlights, notes, bookmarks and reading notes, with your consent (v0.20.0)
+
+> **Postponed, 2026-12-19.** At the owner's request, the reading-first work comes first: [Phase 28 · Reading craft](28-phase28-reading-craft.md) (0.16.0) and [Phase 29 · Research desk](29-phase29-research-desk.md) (0.17.0). This plan stays approved as written. Only its release moves, from v0.18.0 to **v0.20.0**, and its style guide version from v2.1 to v2.3 (owner decision R6 in [the reading-first roadmap](28-29-reading-first-roadmap.md), confirmed 2026-12-20). Version numbers below have been updated to match. Before its delegation package is written, check the plan against what Phases 28–29 built. The command layer (`src/core/commands/`, roadmap §4) is meant to become this phase's tool registry, so the tool lists here should wrap those commands rather than define new ones.
 
 > **Status: approved by the owner, 2026-12-19,** as part of the Phase 25–27 split. Nothing is built. Its *Proposed* decisions stand as written unless the Phase 25 results change them before this phase's delegation package.
 > **Where it comes from:** the owner's request of 2026-12-19 to make LexiPDF's AI an interactive academic reading assistant that can highlight, annotate, bookmark and organize findings. Read and navigate tools ship first in [Phase 25](25-phase25-ask-and-write.md). This phase adds the **write** tools to the same registry.
@@ -40,7 +42,7 @@
 | D5 | Limits per proposal | ≤ 20 highlights, ≤ 10 notes, ≤ 10 bookmarks, ≤ 40 notebook blocks | Proposed |
 | D6 | Colours | The reader's last-used colour, or a colour the reader names in the request. The assistant can't invent colour meanings | Proposed |
 | D7 | Models without tools | Write actions are unavailable, and the assistant says so in plain words. There's no text-protocol substitute | Proposed |
-| D8 | Version | `0.18.0`, What's New updated | — |
+| D8 | Version | `0.20.0`, What's New updated | — |
 
 ---
 
@@ -164,7 +166,7 @@ The system prompt (version 2) adds:
 
 ## 5. Design and performance
 
-- **Design:** existing components only (checkbox rows, `--inset` fields, folio chips, the annotation layer, toasts with undo). The ghost outline is the one new visual: a dashed 1.5px stroke in the highlight colour, with contrast checked on all three themes. Style guide v2.1 adds *Assistant proposals*.
+- **Design:** existing components only (checkbox rows, `--inset` fields, folio chips, the annotation layer, toasts with undo). The ghost outline is the one new visual: a dashed 1.5px stroke in the highlight colour, with contrast checked on all three themes. Style guide v2.3 adds *Assistant proposals*.
 - **Budgets:**
 
 | Work | Budget |
@@ -186,7 +188,7 @@ The system prompt (version 2) adds:
 | WP2 | Write tools, resolution, proposals stored with messages, prompt v2 | WP0 | M |
 | WP3 | Proposal card, ghost preview, apply / discard / undo through history | WP1, WP2 | M |
 | WP4 | Provenance in Notes, margin notes and the notebook; filter | WP1 | S |
-| WP5 | Close-out: `0.18.0`, What's New, style guide v2.1, evidence, resolution | all | S |
+| WP5 | Close-out: `0.20.0`, What's New, style guide v2.3, evidence, resolution | all | S |
 
 ---
 
