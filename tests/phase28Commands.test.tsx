@@ -84,7 +84,7 @@ describe('registry', () => {
     for (const descriptor of catalogue) {
       const command = await descriptor.load();
       expect(command.run).toBeTypeOf('function');
-      if (!['sentence_at', 'paragraph_at', 'span_for_quote', 'grow_selection', 'shrink_selection', 'resolve_location'].includes(descriptor.name)) {
+      if (!menuCommands.has(descriptor.name as CommandName) && !['sentence_at', 'paragraph_at', 'span_for_quote', 'grow_selection', 'shrink_selection', 'resolve_location'].includes(descriptor.name)) {
         await expect(command.run(undefined, ctx)).rejects.toEqual(new CommandError('invalid', 'not implemented'));
       }
       await expect(runCommand(descriptor.name, undefined, ctx)).resolves.toBeUndefined();
@@ -183,7 +183,7 @@ describe('palette rows', () => {
     expect(option(palette, /^Next placeholder/)).toBeUndefined();
     expect(option(palette, /^Clear placeholders/)).not.toHaveAttribute('aria-disabled');
 
-    // Running a stub closes the palette and shows nothing else.
+    // Following a slot closes the palette.
     const errors = vi.spyOn(console, 'error');
     fireEvent.click(option(palette, /^Go to placeholder 2/)!);
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Command palette' })).toBeNull());
@@ -205,7 +205,7 @@ describe('menu seams', () => {
   });
 
   afterEach(() => {
-    (menuCommands as Set<CommandName>).clear();
+    (menuCommands as Set<CommandName>).delete('start_second_pass');
     cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -222,10 +222,10 @@ describe('menu seams', () => {
     return document.querySelector<HTMLElement>('[data-presence="open"] > .more-menu-panel')!;
   }
 
-  it('shows nothing while every menu command is a stub', async () => {
+  it('shows the live Placeholders submenu and hides the Second pass stub', async () => {
     const panel = await openMore();
     await act(async () => { await import('../src/components/layout/CommandMenuRows'); });
-    expect(within(panel).queryByRole('button', { name: 'Placeholders' })).toBeNull();
+    expect(await within(panel).findByRole('button', { name: 'Placeholders' })).toBeEnabled();
     fireEvent.click(within(panel).getByRole('button', { name: 'Reading aids' }));
     const aids = screen.getByRole('group', { name: 'Reading aids' });
     expect(within(aids).queryByRole('switch', { name: 'Second pass' })).toBeNull();
@@ -285,6 +285,10 @@ describe('stubs', () => {
     ]) {
       const folder = join(process.cwd(), 'src/components', component.split('/')[0]);
       expect(readFileSync(join(folder, component.split('/')[1]), 'utf8')).toContain(`import './${sheet}';`);
+      if (sheet === 'placeholders.css') {
+        expect(readFileSync(join(folder, sheet), 'utf8')).toContain('.placeholder-slip');
+        continue;
+      }
       if (sheet === 'selectionUnitLabel.css') {
         expect(readFileSync(join(folder, sheet), 'utf8')).toContain('.selection-unit');
         continue;

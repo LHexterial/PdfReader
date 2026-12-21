@@ -58,10 +58,12 @@ export const catalogue: readonly Descriptor[] = [
 
 /**
  * Commands whose rows show in the More menu (the Second pass row in Reading aids, the Placeholders submenu). Stubs
- * render nothing, so this starts empty: the work order that replaces a stub adds its commands here, in the same
+ * render nothing, so the work order that replaces a stub adds its commands here, in the same
  * change, and updates the menu row-count tests.
  */
-export const menuCommands: ReadonlySet<CommandName> = new Set<CommandName>([]);
+export const menuCommands: ReadonlySet<CommandName> = new Set<CommandName>([
+  'drop_placeholder', 'go_to_placeholder', 'lift_placeholder', 'clear_placeholders',
+]);
 
 /** Commands that work without an open document; every other palette row is disabled on the desk. */
 export const commandsWithoutDocument: ReadonlySet<CommandName> = new Set<CommandName>([
