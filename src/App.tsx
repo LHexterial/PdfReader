@@ -336,7 +336,12 @@ function Workspace() {
   }, [skimming, annotationActions]);
   useEffect(() => {
     if (import.meta.env.DEV) {
-      Object.assign(window, { __lexipdf: { annotations: annotationActions } });
+      const hook: Record<string, unknown> = { annotations: annotationActions };
+      Object.assign(window, { __lexipdf: hook });
+      // Phase 28 · the placeholder and pass stores for the evidence toolkit, loaded on demand (dev builds only).
+      void Promise.all([import('./store/placeholdersView'), import('./store/passView')]).then(([placeholders, pass]) => {
+        Object.assign(hook, { placeholders: placeholders.placeholdersView, pass });
+      });
       return () => { Reflect.deleteProperty(window, '__lexipdf'); };
     }
   }, [annotationActions]);

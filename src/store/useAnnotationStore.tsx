@@ -94,12 +94,11 @@ export function createAnnotationStore(history?: HistoryActions) {
     }, FRESH_ANNOTATION_MS));
   }
   // Phase 28 W10 · leaving and recoloured marks. The rules load with the reader (annotationGhosts.ts).
-  const ghostHost = { getSnapshot, patch, live: () => !disposed };
   function ghost(before: readonly AnnotationRecord[], after: readonly AnnotationRecord[]) {
     const { documentId } = getSnapshot();
     const at = Date.now();
     void import('./annotationGhosts').then(({ trackGhosts }) => {
-      if (getSnapshot().documentId === documentId) trackGhosts(ghostHost, before, after, at);
+      if (getSnapshot().documentId === documentId) trackGhosts(external, before, after, at, () => !disposed);
     });
   }
   function closePopover() {

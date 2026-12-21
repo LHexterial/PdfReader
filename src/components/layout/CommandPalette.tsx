@@ -1,6 +1,6 @@
 import { Fragment, lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { ComponentType, ReactNode, SVGProps } from 'react';
-import { Bookmark, Hash, History, ListTree, Search, Settings, X } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Bookmark, Hash, ListTree, Search, Settings, X } from 'lucide-react';
 import { catalogue, commandsWithoutDocument, runCommand } from '../../core/commands/catalogue';
 import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
@@ -18,7 +18,7 @@ import { useModalDialog, usePresenceClosing } from '../../utils/presence';
 import { Collections, DeskSearch } from '../icons/library';
 import type { DeskControls, OpenFileToGo } from './DeskSearchResults';
 import { MiniPage, MiniPageActive } from '../icons/phase17';
-import { ColorMeanings, DragQuote, Placeholder, SecondPass } from '../icons/craft';
+import { commandIcons } from './commandIcons';
 import { onDialogBackdropClick, useBottomScrollShade } from './controls';
 import { settingsCategories, useShellActions, useShellCommands } from './shellActions';
 import type { ShellAction } from './shellActions';
@@ -26,10 +26,6 @@ import './CommandPalette.css';
 
 const DeskSearchResults = lazy(() => import('./DeskSearchResults'));
 const paletteIcons = { Collections, DeskSearch };
-/** Phase 28 descriptors name their icon; the components stay in this chunk. */
-const commandIcons: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = {
-  ColorMeanings, DragQuote, Hash, History, Placeholder, SecondPass,
-};
 const scopes: DeskScope[] = ['commands', 'everything', 'document', 'notes', 'words', 'full-text'];
 const scopeKey = (id: DeskScope) => id === 'full-text' ? 'fullText' : id;
 

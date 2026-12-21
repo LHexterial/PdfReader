@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
-import { catalogue, commandsWithoutDocument, get, list, runCommand } from '../src/core/commands/catalogue';
+import { catalogue, commandsWithoutDocument, get, list, menuCommands, runCommand } from '../src/core/commands/catalogue';
+import type { CommandName } from '../src/core/commands/types';
 import { register } from '../src/core/commands/registry';
 import { CommandError } from '../src/core/phase28Contracts';
 import { getDatabase, readerStorage } from '../src/core/storage/db';
@@ -189,5 +190,100 @@ describe('palette rows', () => {
     expect(screen.queryByRole('status', { name: /error/i })).toBeNull();
     expect(errors).not.toHaveBeenCalled();
     act(() => { placeholdersView.clear(documentId); });
+  });
+});
+
+describe('menu seams', () => {
+  beforeEach(async () => {
+    vi.stubGlobal('matchMedia', (media: string) => ({ matches: false, media, addEventListener() {}, removeEventListener() {} }));
+    localStorage.clear();
+    const db = await getDatabase();
+    await Promise.all([db.clear('documents'), db.clear('documentBlobs'), db.clear('settings')]);
+    await readerStorage.writePreferences({ ...DEFAULT_PREFERENCES, locale: 'en' });
+  });
+
+  afterEach(() => {
+    (menuCommands as Set<CommandName>).clear();
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  async function openMore() {
+    render(<App />);
+    const bytes = new Uint8Array([11]);
+    const file = new File([bytes], 'Menu.pdf', { type: 'application/pdf' });
+    Object.defineProperty(file, 'arrayBuffer', { value: async () => bytes.buffer });
+    fireEvent.change(await screen.findByLabelText('Select a PDF'), { target: { files: [file] } });
+    await screen.findByRole('main', { name: 'PDF pages' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'More' })[0]);
+    return document.querySelector<HTMLElement>('[data-presence="open"] > .more-menu-panel')!;
+  }
+
+  it('shows nothing while every menu command is a stub', async () => {
+    const panel = await openMore();
+    await act(async () => { await import('../src/components/layout/CommandMenuRows'); });
+    expect(within(panel).queryByRole('button', { name: 'Placeholders' })).toBeNull();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Reading aids' }));
+    const aids = screen.getByRole('group', { name: 'Reading aids' });
+    expect(within(aids).queryByRole('button', { name: 'Second pass' })).toBeNull();
+  });
+
+  it('adds the Placeholders submenu and the Second pass row once their commands land', async () => {
+    for (const name of ['drop_placeholder', 'go_to_placeholder', 'lift_placeholder', 'clear_placeholders', 'start_second_pass'] as const) {
+      (menuCommands as Set<CommandName>).add(name);
+    }
+    const panel = await openMore();
+    const trigger = await within(panel).findByRole('button', { name: 'Placeholders' });
+    expect(trigger.querySelector('svg')).not.toBeNull();
+    fireEvent.click(trigger);
+    const submenu = screen.getByRole('group', { name: 'Placeholders' });
+    const drop = await within(submenu).findByRole('button', { name: 'Drop placeholder' });
+    expect(drop).toBeEnabled();
+    expect(drop).toHaveAttribute('aria-keyshortcuts', 'M');
+    for (const name of ['Next placeholder', 'Lift placeholder', 'Clear placeholders']) {
+      const row = within(submenu).getByRole('button', { name });
+      expect(row).toBeDisabled();
+      expect(row).toHaveAttribute('data-tip-detail', 'No placeholders. Press M to keep your place.');
+    }
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Reading aids' }));
+    const aids = screen.getByRole('group', { name: 'Reading aids' });
+    const pass = await within(aids).findByRole('button', { name: 'Second pass' });
+    expect(pass).toHaveAccessibleDescription(en['aids.preview.secondPass']);
+    expect(pass).toHaveAttribute('aria-keyshortcuts', 'Shift+H');
+    const errors = vi.spyOn(console, 'error');
+    fireEvent.click(pass);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
+    expect(document.querySelector('[data-presence="open"] > .more-menu-panel')).toBeNull();
+    expect(errors).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('stubs', () => {
+  it('render nothing, and each popover line has its own stylesheet with no rules yet (R30)', async () => {
+    const { SelectionUnitLabel } = await import('../src/components/translation/SelectionUnitLabel');
+    const { ColorHintLine } = await import('../src/components/translation/ColorHintLine');
+    const { LookupTimesLine } = await import('../src/components/translation/LookupTimesLine');
+    const { PlaceholderSlips } = await import('../src/components/viewer/PlaceholderSlips');
+    const { PassChip } = await import('../src/components/viewer/pass/PassChip');
+    const { container } = render(<>
+      <SelectionUnitLabel selection={{} as never} />
+      <ColorHintLine hint />
+      <LookupTimesLine query="term" />
+      <PlaceholderSlips documentId="doc" pageNumber={1} side="right" />
+      <PassChip documentId="doc" paneId="pane" />
+    </>);
+    expect(container).toBeEmptyDOMElement();
+    for (const [component, sheet] of [
+      ['translation/SelectionUnitLabel.tsx', 'selectionUnitLabel.css'], ['translation/ColorHintLine.tsx', 'colorHintLine.css'],
+      ['translation/LookupTimesLine.tsx', 'lookupTimesLine.css'], ['viewer/PlaceholderSlips.tsx', 'placeholders.css'],
+    ]) {
+      const folder = join(process.cwd(), 'src/components', component.split('/')[0]);
+      expect(readFileSync(join(folder, component.split('/')[1]), 'utf8')).toContain(`import './${sheet}';`);
+      expect(readFileSync(join(folder, sheet), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').trim()).toBe('');
+    }
+    cleanup();
   });
 });

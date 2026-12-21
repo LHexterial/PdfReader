@@ -56,6 +56,13 @@ export const catalogue: readonly Descriptor[] = [
     load: () => import('./lookups').then((module) => module.openLookupHistory) },
 ];
 
+/**
+ * Commands whose rows show in the More menu (the Second pass row in Reading aids, the Placeholders submenu). Stubs
+ * render nothing, so this starts empty: the work order that replaces a stub adds its commands here, in the same
+ * change, and updates the menu row-count tests.
+ */
+export const menuCommands: ReadonlySet<CommandName> = new Set<CommandName>([]);
+
 /** Commands that work without an open document; every other palette row is disabled on the desk. */
 export const commandsWithoutDocument: ReadonlySet<CommandName> = new Set<CommandName>([
   'edit_meanings', 'get_color_meanings', 'recent_lookups', 'open_lookup_history',

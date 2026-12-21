@@ -153,13 +153,6 @@ export function useReaderShortcuts({
       return;
     }
     if (!opened || deskOpen) return;
-    // Phase 28 R10 · registry commands load with the catalogue on first use.
-    if (commandKeys.includes(command as CommandKey)) {
-      const ctx = { documentId: opened.docMeta.id, paneId: activeWindowId ?? undefined, locale: document.documentElement.lang };
-      void import('../core/commands/catalogue').then(({ runKey }) => runKey(command as CommandKey, ctx));
-      event.preventDefault();
-      return;
-    }
     if (command === 'auto-scroll-space') {
       // With auto-scroll off, useHandPan handles Space + drag.
       if (!getAutoScroll().active) return;
@@ -314,6 +307,10 @@ export function useReaderShortcuts({
       requestFitColumn();
     } else if (command === 'fit-width' || command === 'fit-page') {
       setPreferences({ fitMode: command });
+    } else if (commandKeys.includes(command as CommandKey)) {
+      // Phase 28 R10 · registry commands load with the catalogue on first use.
+      const ctx = { documentId: opened.docMeta.id, paneId: activeWindowId ?? undefined, locale: document.documentElement.lang };
+      void import('../core/commands/catalogue').then(({ runKey }) => runKey(command as CommandKey, ctx));
     } else {
       const scale = command === 'reset-zoom' ? 1
         : stepScale(effectiveScale, command === 'zoom-in' ? 1 : -1, currentState.preferences.zoomStepPercent);

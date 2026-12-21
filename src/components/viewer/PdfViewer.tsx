@@ -32,6 +32,8 @@ import { EndColophon } from './EndColophon';
 import { JourneyRail } from './JourneyRail';
 import type { Journey } from './JourneyRail';
 import { MarginMap } from './MarginMap';
+import { PlaceholderSlips } from './PlaceholderSlips';
+import { useDragQuote } from './useDragQuote';
 import type { MarginTarget } from './MarginMap';
 import { PeekHost } from './PeekHost';
 import { linkTargetRect } from '../../core/pdf/links';
@@ -341,6 +343,7 @@ export const PdfViewer = memo(function PdfViewer({
 
   const matches = useMemo(() => groupMatches(visibleMatches), [visibleMatches]);
   const activeMatch = visibleMatches[activeMatchIndex];
+  useDragQuote(root);
   const rows = useMemo(() => buildPageRows(opened.pages, viewMode, coverPage), [opened.pages, viewMode, coverPage]);
   // Phase 15 · trim margins: fit the sampled text block instead of the whole sheet, once it is known.
   const [contentBox, setContentBox] = useState<{ doc: OpenDocument['pdfDoc']; boxes?: ContentBoxes }>();
@@ -1549,6 +1552,7 @@ export const PdfViewer = memo(function PdfViewer({
               textReferences={textReferences}
               figureColors={paper === 'night' ? keepFigureColors : 'off'}
             />
+            <PlaceholderSlips documentId={opened.docMeta.id} pageNumber={number} side={row.length === 2 && !col ? 'left' : 'right'} />
             <span className="page-folio" aria-hidden="true">{number}</span>
             {showMargin && mode !== 'none' && <Suspense fallback={null}>
               <MarginNotesLayer documentId={opened.docMeta.id} pageNumber={number} paneId={paneScrollKey}
@@ -1616,7 +1620,7 @@ export const PdfViewer = memo(function PdfViewer({
       </div>
       {hasViewport && !deskOpen && (marginMapEnabled || journey || (!compactTouchUi && jumpOrigin)) && <div className="pane-rail-anchor">
         {marginMapEnabled && <MarginMap opened={opened} offsets={offsets} railHeight={view.height} topInset={view.topInset}
-          root={root} matches={visibleMatches} rotation={rotation} touch={compactTouchUi} paneScrollKey={paneScrollKey} onNavigate={jumpToMark} />}
+          root={root} matches={visibleMatches} currentMatch={activeMatch ? activeMatchIndex : undefined} rotation={rotation} touch={compactTouchUi} paneScrollKey={paneScrollKey} onNavigate={jumpToMark} />}
         {journey && <JourneyRail key={`journey-${journey.key}`} journey={journey} height={view.height} onDone={finishJourney} />}
         {!compactTouchUi && jumpOrigin && <button type="button" className="jump-origin-marker hit" key={`origin-${jumpOrigin.key}`}
           style={{ bottom: 12 + view.topInset - view.height }} onClick={returnToOrigin}

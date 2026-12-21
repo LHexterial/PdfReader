@@ -74,11 +74,13 @@ export function getReaderShortcut(event: KeyboardEvent, windowPrefix = false, lo
   }
 
   if (event.altKey) {
-    if (shiftKey && !dialog && !modifier && !repeat && !windowPrefix
-      && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
-      return selectionInTextLayer() ? { command: event.key === 'ArrowRight' ? 'select-grow' : 'select-shrink' } : undefined;
+    if (dialog || modifier || repeat) return;
+    // R9 · Alt + Shift + → / ← grow and shrink a selection in the page text; anywhere else Shift ends here.
+    if (shiftKey) {
+      const grow = event.key === 'ArrowRight';
+      return !windowPrefix && (grow || event.key === 'ArrowLeft') && selectionInTextLayer()
+        ? { command: grow ? 'select-grow' : 'select-shrink' } : undefined;
     }
-    if (dialog || modifier || shiftKey || repeat) return;
     if (key === 'w' || code === 'KeyW') return { command: windowPrefix ? 'window-next' : 'window-prefix' };
     if (windowPrefix) return;
     if (key === 'arrowdown') return { command: 'next-margin-note' };

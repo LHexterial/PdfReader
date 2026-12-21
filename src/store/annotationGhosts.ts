@@ -19,11 +19,10 @@ export interface GhostState {
 export interface GhostHost {
   getSnapshot(): GhostState;
   patch(change: Partial<GhostState>): void;
-  live(): boolean;
 }
 
-function expire(host: GhostHost) {
-  if (!host.live()) return;
+function expire(host: GhostHost, live: () => boolean) {
+  if (!live()) return;
   const now = Date.now();
   const { leavingAnnotations, recolouredAnnotations } = host.getSnapshot();
   const leaving = leavingAnnotations.filter(({ at }) => now - at < GHOST_ANNOTATION_MS);
@@ -33,9 +32,14 @@ function expire(host: GhostHost) {
   }
 }
 
-/** Compares the marks before and after a change made at `at`, and keeps what left and what changed colour. */
-export function trackGhosts(host: GhostHost, before: readonly AnnotationRecord[], after: readonly AnnotationRecord[], at: number) {
-  if (!host.live()) return;
+/**
+ * Compares the marks before and after a change made at `at`, and keeps what left and what changed colour. `live`
+ * is false once the store is disposed.
+ */
+export function trackGhosts(
+  host: GhostHost, before: readonly AnnotationRecord[], after: readonly AnnotationRecord[], at: number, live: () => boolean,
+) {
+  if (!live()) return;
   const next = new Map(after.map((record) => [record.id, record]));
   const left = before.filter(({ id }) => !next.has(id));
   const recoloured = before.flatMap(({ id, color }) => {
@@ -57,5 +61,5 @@ export function trackGhosts(host: GhostHost, before: readonly AnnotationRecord[]
     leavingAnnotations: [...kept, ...leaving.map((record) => ({ record, at }))],
     recolouredAnnotations: [...recolouredAnnotations.filter(({ id }) => !recoloured.some((item) => item.id === id)), ...recoloured],
   });
-  setTimeout(() => expire(host), Math.max(0, at + GHOST_ANNOTATION_MS - Date.now()));
+  setTimeout(() => expire(host, live), Math.max(0, at + GHOST_ANNOTATION_MS - Date.now()));
 }
