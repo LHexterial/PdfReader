@@ -464,7 +464,7 @@ function setTextLayerDimensions(text: HTMLDivElement, viewport: ReturnType<PDFPa
 }
 
 function PageTextLayer({
-  doc, docInstance, number, scale, rotation, paneScrollKey, matches = noMatches, activeMatch, onMatchReady, textReferences,
+  doc, docInstance, documentId, number, scale, rotation, paneScrollKey, matches = noMatches, activeMatch, onMatchReady, textReferences,
 }: PageProps) {
   const { subscribe, getSnapshot } = useAnnotationActions();
   const activeTool = useSyncExternalStore(subscribe, () => getSnapshot().activeTool);
@@ -507,7 +507,9 @@ function PageTextLayer({
       const end = document.createElement('div');
       end.className = 'end-of-content';
       text.append(end);
-      unregisterTextLayer = registerTextLayer(text, end);
+      unregisterTextLayer = registerTextLayer(text, end, {
+        doc, docInstance, documentId, page: number, paneId: paneScrollKey, canSelect: () => getSnapshot().activeTool === 'select',
+      });
       setReadyLayer(layer);
     }).catch(() => {
       // A malformed text stream should leave the bitmap readable.

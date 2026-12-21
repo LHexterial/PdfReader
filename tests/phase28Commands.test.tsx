@@ -84,7 +84,9 @@ describe('registry', () => {
     for (const descriptor of catalogue) {
       const command = await descriptor.load();
       expect(command.run).toBeTypeOf('function');
-      await expect(command.run(undefined, ctx)).rejects.toEqual(new CommandError('invalid', 'not implemented'));
+      if (!['sentence_at', 'paragraph_at', 'span_for_quote', 'grow_selection', 'shrink_selection'].includes(descriptor.name)) {
+        await expect(command.run(undefined, ctx)).rejects.toEqual(new CommandError('invalid', 'not implemented'));
+      }
       await expect(runCommand(descriptor.name, undefined, ctx)).resolves.toBeUndefined();
     }
     await expect(runCommand('missing', undefined, ctx)).rejects.toThrow(/Unknown command/);
@@ -263,7 +265,7 @@ describe('menu seams', () => {
 
 
 describe('stubs', () => {
-  it('render nothing, and each popover line has its own stylesheet with no rules yet (R30)', async () => {
+  it('renders no label without a selection and keeps the popover styles in separate sheets (R30)', async () => {
     const { SelectionUnitLabel } = await import('../src/components/translation/SelectionUnitLabel');
     const { ColorHintLine } = await import('../src/components/translation/ColorHintLine');
     const { LookupTimesLine } = await import('../src/components/translation/LookupTimesLine');
@@ -283,6 +285,10 @@ describe('stubs', () => {
     ]) {
       const folder = join(process.cwd(), 'src/components', component.split('/')[0]);
       expect(readFileSync(join(folder, component.split('/')[1]), 'utf8')).toContain(`import './${sheet}';`);
+      if (sheet === 'selectionUnitLabel.css') {
+        expect(readFileSync(join(folder, sheet), 'utf8')).toContain('.selection-unit');
+        continue;
+      }
       expect(readFileSync(join(folder, sheet), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').trim()).toBe('');
     }
     cleanup();

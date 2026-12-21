@@ -55,7 +55,7 @@ export function TranslatePanel({ opened, pageNumber }: { opened?: OpenDocument; 
         </form>
         {query && <div className="inspector-translation">
           <TranslationActions key={`actions:${query}`} query={query} result={result} pending={pending} />
-          <TranslationCard query={query} result={result} pending={pending} error={error}
+          <TranslationCard key={`card:${query}`} query={query} result={result} pending={pending} error={error}
             streamPreview={streamPreview} streamStopped={streamStopped} />
           <StudyThread key={`study:${query}`} documentId={opened?.docMeta.id} pageNumber={pageNumber} />
         </div>}
