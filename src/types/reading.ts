@@ -1,3 +1,5 @@
+import type { LookupRecord } from '../core/phase28Contracts';
+
 /** One stretch of reading in one document. Device-local: never synced, and only in backups when the reader opts in. */
 export interface ReadingSession {
   id: string;
@@ -38,4 +40,6 @@ export interface ReadingGoal {
 export interface ReadingStatsBackup {
   sessions: ReadingSession[];
   goal?: ReadingGoal;
+  /** Phase 28 lookup history (R20): device-local, never synced. */
+  lookups?: LookupRecord[];
 }
