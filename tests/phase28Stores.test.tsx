@@ -10,7 +10,8 @@ import {
   placeholdersView, sanitizePlaceholders, sanitizeSessionPlaceholders, TAB_SESSION_KEY, TABS_CHANGED_EVENT,
 } from '../src/store/placeholdersView';
 import { endSkim, getSkim, startSkim } from '../src/store/skimView';
-import { createAnnotationStore, GHOST_ANNOTATION_MS, GHOST_RECTS_PER_PAGE } from '../src/store/useAnnotationStore';
+import { GHOST_ANNOTATION_MS, GHOST_RECTS_PER_PAGE } from '../src/store/annotationGhosts';
+import { createAnnotationStore } from '../src/store/useAnnotationStore';
 import { ReaderProvider, useReaderStore } from '../src/store/useReaderStore';
 import type { AnnotationRecord } from '../src/types';
 
@@ -203,6 +204,9 @@ describe('skim and second pass (R16)', () => {
 });
 
 describe('ink ghosts', () => {
+  // The rules load lazily with the reader; let that import resolve (setImmediate isn't faked).
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+
   const mark = (id: string, extra: Partial<AnnotationRecord> = {}): AnnotationRecord => ({
     id, documentId: 'doc', pageNumber: 1, kind: 'highlight', color: 'amber',
     rects: [{ x: 0.1, y: 0.1, width: 0.3, height: 0.02 }], comment: '', quote: id, createdAt: 1, updatedAt: 1, ...extra,
@@ -219,8 +223,10 @@ describe('ink ghosts', () => {
     const writes = vi.spyOn(IDBObjectStore.prototype, 'put');
 
     await store.update(b, { color: 'rose' });
+    await settle();
     expect(store.getSnapshot().recolouredAnnotations).toEqual([{ id: 'b', previous: 'amber', at: t0 }]);
     await store.remove(a);
+    await settle();
     expect(store.getSnapshot().leavingAnnotations).toEqual([{ record: a, at: t0 }]);
     // Ghosts are never written: no put carries a ghost's fields.
     expect(writes.mock.calls.flat().some((value) => /"(previous|record)":/.test(JSON.stringify(value ?? null)))).toBe(false);
@@ -234,6 +240,7 @@ describe('ink ghosts', () => {
     const { id: _id, createdAt: _created, updatedAt: _updated, ...draft } = mark('c');
     const created = await store.create(draft);
     await store.remove(created!);
+    await settle();
     expect(store.getSnapshot().leavingAnnotations.map(({ record }) => record.id)).toEqual([created!.id]);
     vi.advanceTimersByTime(GHOST_ANNOTATION_MS);
     await annotationStorage.removeMany(['b']);
@@ -241,6 +248,7 @@ describe('ink ghosts', () => {
     await store.reload();
     await annotationStorage.save(mark('d', { color: 'violet', updatedAt: 5 }));
     await store.reload();
+    await settle();
     expect(store.getSnapshot().leavingAnnotations.map(({ record }) => record.id)).toEqual(['b']);
     expect(store.getSnapshot().recolouredAnnotations).toEqual([{ id: 'd', previous: 'sky', at: t0 + 2 * GHOST_ANNOTATION_MS }]);
 
@@ -259,6 +267,7 @@ describe('ink ghosts', () => {
     const store = createAnnotationStore();
     await store.openDocument('doc');
     for (const record of [...store.getSnapshot().annotations]) await store.remove(record);
+    await settle();
     const leaving = store.getSnapshot().leavingAnnotations.map(({ record }) => record);
     const pageOne = leaving.filter(({ pageNumber }) => pageNumber === 1);
     expect(pageOne.reduce((sum, record) => sum + record.rects.length, 0)).toBeLessThanOrEqual(GHOST_RECTS_PER_PAGE);
