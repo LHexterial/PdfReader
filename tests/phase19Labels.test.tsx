@@ -8,6 +8,7 @@ import { getDatabase, readerStorage } from '../src/core/storage/db';
 import { enMessages } from '../src/i18n/en';
 import { zhCNMessages } from '../src/i18n/zh-CN';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
+import { preloadReaderWorkspace, settleReaderStorage } from './readerTestIsolation';
 import { menuAction, runMenuAction } from './shellHelpers';
 
 vi.mock('../src/core/pdf/loadPdf', () => ({
@@ -36,10 +37,12 @@ beforeEach(async () => {
   await Promise.all([db.clear('documents'), db.clear('documentBlobs'), db.clear('settings'), db.clear('bookmarks')]);
   await readerStorage.writePreferences({ ...DEFAULT_PREFERENCES, locale: 'en', trimMargins: false,
     leftSidebarOpen: true, rightInspectorOpen: false });
+  await preloadReaderWorkspace();
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await settleReaderStorage();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });

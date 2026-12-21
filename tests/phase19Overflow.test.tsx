@@ -12,6 +12,7 @@ import { PAGE_GAP, PILL_RESERVE, STAGE_INSET, STAGE_INSET_COMPACT, stepScale } f
 import { resetAmbienceRuntimeForTests } from '../src/store/ambienceRuntime';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
 import type { ReaderPreferences } from '../src/types';
+import { preloadReaderWorkspace, settleReaderStorage } from './readerTestIsolation';
 import { openSettings, runMenuAction } from './shellHelpers';
 
 const widePage = { width: 844, height: 800 };
@@ -86,10 +87,12 @@ beforeEach(async () => {
   });
   const db = await getDatabase();
   await Promise.all([db.clear('documents'), db.clear('documentBlobs'), db.clear('settings')]);
+  await preloadReaderWorkspace();
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await settleReaderStorage();
   resetScrollActivity();
   Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo');
   vi.restoreAllMocks();
