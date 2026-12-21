@@ -162,13 +162,14 @@ describe('colour meanings (R17)', () => {
 });
 
 describe('lookup history (R19, R20)', () => {
-  it('records short lookups only: up to 4 words, or one Han term of up to 8 characters', async () => {
+  it('records terms, mixed-script ones included, and never passages', async () => {
     const { shouldRecordLookup } = await freshLookups();
-    for (const text of ['robust', 'state of the art', '  in  situ ', '注意力', '自然语言处理模型', "don't", 'e.g.']) {
+    for (const text of ['robust', 'state of the art', '  in  situ ', '注意力', '自然语言处理模型', "don't", 'e.g.',
+      'GPU 加速', 'Transformer 模型', 'BERT模型', '注意力 机制', 'self-attention 机制', '大语言模型 LLM']) {
       expect(shouldRecordLookup(text), text).toBe(true);
     }
-    for (const text of ['', '   ', 'one two three four five', '自然语言处理模型训练', '第二遍阅读。它按顺序', 'GPU 加速',
-      'x'.repeat(65)]) {
+    for (const text of ['', '   ', 'one two three four five', '自然语言处理模型训练', '第二遍阅读。它按顺序', '为什么？',
+      'GPU 加速 了 模型 训练', 'Transformer 模型在自然语言处理', 'It works. Really', 'x'.repeat(65)]) {
       expect(shouldRecordLookup(text), text).toBe(false);
     }
   });

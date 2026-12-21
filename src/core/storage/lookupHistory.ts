@@ -15,12 +15,20 @@ const SURFACE_MAX = 64;
 const SENTENCE_MAX = 240;
 const SOURCES: readonly LookupSource[] = ['dictionary', 'online', 'ai'];
 
-/** At most 4 words of at most 64 characters, or one Han term of at most 8 characters. */
+const MAX_WORDS = 4;
+const MAX_HAN = 8;
+
+/**
+ * A term, not a passage: at most 64 characters, at most 4 space-separated words, at most 8 Han characters in all,
+ * and no sentence break inside. Mixed terms such as "GPU 加速" or "Transformer 模型" count, as bilingual papers use
+ * them; a Chinese clause or an English sentence doesn't.
+ */
 export const shouldRecordLookup: ShouldRecordLookup = (cleanedText) => {
   const text = cleanedText.trim();
-  if (!text || text.length > SURFACE_MAX) return false;
-  if (/\p{Script=Han}/u.test(text)) return /^\p{Script=Han}{1,8}$/u.test(text);
-  return text.split(/\s+/).length <= 4;
+  if (!text || text.length > SURFACE_MAX || text.split(/\s+/).length > MAX_WORDS) return false;
+  if ((text.match(/\p{Script=Han}/gu)?.length ?? 0) > MAX_HAN) return false;
+  // Full-width marks end a Chinese sentence anywhere; ASCII ones only when more text follows ("e.g." is fine).
+  return !/[。！？；]|[.!?;]\s+\S/u.test(text);
 };
 
 function isObject(value: unknown): value is Record<string, unknown> {
