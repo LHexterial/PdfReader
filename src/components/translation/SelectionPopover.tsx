@@ -254,7 +254,9 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
       setHint(false);
     };
   }, [visible, compactTouchUi, hasDocument]);
-  return <Presence show={visible}>{visible && activeSelection && <section className={compactTouchUi ? "selection-popover" : "selection-popover float-rise"} ref={root} data-sheet={compactTouchUi || undefined}
+  // A changed selection has its own anchor and layout. Retire the previous card as a unit.
+  return <Presence show={visible}>{visible && activeSelection && <section key={activeSelection.cleanedText}
+    className={compactTouchUi ? "selection-popover" : "selection-popover float-rise"} ref={root} data-sheet={compactTouchUi || undefined}
     aria-label={t(compactTouchUi ? 'mobile.selectionAria' : 'translate.selectedAria')}>
     {!compactTouchUi && <span className="popover-tail" aria-hidden="true" />}
     <div className="float-scroll scroll-area">

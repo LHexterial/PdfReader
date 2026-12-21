@@ -136,7 +136,7 @@ describe('key matching', () => {
     // Alt + arrows without Shift keep their history meaning.
     expect(key({ key: 'ArrowLeft', altKey: true })).toEqual({ command: 'history-back' });
     select(inside, true);
-    expect(key(grow)).toBeUndefined();
+    expect(key(grow)).toEqual({ command: 'select-grow' });
     select(outside);
     expect(key(grow)).toBeUndefined();
     expect(key(shrink)).toBeUndefined();

@@ -1,7 +1,14 @@
+import { useMemo } from 'react';
+import { useI18n } from '../../i18n';
 import type { SelectionPayload } from '../../types';
+import { selectionUnit } from '../viewer/selectionState';
 import './selectionUnitLabel.css';
 
-/** Phase 28 W2 · the selection unit ("Sentence", "Paragraph") at the start of the popover. Stub from WP1; WP3 fills it. */
-export function SelectionUnitLabel(_props: { selection: SelectionPayload }) {
-  return null;
+export function SelectionUnitLabel({ selection }: { selection: SelectionPayload }) {
+  const { t } = useI18n();
+  const unit = useMemo(() => selectionUnit(selection.pageNumber), [selection]);
+  if (!unit || unit === 'word') return null;
+  return <span key={unit} className="selection-unit" data-fresh="">
+    {t(unit === 'sentence' ? 'select.unitSentence' : 'select.unitParagraph')}
+  </span>;
 }

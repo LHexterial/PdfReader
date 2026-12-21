@@ -43,7 +43,8 @@ export function isEditable(target: EventTarget | null) {
 function selectionInTextLayer() {
   const selection = getSelection();
   const inLayer = (node?: Node | null) => node?.parentElement?.closest('.textLayer');
-  return !selection?.isCollapsed && inLayer(selection?.anchorNode) && inLayer(selection?.focusNode);
+  const layer = inLayer(selection?.anchorNode);
+  return layer && layer === inLayer(selection?.focusNode);
 }
 
 export function getReaderShortcut(event: KeyboardEvent, windowPrefix = false, lookupWordOpen = false): ReaderShortcut | undefined {
@@ -155,27 +156,24 @@ export function getReaderShortcut(event: KeyboardEvent, windowPrefix = false, lo
     const control = target instanceof Element ? target.closest('button, a[href], summary, [role="button"], [role="slider"], label') : null;
     return repeat || control ? undefined : { command: 'auto-scroll-space' };
   }
+  if (key === '[') return { command: 'previous' };
+  if (key === ']') return { command: 'next' };
+  if (repeat) return;
   switch (key) {
-    case '[': return { command: 'previous' };
-    case ']': return { command: 'next' };
-    case 'w': return repeat ? undefined : { command: 'fit-width' };
-    case 'f': return repeat ? undefined : { command: 'fit-page' };
-    case 'g': return repeat ? undefined : { command: 'gloss' };
-    case 'b': return repeat ? undefined : { command: 'bookmark' };
-    case 'r': return repeat ? undefined : { command: 'rotate-cw' };
-    case 'n': return repeat ? undefined : { command: 'margin-note-or-toggle' };
-    case 'l': return repeat ? undefined : { command: 'toggle-lamp' };
-    case 'm': return repeat ? undefined : { command: 'placeholder-toggle' };
-    case 'k': {
-      const open = lookupWordOpen || Boolean(typeof document !== 'undefined' && document.querySelector('.selection-popover .vocab-lookup-footer'));
-      return !repeat && open ? { command: 'know-word' } : undefined;
-    }
-    case 's': {
-      const open = lookupWordOpen || Boolean(typeof document !== 'undefined' && document.querySelector('.selection-popover .vocab-lookup-footer'));
-      return !repeat && open ? { command: 'save-word' } : undefined;
+    case 'w': return { command: 'fit-width' };
+    case 'f': return { command: 'fit-page' };
+    case 'g': return { command: 'gloss' };
+    case 'b': return { command: 'bookmark' };
+    case 'r': return { command: 'rotate-cw' };
+    case 'n': return { command: 'margin-note-or-toggle' };
+    case 'l': return { command: 'toggle-lamp' };
+    case 'm': return { command: 'placeholder-toggle' };
+    case 'k': case 's': {
+      const open = lookupWordOpen || document.querySelector('.selection-popover .vocab-lookup-footer');
+      return open ? { command: key === 'k' ? 'know-word' : 'save-word' } : undefined;
     }
   }
-  if (!repeat && /^[1-5]$/.test(key)) {
+  if (/^[1-5]$/.test(key)) {
     return { command: 'highlight', color: annotationColorOptions[Number(key) - 1] };
   }
 }
