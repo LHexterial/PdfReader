@@ -11,6 +11,7 @@ import { resetScrollActivity } from '../src/components/viewer/scrollActivity';
 import pageRenderCache from '../src/core/pdf/pageRenderCache';
 import { annotationStorage, getDatabase } from '../src/core/storage/db';
 import { sha256 } from '../src/utils/sha256';
+import { preloadReaderWorkspace, settleReaderStorage } from './readerTestIsolation';
 import { runMenuAction } from './shellHelpers';
 
 const destroyed = vi.fn();
@@ -54,10 +55,12 @@ beforeEach(async () => {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: touch && query === '(pointer: coarse)', media: query }));
   const db = await getDatabase();
   await Promise.all([db.clear('documents'), db.clear('documentBlobs'), db.clear('settings'), db.clear('annotations')]);
+  await preloadReaderWorkspace();
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await settleReaderStorage();
   resetScrollActivity();
   pageRenderCache.clearAll();
   window.getSelection()?.removeAllRanges();

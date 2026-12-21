@@ -12,6 +12,7 @@ import { sha256 } from '../src/utils/sha256';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
 import { abortActiveViewTransition, runViewTransition, setMotionPreference } from '../src/utils/motion';
 import { DURATION, EASING } from '../src/utils/motionTokens';
+import { preloadReaderWorkspace, settleReaderStorage } from './readerTestIsolation';
 import { openSettings } from './shellHelpers';
 
 vi.mock('../src/core/pdf/loadPdf', () => ({
@@ -68,9 +69,10 @@ beforeEach(async () => {
   const db = await getDatabase();
   await Promise.all([db.clear('documents'), db.clear('documentBlobs'), db.clear('settings')]);
   await readerStorage.writePreferences({ ...DEFAULT_PREFERENCES, locale: 'en' });
+  await preloadReaderWorkspace();
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   abortActiveViewTransition();
   setMotionPreference('system');
@@ -81,6 +83,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   animate.mockClear();
   vi.useRealTimers();
+  await settleReaderStorage();
 });
 
 describe('Phase 17 motion', () => {

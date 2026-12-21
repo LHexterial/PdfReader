@@ -34,11 +34,11 @@ export async function settleReaderStorage(timeoutMs = 5000) {
 
 /**
  * Loads the chunks the App imports lazily around an open document: the pane shell and viewer, the panels, the
- * selection and annotation popovers, the mobile bar, the command palette and Settings with its General pane. The
- * first import in a test file compiles each graph, which under full-suite load can outlast a `findBy*` timeout, and
- * a chunk that is still
- * compiling misses events such as `selectionchange`. Preloading them all at the end of `beforeEach` keeps that
- * one-off cost out of the assertions, while the modules still first evaluate under the stubs the test installs.
+ * selection and annotation popovers, the mobile bar, the command palette, Settings with every pane, and the
+ * reading cards and controls. The first import in a test file compiles each graph, which under full-suite load can
+ * outlast a `findBy*` timeout, and a chunk that is still compiling misses events such as `selectionchange`.
+ * Preloading them all at the end of `beforeEach` keeps that one-off cost out of the assertions, while the modules
+ * still first evaluate under the stubs the test installs.
  */
 export async function preloadReaderWorkspace() {
   const [{ preloadPdfViewer }] = await Promise.all([
@@ -51,6 +51,21 @@ export async function preloadReaderWorkspace() {
     import('../src/components/layout/CommandPalette'),
     import('../src/components/layout/SettingsDialog'),
     import('../src/components/layout/AmbienceSettingsPanel'),
+    // The other Settings panes, the reading cards and the remaining chrome App mounts lazily, so a test that
+    // opens any of them does not pay a cold compile inside its findBy budget.
+    import('../src/components/translation/TranslationSettingsModal'),
+    import('../src/components/layout/WorkspaceBackupModal'),
+    import('../src/components/layout/ShortcutsModal'),
+    import('../src/components/layout/VocabularySettings'),
+    import('../src/components/layout/AboutPane'),
+    import('../src/components/layout/PaperOverview'),
+    import('../src/components/layout/FocusSearchBar'),
+    import('../src/components/layout/BufferListPopover'),
+    import('../src/components/annotations/ToolbarCustomizeTray'),
+    import('../src/components/reading/SessionEndCard'),
+    import('../src/components/reading/EyeRestCard'),
+    import('../src/components/reading/AutoScrollControl'),
+    import('../src/components/viewer/SkimChip'),
   ]);
   await preloadPdfViewer();
 }

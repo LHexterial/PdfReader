@@ -8,6 +8,7 @@ import { getDatabase, readerStorage } from '../src/core/storage/db';
 import { createTranslator, resolveLocale } from '../src/i18n';
 import { enMessages } from '../src/i18n/en';
 import { zhCNMessages } from '../src/i18n/zh-CN';
+import { preloadReaderWorkspace, settleReaderStorage } from './readerTestIsolation';
 import { deskHeading, deskHeadingZh, runPaletteAction, switchLanguage } from './shellHelpers';
 
 beforeEach(async () => {
@@ -18,11 +19,13 @@ beforeEach(async () => {
   });
   const db = await getDatabase();
   await Promise.all([db.clear('documents'), db.clear('documentBlobs'), db.clear('settings')]);
+  await preloadReaderWorkspace();
 });
 
 afterEach(async () => {
   cleanup();
   await new Promise((resolve) => setTimeout(resolve, 15));
+  await settleReaderStorage();
   vi.unstubAllGlobals();
 });
 

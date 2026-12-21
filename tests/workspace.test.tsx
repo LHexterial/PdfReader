@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
 import { getDatabase, readerStorage } from '../src/core/storage/db';
+import { preloadReaderWorkspace, settleReaderStorage } from './readerTestIsolation';
 import { deskHeading, runMenuAction, runPaletteAction, openFixtureDocument } from './shellHelpers';
 
 const seen = vi.hoisted(() => ({ destroy: vi.fn(async () => undefined) }));
@@ -46,11 +47,13 @@ beforeEach(async () => {
   vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} });
   const db = await getDatabase();
   await Promise.all([db.clear('documents'), db.clear('documentBlobs'), db.clear('settings'), db.clear('bookmarks')]);
+  await preloadReaderWorkspace();
 });
 
 afterEach(async () => {
   cleanup();
   await new Promise((resolve) => setTimeout(resolve, 15));
+  await settleReaderStorage();
   Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
   vi.unstubAllGlobals();
 });

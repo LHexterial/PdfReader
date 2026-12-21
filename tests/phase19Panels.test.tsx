@@ -11,6 +11,7 @@ import { enMessages } from '../src/i18n/en';
 import { zhCNMessages } from '../src/i18n/zh-CN';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
 import type { useTranslationActions } from '../src/store/useTranslationStore';
+import { preloadReaderWorkspace, settleReaderStorage } from './readerTestIsolation';
 import { menuAction, switchLanguage } from './shellHelpers';
 
 let numPages = 6;
@@ -51,10 +52,12 @@ beforeEach(async () => {
   await Promise.all([db.clear('documents'), db.clear('documentBlobs'), db.clear('settings')]);
   await readerStorage.writePreferences({ ...DEFAULT_PREFERENCES, locale: 'en' });
   await translationStorage.writeSettings({ ...defaultTranslationSettings, enableOnlineFallback: false });
+  await preloadReaderWorkspace();
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await settleReaderStorage();
   vi.unstubAllGlobals();
 });
 
@@ -258,8 +261,13 @@ describe('Phase 19 document facts', () => {
     expect(details).not.toHaveTextContent(name);
     expect(details.querySelector('progress, .details-name')).not.toBeInTheDocument();
     expect(within(body).getByText(progress)).toBeVisible();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
 
+    // The progress line belongs to the facts the overview shows until it has read the paper's head, which it
+    // re-reads on every expansion, so check the Chinese line right after expanding, not after the language switch.
     await switchLanguage('中文');
+    fireEvent.click(toggle);
     expect(within(body).getByText(progressZh)).toBeVisible();
     fireEvent.click(toggle);
     expect(within(details).getByRole('button', { name: chinese })).toHaveAttribute('aria-expanded', 'false');

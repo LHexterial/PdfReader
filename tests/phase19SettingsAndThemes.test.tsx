@@ -11,6 +11,7 @@ import { enMessages } from '../src/i18n/en';
 import { zhCNMessages } from '../src/i18n/zh-CN';
 import { DEFAULT_AMBIENCE, DEFAULT_PREFERENCES } from '../src/store/readerState';
 import { abortActiveViewTransition, runViewTransition, setMotionPreference } from '../src/utils/motion';
+import { preloadReaderWorkspace, settleReaderStorage } from './readerTestIsolation';
 import { deskHeading, openSettings } from './shellHelpers';
 
 const appCss = parse(readFileSync('src/styles/app.css', 'utf8'));
@@ -30,10 +31,12 @@ beforeEach(async () => {
   const db = await getDatabase();
   await Promise.all([db.clear('documents'), db.clear('documentBlobs'), db.clear('settings')]);
   await readerStorage.writePreferences({ ...DEFAULT_PREFERENCES, locale: 'en' });
+  await preloadReaderWorkspace();
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await settleReaderStorage();
   abortActiveViewTransition();
   setMotionPreference('system');
   Reflect.deleteProperty(document, 'startViewTransition');

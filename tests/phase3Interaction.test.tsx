@@ -14,6 +14,7 @@ import { createAnnotationStore } from '../src/store/useAnnotationStore';
 import type { AnnotationRecord } from '../src/types';
 import { normalizeSelectionRect } from '../src/utils/selection';
 import { sha256 } from '../src/utils/sha256';
+import { preloadReaderWorkspace, settleReaderStorage } from './readerTestIsolation';
 import { runMenuAction, switchLanguage, openFixtureDocument } from './shellHelpers';
 
 const mocks = vi.hoisted(() => ({
@@ -94,11 +95,13 @@ beforeEach(async () => {
     translationStorage.writeSettings({ ...defaultTranslationSettings, enableOnlineFallback: false }),
     readerStorage.writePreferences({ ...DEFAULT_PREFERENCES, fitMode: 'manual' }),
   ]);
+  await preloadReaderWorkspace();
 });
 
-afterEach(() => {
+afterEach(async () => {
   window.getSelection()?.removeAllRanges();
   cleanup();
+  await settleReaderStorage();
   resetScrollActivity();
   pageRenderCache.clearAll();
   Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo');

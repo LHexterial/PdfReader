@@ -23,6 +23,7 @@ import {
 } from '../src/store/useReadingSessionStore';
 import type { RhythmPreferences, ReadingSession } from '../src/types';
 import { resetHapticsForTests } from '../src/utils/haptics';
+import { preloadReaderWorkspace, settleReaderStorage } from './readerTestIsolation';
 
 vi.mock('../src/core/pdf/loadPdf', () => ({
   loadPdf: () => ({
@@ -105,12 +106,14 @@ beforeEach(async () => {
   await Promise.all(['documents', 'documentBlobs', 'settings', 'annotations', 'bookmarks', 'vocab'].map((store) =>
     db.clear(store as 'documents')));
   await readerStorage.writePreferences({ ...DEFAULT_PREFERENCES, locale: 'en' });
+  await preloadReaderWorkspace();
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   resetScrollActivity();
   vi.useRealTimers();
+  await settleReaderStorage();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   download.shareOrDownloadFile.mockClear();
