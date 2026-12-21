@@ -63,7 +63,7 @@ export function AutoScrollControl({ scale, activeWindowId }: { scale: number; ac
     }}>
     {expanded ? <>
       <button type="button" className="auto-scroll-play" aria-keyshortcuts="Space"
-        aria-label={t(playing ? 'autoScroll.pause' : 'autoScroll.play')} title={t(playing ? 'autoScroll.pause' : 'autoScroll.play')}
+        aria-label={t(playing ? 'autoScroll.pause' : 'autoScroll.play')} data-tip={t(playing ? 'autoScroll.pause' : 'autoScroll.play')}
         onClick={() => toggleAutoScrollPlaying()}>
         <PlayPauseMorph playing={playing} />
       </button>
@@ -75,7 +75,7 @@ export function AutoScrollControl({ scale, activeWindowId }: { scale: number; ac
         <output>{t('autoScroll.linesPerMinute', { lines })}</output>
       </label>
       <button type="button" className="auto-scroll-stop" aria-keyshortcuts="Escape" aria-label={t('autoScroll.stop')}
-        title={t('autoScroll.stop')} onClick={stopAutoScroll}><X aria-hidden="true" /></button>
+        data-tip={t('autoScroll.stop')} onClick={stopAutoScroll}><X aria-hidden="true" /></button>
     </> : <button type="button" className="auto-scroll-dot" aria-label={t('autoScroll.expand')}
       onClick={() => {
         // Tapping the dot resumes a paused scroll, as the plan asks, and shows the controls.

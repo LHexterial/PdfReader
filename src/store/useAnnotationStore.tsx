@@ -2,7 +2,6 @@ import { createContext, useContext, useEffect, useState, useSyncExternalStore } 
 import type { ReactNode } from 'react';
 import { annotationStorage, readerStorage } from '../core/storage/db';
 import type { AnchorRect, AnnotationColor, AnnotationRecord, AnnotationTool, PdfDocumentMeta } from '../types';
-import { pdfStem, shareOrDownloadFile } from '../utils/download';
 import type { LocalizedMessage, MessageKey } from '../i18n';
 import { createExternalState } from './externalState';
 import type { OpenDocument } from './readerState';
@@ -473,7 +472,9 @@ export function createAnnotationStore(history?: HistoryActions) {
       try {
         // Snapshot after pending edits and keep the original source bytes intact.
         const annotations = await listSaved(opened.docMeta.id);
-        const { pdfInteropClient } = await import('../core/pdf/pdfInteropClient');
+        const [{ pdfInteropClient }, { pdfStem, shareOrDownloadFile }] = await Promise.all([
+          import('../core/pdf/pdfInteropClient'), import('../utils/download'),
+        ]);
         const replaceIds = opened.docMeta.importedPdfAnnotIds?.length
           ? new Set(opened.docMeta.importedPdfAnnotIds)
           : undefined;

@@ -14,7 +14,7 @@ export function MarginTick({ note, open, toggle, children }: {
   }, [toggle, tick]);
   const text = note.comment.trim().split('\n')[0] || t('margin.sticky');
   return <>
-    <button className="margin-tick hit" data-color={note.color} ref={setTick} title={text}
+    <button className="margin-tick hit" data-color={note.color} ref={setTick} data-tip={text}
       aria-label={t(note.kind === 'note' ? 'margin.stickyTickAria' : 'margin.tickAria', { text })}
       aria-expanded={open} onClick={() => open ? close() : toggle(note.id)} />
     {open && tick && <TickCard tick={tick} close={close}>{children}</TickCard>}

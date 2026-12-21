@@ -164,7 +164,7 @@ function Preview({ row, runtime, meta, query }: {
   }, [row, runtime, meta, query]);
 
   const result = preview?.result;
-  return <aside className="desk-preview" aria-hidden="true" title={t('search.previewLabel')}>
+  return <aside className="desk-preview" aria-hidden="true" data-tip={t('search.previewLabel')}>
     <header>
       <span className="desk-preview-title">{result?.documentName}</span>
       <span className="desk-preview-where">{result?.page && (preview?.section

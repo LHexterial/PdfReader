@@ -218,8 +218,8 @@ export function TranslationCard({ query, result, pending, error, streamPreview, 
       <h3 className={result?.isWord || !/\s/.test(displayQuery.trim()) ? 'headword' : 'headphrase'}>{displayQuery}</h3>
       <div className="translation-meta">
         {result?.phonetic && <span>{result.phonetic}</span>}
-        {result?.lemma && result.lemma !== displayQuery.toLowerCase() && <span title={t('translate.dictForm')}>← {result.lemma}</span>}
-        {origin && <span className="translation-source" title={result?.source === 'cache' ? t('translate.fromCache') : undefined}>
+        {result?.lemma && result.lemma !== displayQuery.toLowerCase() && <span data-tip={t('translate.dictForm')}>← {result.lemma}</span>}
+        {origin && <span className="translation-source" data-tip={result?.source === 'cache' ? t('translate.fromCache') : undefined}>
           {translationSourceLabel(locale, origin)}
         </span>}
       </div>

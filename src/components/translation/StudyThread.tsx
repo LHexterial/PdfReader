@@ -106,7 +106,7 @@ export function StudyThread({ documentId, pageNumber }: { documentId?: string; p
           }
         }} />
       <button type="submit" className="icon-button" aria-label={t('phase7.sendFollowUp')}
-        title={t('phase7.sendFollowUp')} disabled={studyPending || !input.trim()}><ArrowRight /></button>
+        data-tip={t('phase7.sendFollowUp')} disabled={studyPending || !input.trim()}><ArrowRight /></button>
     </form>
     {studyPending && <button className="button secondary" type="button" onClick={store.stop}>{t('phase7.stop')}</button>}
   </section>;

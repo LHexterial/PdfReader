@@ -234,7 +234,7 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
                   aria-label={t('welcome.resumeAria', { name: meta.name, page: meta.lastPage })}>
                   <RecentThumb documentId={meta.id} sheets={meta.numPages > 40 ? 3 : 2} />
                   <span className="recent-text">
-                    <strong title={meta.name}><MiddleEllipsisText name={meta.name} /></strong>
+                    <strong data-tip={meta.name}><MiddleEllipsisText name={meta.name} /></strong>
                     <small>{t('welcome.pageOf', { page: meta.lastPage, total: meta.numPages })}
                       {meta.size > MAX_CACHED_PDF_SIZE && t('welcome.originalRequired')}
                       {bandKey && <span className="recent-level"> · {t(bandKey)}</span>}</small>
@@ -242,7 +242,7 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
                   {finished
                     ? <span className="recent-finished"><Check aria-hidden="true" />{t('welcome.finished')}</span>
                     : <span className="recent-meter" aria-hidden="true"><i style={{ transform: `scaleX(${progress})` }} /></span>}
-                  <span className="recent-when" title={Number.isFinite(meta.lastOpenedAt)
+                  <span className="recent-when" data-tip={Number.isFinite(meta.lastOpenedAt)
                     ? new Date(meta.lastOpenedAt).toLocaleString(locale) : undefined}>{when}</span>
                 </button>
                 <IconButton className="recent-remove hit" label={t('welcome.removeRecent', { name: meta.name })}

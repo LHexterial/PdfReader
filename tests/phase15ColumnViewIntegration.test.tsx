@@ -233,7 +233,7 @@ it.each([false, true])('updates visible page, bookmarks and stored progress acro
   key('b');
   const documentId = await sha256(bytes);
   await waitFor(async () => expect((await bookmarkStorage.list(documentId))[0]?.pageNumber).toBe(2));
-  fireEvent.click(screen.getByTitle('Back to reading desk'));
+  fireEvent.click(screen.getByRole('button', { name: 'LexiPDF' }));
   await waitFor(async () => expect(await readerStorage.getDocument(documentId))
     .toMatchObject({ lastPage: 2, lastAnchor: { page: 2, y: expect.any(Number) } }));
 });
@@ -247,7 +247,7 @@ it('does not intercept repeat, focused controls or Desk keys, including Fit colu
   pageInput().focus();
   expect(key('PageDown', undefined, document.body)).toBe(true);
   pageInput().blur();
-  fireEvent.click(screen.getByTitle('Back to reading desk'));
+  fireEvent.click(screen.getByRole('button', { name: 'LexiPDF' }));
   expect(key('PageDown', undefined, document.body)).toBe(true);
   expect(key(' ', undefined, document.body)).toBe(true);
   const readsAfterEntry = layoutReads.mock.calls.length;
@@ -285,7 +285,7 @@ it('ignores a touch layout result that arrives after the reader switches to the 
   await open();
   doubleTap(1);
   expect(layoutReads).toHaveBeenCalledOnce();
-  fireEvent.click(screen.getByTitle('Back to reading desk'));
+  fireEvent.click(screen.getByRole('button', { name: 'LexiPDF' }));
   await act(async () => { resolveLayout(columns); });
   expect(readers()).not.toHaveAttribute('data-column-view');
 });

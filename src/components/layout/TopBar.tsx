@@ -122,6 +122,8 @@ function MoreMenuRows({ actions, owner, open, reader, compactTouchUi, dismiss, g
     return ids.flatMap((id) => {
       const action = actions.get(id);
       return action ? [<button key={id} type="button" disabled={action.disabled} aria-label={action.label}
+        data-tip={action.disabled ? action.label : undefined}
+        data-tip-detail={action.disabled && id === 'buffers' ? t('tip.disabledNoDocument') : undefined}
         aria-pressed={action.pressed} aria-keyshortcuts={action.keys} aria-haspopup={action.dialog ? 'dialog' : undefined}
         onPointerEnter={closeSubmenu} onKeyDown={navigateMoreMenu} onClick={(event) => run(action, event)}>
         <ActionRow action={action} />
@@ -378,11 +380,11 @@ export const TopBar = memo(function TopBar({ syncing }: { syncing?: boolean }) {
           onClick={() => setPreferences({ leftSidebarOpen: !leftSidebarOpen })}><SidebarToggleMorph open={leftSidebarOpen} /></IconButton>}
         {opened || deskOpen
           ? <button className="wordmark" type="button" aria-label={t('app.name')} aria-pressed={deskOpen}
-              title={t(deskOpen ? 'welcome.resumeCurrent' : 'topbar.backToDesk')} onClick={commands?.toggleDesk ?? (deskOpen ? closeDesk : openDesk)}>
+              data-tip={t(deskOpen ? 'welcome.resumeCurrent' : 'topbar.backToDesk')} onClick={commands?.toggleDesk ?? (deskOpen ? closeDesk : openDesk)}>
               <BrandMark />{!reader && <span>{t('app.name')}</span>}
             </button>
           : <div className="wordmark"><BrandMark /><span>{t('app.name')}</span></div>}
-        {reader && <h1 className="document-title" title={reader.docMeta.name} aria-label={reader.docMeta.name}>
+        {reader && <h1 className="document-title" data-tip={reader.docMeta.name} aria-label={reader.docMeta.name}>
           <MiddleEllipsisText name={reader.docMeta.name} />
         </h1>}
       </div>
@@ -424,9 +426,11 @@ const TopBarPageNav = memo(function TopBarPageNav({ documentId, count }: { docum
 
   return <div className="page-navigation">
     <IconButton label={t('topbar.prevPage')} shortcutHint="[" className="page-arrow" disabled={currentPage <= 1}
+      data-tip-detail={currentPage <= 1 ? t('tip.firstPage') : undefined}
       onClick={() => goToPage(currentPage - 1, undefined, undefined, true)}><ChevronLeft /></IconButton>
     <span className="goal-ring-host"><PageNumber current={currentPage} count={count} go={goToPage} /><GoalRing /></span>
     <IconButton label={t('topbar.nextPage')} shortcutHint="]" className="page-arrow" disabled={currentPage >= count}
+      data-tip-detail={currentPage >= count ? t('tip.lastPage') : undefined}
       onClick={() => goToPage(currentPage + 1, undefined, undefined, true)}><ChevronRight /></IconButton>
     <IconButton label={t(pageBookmarked ? 'topbar.removeBookmark' : 'topbar.bookmarkPage')} className="page-bookmark"
       shortcutHint="B" aria-pressed={pageBookmarked}
@@ -447,9 +451,11 @@ const ZoomControls = memo(function ZoomControls() {
     setPreferences({ fitMode: 'manual', scale: stepScale(effectiveScale, direction, preferences.zoomStepPercent) });
   };
   return <div className="zoom-controls">
-    <IconButton label={t('topbar.zoomOut')} shortcutHint="−" className="zoom-step" disabled={atMinimum} onClick={() => zoom(-1)}><Minus /></IconButton>
+    <IconButton label={t('topbar.zoomOut')} shortcutHint="−" className="zoom-step" disabled={atMinimum}
+      data-tip-detail={atMinimum ? t('tip.minZoom') : undefined} onClick={() => zoom(-1)}><Minus /></IconButton>
     <ZoomMenu />
-    <IconButton label={t('topbar.zoomIn')} shortcutHint="+" className="zoom-step" disabled={atMaximum} onClick={() => zoom(1)}><Plus /></IconButton>
+    <IconButton label={t('topbar.zoomIn')} shortcutHint="+" className="zoom-step" disabled={atMaximum}
+      data-tip-detail={atMaximum ? t('tip.maxZoom') : undefined} onClick={() => zoom(1)}><Plus /></IconButton>
   </div>;
 });
 
@@ -509,11 +515,11 @@ const ZoomMenu = memo(function ZoomMenu() {
           <button type="button" aria-keyshortcuts="Shift+W" onClick={() => {
             dismiss(); requestFitColumn();
           }}><FitColumn /> {t('topbar.fitColumn')} <kbd aria-hidden="true">{platformShortcut('Shift + W')}</kbd></button>
-          <button type="button" aria-pressed={trimMargins} title={t('topbar.trimMarginsHint')}
+          <button type="button" aria-pressed={trimMargins} data-tip={t('topbar.trimMarginsHint')}
             onClick={() => setPreferences({ trimMargins: !trimMargins })}>
             <TrimMargins /> {t('topbar.trimMargins')} <span className="action-end"><MenuSwitch on={trimMargins} /></span>
           </button>
-          <button type="button" aria-pressed={notesRoom} title={t('zoom.roomForNotesHint')}
+          <button type="button" aria-pressed={notesRoom} data-tip={t('zoom.roomForNotesHint')}
             onClick={() => setPreferences({ notesRoom: !notesRoom })}>
             <PanelRightDashed /> {t('zoom.roomForNotes')} <span className="action-end"><MenuSwitch on={notesRoom} /></span>
           </button>

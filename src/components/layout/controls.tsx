@@ -1,3 +1,4 @@
+import { platformShortcut } from '../../utils/platformKeys';
 import { panelSize } from '../../utils/positioning';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ComponentPropsWithRef, InputHTMLAttributes, KeyboardEvent, MouseEvent, ReactNode, RefObject } from 'react';
@@ -7,10 +8,13 @@ import { useI18n } from '../../i18n';
 import { PresenceFrame, usePresence } from '../../utils/presence';
 
 export function IconButton({
-  label, shortcutHint, className = '', children, ...props
+  label, shortcutHint, 'aria-keyshortcuts': ariaKeys, className = '', children, ...props
 }: ComponentPropsWithRef<'button'> & { label: string; shortcutHint?: string }) {
+  const keys = shortcutHint && platformShortcut(shortcutHint);
+  const shortcut = keys?.replaceAll(' ', '').replace('Ctrl', 'Control').replace('⌘', 'Meta')
+    .replace('⌥', 'Alt').replace('−', '-').replace('Esc', 'Escape').replace('←', 'ArrowLeft').replace('→', 'ArrowRight');
   return <button type="button" className={`icon-button ${className}`}
-    title={shortcutHint ? `${label} (${shortcutHint})` : label} aria-label={label}
+    data-tip={label} data-tip-keys={keys} aria-keyshortcuts={ariaKeys ?? shortcut} aria-label={label}
     {...props}>{children}</button>;
 }
 
@@ -227,7 +231,7 @@ export function Popover({ label, trigger, children, className = '', align = 'end
   return <div className={`popover ${className}`} ref={root} onBlur={(event) => {
     if (!contains(event.relatedTarget)) setOpen(false);
   }}>
-    <button className="icon-button popover-trigger" type="button" ref={button} title={label}
+    <button className="icon-button popover-trigger" type="button" ref={button} data-tip={label}
       aria-label={label} aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}
       onKeyDown={(event) => {
         if (!open || event.key !== 'Tab' || event.shiftKey) return;
@@ -288,7 +292,7 @@ export function IndexTabs<T extends string>({ name, ariaLabel, tabs, active, set
   return <div className="index-tabs" role="tablist" aria-label={ariaLabel}>
     {tabs.map(({ id, label, icon, iconFallback, badge }, index) => (
       <button key={id} type="button" className="index-tab" role="tab" id={`${name}-tab-${id}`}
-        data-icon-fallback={iconFallback || undefined} title={iconFallback ? label : undefined}
+        data-icon-fallback={iconFallback || undefined} data-tip={iconFallback ? label : undefined}
         aria-label={iconFallback ? label : undefined}
         aria-selected={id === active} aria-controls={id === active ? `${name}-panel` : undefined}
         tabIndex={id === active ? 0 : -1} onClick={() => setTab(id)}

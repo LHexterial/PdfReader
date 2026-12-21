@@ -237,7 +237,10 @@ it('guards the document chip and cancels hook work on close and unmount', async 
   await act(() => vi.advanceTimersByTimeAsync(120));
   expect(getPage).not.toHaveBeenCalled();
   hook.rerender(true);
-  await act(() => vi.advanceTimersByTimeAsync(120));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(120);
+    await vi.dynamicImportSettled(); // The PDF search module now loads with the first query.
+  });
   expect(hook.result.current.groups[0].results[0].kind).toBe('match');
   hook.unmount();
 });

@@ -168,7 +168,7 @@ export const MarginMap = memo(function MarginMap({
   if (!railHeight || !offsets.total) return null;
   // A visual overview of what the outline, annotation, bookmark and search panels already list accessibly,
   // so it stays out of the accessibility tree (hundreds of marks would swamp it).
-  return <div className="margin-map" ref={rail} aria-hidden="true" title={t('marginMap.label')}
+  return <div className="margin-map" ref={rail} aria-hidden="true"
     data-touch={touch || undefined} style={{ height: railHeight }}>
     {bands.map(band => <span key={band.page} className="margin-map-covered"
       style={{ transform: `translateY(${band.y.toFixed(1)}px)`, height: band.height }} />)}
@@ -177,7 +177,7 @@ export const MarginMap = memo(function MarginMap({
       const label = mark.count > 1 ? t('marginMap.more', { label: mark.label, count: mark.count - 1 }) : mark.label;
       return <span key={`${mark.kind}:${mark.color ?? ''}:${mark.y.toFixed(1)}`} className="margin-mark"
         data-kind={mark.kind} data-color={mark.color} data-count={mark.count > 1 ? mark.count : undefined}
-        style={{ transform: `translateY(${mark.y.toFixed(1)}px)` }} title={label}
+        style={{ transform: `translateY(${mark.y.toFixed(1)}px)` }} data-tip={label} data-tip-placement="left"
         onClick={() => onNavigate(mark.target)} />;
     })}
   </div>;

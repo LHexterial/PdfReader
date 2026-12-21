@@ -1391,6 +1391,12 @@ export const enMessages = {
   'shortcuts.skimStep': 'While skimming: next or previous block',
 
   // Phase 28 · Tooltips (W1)
+  'tip.firstPage': 'Already on the first page',
+  'tip.lastPage': 'Already on the last page',
+  'tip.minZoom': 'Minimum zoom reached',
+  'tip.maxZoom': 'Maximum zoom reached',
+  'tip.noUndo': 'Nothing to undo',
+  'tip.noRedo': 'Nothing to redo',
   'tip.disabledNoDocument': 'Open a document first',
   'tip.openNote': 'Open note',
   'tip.moreLines': '{count} more lines',

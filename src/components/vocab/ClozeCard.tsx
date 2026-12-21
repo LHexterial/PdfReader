@@ -94,7 +94,7 @@ export function ClozeCard({ entry, contexts, context, revealed, typing, input, h
     </div>
     <div className="context-chips">
       {jump ? <button className="context-chip review-source" onClick={jump} aria-keyshortcuts="J"
-        aria-label={t('review.jumpToContext')} title={t('review.jumpToContext')}
+        aria-label={t('review.jumpToContext')} data-tip={t('review.jumpToContext')}
         aria-description={primary ? t('vocab.contextChipMain', { document: documentName, page: pageNumber }) : undefined}>
         {folio}<ArrowUpRight size={16} />
       </button> : <span className="context-chip review-source">{folio}</span>}

@@ -1624,7 +1624,7 @@ export const PdfViewer = memo(function PdfViewer({
         {journey && <JourneyRail key={`journey-${journey.key}`} journey={journey} height={view.height} onDone={finishJourney} />}
         {!compactTouchUi && jumpOrigin && <button type="button" className="jump-origin-marker hit" key={`origin-${jumpOrigin.key}`}
           style={{ bottom: 12 + view.topInset - view.height }} onClick={returnToOrigin}
-          title={t('journey.backAria', { page: jumpOrigin.page })} aria-label={t('journey.backAria', { page: jumpOrigin.page })}>
+          data-tip={t('journey.backAria', { page: jumpOrigin.page })} aria-label={t('journey.backAria', { page: jumpOrigin.page })}>
           <span aria-hidden="true">↩</span>{t('journey.back', { page: jumpOrigin.page })}
         </button>}
       </div>}

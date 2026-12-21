@@ -1393,6 +1393,12 @@ export const zhCNMessages: Record<MessageKey, string> = {
   'shortcuts.skimStep': '速读时：下一处或上一处',
 
   // Phase 28 · Tooltips (W1)
+  'tip.firstPage': '已是第一页',
+  'tip.lastPage': '已是最后一页',
+  'tip.minZoom': '已缩至最小',
+  'tip.maxZoom': '已放至最大',
+  'tip.noUndo': '没有可撤销的操作',
+  'tip.noRedo': '没有可重做的操作',
   'tip.disabledNoDocument': '请先打开文档',
   'tip.openNote': '打开笔记',
   'tip.moreLines': '还有 {count} 行',

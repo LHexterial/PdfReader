@@ -171,7 +171,7 @@ describe('Phase B reading and study controls', () => {
     expect(words()[0]).toBe('Banana');
 
     const undo = screen.getByRole('button', { name: 'Undo' });
-    expect(undo).toHaveAttribute('title', expect.stringContaining('word edit'));
+    expect(undo).toHaveAttribute('data-tip', expect.stringContaining('word edit'));
     fireEvent.click(undo);
     await waitFor(async () => expect(await vocabStorage.get('b')).toMatchObject({
       summaryZh: 'Original meaning', contextualNote: undefined,

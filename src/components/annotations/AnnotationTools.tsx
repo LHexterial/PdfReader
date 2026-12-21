@@ -11,7 +11,6 @@ import { useHistoryStore, useOptionalHistoryActions } from '../../store/useHisto
 import type { OpenDocument } from '../../store/readerState';
 import { useVocabActions, useVocabStore } from '../../store/useVocabStore';
 import type { AnnotationTool } from '../../types';
-import { platformShortcut } from '../../utils/platformKeys';
 import { PresenceFrame, usePresence } from '../../utils/presence';
 import { panelSize, positionPopover } from '../../utils/positioning';
 import { InlineGloss, RegionRecognize } from '../icons';
@@ -42,6 +41,8 @@ interface ToolbarAction {
   stateKind?: 'radio' | 'toggle';
   keys?: string;
   title?: string;
+  detail?: string;
+  shortcut?: string;
   run?: (origin?: HTMLElement) => void;
   doubleClick?: () => void;
 }
@@ -72,7 +73,8 @@ export function useAnnotationToolbar(opened: OpenDocument, focused: boolean) {
     const label = t(labelKey);
     buttons[id] = {
       label, icon: <Icon />, keys, disabled: busy || !(id === 'undo' ? canUndo : canRedo),
-      title: `${action ? t(title, { action: t(action.key, action.params) }) : label} (${platformShortcut(shortcut)})`,
+      detail: !action && !busy ? t(id === 'undo' ? 'tip.noUndo' : 'tip.noRedo') : undefined,
+      title: action ? t(title, { action: t(action.key, action.params) }) : label, shortcut,
       run: async () => {
         await annotations.flushComments(opened.docMeta.id);
         await history?.[id](opened.docMeta.id);
@@ -102,8 +104,7 @@ export function useToolbarActions(annotationActions: Record<string, ToolbarActio
   const actions = { ...annotationActions };
   for (const { id, Icon, label, disabled, keys, shortcut, pressed, stateKind, run } of useShellActions(true)) {
     if (id === 'export' || !TOOLBAR_CATALOG.has(id)) continue;
-    actions[id] = { icon: <Icon />, label, disabled, keys, pressed, stateKind, run,
-      title: shortcut ? `${label} (${platformShortcut(shortcut)})` : undefined };
+    actions[id] = { icon: <Icon />, label, disabled, keys, pressed, stateKind, run, shortcut };
   }
   return actions;
 }
@@ -111,7 +112,8 @@ export function useToolbarActions(annotationActions: Record<string, ToolbarActio
 type AnnotationToolbar = ReturnType<typeof useAnnotationToolbar>;
 
 function ToolbarButton({ item, mode }: { item: ToolbarAction; mode?: string }) {
-  return <IconButton label={item.label} title={item.title ?? item.label} aria-keyshortcuts={item.keys}
+  return <IconButton label={item.label} data-tip={item.title ?? item.label} data-tip-detail={item.detail}
+    shortcutHint={item.shortcut} aria-keyshortcuts={item.keys}
     disabled={item.disabled} aria-pressed={item.pressed} data-tool-mode={mode} onClick={(event) => item.run?.(event.currentTarget)}
     onDoubleClick={item.doubleClick}>{item.icon}</IconButton>;
 }

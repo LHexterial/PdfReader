@@ -185,7 +185,7 @@ const Pane = memo(function Pane({
       }
     }}>
     <div className="window-winbar">
-      <span className="window-document" title={docName}><FileText aria-hidden="true" /><span>{docName}</span></span>
+      <span className="window-document" data-tip={docName}><FileText aria-hidden="true" /><span>{docName}</span></span>
       <span className="window-page">{currentPage} / {numPages}</span>
       <div className="window-actions">
         <IconButton label={t('windows.splitVertical')} disabled={splitDisabled}

@@ -28,7 +28,7 @@ function stripComments(source: string, file: string): string {
 // DOM attributes. Allowed: `<title>` elements inside SVG (elements, not attributes) and an `<iframe>`'s title.
 // JSX attributes can span lines, so the TypeScript 7 compiler API parses every file instead of a regex.
 // WP0 recorded 48 sites at 97a9b96 (57 `title=` in all, 9 of them component props). WP2 lowers this to 0.
-const TITLE_ATTRIBUTE_SITES = 48;
+const TITLE_ATTRIBUTE_SITES = 0;
 const DOM_SPREADING_COMPONENTS = new Set(['IconButton']);
 const TITLE_ALLOWED_ON = new Set(['iframe']);
 

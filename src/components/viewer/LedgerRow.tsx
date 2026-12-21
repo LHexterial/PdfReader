@@ -103,7 +103,7 @@ export default function LedgerRow({ opened, subject, windowId, pinnedId, onPin }
   const text = entry?.text;
   const links = text && referenceLinks(text);
   const count = items?.length.toLocaleString(locale) ?? '';
-  return <div className="ledger" title={t('ledger.keyHint')} ref={row}>
+  return <div className="ledger" data-tip={t('ledger.keyHint')} ref={row}>
     <div>
       <span>{!items ? t('ledger.counting') : !items.length ? t('ledger.notCited')
         : items.length === 1 ? t('ledger.citedOne') : t('ledger.citedTimes', { count })}</span>
@@ -124,7 +124,7 @@ export default function LedgerRow({ opened, subject, windowId, pinnedId, onPin }
           links.scholar && t('ledger.scholarTitle', { query: links.scholar.query })],
       ] as const).map(([href, label, aria, title]) => href &&
         <a key={href} href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
-          aria-label={aria} title={title}>{label}<ExternalLink /></a>)}
+          aria-label={aria} data-tip={title}>{label}<ExternalLink /></a>)}
     </div>}
   </div>;
 }
