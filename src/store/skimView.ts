@@ -4,12 +4,20 @@ import { createExternalState } from './externalState';
 
 type Skim = { paneId: string; startedAt: number };
 const state = createExternalState<{ skim: Skim | null }>({ skim: null });
+// R16 · second pass ends itself here when skim starts, without this entry module importing the pass store.
+const startListeners = new Set<() => void>();
+
+export function onSkimStart(listener: () => void): () => void {
+  startListeners.add(listener);
+  return () => { startListeners.delete(listener); };
+}
 
 export function getSkim(): Skim | null {
   return state.getSnapshot().skim;
 }
 
 export function startSkim(paneId: string): void {
+  startListeners.forEach((listener) => listener());
   state.patch({ skim: { paneId, startedAt: Date.now() } });
 }
 

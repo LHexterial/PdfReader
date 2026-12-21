@@ -9,6 +9,7 @@ import type { OpenDocument } from './readerState';
 import { useOptionalHistoryActions } from './useHistoryStore';
 import type { HistoryActions, HistoryCommand } from './useHistoryStore';
 import { createId } from '../utils/id';
+import type { LeavingAnnotation, RecolouredAnnotation } from '../core/phase28Contracts';
 
 export interface AnnotationPopoverState {
   id: string;
@@ -40,10 +41,18 @@ interface AnnotationState {
   importFeedback?: LocalizedMessage;
   /** Annotations the reader created moments ago; the layer draws them in with an ink stroke. */
   freshAnnotationIds: readonly string[];
+  /** Phase 28 W10 · deleted marks, drawn lifting off for {@link GHOST_ANNOTATION_MS}. Memory only. */
+  leavingAnnotations: readonly LeavingAnnotation[];
+  /** Phase 28 W10 · marks whose colour just changed, with the colour they fade from. Memory only. */
+  recolouredAnnotations: readonly RecolouredAnnotation[];
 }
 
 /** Long enough for the staggered ink stroke on a multi-line highlight to finish (matches §2.6 600ms). */
 export const FRESH_ANNOTATION_MS = 600;
+/** How long a leaving or recoloured mark stays in the snapshot (plan W10). */
+export const GHOST_ANNOTATION_MS = 320;
+/** Plan §6 · at most this many leaving rects per page; past it a deleted mark just goes. */
+export const GHOST_RECTS_PER_PAGE = 200;
 
 type NewAnnotation = Omit<AnnotationRecord, 'id' | 'createdAt' | 'updatedAt'>;
 type AnnotationChange = Partial<Pick<AnnotationRecord, 'comment' | 'color'>>;
@@ -53,7 +62,7 @@ export function createAnnotationStore(history?: HistoryActions) {
   const external = createExternalState<AnnotationState>({
     annotations: [], activeTool: 'select', toolLocked: false, activeColor: 'amber', focusSequence: 0, ready: false, exporting: false,
     nativeAnnotCount: 0, nativeAnnotIds: [], nativeBannerDismissed: false, importingNative: false,
-    freshAnnotationIds: [],
+    freshAnnotationIds: [], leavingAnnotations: [], recolouredAnnotations: [],
   });
   const { getSnapshot, patch, enqueue } = external;
   let revision = 0;
@@ -92,6 +101,51 @@ export function createAnnotationStore(history?: HistoryActions) {
       if (!disposed) patch({ freshAnnotationIds: getSnapshot().freshAnnotationIds.filter((fresh) => fresh !== id) });
     }, FRESH_ANNOTATION_MS));
   }
+  const ghostTimers = new Set<ReturnType<typeof setTimeout>>();
+  function expireGhosts() {
+    const now = Date.now();
+    const { leavingAnnotations, recolouredAnnotations } = getSnapshot();
+    const leaving = leavingAnnotations.filter(({ at }) => now - at < GHOST_ANNOTATION_MS);
+    const recoloured = recolouredAnnotations.filter(({ at }) => now - at < GHOST_ANNOTATION_MS);
+    if (leaving.length !== leavingAnnotations.length || recoloured.length !== recolouredAnnotations.length) {
+      patch({ leavingAnnotations: leaving, recolouredAnnotations: recoloured });
+    }
+  }
+  function clearGhosts() {
+    ghostTimers.forEach(clearTimeout);
+    ghostTimers.clear();
+    const { leavingAnnotations, recolouredAnnotations } = getSnapshot();
+    if (leavingAnnotations.length || recolouredAnnotations.length) patch({ leavingAnnotations: [], recolouredAnnotations: [] });
+  }
+  /** Visual only: these records are never written anywhere and expire on their own. */
+  function addGhosts(leaving: readonly AnnotationRecord[], recoloured: readonly Omit<RecolouredAnnotation, 'at'>[]) {
+    if (disposed || (!leaving.length && !recoloured.length)) return;
+    const at = Date.now();
+    const snapshot = getSnapshot();
+    const leavingIds = new Set(leaving.map(({ id }) => id));
+    const recolouredIds = new Set(recoloured.map(({ id }) => id));
+    const kept = snapshot.leavingAnnotations.filter(({ record }) => !leavingIds.has(record.id));
+    const rects = new Map<number, number>();
+    for (const { record } of kept) rects.set(record.pageNumber, (rects.get(record.pageNumber) ?? 0) + record.rects.length);
+    const added = leaving.filter((record) => {
+      const count = (rects.get(record.pageNumber) ?? 0) + record.rects.length;
+      if (count > GHOST_RECTS_PER_PAGE) return false;
+      rects.set(record.pageNumber, count);
+      return true;
+    });
+    patch({
+      leavingAnnotations: [...kept, ...added.map((record) => ({ record, at }))],
+      recolouredAnnotations: [
+        ...snapshot.recolouredAnnotations.filter(({ id }) => !recolouredIds.has(id)),
+        ...recoloured.map(({ id, previous }) => ({ id, previous, at })),
+      ],
+    });
+    const timer = setTimeout(() => {
+      ghostTimers.delete(timer);
+      if (!disposed) expireGhosts();
+    }, GHOST_ANNOTATION_MS);
+    ghostTimers.add(timer);
+  }
   function closePopover() {
     const { documentId, activePopover } = getSnapshot();
     if (!activePopover) return;
@@ -118,6 +172,8 @@ export function createAnnotationStore(history?: HistoryActions) {
   function upsertRecord(record: AnnotationRecord) {
     const { annotations, documentId } = getSnapshot();
     if (documentId !== record.documentId) return;
+    const previous = annotations.find(({ id }) => id === record.id);
+    if (previous && previous.color !== record.color) addGhosts([], [{ id: record.id, previous: previous.color }]);
     patch({ annotations: annotations.some(({ id }) => id === record.id)
       ? annotations.map((item) => item.id === record.id ? record : item)
       : [...annotations, record] });
@@ -133,6 +189,8 @@ export function createAnnotationStore(history?: HistoryActions) {
     await annotationStorage.removeMany([id]);
     const { annotations, editingId, activePopover, documentId: current } = getSnapshot();
     if (current === documentId) {
+      const leaving = annotations.find((item) => item.id === id);
+      if (leaving) addGhosts([leaving], []);
       patch({
         annotations: annotations.filter((item) => item.id !== id),
         editingId: editingId === id ? undefined : editingId,
@@ -199,6 +257,7 @@ export function createAnnotationStore(history?: HistoryActions) {
       clearTimeout(feedbackTimer);
       clearTimeout(importTimer);
       clearFresh();
+      clearGhosts();
       patch({
         documentId, annotations: [], activeTool: 'select', toolLocked: false, editingId: undefined,
         focusedAnnotationId: undefined, ready: false, error: undefined, exporting: false, exportFeedback: undefined,
@@ -240,7 +299,15 @@ export function createAnnotationStore(history?: HistoryActions) {
           ]);
           if (request === revision) {
             clearFresh();
-            const { activePopover } = getSnapshot();
+            // A sync tombstone or a recolour from another device animates like a local change.
+            const { activePopover, annotations: before, ready } = getSnapshot();
+            if (ready) {
+              const after = new Map(annotations.map((record) => [record.id, record]));
+              addGhosts(before.filter(({ id }) => !after.has(id)), before.flatMap(({ id, color }) => {
+                const next = after.get(id);
+                return next && next.color !== color ? [{ id, previous: color }] : [];
+              }));
+            }
             patch({
               annotations, ready: true, error: undefined, ...pendingNativeAnnotations(meta?.importedPdfAnnotIds),
               activePopover: activePopover && annotations.some(({ id }) => id === activePopover.id)
@@ -358,6 +425,7 @@ export function createAnnotationStore(history?: HistoryActions) {
       clearTimeout(feedbackTimer);
       clearTimeout(importTimer);
       clearFresh();
+      clearGhosts();
     },
     edit(id?: string) {
       patch({ editingId: id });

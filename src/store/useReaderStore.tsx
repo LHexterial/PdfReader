@@ -5,6 +5,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { ReactNode } from 'react';
+import type { TabSessionV2 } from '../core/phase28Contracts';
 import { MAX_CACHED_PDF_SIZE, readerStorage } from '../core/storage/db';
 import { anchorsClose, isReadingAnchor } from '../core/reading/anchor';
 import { isPdfFile, readPageGeometry } from '../core/pdf/document';
@@ -50,11 +51,8 @@ interface ActiveRuntime {
 let nextDocumentInstance = 0;
 const tabSessionKey = 'lexipdf:session-tabs';
 
-interface TabSession {
-  documentIds: string[];
-  activeDocumentId: string | null;
-  deskOpen: boolean;
-}
+/** Phase 28 R22 · `placeholders` is optional and owned by `placeholdersView.ts`; older builds ignore it. */
+type TabSession = TabSessionV2;
 
 function readTabSession(): TabSession | undefined {
   try {
@@ -439,10 +437,15 @@ function useReaderController() {
           activeDocumentId: restorable.find(({ tabId }) => tabId === activeTabId)?.documentId ?? null,
           deskOpen,
         };
+        // Keep the restored tabs' placeholders; a closed tab's entry goes with it.
+        const placeholders = Object.entries(readTabSession()?.placeholders ?? {})
+          .filter(([id]) => session.documentIds.includes(id));
+        if (placeholders.length) session.placeholders = Object.fromEntries(placeholders);
         const json = JSON.stringify(session);
         if (window.localStorage.getItem(tabSessionKey) !== json) window.localStorage.setItem(tabSessionKey, json);
       } else window.localStorage.removeItem(tabSessionKey);
     } catch { /* Session persistence is optional when localStorage is unavailable. */ }
+    window.dispatchEvent(new CustomEvent('lexipdf:tabs-changed', { detail: tabs.map(({ documentId }) => documentId) }));
   }, [sessionReady, state.tabs, state.activeTabId, state.deskOpen, recents, cachedRecentIds, pendingCacheIds]);
 
   useEffect(() => {
