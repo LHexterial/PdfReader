@@ -25,6 +25,7 @@ import type { HistoryActions } from '../src/store/useHistoryStore';
 import type { HoverPeek } from '../src/store/usePeekStore';
 import { ReaderProvider } from '../src/store/useReaderStore';
 import { TranslationProvider, useTranslationActions } from '../src/store/useTranslationStore';
+import { preloadReaderWorkspace, settleReaderStorage } from './readerTestIsolation';
 
 const paint = vi.hoisted(() => ({ page: vi.fn() }));
 
@@ -71,11 +72,13 @@ beforeEach(async () => {
     db.clear('bookmarks'), db.clear('annotations'), db.clear('translationCache'),
   ]);
   await readerStorage.writePreferences({ ...DEFAULT_PREFERENCES, locale: 'en' });
+  await preloadReaderWorkspace();
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.useRealTimers();
+  await settleReaderStorage();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo');

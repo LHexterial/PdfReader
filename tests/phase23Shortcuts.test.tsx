@@ -10,6 +10,7 @@ import { closeLibrary } from '../src/store/libraryView';
 import { getDatabase, readerStorage } from '../src/core/storage/db';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
 import { getReaderShortcut } from '../src/utils/shortcuts';
+import { preloadReaderWorkspace, settleReaderStorage } from './readerTestIsolation';
 
 vi.mock('../src/core/pdf/loadPdf', () => ({
   loadPdf: () => ({
@@ -36,10 +37,12 @@ beforeEach(async () => {
   const db = await getDatabase();
   await Promise.all([db.clear('documents'), db.clear('documentBlobs'), db.clear('settings')]);
   await readerStorage.writePreferences({ ...DEFAULT_PREFERENCES, locale: 'en' });
+  await preloadReaderWorkspace();
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await settleReaderStorage();
   closeLibrary();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();

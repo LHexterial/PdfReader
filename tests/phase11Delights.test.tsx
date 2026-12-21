@@ -26,6 +26,7 @@ import {
   clearPendingVocabBump, consumePendingVocabBump, flyToVocab, hasPendingVocabBump, resetVocabFlyStateForTests,
 } from '../src/utils/flyTo';
 import { setMotionPreference } from '../src/utils/motion';
+import { preloadReaderWorkspace, settleReaderStorage } from './readerTestIsolation';
 import { openSettings, runMenuAction, runPaletteAction } from './shellHelpers';
 
 const pageRender = vi.hoisted(() => vi.fn(() => ({ promise: Promise.resolve(), cancel() {} })));
@@ -78,14 +79,16 @@ beforeEach(async () => {
   const db = await getDatabase();
   await Promise.all(['documents', 'documentBlobs', 'settings', 'annotations', 'bookmarks', 'vocab'].map((store) =>
     db.clear(store as 'documents')));
+  await preloadReaderWorkspace();
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   setMotionPreference('system');
   Reflect.deleteProperty(document, 'startViewTransition');
   vi.restoreAllMocks();
   vi.useRealTimers();
+  await settleReaderStorage();
   vi.unstubAllGlobals();
 });
 

@@ -207,6 +207,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo');
   vi.restoreAllMocks();
@@ -233,13 +234,18 @@ describe('reading lamp', () => {
     expect(lamp()).toHaveAttribute('aria-hidden', 'true');
 
     // Scroll so the line lands 300px into page 1: the lamp keeps its box while scroll events continue.
+    // Fake timers make the settle delay exact, however late a loaded machine would run a real 60ms wait.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const scrollTop = STAGE_INSET + 300 - LINE;
     scrollTo(scrollTop);
-    await wait(LAMP_SETTLE_MS / 2);
+    act(() => vi.advanceTimersByTime(LAMP_SETTLE_MS / 2));
     scrollTo(scrollTop);
-    await wait(LAMP_SETTLE_MS / 2);
+    act(() => vi.advanceTimersByTime(LAMP_SETTLE_MS / 2));
     expect(lamp()!.style.top).toBe(`${STAGE_INSET + 90 - LAMP_PADDING}px`);
-    await wait(LAMP_SETTLE_MS + 30);
+    act(() => vi.advanceTimersByTime(LAMP_SETTLE_MS / 2 - 1));
+    expect(lamp()!.style.top).toBe(`${STAGE_INSET + 90 - LAMP_PADDING}px`);
+    act(() => vi.advanceTimersByTime(1));
+    vi.useRealTimers();
     // Same (left) column, second paragraph; positions are relative to the page stack.
     expect(lamp()!.style.top).toBe(`${STAGE_INSET - scrollTop + 290 - LAMP_PADDING}px`);
     expect(lamp()!.style.left).toBe(`${STAGE_INSET - activeReader().scrollLeft + 50 - LAMP_PADDING}px`);

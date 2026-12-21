@@ -11,6 +11,7 @@ import { getDatabase, vocabStorage } from '../src/core/storage/db';
 import { readReview, schedule } from '../src/core/vocab/fsrs';
 import { getReadingRhythm, resetReadingRhythmForTests } from '../src/store/useReadingSessionStore';
 import type { VocabEntry } from '../src/types';
+import { preloadReaderWorkspace, settleReaderStorage } from './readerTestIsolation';
 import { runPaletteAction } from './shellHelpers';
 
 const word: VocabEntry = {
@@ -21,13 +22,15 @@ const word: VocabEntry = {
 beforeEach(async () => {
   localStorage.clear();
   await (await getDatabase()).clear('vocab');
+  await preloadReaderWorkspace();
 });
 
-afterEach(() => {
+afterEach(async () => {
   act(() => closeReviewDeck());
   cleanup();
   resetReadingRhythmForTests();
   vi.useRealTimers();
+  await settleReaderStorage();
   localStorage.clear();
 });
 

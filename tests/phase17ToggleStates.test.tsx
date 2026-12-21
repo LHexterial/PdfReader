@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
 import { getDatabase, readerStorage } from '../src/core/storage/db';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
+import { preloadReaderWorkspace, settleReaderStorage } from './readerTestIsolation';
 import { menuAction, runMenuAction } from './shellHelpers';
 
 vi.mock('../src/core/pdf/loadPdf', () => ({
@@ -36,10 +37,12 @@ beforeEach(async () => {
   localStorage.clear();
   const db = await getDatabase();
   await Promise.all([db.clear('documents'), db.clear('documentBlobs'), db.clear('settings'), db.clear('bookmarks')]);
+  await preloadReaderWorkspace();
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await settleReaderStorage();
   vi.unstubAllGlobals();
 });
 

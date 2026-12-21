@@ -8,6 +8,7 @@ import { dependencies, version } from '../package.json';
 import App from '../src/App';
 import { readerStorage } from '../src/core/storage/db';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
+import { preloadReaderWorkspace, settleReaderStorage } from './readerTestIsolation';
 import { openSettings } from './shellHelpers';
 
 let phone = false;
@@ -19,10 +20,12 @@ beforeEach(async () => {
   }));
   localStorage.clear();
   await readerStorage.writePreferences({ ...DEFAULT_PREFERENCES, locale: 'en' });
+  await preloadReaderWorkspace();
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await settleReaderStorage();
   vi.unstubAllGlobals();
 });
 

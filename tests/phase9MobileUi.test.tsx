@@ -11,6 +11,7 @@ import { enMessages } from '../src/i18n/en';
 import { zhCNMessages } from '../src/i18n/zh-CN';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
 import { sha256 } from '../src/utils/sha256';
+import { preloadReaderWorkspace, settleReaderStorage } from './readerTestIsolation';
 import { menuAction, runMenuAction, switchLanguage } from './shellHelpers';
 
 const pdf = vi.hoisted(() => ({ load: vi.fn(), draw: vi.fn(), destroy: vi.fn() }));
@@ -111,12 +112,14 @@ beforeEach(async () => {
   ]);
   await readerStorage.writePreferences({ ...DEFAULT_PREFERENCES, locale: 'en' });
   await translationStorage.writeSettings({ ...defaultTranslationSettings, enableOnlineFallback: false });
+  await preloadReaderWorkspace();
 });
 
 afterEach(async () => {
   cleanup();
   window.getSelection()?.removeAllRanges();
   await new Promise((resolve) => setTimeout(resolve, 15));
+  await settleReaderStorage();
   Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo');
   vi.restoreAllMocks();
   vi.unstubAllGlobals();

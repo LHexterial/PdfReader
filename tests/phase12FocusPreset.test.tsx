@@ -10,6 +10,7 @@ import { getDatabase, readerStorage } from '../src/core/storage/db';
 import { resetAmbienceRuntimeForTests } from '../src/store/ambienceRuntime';
 import { DEFAULT_AMBIENCE, DEFAULT_PREFERENCES } from '../src/store/readerState';
 import type { ResolvedAmbience } from '../src/types';
+import { preloadReaderWorkspace, settleReaderStorage } from './readerTestIsolation';
 
 const pageRender = vi.hoisted(() => vi.fn(() => ({ promise: Promise.resolve(), cancel() {} })));
 
@@ -115,10 +116,12 @@ beforeEach(async () => {
       if (top !== undefined) this.scrollTop = Math.max(0, top);
     },
   });
+  await preloadReaderWorkspace();
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await settleReaderStorage();
   Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo');
   vi.restoreAllMocks();
   vi.unstubAllGlobals();

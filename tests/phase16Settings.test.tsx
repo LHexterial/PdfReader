@@ -10,6 +10,7 @@ import type { SettingsCategory } from '../src/components/layout/shellActions';
 import { getDatabase, readerStorage, translationStorage } from '../src/core/storage/db';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
 import { TranslationProvider, useTranslationActions, useTranslationState } from '../src/store/useTranslationStore';
+import { preloadReaderWorkspace, settleReaderStorage } from './readerTestIsolation';
 import { openSettings } from './shellHelpers';
 
 let mobile = false;
@@ -23,10 +24,12 @@ beforeEach(async () => {
   const db = await getDatabase();
   await Promise.all([db.clear('documents'), db.clear('documentBlobs'), db.clear('settings')]);
   await readerStorage.writePreferences({ ...DEFAULT_PREFERENCES, locale: 'en' });
+  await preloadReaderWorkspace();
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await settleReaderStorage();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
