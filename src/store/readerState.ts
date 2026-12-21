@@ -341,7 +341,7 @@ type Action =
   | { type: 'cancel' }
   | { type: 'closed'; all?: boolean }
   | { type: 'error'; message: LocalizedMessage | null }
-  | { type: 'go'; page: number; rect?: NormalizedRect; pulse?: boolean; instant?: boolean; skipHistory?: boolean; fromAnchor?: { page: number; y: number }; windowId?: string }
+  | { type: 'go'; page: number; rect?: NormalizedRect; pulse?: boolean; instant?: boolean; skipHistory?: boolean; anchorY?: number; fromAnchor?: { page: number; y: number }; windowId?: string }
   | { type: 'history-step'; delta: -1 | 1; currentAnchor?: { page: number; y: number }; windowId?: string }
   | { type: 'visible'; page: number }
   | { type: 'scale'; scale: number }
@@ -772,6 +772,7 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
         sequence: navigation.sequence + 1,
         matchId: null,
         ...(action.rect && { rect: action.rect }),
+        ...(action.anchorY !== undefined && { anchorY: action.anchorY }),
         ...(action.pulse && { pulsePage: nextPage }),
         ...(action.instant && { instant: action.instant }),
       });

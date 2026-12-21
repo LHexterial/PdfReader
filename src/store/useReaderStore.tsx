@@ -899,11 +899,11 @@ function useReaderController() {
   const readWindowAnchor = useCallback((windowId: string | null, tabId: string | null) => {
     return getWindowProgress(windowId ?? undefined, tabId ?? undefined)?.anchor;
   }, [getWindowProgress]);
-  const goToPage = useCallback((page: number, rect?: NormalizedRect, pulse?: boolean, instant?: boolean, requestedId?: string, skipHistory = false) => {
+  const goToPage = useCallback((page: number, rect?: NormalizedRect, pulse?: boolean, instant?: boolean, requestedId?: string, skipHistory = false, anchorY?: number) => {
     const { windowId, tabId } = resolveNavigationWindow(stateRef.current, requestedId);
     const fromAnchor = readWindowAnchor(windowId, tabId);
     clearViewport(windowId, tabId);
-    dispatch({ type: 'go', page, rect, pulse, instant, skipHistory, fromAnchor, windowId: windowId ?? undefined });
+    dispatch({ type: 'go', page, rect, pulse, instant, skipHistory, anchorY, fromAnchor, windowId: windowId ?? undefined });
   }, [clearViewport, readWindowAnchor]);
   const stepWindowHistory = useCallback((delta: -1 | 1, requestedId?: string) => {
     const { windowId, tabId, leaf } = resolveNavigationWindow(stateRef.current, requestedId);
@@ -1091,7 +1091,7 @@ function useReaderController() {
     switchTab, hydrateTab, closeTab, reorderTab, closeAllDocuments, openDesk, closeDesk,
     splitWindow, closeWindow, onlyWindow, focusWindow, focusWindowDirection, cycleWindow, resizeSplit, equalizeSplits,
     setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
-    reportViewport, getWindowViewport, registerViewportReader, registerProgressReader, saveViewportSnapshot,
+    reportViewport, getWindowViewport, getWindowProgress, registerViewportReader, registerProgressReader, saveViewportSnapshot,
     setVisiblePage, setEffectiveScale, setLeftTab, setRightTab,
     changeQuery, selectMatch, updateOpenedDocMeta, reloadFromStorage, getOpenedDocument, flushProgress, editInferredOutline, patchDocumentMeta,
     submitSearch: () => {
@@ -1126,7 +1126,7 @@ function useReaderController() {
     switchTab, hydrateTab, closeTab, reorderTab, closeAllDocuments, openDesk, closeDesk,
     splitWindow, closeWindow, onlyWindow, focusWindow, focusWindowDirection, cycleWindow, resizeSplit, equalizeSplits,
     setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
-    reportViewport, getWindowViewport, registerViewportReader, registerProgressReader, saveViewportSnapshot,
+    reportViewport, getWindowViewport, getWindowProgress, registerViewportReader, registerProgressReader, saveViewportSnapshot,
     setVisiblePage, setEffectiveScale, setLeftTab, setRightTab,
     changeQuery, selectMatch, updateOpenedDocMeta, reloadFromStorage, getOpenedDocument, flushProgress, editInferredOutline, patchDocumentMeta,
   ]);
