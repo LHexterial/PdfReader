@@ -11,7 +11,8 @@ import type { ReaderPreferences, Rotation } from '../types';
 import { getSelectionReader } from '../utils/readerDom';
 import { pdfSelectionSignature, readPdfSelection } from '../utils/selection';
 import { announceKnown, getWordMarkInputs } from './wordMarkSources';
-import { documentSearchSelector, getReaderShortcut, isWindowChordModifier } from '../utils/shortcuts';
+import { commandKeys, documentSearchSelector, getReaderShortcut, isWindowChordModifier } from '../utils/shortcuts';
+import type { CommandKey } from '../utils/shortcuts';
 import { getAutoScroll, stopAutoScroll, toggleAutoScrollPlaying } from '../components/viewer/autoScrollState';
 import { requestFitColumn } from '../components/viewer/columnView';
 import { openDeskSearch } from './deskSearchView';
@@ -152,6 +153,13 @@ export function useReaderShortcuts({
       return;
     }
     if (!opened || deskOpen) return;
+    // Phase 28 R10 · registry commands load with the catalogue on first use.
+    if (commandKeys.includes(command as CommandKey)) {
+      const ctx = { documentId: opened.docMeta.id, paneId: activeWindowId ?? undefined, locale: document.documentElement.lang };
+      void import('../core/commands/catalogue').then(({ runKey }) => runKey(command as CommandKey, ctx));
+      event.preventDefault();
+      return;
+    }
     if (command === 'auto-scroll-space') {
       // With auto-scroll off, useHandPan handles Space + drag.
       if (!getAutoScroll().active) return;

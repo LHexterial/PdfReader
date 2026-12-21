@@ -1,5 +1,6 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { QuoteFormat } from '../../types';
+import { getPageLabels } from '../pdf/pageLabels';
 
 /** Phase 15 · "Copy as quote": the cleaned selection with author, year and the page as the PDF labels it. */
 
@@ -46,14 +47,10 @@ export function formatQuote(text: string, source: QuoteSource, format: QuoteForm
   return zh ? `“${text}”（${credit}）` : `"${text}" (${credit})`;
 }
 
-const labels = new WeakMap<PDFDocumentProxy, Promise<string[] | null>>();
-
 /** Author, year, title and page label for a page of a document. Missing details are left out. */
 export async function loadQuoteSource(doc: PDFDocumentProxy, pageNumber: number, fallbackTitle: string, locale: string): Promise<QuoteSource> {
-  let pageLabels = labels.get(doc);
-  if (!pageLabels) labels.set(doc, pageLabels = doc.getPageLabels().catch(() => null));
   const [list, metadata] = await Promise.all([
-    pageLabels,
+    getPageLabels(doc),
     doc.getMetadata().catch(() => undefined),
   ]);
   const info = (metadata?.info ?? {}) as Record<string, unknown>;

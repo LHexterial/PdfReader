@@ -4,6 +4,12 @@ import type { AnnotationColor } from '../types';
 export const shortcutsDialogId = 'reader-shortcuts';
 export const documentSearchSelector = '#reader-search-query, #focus-search-query';
 
+/** Phase 28 R9, R10 · keys that run a registry command; `core/commands/catalogue.ts` maps them. */
+export const commandKeys = [
+  'select-grow', 'select-shrink', 'toggle-second-pass', 'placeholder-toggle', 'placeholder-next', 'placeholder-previous',
+] as const;
+export type CommandKey = typeof commandKeys[number];
+
 type Command = 'open' | 'search' | 'previous' | 'next' | 'zoom-in' | 'zoom-out'
   | 'reset-zoom' | 'fit-width' | 'fit-page' | 'toggle-focus-mode' | 'gloss' | 'bookmark'
   | 'history-back' | 'history-forward' | 'escape' | 'shortcuts' | 'undo' | 'redo'
@@ -13,7 +19,7 @@ type Command = 'open' | 'search' | 'previous' | 'next' | 'zoom-in' | 'zoom-out'
   | 'window-close' | 'window-only' | 'window-equalize' | 'margin-note-or-toggle' | 'next-margin-note' | 'previous-margin-note' | 'toggle-skim'
   | 'toggle-lamp' | 'toggle-ruler'
   | 'toggle-auto-scroll' | 'auto-scroll-space' | 'fit-column' | 'command-palette' | 'desk-search'
-  | 'know-word' | 'save-word';
+  | 'know-word' | 'save-word' | CommandKey;
 
 export type ReaderShortcut =
   | { command: Command }
@@ -31,6 +37,13 @@ export function isEditable(target: EventTarget | null) {
     '[contenteditable=""], [contenteditable="true" i], [contenteditable="plaintext-only" i], [contenteditable="false" i]',
   );
   return editor !== null && !editor.matches('[contenteditable="false" i]');
+}
+
+/** R9 · Alt + Shift + → / ← act on a selection in the page text, and nowhere else. */
+function selectionInTextLayer() {
+  const selection = getSelection();
+  const inLayer = (node?: Node | null) => node?.parentElement?.closest('.textLayer');
+  return !selection?.isCollapsed && inLayer(selection?.anchorNode) && inLayer(selection?.focusNode);
 }
 
 export function getReaderShortcut(event: KeyboardEvent, windowPrefix = false, lookupWordOpen = false): ReaderShortcut | undefined {
@@ -61,6 +74,10 @@ export function getReaderShortcut(event: KeyboardEvent, windowPrefix = false, lo
   }
 
   if (event.altKey) {
+    if (shiftKey && !dialog && !modifier && !repeat && !windowPrefix
+      && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
+      return selectionInTextLayer() ? { command: event.key === 'ArrowRight' ? 'select-grow' : 'select-shrink' } : undefined;
+    }
     if (dialog || modifier || shiftKey || repeat) return;
     if (key === 'w' || code === 'KeyW') return { command: windowPrefix ? 'window-next' : 'window-prefix' };
     if (windowPrefix) return;
@@ -119,9 +136,12 @@ export function getReaderShortcut(event: KeyboardEvent, windowPrefix = false, lo
     if (key === '\\') return { command: 'toggle-left-sidebar' };
     return;
   }
+  // R10 · the key beside Enter by position: Shift + ' types a different character on every layout.
+  if (code === 'Quote') return repeat ? undefined : { command: shiftKey ? 'placeholder-previous' : 'placeholder-next' };
   if (shiftKey) {
     if (repeat) return;
     if (key === 's') return { command: 'toggle-skim' };
+    if (key === 'h') return { command: 'toggle-second-pass' };
     if (key === 'f') return { command: 'toggle-focus-mode' };
     if (key === 'l') return { command: 'toggle-ruler' };
     if (key === 'a') return { command: 'toggle-auto-scroll' };
@@ -143,6 +163,7 @@ export function getReaderShortcut(event: KeyboardEvent, windowPrefix = false, lo
     case 'r': return repeat ? undefined : { command: 'rotate-cw' };
     case 'n': return repeat ? undefined : { command: 'margin-note-or-toggle' };
     case 'l': return repeat ? undefined : { command: 'toggle-lamp' };
+    case 'm': return repeat ? undefined : { command: 'placeholder-toggle' };
     case 'k': {
       const open = lookupWordOpen || Boolean(typeof document !== 'undefined' && document.querySelector('.selection-popover .vocab-lookup-footer'));
       return !repeat && open ? { command: 'know-word' } : undefined;

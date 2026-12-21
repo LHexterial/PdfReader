@@ -1,0 +1,80 @@
+import type { CommandKey } from '../../utils/shortcuts';
+import { register, runCommand } from './registry';
+import type { CommandContext, CommandDescriptor, CommandName } from './types';
+
+/**
+ * Phase 28 R11 · every Phase 28 command as a static descriptor. The palette, the key dispatcher and the menus read
+ * these, so their entries exist before any feature code loads; `load` imports the module the owning work order
+ * fills in. Nothing here may import translation or AI code (guard test).
+ */
+type Descriptor = CommandDescriptor & { name: CommandName };
+
+export const catalogue: readonly Descriptor[] = [
+  // Selection units (WP3)
+  { name: 'sentence_at', labelKey: 'select.unitSentence', effect: 'read', palette: false,
+    load: () => import('./selection').then((module) => module.sentenceAt) },
+  { name: 'paragraph_at', labelKey: 'select.unitParagraph', effect: 'read', palette: false,
+    load: () => import('./selection').then((module) => module.paragraphAt) },
+  { name: 'span_for_quote', labelKey: 'dragQuote.handle', icon: 'DragQuote', effect: 'read', palette: false,
+    load: () => import('./selection').then((module) => module.spanForQuote) },
+  { name: 'grow_selection', labelKey: 'select.grow', shortcut: 'Alt + Shift + →', effect: 'session', palette: false,
+    load: () => import('./selection').then((module) => module.growSelection) },
+  { name: 'shrink_selection', labelKey: 'select.shrink', shortcut: 'Alt + Shift + ←', effect: 'session', palette: false,
+    load: () => import('./selection').then((module) => module.shrinkSelection) },
+  // Page input (WP4)
+  { name: 'resolve_location', labelKey: 'palette.goTo', icon: 'Hash', effect: 'navigate', palette: true,
+    load: () => import('./location').then((module) => module.resolveLocation) },
+  // Placeholders (WP5)
+  { name: 'drop_placeholder', labelKey: 'palette.dropPlaceholder', icon: 'Placeholder', shortcut: 'M',
+    effect: 'session', palette: true, load: () => import('./placeholders').then((module) => module.dropPlaceholder) },
+  { name: 'lift_placeholder', labelKey: 'placeholder.lift', icon: 'Placeholder', effect: 'session', palette: false,
+    load: () => import('./placeholders').then((module) => module.liftPlaceholder) },
+  { name: 'go_to_placeholder', labelKey: 'palette.goToPlaceholder', icon: 'Placeholder', shortcut: "'",
+    effect: 'session', palette: true, load: () => import('./placeholders').then((module) => module.goToPlaceholder) },
+  { name: 'clear_placeholders', labelKey: 'palette.clearPlaceholders', icon: 'Placeholder', effect: 'session',
+    palette: true, load: () => import('./placeholders').then((module) => module.clearPlaceholders) },
+  // Page preview (WP6)
+  { name: 'page_preview', labelKey: 'scrub.page', effect: 'read', palette: false,
+    load: () => import('./preview').then((module) => module.pagePreview) },
+  // Quotes (WP7)
+  { name: 'format_quote', labelKey: 'dragQuote.handle', icon: 'DragQuote', effect: 'read', palette: false,
+    load: () => import('./quote').then((module) => module.formatQuote) },
+  // Colour meanings (WP8)
+  { name: 'edit_meanings', labelKey: 'palette.editMeanings', icon: 'ColorMeanings', effect: 'session', palette: true,
+    load: () => import('./meanings').then((module) => module.editMeanings) },
+  // Second pass (WP9)
+  { name: 'get_color_meanings', labelKey: 'meanings.title', icon: 'ColorMeanings', effect: 'read', palette: false,
+    load: () => import('./annotations').then((module) => module.getColorMeanings) },
+  { name: 'plan_annotation_pass', labelKey: 'pass.start', icon: 'SecondPass', effect: 'read', palette: false,
+    load: () => import('./annotations').then((module) => module.planAnnotationPass) },
+  { name: 'start_second_pass', labelKey: 'palette.secondPass', icon: 'SecondPass', shortcut: 'Shift + H',
+    effect: 'navigate', palette: true, load: () => import('./annotations').then((module) => module.startSecondPass) },
+  // Lookup history (WP11)
+  { name: 'recent_lookups', labelKey: 'lookups.heading', icon: 'History', effect: 'read', palette: false,
+    load: () => import('./lookups').then((module) => module.recentLookups) },
+  { name: 'open_lookup_history', labelKey: 'palette.lookupHistory', icon: 'History', effect: 'session', palette: true,
+    load: () => import('./lookups').then((module) => module.openLookupHistory) },
+];
+
+/** Commands that work without an open document; every other palette row is disabled on the desk. */
+export const commandsWithoutDocument: ReadonlySet<CommandName> = new Set<CommandName>([
+  'edit_meanings', 'get_color_meanings', 'recent_lookups', 'open_lookup_history',
+]);
+
+/** Phase 28 R10 · what each reader key runs: [command, args]. */
+export const keyCommands: Readonly<Record<CommandKey, readonly [CommandName, unknown]>> = {
+  'select-grow': ['grow_selection', undefined],
+  'select-shrink': ['shrink_selection', undefined],
+  'toggle-second-pass': ['start_second_pass', { toggle: true }],
+  'placeholder-toggle': ['drop_placeholder', { toggle: true }],
+  'placeholder-next': ['go_to_placeholder', 'next'],
+  'placeholder-previous': ['go_to_placeholder', 'previous'],
+};
+
+export function runKey(key: CommandKey, ctx: CommandContext): Promise<unknown> {
+  const [name, args] = keyCommands[key];
+  return runCommand(name, args, ctx);
+}
+
+catalogue.forEach(register);
+export { get, list, runCommand } from './registry';

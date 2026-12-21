@@ -438,9 +438,9 @@ function useReaderController() {
           deskOpen,
         };
         // Keep the restored tabs' placeholders; a closed tab's entry goes with it.
-        const placeholders = Object.entries(readTabSession()?.placeholders ?? {})
-          .filter(([id]) => session.documentIds.includes(id));
-        if (placeholders.length) session.placeholders = Object.fromEntries(placeholders);
+        const placeholders = readTabSession()?.placeholders;
+        if (placeholders) session.placeholders = Object.fromEntries(Object.entries(placeholders)
+          .filter(([id]) => session.documentIds.includes(id)));
         const json = JSON.stringify(session);
         if (window.localStorage.getItem(tabSessionKey) !== json) window.localStorage.setItem(tabSessionKey, json);
       } else window.localStorage.removeItem(tabSessionKey);
