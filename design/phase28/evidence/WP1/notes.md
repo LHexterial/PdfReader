@@ -1,8 +1,19 @@
 # WP1 · Contracts, storage, commands and shell seams
-Part 1 of 4 on `phase28/wp1-contracts` (cut from `phase28-craft` at `97a9b96`): the frozen contracts, the raised
-first-load guard, and the storage of colour meanings (synced) and lookup history (device-local, backups only).
-Nothing visible changes. Next: part 2 (tab session and stores), part 3 (commands, palette, keys, page labels),
-part 4 (shell seams, menus, dev hook, screenshots).
+`phase28/wp1-contracts`, cut from `phase28-craft` at `97a9b96`, with WP0 merged in at `70eb473`. Built in four
+parts: (1) frozen contracts, the raised first-load guard, colour meanings (synced) and lookup history
+(device-local, backups only); (2) the placeholder, second-pass and ink-ghost stores and tab session v2; (3) the
+command registry, palette rows, the new keys and page labels; (4) the shell seams, stub mounts, gated menu rows
+and dev hook. Every command is still a stub: a reader of this branch sees only the new palette rows.
+
+| Commit | Part |
+| --- | --- |
+| `a3cd80f` | Contracts (`src/core/phase28Contracts.ts`) |
+| `1c1c3c3` | First-load guard 756,736 → 758,784 B |
+| `1dbedfa`, `7c2adb7` | Colour meanings and lookup history; short mixed-script lookups |
+| `ca91edb` | Part 1 notes |
+| `04c3de4`, `9c2cdb3` | Placeholder, pass and ghost stores; ghost rules moved out of the entry |
+| `cc2ba62` | Registry, catalogue, palette rows, keys, `pageLabels.ts` |
+| `56c0758`, `a39ca68` | Seams, stubs, gated menus, dev hook; Second pass as a switch, skim/pass via a subscription |
 
 ## Deviations
 | Brief or plan said | I did | Why |
@@ -19,20 +30,32 @@ part 4 (shell seams, menus, dev hook, screenshots).
 | Backup restore of lookups | **merge**: by term (newer fields, larger count, earliest `firstAt`); **replace**: the file's list | Matches sessions (`addSessions` / `writeSessions`) |
 | Not asked for | `subscribeColorMeanings` / `announceColorMeanings`, and `lookupHistory.subscribe` | Sync and restore change meanings outside the editor, so WP8 and WP9 need to hear about it; WP11's panel likewise |
 | Step 3: `TabSessionV2.placeholders` in `useReaderStore.tsx` | Moved to part 2 | It is written from the placeholder store (step 4), so the two are built and tested together |
+| `ShouldRecordLookup`: one Han term ≤ 8 chars | Mixed scripts allowed (`7c2adb7`): ≤ 64 characters, ≤ 4 words, ≤ 8 Han characters, no sentence break inside | Owner's decision 2026-12-21: `GPU 加速` and `Transformer 模型` are recorded; passages are not |
+| Placeholders persist in the tab session | `placeholdersView` writes `placeholders` into `lexipdf:session-tabs` itself; `useReaderStore` keeps the field (filtered to open documents) when it rewrites the session, and fires `lexipdf:tabs-changed` with the open document ids | The reader store stays the only owner of tabs without importing the placeholder store into the entry; closing a tab forgets its placeholders |
+| R16: skim and second pass exclude each other | `skimView` exports `subscribeSkim`; `passView` ends the pass when skim starts, and `startPass` calls `endSkim()` | The entry never imports the pass store. A listener set in `skimView` (`onSkimStart`, tried first) cost 62 B of first-load once the pass store became reachable |
+| Ink ghosts (W10) in `useAnnotationStore` | The diff rules live in `src/store/annotationGhosts.ts`, loaded on `openDocument` and handed the store's state; `useAnnotationStore` only records `leavingAnnotations` / `recolouredAnnotations` | Kept 1.1 kB out of the entry. The first change after opening a document may reach the ghosts a microtask late; a change made after switching documents is dropped |
+| Commands: the 16 planned names | Adds `grow_selection` and `shrink_selection` (not in the palette) | R9's Alt + Shift + → / ← run through the registry like every other new key |
+| Stub modules per work order | Adds `commands/preview.ts` (WP6) and `commands/meanings.ts` (WP8) | `page_preview`, `edit_meanings` and `get_color_meanings` had no module to live in |
+| Keys map to commands | `keyCommands` carries args: `start_second_pass {toggle: true}`, `drop_placeholder {toggle: true}`, `go_to_placeholder 'next' / 'previous'` | Shift + H and M toggle; the palette rows start/drop. WP5 and WP9 implement both forms |
+| Menus show Placeholders and Second pass | The rows render from a lazy `CommandMenuRows.tsx` (icons in `commandIcons.ts`) and only for commands listed in `menuCommands`, which is empty | Stubs render nothing (prompt), so every existing menu test passes unedited. **WP5 and WP9 add their names to `menuCommands`** and update the row counts in `phase19Menu`, `phase21AidPreview` and `phase24ShellWiring` |
+| Second pass row | A switch (`role="switch"`, `aria-checked`), like Skim beside it; the More-menu preview shows a margin-bracket stand-in from `AidPreview.tsx` | WP9 replaces the stand-in with its drawing |
+| Popover stubs | `SelectionUnitLabel` in the popover's leading slot, `LookupTimesLine` after the translation card, `ColorHintLine` after the hint paragraph | Where each line reads naturally; each has its own empty stylesheet (R30) |
+| `MarginMap` | Gains `currentMatch?: number` (passed by `PdfViewer`), unused | R12's seam for WP6 |
+| Tests | New `tests/phase28Stores.test.tsx`, `phase28Keys.test.tsx`, `phase28Commands.test.tsx` | One file per part, all under the Phase 28 prefix |
 
 ## Approvals
 | Asked | Answered by | Answer |
 | --- | --- | --- |
-| Split WP1 into four parts, reporting after each | Owner's standing instruction (one small work package at a time) | — |
+| Split WP1 into four parts, reporting after each | Owner's standing instruction; on 2026-12-21: "complete them together" | Parts 2–4 done in one go |
+| `LocationContext` as written | Owner, 2026-12-21 | Approved |
+| `PlanAnnotationPass` input `comment?` | Owner, 2026-12-21 | Approved |
+| WP0 merge order (WP0 → `phase28-craft` → this branch) | Owner, 2026-12-21 | Approved; merged at `70eb473` |
+| Mixed-script lookups | Owner, 2026-12-21 | Record short ones (`GPU 加速`, `Transformer 模型`) with length limits |
 
 ## Open questions
-1. **`LocationContext`** (above): approve as written, or change before WP4 starts. The contracts freeze when WP1
-   merges.
-2. **`PlanAnnotationPass` input `comment?`**: approve.
-3. **Mixed-script lookups**: should a short mixed selection like `GPU 加速` be recorded? Today's rule says no.
-4. **WP0 isn't merged yet**, so this branch has no Phase 28 strings. Part 3 lists the palette commands with their
-   labels from `copy/strings.md`. Before part 3 I'd merge WP0 into `phase28-craft` and that into this branch (the
-   delegation's wave 1 merges both anyway).
+1. **First-load headroom.** WP1 ends at 758,737 B against the 758,784 B guard: 47 B left. Brief §4.3 sized the
+   raise for WP1 *and* WP2's tooltip host, which must be in the entry (it serves every `data-tip`). Either raise the
+   guard again in WP2 by the host's measured size, or find that much elsewhere in the entry first.
 
 ## Contracts
 `src/core/phase28Contracts.ts` as committed in `a3cd80f` (its own commit):
@@ -178,57 +201,97 @@ export interface ScrubPreview { request(page: number, band: { top: number; heigh
 ```
 
 ## Sizes
-| Measure | Before (`97a9b96`) | After |
-| --- | --- | --- |
-| First-load JS | 756,626 B over 42 files | 756,499 B over 41 files (−127 B) |
-| Entry JS | 219,881 B | 219,783 B |
-| Entry CSS | 131,371 B | 131,371 B |
-| First-load guard (`tests/phase6Pwa.test.ts`) | 756,736 B | 758,784 B (`1c1c3c3`, its own commit, comment names brief §4.3) |
+| Measure | Before (`97a9b96`) | After part 1 | After WP1 (`a39ca68`) |
+| --- | --- | --- | --- |
+| First-load JS | 756,626 B, 42 files | 756,499 B, 41 files | **758,737 B, 41 files** (+2,111 B) |
+| Entry JS | 219,881 B | 219,783 B | 221,779 B |
+| Entry CSS | 131,371 B | 131,371 B | 131,371 B (cap 132,960 B) |
+| First-load guard | 756,736 B | 758,784 B | 758,784 B (47 B left) |
 
-The new storage code is in lazy chunks: `syncMerge` 3,620 → 4,313 B (1,512 → 1,836 B gzip) and `types` (sync and
-backup) 12,247 → 16,266 B (4,436 → 5,921 B gzip). First-load fell because Rollup folded the 587 B `tombstones`
-chunk into the preloaded `db` chunk (66,683 → 67,244 B), dropping one preload. No new chunk. CORE_ASSETS unchanged:
-yes (`phase6Pwa` passes).
+Where WP1's first-load bytes went: the session field and `tabs-changed` event in `useReaderStore` (~220 B), the
+ghost state and hand-off in `useAnnotationStore` (~300 B), the new keys in `shortcuts.ts` (~540 B), registry
+dispatch in `useReaderShortcuts` (~430 B), the palette rows, the menu seams in `TopBar`, the stub mounts and
+`subscribeSkim`.
+
+Lazy chunks, none preloaded or in `sw.js`'s core list (checked `dist/index.html`): command `catalogue` 4,557 B
+(1,271 B gzip), `CommandMenuRows` 2,458 B (1,283 B gzip, with the pass store), `commandIcons` 4,244 B (1,970 B gzip,
+with the placeholder store), `annotationGhosts` 1,038 B (534 B gzip), and eight stub modules of 83–197 B. A lazy
+chunk must never import `TopBar.tsx`: doing so (tried once) re-split the entry into 67 files and 767,715 B, so
+`CommandMenuRows` takes `ActionRow` as a prop.
 
 ## Performance
 Not applicable. Lookup writes are coalesced to one per 2 s (tested).
 
 ## Layout shift
-Not applicable: nothing visible changes.
+None: the stubs render nothing, and the menu rows stay hidden until their commands land.
+`reading-aids--stub--paper--en.png` shows the Reading aids submenu exactly as on `phase28-craft`.
 
 ## Tests
-- `tests/phase28Contracts.test.ts` (7): the constants (`SCRUB_RENDER_PRIORITY` above `PEEK_RENDER_PRIORITY`), the
-  `CommandError` codes, and type-level checks of every seam with `expectTypeOf`. They run under `npx tsc --noEmit`;
-  checked that a wrong type fails it.
-- `tests/phase28Storage.test.ts` (13), written before `syncMerge.ts` and `backup.ts` changed:
-  - meanings: sanitizing, merging by time (equal keeps `a`), storage and subscribers, travelling as
-    `data.colorMeanings` and never inside reader preferences, **the mixed-version round trip** (a v0.15 peer drops
-    the field and changes a preference; the next v0.16 sync restores the names, keeps the peer's preference, and a
-    second v0.16 device picks them up), newer and older remotes, and the backup round trip in merge and replace;
-  - lookups: `shouldRecordLookup`, repeats by term, the 500 and 180-day caps on every write, **at most one write per
-    2 s** (fake clock), another tab's records kept but not ones this tab removed;
-  - backups: lookups only with *Include reading statistics*, never in sync, restored by merge or replace, invalid
-    records dropped.
-- Mutation checks: dropping `colorMeanings` from the sync merge fails 3 tests; merging it by export time instead of
-  its own fails 1.
-- WP0's `phase28Guards.test.ts` (not on this branch yet) run from a temporary copy: the three new source files pass
-  (no AI marks, sound, speech or HTML strings). Copy deleted.
-- Older tests edited: `tests/phase6Pwa.test.ts`, the guard line only (brief §4.3).
-- Three full runs green: yes.
+Part 1 (`tests/phase28Contracts.test.ts`, 7; `tests/phase28Storage.test.ts`, 13), as recorded at `ca91edb`, plus the
+mixed-script cases (`GPU 加速`, `Transformer 模型`, `BERT模型`, `大语言模型 LLM` in; `GPU 加速 了 模型 训练`,
+`Transformer 模型在自然语言处理`, a 10-Han term, a sentence break, 65 characters out).
+
+- `tests/phase28Stores.test.tsx` (8): placeholder sanitizing; drop, lift, clear and restore (one notification
+  each); session persistence and forgetting closed documents; tab session v2 through `ReaderProvider` (reload,
+  close tab, a v0.15 session, a broken field); skim and pass excluding each other; pass colours; ghosts for 320 ms
+  (never stored, undo of a create, a sync tombstone and a recolour through reload); the 200-rect cap.
+- `tests/phase28Keys.test.tsx` (8): `'` / Shift + `'` by `code` (US and German layouts), M, Shift + H, Alt + Shift +
+  → / ← only inside a text layer, never in an editable field or a dialog, and dispatch through the registry with
+  each key's args and context.
+- `tests/phase28Commands.test.tsx` (9): the registry (every planned name once, duplicates throw, unknown names
+  rejected, a stub's `CommandError` swallowed quietly), palette descriptors with their copy, shortcuts and icons, the
+  desk rows (only document-free commands run), stubs quiet from the palette, no
+  translation or AI import under `src/core/commands`, the placeholder palette rows, **the gated menu seams** (nothing
+  while `menuCommands` is empty; with it filled: the Placeholders submenu, disabled rows with their hint, the
+  Second pass switch with its description, running a row is quiet), and the stub components rendering nothing,
+  each importing its own empty stylesheet.
+- Older tests edited: none in parts 2–4. Every shortcut, palette and menu test passes unedited.
+- WP0's guards (`phase28Guards`, the `title=` ratchet at 48) and `phase6Pwa` pass in every full run.
 
 ## Test runs
-| Run | Result | Known load-sensitive failures (§5.4) | Each passed alone |
-| --- | --- | --- | --- |
-| Baseline (`97a9b96`, WP0's notes) | 194 files, 2,329 passed | none | — |
-| 1 | 196 files, 2,349 passed (16.8 s) | none | — |
-| 2 | 196 files, 2,349 passed (15.5 s) | none | — |
-| 3 | 196 files, 2,349 passed (15.2 s) | none | — |
+| Run | Result | Known load-sensitive failures (§5.4) |
+| --- | --- | --- |
+| Part 1, ×3 | 196 files, 2,349 passed | none |
+| `56c0758`, ×3 (before the last fix) | 202 files, 2,796 passed, 24 skipped | none |
+| `a39ca68` run 1 (15.5 s) | 202 files, 2,796 passed, 24 skipped | none |
+| `a39ca68` run 2 (15.5 s) | same | none |
+| `a39ca68` run 3 (slow) | 4 failed | `phase19Labels`; **also** `phase11Delights`, `phase20`, `phase21AidPreview` (timeouts) | yes, all four, 3 times |
+| `a39ca68` runs 4–5 (15.5 s) | 2,796 passed | none |
+| `a39ca68` run 6 (26.5 s) | 5 failed | `phase19Labels`; **also** `phase11Delights`, `phase21AidPreview`, `phase22VocabList`, `phase24ShellWiring` (timeouts, a palette not found in time) | yes |
+
+**The slow mode is not WP1's.** Every full run on this machine lands at either ~15 s (green) or ~26 s (App-level
+tests time out at 5 s or miss a 1 s `waitFor`). To check, I alternated full runs of `phase28-craft` at `da91dd0`
+(WP0, no WP1) and this branch, four each:
+
+| Pair | `phase28-craft` | `phase28/wp1-contracts` |
+| --- | --- | --- |
+| 1 | 2,714 passed, 14.8 s | 2,796 passed, 15.5 s |
+| 2 | **6 failed, 26.5 s**: `phase11Delights`, `phase19Labels`, `phase20`, `phase21AidPreview`, `phase5Ui` | 2,796 passed, 15.5 s |
+| 3 | 2,714 passed, 15.1 s | **10 failed, 26.4 s**: `historyUndo`, `phase10ShareAndUi`, `phase11Delights`, `phase12LampAndRuler`, `phase15ColumnViewIntegration`, `phase17BufferBar`, `phase19Menu`, `phase3Interaction`, `phase6Tabs` |
+| 4 | 2,714 passed, 15.2 s | **1 failed, 26.0 s**: `phase24MarginViewer` |
+
+The base branch fails the same files the same way in its slow runs, and a fast run's duration is unchanged by WP1
+(15.5 s against part 1's 15.2–16.8 s). By §5.4's letter the slow runs are not green, since they fail files outside
+the four listed; I'm reporting them rather than counting them. The brief's list predates `b5252e3`/`b34665e`, which
+fixed those four for the *fast* mode only.
 
 ## Temporary edits for evidence
-- `tests/zzGuardsFromWp0.test.ts`: a copy of WP0's guard test, run once. Deleted; never committed.
-- `src/core/storage/syncMerge.ts` mutated twice for the mutation checks, then restored from a copy. The diff shows
-  only the intended change.
+- Part 1: a copy of WP0's guard test and two mutations of `syncMerge.ts`, all removed (see `ca91edb`).
+- Screenshots: the test paper (`design/phase28/tools/make-paper.mjs`) was copied into an untracked
+  `.evidence-tmp/` folder for the dev server to serve, then deleted. Never committed.
+- `placeholders-menu--paper--en.png` and `reading-aids--paper--en.png` add every menu command to `menuCommands` in
+  the running page only, to show what WP5 and WP9 switch on. No source change.
 
 ## Evidence index
-None in part 1 (nothing visible). Part 4 adds `palette-commands--paper--en.png`, `palette-commands--dark--zh.png`
-and `reading-aids--paper--en.png`.
+Captured from `npm run dev` on this branch, fresh Firefox profile, 1440 × 900 at 1×, headless over WebDriver BiDi.
+
+| File | Shows |
+| --- | --- |
+| `palette-commands--paper--en.png` | Palette searching "placeholder" with one placeholder dropped on page 7: Drop (M), Go to placeholder 1 (Page 7), Clear |
+| `palette-commands--dark--zh.png` | Dark, Chinese, no placeholders: 清除夹页条 and 下一个夹页条 greyed with their hint |
+| `reading-aids--stub--paper--en.png` | Reading aids as this branch ships it: unchanged |
+| `reading-aids--paper--en.png` | Reading aids once WP9 lets Second pass in: the switch, Shift + H, its description and the stand-in drawing |
+| `placeholders-menu--paper--en.png` | The Placeholders submenu once WP5 lets it in (one placeholder dropped) |
+
+The More menu's frosted panel lets the inspector show through behind it; that is the existing panel style
+(`backdrop-filter`, 82 % surface), the same on `phase28-craft`.
