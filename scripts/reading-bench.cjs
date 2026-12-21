@@ -218,7 +218,8 @@ app.on('window-all-closed', () => {});
 app.whenReady().then(async () => {
   if (!builds.length) throw Error('Pass a production build directory');
   for (let run=0; run<Number(process.env.RUNS || 1); run++) {
-    for (const build of run%2 ? [...builds].reverse() : builds) {
+    const offset = run % builds.length;
+    for (const build of [...builds.slice(offset), ...builds.slice(0,offset)]) {
       const base = resolve(build);
       const probes = profiles.get(build);
       const fixture = '/' + randomUUID();
@@ -239,7 +240,17 @@ app.whenReady().then(async () => {
       await win.loadURL('http://127.0.0.1:'+server.address().port);
       const opts = [process.env.MODE || 'wheel', Number(process.env.STEPS ?? 35), Number(process.env.DPR || 2), fixture, process.env.VERIFY_PIXELS === '1', Boolean(probes)];
       const execute = () => win.webContents.executeJavaScript('('+measure+')(...'+JSON.stringify(opts)+')');
-      const result = await execute();
+      let peakKiB = 0;
+      const pid = win.webContents.getOSProcessId();
+      const timer = process.env.SAMPLE_MEMORY === '1' && setInterval(()=>{
+        const memory = app.getAppMetrics().find(m=>m.pid===pid)?.memory;
+        if (memory) peakKiB = Math.max(peakKiB, memory.workingSetSize);
+      },100);
+      const result = await execute().finally(()=>clearInterval(timer));
+      if (timer) {
+        if (!peakKiB) throw Error('Missing renderer memory samples');
+        result.peakKiB = peakKiB;
+      }
       console.log(JSON.stringify({run, build, hash, chunkSize:probes?.chunkSize, electron:process.versions.electron, ...result}));
       if (process.env.WARM && !opts[1] && result.mode !== 'soak') {
         // Isolated benchmark partition only. Keep IndexedDB and browser caches,

@@ -22,7 +22,7 @@ function parser(source) {
   source = replaceOnce(source,start,start+'\n        task.readingStart = readingTime();');
   source = replaceOnce(source,render,'task.readingReady = readingTime();\n      '+render);
   source = replaceOnce(source,end,end+`
-          readingChannel.postMessage({type:'parse', proxy:pageProxyId, page:pageIndex+1,
+          readingChannel.postMessage({type:'parse', listOnly:!!(intent & RenderingIntentFlag.OPLIST), proxy:pageProxyId, page:pageIndex+1,
             start:task.readingStart, ready:task.readingReady, end:readingTime()});`);
   return preamble+source;
 }
