@@ -899,11 +899,11 @@ function useReaderController() {
   const readWindowAnchor = useCallback((windowId: string | null, tabId: string | null) => {
     return getWindowProgress(windowId ?? undefined, tabId ?? undefined)?.anchor;
   }, [getWindowProgress]);
-  const goToPage = useCallback((page: number, rect?: NormalizedRect, pulse?: boolean, instant?: boolean, requestedId?: string) => {
+  const goToPage = useCallback((page: number, rect?: NormalizedRect, pulse?: boolean, instant?: boolean, requestedId?: string, skipHistory = false) => {
     const { windowId, tabId } = resolveNavigationWindow(stateRef.current, requestedId);
     const fromAnchor = readWindowAnchor(windowId, tabId);
     clearViewport(windowId, tabId);
-    dispatch({ type: 'go', page, rect, pulse, instant, fromAnchor, windowId: windowId ?? undefined });
+    dispatch({ type: 'go', page, rect, pulse, instant, skipHistory, fromAnchor, windowId: windowId ?? undefined });
   }, [clearViewport, readWindowAnchor]);
   const stepWindowHistory = useCallback((delta: -1 | 1, requestedId?: string) => {
     const { windowId, tabId, leaf } = resolveNavigationWindow(stateRef.current, requestedId);

@@ -419,6 +419,7 @@
   font-size: var(--text-sm);
 }
 .page-field input {
+  cursor: ns-resize;
   min-width: 30px;
   height: var(--control-sm);
   min-height: var(--control-sm);

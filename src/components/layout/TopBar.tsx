@@ -21,7 +21,6 @@ import { useSlidingIndicator } from '../../utils/slidingIndicator';
 import { panelSize } from '../../utils/positioning';
 import { getActiveReader } from '../../utils/readerDom';
 import { IconButton, MenuCheckSlot, MenuSwitch, Popover, useBottomScrollShade } from './controls';
-import { RollingDigits } from './RollingDigits';
 import { AnnotationTools } from '../annotations/AnnotationTools';
 import { getLiveZoomScale, subscribeLiveZoom } from '../viewer/scrollActivity';
 import { requestFitColumn } from '../viewer/columnView';
@@ -35,6 +34,8 @@ const darkPaperModes = ['invert', 'dim', 'white'] as const satisfies readonly Da
 const figureColorModes = ['off', 'images', 'images-and-charts'] as const satisfies readonly KeepFigureColors[];
 const fitModes = ['fit-width', 'fit-page', 'fit-column'] as const;
 // Phase 28 · registry rows (Second pass, Placeholders) and their icons load with the menu (brief §4.3).
+const RollingDigits = lazy(() => import('./RollingDigits').then(({ RollingDigits }) => ({ default: RollingDigits })));
+
 const loadCommandRows = () => import('./CommandMenuRows');
 const CommandMenuRows = lazy(loadCommandRows);
 type TriggerIcon = ComponentType<{ 'aria-hidden'?: 'true' }>;
@@ -428,7 +429,7 @@ const TopBarPageNav = memo(function TopBarPageNav({ documentId, count }: { docum
     <IconButton label={t('topbar.prevPage')} shortcutHint="[" className="page-arrow" disabled={currentPage <= 1}
       data-tip-detail={currentPage <= 1 ? t('tip.firstPage') : undefined}
       onClick={() => goToPage(currentPage - 1, undefined, undefined, true)}><ChevronLeft /></IconButton>
-    <span className="goal-ring-host"><PageNumber current={currentPage} count={count} go={goToPage} /><GoalRing /></span>
+    <span className="goal-ring-host"><PageNumber key={documentId} current={currentPage} count={count} go={goToPage} /><GoalRing /></span>
     <IconButton label={t('topbar.nextPage')} shortcutHint="]" className="page-arrow" disabled={currentPage >= count}
       data-tip-detail={currentPage >= count ? t('tip.lastPage') : undefined}
       onClick={() => goToPage(currentPage + 1, undefined, undefined, true)}><ChevronRight /></IconButton>
@@ -464,7 +465,8 @@ const ZoomPercentLabel = memo(function ZoomPercentLabel({ activeWindowId, effect
   effectiveScale: number;
 }) {
   const liveScale = useSyncExternalStore(subscribeLiveZoom, () => getLiveZoomScale(activeWindowId));
-  return <RollingDigits value={`${Math.round((liveScale ?? effectiveScale) * 100)}%`} />;
+  const value = `${Math.round((liveScale ?? effectiveScale) * 100)}%`;
+  return <Suspense fallback={value}><RollingDigits value={value} /></Suspense>;
 });
 
 const ZoomMenu = memo(function ZoomMenu() {
@@ -579,27 +581,31 @@ function ZoomStepSetting({ zoomStep, onChange }: { zoomStep: number; onChange: (
   </div>;
 }
 
-function PageNumber({ current, count, go }: { current: number; count: number; go: (page: number) => void }) {
+const PageFinder = lazy(() => import('./PageFinder'));
+
+export function PageNumber(props: { current: number; count: number; go: ReturnType<typeof useReaderActions>['goToPage'] }) {
+  const { current, count, go } = props;
   const { t } = useI18n();
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, setDraft] = useState<string>();
+  const listId = useId();
+  const [field, setField] = useState<HTMLInputElement | null>(null);
   const [focused, setFocused] = useState(false);
-  return <form className="page-field" onSubmit={(event) => {
+  return <form className="page-field" onSubmit={event => {
     event.preventDefault();
-    if (draft?.trim()) go(Number(draft));
-    setDraft(null);
-    event.currentTarget.querySelector('input')?.blur();
+    if (!focused && draft && /^\d+$/.test(draft)) { go(Number(draft)); setDraft(undefined); }
   }}>
-    <span className="page-current"><input id="reader-page-number" aria-label={t('topbar.pageNumber')} aria-keyshortcuts="Control+G Meta+G"
-      type="text" inputMode="numeric" autoComplete="off"
-      style={{ width: `calc(${Math.max(2, String(count).length)}ch + 2 * var(--space-1))` }} value={draft ?? current}
-      onFocus={(event) => { setFocused(true); event.currentTarget.select(); }}
-      onChange={(event) => setDraft(event.target.value.replace(/[^0-9]/g, ''))}
-      onBlur={() => { setFocused(false); setDraft(null); }}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') event.currentTarget.blur();
-      }} />
-      <RollingDigits value={String(current)} enabled={!focused} overlay />
+    <span className="page-current"><input ref={setField} id="reader-page-number" aria-label={t('topbar.pageNumber')}
+      role={focused ? 'combobox' : undefined} aria-expanded={focused || undefined}
+      aria-controls={focused ? listId : undefined} aria-autocomplete={focused ? 'list' : undefined}
+      aria-keyshortcuts="Control+G Meta+G" type="text" inputMode="text" autoComplete="off"
+      style={{ width: `calc(${Math.max(2, String(count).length)}ch + 2 * var(--space-1))` }}
+      value={draft ?? current} onChange={event => setDraft(event.target.value)}
+      onFocus={event => { setFocused(true); event.currentTarget.select(); }}
+      onBlur={() => { setFocused(false); setDraft(undefined); }} />
+      <Suspense fallback={null}><RollingDigits value={String(current)} enabled={!focused} overlay /></Suspense>
     </span>
     <span aria-label={t('topbar.ofPages', { count })}>/ {count}</span>
+    {field && <Suspense fallback={null}><PageFinder {...props} id={listId} field={field} open={focused}
+      query={draft ?? String(current)} complete={setDraft} /></Suspense>}
   </form>;
 }

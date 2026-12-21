@@ -102,6 +102,15 @@ function median(values: number[]) {
   return sorted[sorted.length >> 1];
 }
 
+function displayEquation(line: IndexLine, previous?: IndexLine) {
+  const number = /(?:^|\s)\((\d+(?:\.\d+)*)\)$/.exec(line.text);
+  if (!number) return;
+  // PDF producers often draw the right-aligned number as a separate run beyond the column gap.
+  const formula = number.index ? line.text.slice(0, number.index)
+    : previous && Math.abs(line.top - previous.top) <= line.fontSize * .4 ? previous.text : '';
+  if (/\S\s*[=≈≡≤≥]\s*\S/u.test(formula)) return { kind: 'equation' as const, label: number[1] };
+}
+
 /**
  * Builds the index from page lines. A caption label seen more than once keeps only the single occurrence set in a
  * smaller-than-body font; a citation number listed twice is dropped. Nothing ambiguous is ever indexed.
@@ -115,7 +124,7 @@ export function buildReferenceIndex(pages: readonly IndexPage[]): ReferenceIndex
   for (const page of pages) {
     page.lines.forEach((line, index) => {
       if (REFERENCES_HEADING.test(line.text)) referencesAt = { page: page.pageNumber, line: index };
-      const caption = parseCaption(line.text);
+      const caption = parseCaption(line.text) ?? displayEquation(line, page.lines[index - 1]);
       if (!caption) return;
       const key = referenceKey(caption.kind, caption.label);
       const list = captions.get(key) ?? [];
