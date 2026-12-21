@@ -23,7 +23,7 @@ export const catalogue: readonly Descriptor[] = [
     load: () => import('./selection').then((module) => module.shrinkSelection) },
   // Page input (WP4)
   { name: 'resolve_location', labelKey: 'palette.goTo', icon: 'Hash', effect: 'navigate', palette: true,
-    load: () => import('./location').then((module) => module.resolveLocation) },
+    load: () => import('./location').then((module) => module.locationCommand) },
   // Placeholders (WP5)
   { name: 'drop_placeholder', labelKey: 'palette.dropPlaceholder', icon: 'Placeholder', shortcut: 'M',
     effect: 'session', palette: true, load: () => import('./placeholders').then((module) => module.dropPlaceholder) },

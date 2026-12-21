@@ -341,7 +341,7 @@ type Action =
   | { type: 'cancel' }
   | { type: 'closed'; all?: boolean }
   | { type: 'error'; message: LocalizedMessage | null }
-  | { type: 'go'; page: number; rect?: NormalizedRect; pulse?: boolean; instant?: boolean; fromAnchor?: { page: number; y: number }; windowId?: string }
+  | { type: 'go'; page: number; rect?: NormalizedRect; pulse?: boolean; instant?: boolean; skipHistory?: boolean; fromAnchor?: { page: number; y: number }; windowId?: string }
   | { type: 'history-step'; delta: -1 | 1; currentAnchor?: { page: number; y: number }; windowId?: string }
   | { type: 'visible'; page: number }
   | { type: 'scale'; scale: number }
@@ -768,7 +768,7 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
       const nextPage = clampPage(action.page, tab?.docMeta.numPages ?? state.opened?.docMeta.numPages ?? 1);
       const { currentPage, history, navigation } = leaf ?? state;
       const fromAnchor = departureAnchor(action.fromAnchor, currentPage);
-      return navigate(state, windowId, nextPage, pushHistory(history, currentPage, nextPage, action.rect, fromAnchor), {
+      return navigate(state, windowId, nextPage, action.skipHistory ? history : pushHistory(history, currentPage, nextPage, action.rect, fromAnchor), {
         sequence: navigation.sequence + 1,
         matchId: null,
         ...(action.rect && { rect: action.rect }),

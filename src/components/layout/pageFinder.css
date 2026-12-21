@@ -1,0 +1,39 @@
+.page-finder {
+  position: fixed;
+  z-index: var(--z-float);
+  width: 320px;
+  padding: var(--space-1);
+  border-radius: var(--radius-md);
+  background: var(--float-solid);
+  box-shadow: var(--elev-3);
+  color: var(--ink);
+  font: var(--weight-sans) var(--text-sm) / var(--leading-sm) var(--sans);
+}
+.page-finder-input {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-md);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--inset);
+  box-shadow: var(--well-shadow);
+}
+.page-finder-input span { color: var(--ink); font-size: var(--text-md); }
+.page-finder ol { margin: var(--space-1) 0 0; padding: 0; list-style: none; }
+.finder-option { display: grid; grid-template-columns: 16px 1fr auto; align-items: center; gap: var(--space-2); height: var(--control-md); padding: 0 var(--space-2); border-radius: var(--radius-sm); }
+.finder-option svg { width: var(--icon-sm); height: var(--icon-sm); color: var(--muted); }
+.finder-option .page { color: var(--quiet); font-size: var(--text-xs); font-variant-numeric: tabular-nums lining-nums; }
+.finder-option[aria-selected="true"] { background: var(--hover); box-shadow: var(--winbar-active-shadow); }
+/* Contents rows (sections, figures, tables, equations) set the Outline's dot leaders between title and page. */
+.finder-label { display: flex; align-items: flex-start; gap: var(--space-1); min-width: 0; }
+.finder-label > span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.page-finder { max-width: calc(100vw - 16px); max-height: 70vh; overflow: auto; animation: finder-in var(--dur-2) var(--ease-enter) both; }
+.page-finder-input span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.finder-message { padding: var(--space-2); color: var(--muted); overflow-wrap: anywhere; }
+.finder-count { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.finder-option { cursor: pointer; }
+@keyframes finder-in { from { opacity: 0; transform: translateY(-4px); } }
+[data-motion="reduced"] .page-finder { animation: none; }
+@media (prefers-reduced-motion: reduce) { .page-finder { animation: none; } }
+.finder-option mark { background: none; color: var(--accent-ink); font-weight: var(--weight-sans-strong); text-decoration: underline 1px; text-underline-offset: 2px; }
