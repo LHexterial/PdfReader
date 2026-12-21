@@ -1,5 +1,5 @@
 import { lazy, memo, Suspense, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { KeyboardEvent, MouseEvent } from 'react';
+import type { ComponentType, KeyboardEvent, MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { PanelRightDashed, BookOpen, Check, ChevronLeft, ChevronRight, Columns2, Ellipsis, Minus, MoveHorizontal, Plus, Scan, Square } from 'lucide-react';
 import { FitColumn, TrimMargins } from '../icons';
@@ -8,6 +8,7 @@ import {
   stepScale, ZOOM_STEP_PRESETS,
 } from '../../core/pdf/zoom';
 import { useI18n } from '../../i18n';
+import type { MessageKey } from '../../i18n';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
 import { useBookmarkActions } from '../../store/useBookmarkStore';
 import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
@@ -33,8 +34,13 @@ const menuZoomPresets = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4] as const;
 const darkPaperModes = ['invert', 'dim', 'white'] as const satisfies readonly DarkPaperMode[];
 const figureColorModes = ['off', 'images', 'images-and-charts'] as const satisfies readonly KeepFigureColors[];
 const fitModes = ['fit-width', 'fit-page', 'fit-column'] as const;
+// Phase 28 · registry rows (Second pass, Placeholders) and their icons load with the menu (brief §4.3).
+const loadCommandRows = () => import('./CommandMenuRows');
+const CommandMenuRows = lazy(loadCommandRows);
+type TriggerIcon = ComponentType<{ 'aria-hidden'?: 'true' }>;
 const submenus = {
   'reading-aids': { label: 'menu.readingAids', Icon: BookOpen, items: ['lamp', 'ruler', 'auto-scroll', 'gloss', 'focus', 'bookmark', 'margin-notes', 'skim'] },
+  placeholders: { label: 'placeholder.menu', Icon: null, items: [] },
   windows: { label: 'menu.windows', Icon: Columns2, items: ['split-vertical', 'split-horizontal'] },
 } as const;
 type SubmenuId = keyof typeof submenus;
@@ -42,7 +48,7 @@ const menuLayout = {
   document: ['open', 'buffers', 'export'],
   find: ['find', 'palette'],
   view: ['sidebar', 'inspector', 'two-page', 'cover', 'trim-margins', 'rotate'],
-  submenus: ['reading-aids', 'windows'],
+  submenus: ['reading-aids', 'placeholders', 'windows'],
   app: ['customize-toolbar', 'settings'],
 } as const;
 
@@ -96,6 +102,7 @@ function MoreMenuRows({ actions, owner, open, reader, compactTouchUi, dismiss, g
   useLayoutEffect(() => {
     if (!open || !reader) return;
     if (window.matchMedia?.(previewQuery).matches) void loadAidPreview();
+    void loadCommandRows();
     const workspace = getActiveReader()?.closest('.workspace');
     const update = () => setColumnView(getActiveReader()?.dataset.columnView === 'on');
     update();
@@ -143,12 +150,12 @@ function MoreMenuRows({ actions, owner, open, reader, compactTouchUi, dismiss, g
         {rows(menuLayout.view)}
       </div>
       <div className="menu-group" role="group">
-        {menuLayout.submenus.filter((id) => submenus[id].items.some((item) => actions.has(item))).map((id) => {
+        {menuLayout.submenus.filter((id) => id === 'placeholders' || submenus[id].items.some((item) => actions.has(item))).map((id) => {
           const { label, Icon } = submenus[id];
           const expanded = submenu?.id === id;
           const submenuId = `${owner}-${id}`;
           const show = (trigger: HTMLButtonElement, focus: boolean) => setSubmenu({ id, trigger, focus });
-          return <button key={id} type="button" aria-expanded={expanded} aria-controls={expanded ? submenuId : undefined}
+          const trigger = (Glyph: TriggerIcon) => <button key={id} type="button" aria-expanded={expanded} aria-controls={expanded ? submenuId : undefined}
             onPointerEnter={(event) => { if (event.pointerType !== 'touch') show(event.currentTarget, false); }}
             onClick={(event) => show(event.currentTarget, false)}
             onKeyDown={(event) => {
@@ -160,8 +167,10 @@ function MoreMenuRows({ actions, owner, open, reader, compactTouchUi, dismiss, g
                 navigateMoreMenu(event);
               }
             }}>
-            <Icon aria-hidden="true" /><span className="action-label">{t(label)}</span><ChevronLeft aria-hidden="true" />
+            <Glyph aria-hidden="true" /><span className="action-label">{t(label)}</span><ChevronLeft aria-hidden="true" />
           </button>;
+          // Phase 28 · the Placeholders row and its icon come with the registry rows, once its commands are in menus.
+          return Icon ? trigger(Icon) : <Suspense key={id} fallback={null}><CommandMenuRows kind="trigger" trigger={trigger} /></Suspense>;
         })}
       </div>
     </>}
@@ -195,6 +204,8 @@ const previewQuery = '(hover: hover) and (pointer: fine) and (min-height: 640px)
 const loadAidPreview = () => import('./AidPreview');
 const AidPreview = lazy(loadAidPreview);
 export type ReadingAidId = typeof submenus['reading-aids']['items'][number];
+/** The aids the Reading aids preview draws: the menu's own, plus Phase 28's Second pass row. */
+export type PreviewAidId = ReadingAidId | 'second-pass';
 // The original button aids remain distinct from the binary switches.
 export type AidId = Exclude<ReadingAidId, 'margin-notes' | 'skim'>;
 
@@ -206,8 +217,9 @@ function MoreSubmenu({ id, owner, label, trigger, focus, close, actions, run }: 
   const aids = id === `${owner}-reading-aids`;
   const matches = useMediaQuery(previewQuery);
   const [showPreview] = useState(aids && matches);
-  const [selected, setSelected] = useState(() => (actions.find((action) => !action.disabled) ?? actions[0]).id as ReadingAidId);
-  const caption = (aid: ReadingAidId) => t(`aids.preview.${aid === 'auto-scroll' ? 'autoScroll' : aid === 'margin-notes' ? 'marginNotes' : aid}`);
+  const [selected, setSelected] = useState(() => (actions.find((action) => !action.disabled) ?? actions[0])?.id as PreviewAidId);
+  // 'auto-scroll' → aids.preview.autoScroll, 'second-pass' → aids.preview.secondPass.
+  const caption = (aid: PreviewAidId) => t(`aids.preview.${aid.replace(/-./, (dash) => dash[1].toUpperCase())}` as MessageKey);
   const panel = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   useBottomScrollShade(content, true);
@@ -279,7 +291,12 @@ function MoreSubmenu({ id, owner, label, trigger, focus, close, actions, run }: 
           <ActionRow action={action} />
           {description && <span id={description} className="visually-hidden">{caption(aid)}</span>}
         </button>;
-      })}</div>
+      })}
+      {(aids || id === `${owner}-placeholders`) && <Suspense fallback={null}>
+        <CommandMenuRows kind={aids ? 'second-pass' : 'placeholders'} Row={ActionRow} describedBy={aids ? id : undefined}
+          focus={focus && !aids} run={run} onKeyDown={navigateMoreMenu}
+          onPreview={showPreview ? () => setSelected('second-pass') : undefined} />
+      </Suspense>}</div>
     </div>
     <span className="popover-bottom-shade" aria-hidden="true" />
     {showPreview && <div className="aid-preview" aria-hidden="true">

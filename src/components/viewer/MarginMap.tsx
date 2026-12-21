@@ -51,6 +51,8 @@ export const MarginMap = memo(function MarginMap({
   onNavigate: (target: MarginTarget) => void;
   /** R39 · section start pages skim has covered. Defaults to this pane's skim coverage. */
   covered?: ReadonlySet<number>;
+  /** Phase 28 R12 · the index in `matches` of the current search hit, when there is one (WP6 draws it). */
+  currentMatch?: number;
 }) {
   const { t } = useI18n();
   const documentId = opened.docMeta.id;

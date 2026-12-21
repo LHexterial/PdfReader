@@ -22,6 +22,8 @@ import { sanitizeGoal, sanitizeSessions } from '../reading/session';
 import type { LocalSyncSettings } from './db';
 import { mergeWorkspaceSnapshots, redactTranslation, stableJson } from './syncMerge';
 import { pruneTombstones } from './tombstones';
+import { announceColorMeanings, mergeColorMeanings, sanitizeColorMeanings } from './colorMeanings';
+import { lookupHistory, sanitizeLookups } from './lookupHistory';
 
 const workspaceStores = ['documents', 'annotations', 'vocab', 'bookmarks', 'settings'] as const;
 
@@ -88,7 +90,7 @@ function importedWords(raw: unknown): KnownWordRecord[] {
 async function readWorkspace(now: number, sync: boolean) {
   const tx = (await getDatabase()).transaction(workspaceStores, 'readwrite');
   const settings = tx.objectStore('settings');
-  const [documents, annotations, vocab, bookmarks, reader, translation, tombstones, config, known, collections] = await Promise.all([
+  const [documents, annotations, vocab, bookmarks, reader, translation, tombstones, config, known, collections, meanings] = await Promise.all([
     tx.objectStore('documents').getAll(),
     tx.objectStore('annotations').getAll(),
     tx.objectStore('vocab').getAll(),
@@ -99,7 +101,9 @@ async function readWorkspace(now: number, sync: boolean) {
     settings.get('sync') as Promise<LocalSyncSettings | undefined>,
     settings.get('knownWords'),
     settings.get('libraryCollections'),
+    settings.get('colorMeanings'),
   ]);
+  const colorMeanings = sanitizeColorMeanings(meanings);
   const cleanReader = reader ? sanitizeReaderPreferences(reader) : undefined;
   const snapshot: WorkspaceBackupV1 = {
     format: 'lexipdf-workspace-backup',
@@ -119,6 +123,7 @@ async function readWorkspace(now: number, sync: boolean) {
       bookmarks: bookmarks.filter(isBookmarkRecord),
       ...(cleanReader ? { readerPreferences: cleanReader } : {}),
       ...(translation ? { translationSettings: translation } : {}),
+      ...(colorMeanings ? { colorMeanings } : {}),
       tombstones: pruneTombstones(tombstones, now),
     },
   };
@@ -192,13 +197,18 @@ export async function createWorkspaceBackup(
 }
 
 async function readReadingStats(): Promise<ReadingStatsBackup> {
-  const [sessions, goal] = await Promise.all([readingStatsStorage.readSessions(), readingStatsStorage.readGoal()]);
-  return { sessions, ...(goal.kind !== 'off' ? { goal } : {}) };
+  const [sessions, goal, lookups] = await Promise.all([
+    readingStatsStorage.readSessions(), readingStatsStorage.readGoal(), lookupHistory.list(),
+  ]);
+  return { sessions, ...(goal.kind !== 'off' ? { goal } : {}), ...(lookups.length ? { lookups } : {}) };
 }
 
 function sanitizeReadingStats(raw: unknown): ReadingStatsBackup | undefined {
   if (!isObject(raw)) return undefined;
-  return { sessions: sanitizeSessions(raw.sessions), ...(isObject(raw.goal) ? { goal: sanitizeGoal(raw.goal) } : {}) };
+  return {
+    sessions: sanitizeSessions(raw.sessions), ...(isObject(raw.goal) ? { goal: sanitizeGoal(raw.goal) } : {}),
+    ...(Array.isArray(raw.lookups) ? { lookups: sanitizeLookups(raw.lookups) } : {}),
+  };
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -289,6 +299,7 @@ export function parseWorkspaceBackup(rawText: string): WorkspaceBackupV1 {
   const translationSettings = sanitizeTranslationSettings(data.translationSettings);
   const tombstones = isObject(data.tombstones) ? pruneTombstones(data.tombstones, -Infinity) : undefined;
   const readingStats = sanitizeReadingStats(data.readingStats);
+  const colorMeanings = sanitizeColorMeanings(data.colorMeanings);
 
   return {
     format: 'lexipdf-workspace-backup',
@@ -306,6 +317,7 @@ export function parseWorkspaceBackup(rawText: string): WorkspaceBackupV1 {
       ...(tombstones ? { tombstones } : {}),
       ...(readerPreferences ? { readerPreferences } : {}),
       ...(translationSettings ? { translationSettings } : {}),
+      ...(colorMeanings ? { colorMeanings } : {}),
       ...(readingStats ? { readingStats } : {}),
     },
   };
@@ -356,12 +368,15 @@ export async function applyWorkspaceSync(remote: WorkspaceBackupV1 | null, now: 
       && stableJson(redactTranslation(before.translationSettings)) !== stableJson(after.translationSettings)) {
       writes.push(settings.put(withApiKey(after.translationSettings, before.translationSettings?.ai.apiKey ?? '')!, 'translation'));
     }
+    const meaningsChanged = Boolean(after.colorMeanings) && stableJson(before.colorMeanings) !== stableJson(after.colorMeanings);
+    if (meaningsChanged) writes.push(settings.put(after.colorMeanings!, 'colorMeanings'));
     const localChanged = writes.length > 0;
     if (stableJson(tombstones) !== stableJson(after.tombstones)) writes.push(settings.put(after.tombstones!, 'tombstones'));
     if (snapshot.exportedAt !== local.exportedAt) {
       writes.push(settings.put({ ...(config ?? defaultSyncSettings), workspaceSettingsUpdatedAt: snapshot.exportedAt }, 'sync'));
     }
     await Promise.all([...writes, tx.done]);
+    if (meaningsChanged) announceColorMeanings(after.colorMeanings);
     return { snapshot, localChanged };
   } catch (error) {
     try { tx.abort(); } catch { /* Transaction already finished. */ }
@@ -402,6 +417,16 @@ export async function restoreWorkspaceBackup(
     await readerStorage.writePreferences(readerPreferences);
     settingsApplied = true;
   }
+  if (backup.data.colorMeanings) {
+    const imported = sanitizeColorMeanings(backup.data.colorMeanings);
+    const current = sanitizeColorMeanings(await (await getDatabase()).get('settings', 'colorMeanings'));
+    const next = mode === 'replace' ? imported : mergeColorMeanings(current, imported);
+    if (next && next !== current) {
+      await (await getDatabase()).put('settings', next, 'colorMeanings');
+      announceColorMeanings(next);
+    }
+    settingsApplied = true;
+  }
   if (translationSettings) {
     const existing = await translationStorage.readSettings();
     const apiKey = backup.includesApiKey ? translationSettings.ai.apiKey ?? '' : existing?.ai.apiKey ?? '';
@@ -432,6 +457,7 @@ export async function restoreWorkspaceBackup(
     if (mode === 'replace') await readingStatsStorage.writeSessions(sessions);
     else await readingStatsStorage.addSessions(sessions);
     if (goal) await readingStatsStorage.writeGoal(goal);
+    if (backup.data.readingStats.lookups) await lookupHistory.restore(backup.data.readingStats.lookups, mode);
     readingSessions = sessions.length;
   }
 

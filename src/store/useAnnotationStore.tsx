@@ -9,6 +9,7 @@ import type { OpenDocument } from './readerState';
 import { useOptionalHistoryActions } from './useHistoryStore';
 import type { HistoryActions, HistoryCommand } from './useHistoryStore';
 import { createId } from '../utils/id';
+import type { GhostState } from './annotationGhosts';
 
 export interface AnnotationPopoverState {
   id: string;
@@ -19,7 +20,7 @@ export interface AnnotationPopoverState {
 
 type HistoryLabel = NonNullable<ReturnType<HistoryActions['getSnapshot']>['undoLabel']>;
 
-interface AnnotationState {
+interface AnnotationState extends GhostState {
   documentId?: string;
   annotations: AnnotationRecord[];
   activeTool: AnnotationTool;
@@ -53,7 +54,7 @@ export function createAnnotationStore(history?: HistoryActions) {
   const external = createExternalState<AnnotationState>({
     annotations: [], activeTool: 'select', toolLocked: false, activeColor: 'amber', focusSequence: 0, ready: false, exporting: false,
     nativeAnnotCount: 0, nativeAnnotIds: [], nativeBannerDismissed: false, importingNative: false,
-    freshAnnotationIds: [],
+    freshAnnotationIds: [], leavingAnnotations: [], recolouredAnnotations: [],
   });
   const { getSnapshot, patch, enqueue } = external;
   let revision = 0;
@@ -92,6 +93,14 @@ export function createAnnotationStore(history?: HistoryActions) {
       if (!disposed) patch({ freshAnnotationIds: getSnapshot().freshAnnotationIds.filter((fresh) => fresh !== id) });
     }, FRESH_ANNOTATION_MS));
   }
+  // Phase 28 W10 · leaving and recoloured marks. The rules load with the reader (annotationGhosts.ts).
+  function ghost(before: readonly AnnotationRecord[], after: readonly AnnotationRecord[]) {
+    const { documentId } = getSnapshot();
+    const at = Date.now();
+    void import('./annotationGhosts').then(({ trackGhosts }) => {
+      if (getSnapshot().documentId === documentId) trackGhosts(external, before, after, at, () => !disposed);
+    });
+  }
   function closePopover() {
     const { documentId, activePopover } = getSnapshot();
     if (!activePopover) return;
@@ -118,9 +127,11 @@ export function createAnnotationStore(history?: HistoryActions) {
   function upsertRecord(record: AnnotationRecord) {
     const { annotations, documentId } = getSnapshot();
     if (documentId !== record.documentId) return;
-    patch({ annotations: annotations.some(({ id }) => id === record.id)
+    const next = annotations.some(({ id }) => id === record.id)
       ? annotations.map((item) => item.id === record.id ? record : item)
-      : [...annotations, record] });
+      : [...annotations, record];
+    ghost(annotations, next);
+    patch({ annotations: next });
   }
 
   async function restoreRecord(record: AnnotationRecord) {
@@ -133,8 +144,10 @@ export function createAnnotationStore(history?: HistoryActions) {
     await annotationStorage.removeMany([id]);
     const { annotations, editingId, activePopover, documentId: current } = getSnapshot();
     if (current === documentId) {
+      const next = annotations.filter((item) => item.id !== id);
+      ghost(annotations, next);
       patch({
-        annotations: annotations.filter((item) => item.id !== id),
+        annotations: next,
         editingId: editingId === id ? undefined : editingId,
         activePopover: activePopover?.id === id ? undefined : activePopover,
       });
@@ -200,12 +213,13 @@ export function createAnnotationStore(history?: HistoryActions) {
       clearTimeout(importTimer);
       clearFresh();
       patch({
-        documentId, annotations: [], activeTool: 'select', toolLocked: false, editingId: undefined,
+        documentId, annotations: [], leavingAnnotations: [], recolouredAnnotations: [], activeTool: 'select', toolLocked: false, editingId: undefined,
         focusedAnnotationId: undefined, ready: false, error: undefined, exporting: false, exportFeedback: undefined,
         nativeAnnotCount: 0, nativeAnnotIds: [], nativeBannerDismissed: false, importingNative: false,
         importFeedback: undefined, freshAnnotationIds: [],
       });
       if (!documentId) return;
+      ghost([], []);  // loads the ghost rules before the first change
       try {
         const annotations = await listRecords(documentId);
         if (request === revision) patch({ annotations, ready: true });
@@ -241,6 +255,8 @@ export function createAnnotationStore(history?: HistoryActions) {
           if (request === revision) {
             clearFresh();
             const { activePopover } = getSnapshot();
+            // A sync tombstone or a recolour from another device animates like a local change.
+            ghost(getSnapshot().annotations, annotations);
             patch({
               annotations, ready: true, error: undefined, ...pendingNativeAnnotations(meta?.importedPdfAnnotIds),
               activePopover: activePopover && annotations.some(({ id }) => id === activePopover.id)

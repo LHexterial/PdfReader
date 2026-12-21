@@ -2,6 +2,7 @@ import { mergeCitation, mergeCollections, mergeLibraryMeta } from '../library/me
 import { mergeEntryContexts, mergeGlossary, mergeKnownWords } from '../vocab/mergePhase22';
 import { withContexts } from '../vocab/contextsRead';
 import type { InferredOutline, PdfDocumentMeta, WorkspaceBackupV1 } from '../../types';
+import { mergeColorMeanings } from './colorMeanings';
 import { mergeTombstones } from './tombstones';
 
 export { TOMBSTONE_TTL_MS } from './tombstones';
@@ -130,6 +131,8 @@ export function mergeWorkspaceSnapshots(
   const translationSettings = mergePreference(
     redactTranslation(a.translationSettings), redactTranslation(b.translationSettings), local.exportedAt, remote.exportedAt,
   );
+  // Merged by its own time, not the export's (R17), so a peer that dropped the field can't erase it.
+  const colorMeanings = mergeColorMeanings(a.colorMeanings, b.colorMeanings);
 
   return {
     format: 'lexipdf-workspace-backup',
@@ -149,6 +152,7 @@ export function mergeWorkspaceSnapshots(
       tombstones,
       ...(readerPreferences ? { readerPreferences } : {}),
       ...(translationSettings ? { translationSettings } : {}),
+      ...(colorMeanings ? { colorMeanings } : {}),
     },
   };
 }
