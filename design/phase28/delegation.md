@@ -58,7 +58,8 @@ The branch's first commit holds:
 - the Phase 25–27 plans, renumbered to v0.18–v0.20 (roadmap R6).
 
 **Where things happen:**
-- **Merges** of finished work orders, and **WP13**, happen in `../lexipdf-phase28-craft`.
+- **Merges** of finished work orders, and **WP13**, happen in `../lexipdf-phase28-craft`. Run `npm ci` there once
+  before the first merge, so you can run the suite after each one.
 - **Each agent** gets its own worktree cut from `phase28-craft` (§4).
 - **Your main checkout** still holds untracked copies of the package and the edited Phase 25–27 plans. They are
   identical to the commit, and the branch is now the source of truth. Before you merge `phase28-craft` into
@@ -88,7 +89,8 @@ Phase 28 needs no outside data, downloads or new dependencies. The test paper co
 ### 4. Handing out
 
 The prompts are assembled for you in [`prompts.md`](prompts.md): one block per work order, with the general
-prompt and that work order's extra notes already joined. Start with wave 1 (WP0 and WP1), each in its own worktree:
+prompt and that work order's extra notes already joined. Start with wave 1 (WP0 and WP1), each in its own worktree. Every new worktree needs `npm ci` before its agent can
+build, test or open the board; the prompt tells the agent to run it:
 
 ```bash
 git worktree add ../lexipdf-p28-wp0-copy-and-guards -b phase28/wp0-copy-and-guards phase28-craft
@@ -162,7 +164,7 @@ Read these first, completely, before writing any code:
 5. design/STYLE_GUIDE.md, the sections the brief lists.
 6. design/phase28/copy/strings.md — every string you may use. Don't write new copy.
 
-Work on branch <branch>, cut from phase28-craft, in your own worktree. Touch only the files your work order lists as yours (brief §3.1, §5.3).
+Work on branch <branch>, cut from phase28-craft, in your own worktree. A new worktree has no node_modules: run npm ci in it before anything else. Touch only the files your work order lists as yours (brief §3.1, §5.3).
 Where the brief is ambiguous, contradicts the code, or can't be met, stop and ask me instead of choosing for yourself.
 Record every choice that differs from the brief or the plan in the Deviations table of design/phase28/evidence/WP<n>/notes.md, using the skeleton in brief §7.
 

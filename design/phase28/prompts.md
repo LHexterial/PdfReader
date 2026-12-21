@@ -25,7 +25,7 @@ Read these first, completely, before writing any code:
 5. design/STYLE_GUIDE.md, the sections the brief lists.
 6. design/phase28/copy/strings.md — every string you may use. Don't write new copy.
 
-Work on branch phase28/wp0-copy-and-guards, cut from phase28-craft, in your own worktree. Touch only the files your work order lists as yours (brief §3.1, §5.3).
+Work on branch phase28/wp0-copy-and-guards, cut from phase28-craft, in your own worktree. A new worktree has no node_modules: run npm ci in it before anything else. Touch only the files your work order lists as yours (brief §3.1, §5.3).
 Where the brief is ambiguous, contradicts the code, or can't be met, stop and ask me instead of choosing for yourself.
 Record every choice that differs from the brief or the plan in the Deviations table of design/phase28/evidence/WP0/notes.md, using the skeleton in brief §7.
 
@@ -54,7 +54,7 @@ Read these first, completely, before writing any code:
 5. design/STYLE_GUIDE.md, the sections the brief lists.
 6. design/phase28/copy/strings.md — every string you may use. Don't write new copy.
 
-Work on branch phase28/wp1-contracts, cut from phase28-craft, in your own worktree. Touch only the files your work order lists as yours (brief §3.1, §5.3).
+Work on branch phase28/wp1-contracts, cut from phase28-craft, in your own worktree. A new worktree has no node_modules: run npm ci in it before anything else. Touch only the files your work order lists as yours (brief §3.1, §5.3).
 Where the brief is ambiguous, contradicts the code, or can't be met, stop and ask me instead of choosing for yourself.
 Record every choice that differs from the brief or the plan in the Deviations table of design/phase28/evidence/WP1/notes.md, using the skeleton in brief §7.
 
@@ -83,7 +83,7 @@ Read these first, completely, before writing any code:
 5. design/STYLE_GUIDE.md, the sections the brief lists.
 6. design/phase28/copy/strings.md — every string you may use. Don't write new copy.
 
-Work on branch phase28/wp2-tooltips, cut from phase28-craft, in your own worktree. Touch only the files your work order lists as yours (brief §3.1, §5.3).
+Work on branch phase28/wp2-tooltips, cut from phase28-craft, in your own worktree. A new worktree has no node_modules: run npm ci in it before anything else. Touch only the files your work order lists as yours (brief §3.1, §5.3).
 Where the brief is ambiguous, contradicts the code, or can't be met, stop and ask me instead of choosing for yourself.
 Record every choice that differs from the brief or the plan in the Deviations table of design/phase28/evidence/WP2/notes.md, using the skeleton in brief §7.
 
@@ -112,7 +112,7 @@ Read these first, completely, before writing any code:
 5. design/STYLE_GUIDE.md, the sections the brief lists.
 6. design/phase28/copy/strings.md — every string you may use. Don't write new copy.
 
-Work on branch phase28/wp3-selection-units, cut from phase28-craft, in your own worktree. Touch only the files your work order lists as yours (brief §3.1, §5.3).
+Work on branch phase28/wp3-selection-units, cut from phase28-craft, in your own worktree. A new worktree has no node_modules: run npm ci in it before anything else. Touch only the files your work order lists as yours (brief §3.1, §5.3).
 Where the brief is ambiguous, contradicts the code, or can't be met, stop and ask me instead of choosing for yourself.
 Record every choice that differs from the brief or the plan in the Deviations table of design/phase28/evidence/WP3/notes.md, using the skeleton in brief §7.
 
@@ -141,7 +141,7 @@ Read these first, completely, before writing any code:
 5. design/STYLE_GUIDE.md, the sections the brief lists.
 6. design/phase28/copy/strings.md — every string you may use. Don't write new copy.
 
-Work on branch phase28/wp4-page-finder, cut from phase28-craft, in your own worktree. Touch only the files your work order lists as yours (brief §3.1, §5.3).
+Work on branch phase28/wp4-page-finder, cut from phase28-craft, in your own worktree. A new worktree has no node_modules: run npm ci in it before anything else. Touch only the files your work order lists as yours (brief §3.1, §5.3).
 Where the brief is ambiguous, contradicts the code, or can't be met, stop and ask me instead of choosing for yourself.
 Record every choice that differs from the brief or the plan in the Deviations table of design/phase28/evidence/WP4/notes.md, using the skeleton in brief §7.
 
@@ -170,7 +170,7 @@ Read these first, completely, before writing any code:
 5. design/STYLE_GUIDE.md, the sections the brief lists.
 6. design/phase28/copy/strings.md — every string you may use. Don't write new copy.
 
-Work on branch phase28/wp5-placeholders, cut from phase28-craft, in your own worktree. Touch only the files your work order lists as yours (brief §3.1, §5.3).
+Work on branch phase28/wp5-placeholders, cut from phase28-craft, in your own worktree. A new worktree has no node_modules: run npm ci in it before anything else. Touch only the files your work order lists as yours (brief §3.1, §5.3).
 Where the brief is ambiguous, contradicts the code, or can't be met, stop and ask me instead of choosing for yourself.
 Record every choice that differs from the brief or the plan in the Deviations table of design/phase28/evidence/WP5/notes.md, using the skeleton in brief §7.
 
@@ -199,7 +199,7 @@ Read these first, completely, before writing any code:
 5. design/STYLE_GUIDE.md, the sections the brief lists.
 6. design/phase28/copy/strings.md — every string you may use. Don't write new copy.
 
-Work on branch phase28/wp6-margin-map, cut from phase28-craft, in your own worktree. Touch only the files your work order lists as yours (brief §3.1, §5.3).
+Work on branch phase28/wp6-margin-map, cut from phase28-craft, in your own worktree. A new worktree has no node_modules: run npm ci in it before anything else. Touch only the files your work order lists as yours (brief §3.1, §5.3).
 Where the brief is ambiguous, contradicts the code, or can't be met, stop and ask me instead of choosing for yourself.
 Record every choice that differs from the brief or the plan in the Deviations table of design/phase28/evidence/WP6/notes.md, using the skeleton in brief §7.
 
@@ -228,7 +228,7 @@ Read these first, completely, before writing any code:
 5. design/STYLE_GUIDE.md, the sections the brief lists.
 6. design/phase28/copy/strings.md — every string you may use. Don't write new copy.
 
-Work on branch phase28/wp7-drag-quote, cut from phase28-craft, in your own worktree. Touch only the files your work order lists as yours (brief §3.1, §5.3).
+Work on branch phase28/wp7-drag-quote, cut from phase28-craft, in your own worktree. A new worktree has no node_modules: run npm ci in it before anything else. Touch only the files your work order lists as yours (brief §3.1, §5.3).
 Where the brief is ambiguous, contradicts the code, or can't be met, stop and ask me instead of choosing for yourself.
 Record every choice that differs from the brief or the plan in the Deviations table of design/phase28/evidence/WP7/notes.md, using the skeleton in brief §7.
 
@@ -257,7 +257,7 @@ Read these first, completely, before writing any code:
 5. design/STYLE_GUIDE.md, the sections the brief lists.
 6. design/phase28/copy/strings.md — every string you may use. Don't write new copy.
 
-Work on branch phase28/wp8-meanings, cut from phase28-craft, in your own worktree. Touch only the files your work order lists as yours (brief §3.1, §5.3).
+Work on branch phase28/wp8-meanings, cut from phase28-craft, in your own worktree. A new worktree has no node_modules: run npm ci in it before anything else. Touch only the files your work order lists as yours (brief §3.1, §5.3).
 Where the brief is ambiguous, contradicts the code, or can't be met, stop and ask me instead of choosing for yourself.
 Record every choice that differs from the brief or the plan in the Deviations table of design/phase28/evidence/WP8/notes.md, using the skeleton in brief §7.
 
@@ -286,7 +286,7 @@ Read these first, completely, before writing any code:
 5. design/STYLE_GUIDE.md, the sections the brief lists.
 6. design/phase28/copy/strings.md — every string you may use. Don't write new copy.
 
-Work on branch phase28/wp9-second-pass, cut from phase28-craft, in your own worktree. Touch only the files your work order lists as yours (brief §3.1, §5.3).
+Work on branch phase28/wp9-second-pass, cut from phase28-craft, in your own worktree. A new worktree has no node_modules: run npm ci in it before anything else. Touch only the files your work order lists as yours (brief §3.1, §5.3).
 Where the brief is ambiguous, contradicts the code, or can't be met, stop and ask me instead of choosing for yourself.
 Record every choice that differs from the brief or the plan in the Deviations table of design/phase28/evidence/WP9/notes.md, using the skeleton in brief §7.
 
@@ -315,7 +315,7 @@ Read these first, completely, before writing any code:
 5. design/STYLE_GUIDE.md, the sections the brief lists.
 6. design/phase28/copy/strings.md — every string you may use. Don't write new copy.
 
-Work on branch phase28/wp10-ink, cut from phase28-craft, in your own worktree. Touch only the files your work order lists as yours (brief §3.1, §5.3).
+Work on branch phase28/wp10-ink, cut from phase28-craft, in your own worktree. A new worktree has no node_modules: run npm ci in it before anything else. Touch only the files your work order lists as yours (brief §3.1, §5.3).
 Where the brief is ambiguous, contradicts the code, or can't be met, stop and ask me instead of choosing for yourself.
 Record every choice that differs from the brief or the plan in the Deviations table of design/phase28/evidence/WP10/notes.md, using the skeleton in brief §7.
 
@@ -344,7 +344,7 @@ Read these first, completely, before writing any code:
 5. design/STYLE_GUIDE.md, the sections the brief lists.
 6. design/phase28/copy/strings.md — every string you may use. Don't write new copy.
 
-Work on branch phase28/wp11-lookups, cut from phase28-craft, in your own worktree. Touch only the files your work order lists as yours (brief §3.1, §5.3).
+Work on branch phase28/wp11-lookups, cut from phase28-craft, in your own worktree. A new worktree has no node_modules: run npm ci in it before anything else. Touch only the files your work order lists as yours (brief §3.1, §5.3).
 Where the brief is ambiguous, contradicts the code, or can't be met, stop and ask me instead of choosing for yourself.
 Record every choice that differs from the brief or the plan in the Deviations table of design/phase28/evidence/WP11/notes.md, using the skeleton in brief §7.
 
@@ -373,7 +373,7 @@ Read these first, completely, before writing any code:
 5. design/STYLE_GUIDE.md, the sections the brief lists.
 6. design/phase28/copy/strings.md — every string you may use. Don't write new copy.
 
-Work on branch phase28/wp12-review-stack, cut from phase28-craft, in your own worktree. Touch only the files your work order lists as yours (brief §3.1, §5.3).
+Work on branch phase28/wp12-review-stack, cut from phase28-craft, in your own worktree. A new worktree has no node_modules: run npm ci in it before anything else. Touch only the files your work order lists as yours (brief §3.1, §5.3).
 Where the brief is ambiguous, contradicts the code, or can't be met, stop and ask me instead of choosing for yourself.
 Record every choice that differs from the brief or the plan in the Deviations table of design/phase28/evidence/WP12/notes.md, using the skeleton in brief §7.
 
@@ -398,7 +398,7 @@ Read these first, completely, before writing any code:
 5. design/STYLE_GUIDE.md, the sections the brief lists.
 6. design/phase28/copy/strings.md — every string you may use. Don't write new copy.
 
-Work on phase28-craft itself, in its worktree ../lexipdf-phase28-craft, after every other work order has merged. Touch only the files your work order lists as yours (brief §3.1, §5.3).
+Work on phase28-craft itself, in its worktree ../lexipdf-phase28-craft, after every other work order has merged. A new worktree has no node_modules: run npm ci in it before anything else. Touch only the files your work order lists as yours (brief §3.1, §5.3).
 Where the brief is ambiguous, contradicts the code, or can't be met, stop and ask me instead of choosing for yourself.
 Record every choice that differs from the brief or the plan in the Deviations table of design/phase28/evidence/WP13/notes.md, using the skeleton in brief §7.
 

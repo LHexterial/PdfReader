@@ -145,7 +145,7 @@ Read these first, completely, before writing any code:
 5. design/STYLE_GUIDE.md, the sections the brief lists.
 6. design/phase29/copy/strings.md — every string you may use. Don't write new copy.
 
-Work on branch <branch>, cut from phase29-desk, in your own worktree. Touch only the files your work order lists as yours (brief §3.1, §5.3).
+Work on branch <branch>, cut from phase29-desk, in your own worktree. A new worktree has no node_modules: run npm ci in it before anything else. Touch only the files your work order lists as yours (brief §3.1, §5.3).
 Where the brief is ambiguous, contradicts the code, or can't be met, stop and ask me instead of choosing for yourself.
 Record every choice that differs from the brief or the plan in the Deviations table of design/phase29/evidence/WP<n>/notes.md, using the skeleton in Phase 28's brief §7.
 
