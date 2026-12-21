@@ -82,16 +82,63 @@ function summarize(runs) {
   };
 }
 
+// Cache and copy budgets are shared across panes. Canvas estimates belong to
+// the individual viewports. Only the return checkpoint has a process sample.
+function soakDetails({path, limits}, points) {
+  if (!limits) return {}; // Legacy single-pane traces.
+  if (!points.length || points.some(p=>!p.memory?.workingSetSize || p.checkpoints?.length!==2
+      || p.checkpoints.some(row=>row.length!==limits.length))) throw Error('Incomplete soak samples');
+  const mib = bytes=>bytes/2**20;
+  const max = values=>percentile(values,1);
+  const stops = points.flatMap(p=>p.checkpoints);
+  const panes = limits.map((limit,index)=>{
+    const views = stops.map(row=>row[index]);
+    const positions = views.map((v,i)=>Math.abs(v.y-((i+index)%2===0 ? limit : 0)));
+    return {
+      stops:views.length, unpainted:views.filter(v=>!v.painted).length,
+      offTarget:path==='standard' ? null : positions.filter(delta=>delta>1).length,
+      maxFrontMiB:max(views.map(v=>mib(v.front))), maxBackMiB:max(views.map(v=>mib(v.back))),
+    };
+  });
+  // Use elapsed time so slower cycles cannot shift the comparison windows.
+  const count = Math.ceil(points.at(-1).ms/300000);
+  const windows = Array.from({length:count},(_,index)=>{
+    const samples = points.filter(p=>Math.ceil(p.ms/300000)-1===index);
+    return percentile(samples.map(p=>p.memory.workingSetSize/1024),.5);
+  });
+  return {path, panes, fiveMinuteMiB:windows,
+    maxCacheMiB:max(points.map(p=>mib(p.cache))), maxWorkMiB:max(points.map(p=>mib(p.peakWork))),
+    busyReturns:points.filter(p=>p.pending || p.scratch).length,
+    draws:points.reduce((n,p)=>n+p.draws,0), blits:points.reduce((n,p)=>n+p.blits,0),
+    errors:points.reduce((n,p)=>n+p.errors,0)};
+}
+
 for (const file of process.argv.slice(2)) {
   const bytes = readFileSync(file);
   const raw = file.endsWith('.gz') ? gunzipSync(bytes) : bytes;
   const records = raw.toString().trim().split('\n').filter(Boolean).map(line=>JSON.parse(line));
+  if (records[0]?.cycleMs!=null) {
+    // External Linux samples, taken every 30 seconds. The cycle timestamp
+    // labels the latest completed round, not the exact time of capture.
+    if (records.some(p=>![p.Pss,p.SwapPss,p.cycleMs].every(Number.isFinite))) {
+      throw Error('Incomplete memory samples');
+    }
+    const groups = Map.groupBy(records,p=>Math.ceil(p.cycleMs/300000));
+    const windows = [...groups].map(([window,points])=>({
+      window, samples:points.length,
+      totalMiB:percentile(points.map(p=>(p.Pss+p.SwapPss)/1024),.5),
+      swapMiB:percentile(points.map(p=>p.SwapPss/1024),.5),
+    }));
+    console.log(JSON.stringify({file:basename(file),windows}));
+    continue;
+  }
   if (records[0]?.mode === 'soak') {
     const points = records.slice(1);
     const rss = points.map(p=>p.memory?.workingSetSize/1024);
     console.log(JSON.stringify({file:basename(file), samples:points.length, seconds:points.at(-1)?.ms/1000,
       unpainted:points.filter(p=>!p.painted).length, maxMiB:percentile(rss,1),
-      earlyMiB:percentile(rss.slice(10,40),.5), lateMiB:percentile(rss.slice(-30),.5)}));
+      earlyMiB:percentile(rss.slice(10,40),.5), lateMiB:percentile(rss.slice(-30),.5),
+      ...soakDetails(records[0],points)}));
     continue;
   }
   const groups = Map.groupBy(records,r=>[basename(r.build),r.hash.slice(0,8),r.mode,r.dpr,r.warm?'warm':'cold'].join('/'));

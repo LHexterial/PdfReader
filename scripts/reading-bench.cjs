@@ -21,7 +21,7 @@ const hash = createHash('sha256').update(bytes).digest('hex');
 app.setPath('userData', mkdtempSync(join(tmpdir(), 'reading-')));
 app.disableHardwareAcceleration();
 
-async function measure(mode, steps, dpr, fixture, verifyPixels, profile) {
+async function measure(mode, steps, dpr, fixture, verifyPixels, profile, path) {
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const events = [], frames = [], long = [], samples = [];
   const workers = [];
@@ -53,7 +53,8 @@ async function measure(mode, steps, dpr, fixture, verifyPixels, profile) {
   const canvas = root.querySelector('[data-painted] canvas');
   const density = canvas.width / canvas.getBoundingClientRect().width;
   await wait(1100 - first);
-  if (mode === 'split-fling') {
+  const splitSoak = mode === 'soak' && path === 'split';
+  if (mode === 'split-fling' || splitSoak) {
     // The same document is open twice. Measure each DOM viewport directly,
     // since the two panes can have jobs with identical page numbers.
     for (const key of ['w','v']) {
@@ -65,6 +66,9 @@ async function measure(mode, steps, dpr, fixture, verifyPixels, profile) {
     await wait(900);
     const roots = [...document.querySelectorAll('.reader-scroll')];
     if (roots.length !== 2) throw Error('Expected two PDF panes');
+    roots[1].scrollTop = roots[1].scrollHeight;
+    await wait(1100);
+    if (splitSoak) return setupSoak(roots);
     const panes = roots.map(()=>({blank:0, valid:0, recovery:null}));
     const visible = node => {
       const box = node.getBoundingClientRect();
@@ -73,8 +77,6 @@ async function measure(mode, steps, dpr, fixture, verifyPixels, profile) {
         return r.top < box.bottom && r.bottom > box.top && r.left < box.right && r.right > box.left;
       });
     };
-    roots[1].scrollTop = roots[1].scrollHeight;
-    await wait(1100);
     const begin = performance.now();
     for (let i=0; i<steps; i++) {
       roots.forEach((node,index)=>{
@@ -109,24 +111,60 @@ async function measure(mode, steps, dpr, fixture, verifyPixels, profile) {
     });
     return {mode, steps, dpr, first, begin, end, panes, events};
   }
-  if (mode === 'soak') {
+  if (mode === 'soak') return setupSoak([root]);
+
+  function setupSoak(roots) {
+    if (!['standard','split','deep'].includes(path)) throw Error('Unknown SOAK_PATH');
     const resources = {cache:0, scratch:0, pending:0};
-    window.__readingTrace = (key, page, value) => {
+    let errors = 0, peakWork = 0, draws = 0, blits = 0;
+    const trace = (key, page, value) => {
       if (Object.hasOwn(resources, key)) resources[key] = value;
+      if (key === 'error') errors++;
+      if (key === 'finish') draws++;
+      if (key === 'blit') blits++;
+      peakWork = Math.max(peakWork, resources.pending + resources.scratch);
     };
+    // Preserve the initial cache counters without retaining a growing event log.
+    for (const [,key,page,value] of events) trace(key,page,value);
+    events.length = 0;
+    window.__readingTrace = trace;
+    const limits = roots.map(node=>node.scrollHeight-node.clientHeight);
+    if (limits.some(n=>n<=0)) throw Error('Expected scrollable panes');
+    function snapshot(node) {
+      const box = node.getBoundingClientRect();
+      const pages = [...node.querySelectorAll('[data-page-number]')].filter(page=>{
+        const r = page.getBoundingClientRect();
+        return r.top < box.bottom && r.bottom > box.top && r.left < box.right && r.right > box.left;
+      });
+      const bytes = selector => [...node.querySelectorAll(selector)].reduce((n,c)=>n+c.width*c.height*4,0);
+      return {front:bytes('.pdf-canvas'), back:bytes('.pdf-canvas-preview'), y:node.scrollTop,
+        pages:pages.map(page=>+page.dataset.pageNumber),
+        painted:pages.length>0 && pages.every(page=>!!page.querySelector('[data-painted]:not([data-preview]) .pdf-canvas'))};
+    }
     window.readingCycle = async () => {
+      const checkpoints = [];
       for (const sign of [1,-1]) {
-        for (let i=0; i<35; i++) {
-          root.scrollTop += sign*450;
+        for (let i=1; i<=35; i++) {
+          roots.forEach((node,index)=>{
+            if (path === 'standard') node.scrollTop += sign*450;
+            else {
+              const step = sign>0 ? i : 35-i;
+              node.scrollTop = limits[index]*(index ? 35-step : step)/35;
+            }
+          });
           await wait(65);
         }
         await wait(1000);
+        checkpoints.push(roots.map(snapshot));
       }
-      const bytes = selector => [...root.querySelectorAll(selector)].reduce((n,c)=>n+c.width*c.height*4,0);
-      return {...resources, front:bytes('.pdf-canvas'), back:bytes('.pdf-canvas-preview'),
-        y:root.scrollTop, painted:!!root.querySelector('[data-page-number="1"] [data-painted]')};
+      const [home] = checkpoints[1];
+      const result = {...resources, front:home.front, back:home.back, y:home.y,
+        painted:checkpoints.flat().every(p=>p.painted), checkpoints, errors, draws, blits, peakWork};
+      draws = blits = errors = 0;
+      peakWork = resources.pending + resources.scratch;
+      return result;
     };
-    return {mode, dpr, density, first};
+    return {mode, path, limits, dpr, density, first};
   }
   if (mode === 'fling-up') {
     root.scrollTop = root.scrollHeight;
@@ -238,7 +276,7 @@ app.whenReady().then(async () => {
         webPreferences:{offscreen:true,backgroundThrottling:false, partition:randomUUID()}});
       win.webContents.on("console-message", (details)=>{if(details.level==="error") console.error(details.message)});
       await win.loadURL('http://127.0.0.1:'+server.address().port);
-      const opts = [process.env.MODE || 'wheel', Number(process.env.STEPS ?? 35), Number(process.env.DPR || 2), fixture, process.env.VERIFY_PIXELS === '1', Boolean(probes)];
+      const opts = [process.env.MODE || 'wheel', Number(process.env.STEPS ?? 35), Number(process.env.DPR || 2), fixture, process.env.VERIFY_PIXELS === '1', Boolean(probes), process.env.SOAK_PATH || 'standard'];
       const execute = () => win.webContents.executeJavaScript('('+measure+')(...'+JSON.stringify(opts)+')');
       let peakKiB = 0;
       const pid = win.webContents.getOSProcessId();
@@ -261,6 +299,7 @@ app.whenReady().then(async () => {
         console.log(JSON.stringify({run, build, hash, chunkSize:probes?.chunkSize, electron:process.versions.electron, warm:true, ...warm}));
       }
       if (result.mode === 'soak') {
+        if (process.env.PRINT_RENDERER_PID === '1') console.error(win.webContents.getOSProcessId());
         const start = Date.now();
         while (Date.now()-start < Number(process.env.MINUTES || 30)*60000) {
           const sample = await win.webContents.executeJavaScript('window.readingCycle()');
