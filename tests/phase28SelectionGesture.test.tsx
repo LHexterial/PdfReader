@@ -52,6 +52,8 @@ it('leaves clicks 1 and 2 alone and selects a sentence then a paragraph for 3, 4
   expect(click(1)).toBe(true);
   expect(click(2)).toBe(true);
   expect(pageText.peekPageText).not.toHaveBeenCalled();
+  // The second click only fetches the page, so a first triple click already finds it.
+  expect(pageText.loadPageText).toHaveBeenCalledOnce();
   expect(click(3)).toBe(false);
   expect(selection().toString()).toBe('Second part.');
   render(<SelectionUnitLabel selection={{ pageNumber: 1 } as SelectionPayload} />);

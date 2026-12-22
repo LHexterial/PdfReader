@@ -293,8 +293,10 @@ export function registerTextLayer(textLayer: HTMLElement, endOfContent: HTMLElem
   function mouseDown(event: MouseEvent) {
     if (event.button !== 0 || isPanning(textLayer)) return;
     textLayer.classList.add('selecting');
-    if (event.detail < 3 || touch || !source || event.defaultPrevented || source.canSelect?.() === false
+    if (event.detail < 2 || touch || !source || event.defaultPrevented || source.canSelect?.() === false
       || window.matchMedia?.('(pointer: coarse)').matches) return;
+    // The second click reads the page, so the third finds it ready even on a page nobody has selected on yet.
+    if (event.detail === 2) return void load(source).catch(() => { /* As below. */ });
     const { doc, docInstance, page } = source;
     const model = peekPageText(doc, docInstance, page);
     const layout = peekPageLayout(doc, docInstance, page);
