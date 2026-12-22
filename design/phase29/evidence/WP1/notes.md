@@ -1,9 +1,9 @@
-# WP1 · Contracts and storage (in progress)
+# WP1 · Research desk contracts, storage and shell
 
-The first increment covers work-order steps 1–2 and the paper links and Library parts of step 3.
-The layouts, sync, backup, window session, commands, UI slots and dev seeding still need implementation.
-No new controls are mounted.
-TypeScript, production build and 3,258 tests across 224 files passed.
+Completed 2026-12-22. This integration branch exposes controls ahead of their implementations.
+The shelf shows the list during development. WP2–WP8 supply extraction, matching, reference previews,
+the connections UI, layout commands and dialogs, session restoration, spines and calendar content.
+The version remains 0.16.0 until WP10.
 
 ## Storage
 
@@ -17,9 +17,57 @@ The existing version and store inventory assertions now expect v6 and paperLinks
 migration of nine populated stores, retention across eviction, removal, delayed writes, both caps, shelf
 preferences and colour counts. The card model test includes uncached documents.
 
-First-load JS is 764,670 B (+166 B against WP0, leaving 346 B of the growth budget). Entry JS and CSS are
-unchanged at 229,232 B and 130,576 B. Library JS is 15.95 kB gzip (+0.03 kB).
-The guard changed separately in 82ecc29 as specified by step 2.
+## Layouts and compatibility
+
+The settings record and data.deskLayouts carry layouts and compact marks. Resolve conflicts per ID before
+expiring marks. A later edit wins. A simultaneous deletion beats a live copy. After 90 days the record
+retains only its ID and removal time. After 400 days, or beyond the newest 200 compact marks, a device with an
+old copy can reintroduce it. Both devices keep equal names. The save helper refuses at 24 live layouts, so
+30 layouts need seven removals before another can be saved. The sanitizer keeps up to 96 live layouts.
+
+Fixed-clock tests cover 120 and 500 days offline, newer edits, equal timestamps, a missing field, a v0.16 push,
+a subsequent v0.17 sync and backup merge and replacement. A separate Vite check loaded the real v0.16
+parseWorkspaceBackup from main at 4ca3974. Both list and grid retained the progress sort and document data
+while discarding shelf and deskLayouts. Release note for WP10: after an older peer pushes, the device that
+deleted a layout must sync again before the deletion can protect another offline peer.
+
+## Reader and Library
+
+The store waits for PDF loading before splitting. At four panes the oldest other pane by focus order is reused.
+The store action accepts an optional location via resolveLocation. The integration test checks an anchor,
+a page query, a fifth tab, replacement title and missing document. The command wrapper remains WP4's stub.
+A short-lived MutationObserver reports lexipdf:first-paint from a pane when its first canvas stage is painted.
+The mutable connection filter is local to memory. It includes the source paper and all adjacent papers.
+
+## Checks
+
+Type checking and production build passed. Three consecutive unflagged Vitest runs passed 3,280 tests
+in 226 files each (19.11 s, 21.28 s, 23.53 s). The guard changed separately in 82ecc29.
+
+| Build | WP0 | WP1 |
+| --- | ---: | ---: |
+| First-load JS, bytes | 764,504 | 760,730 |
+| Entry JS, bytes | 229,232 | 229,683 |
+| Entry CSS, bytes | 130,576 | 130,576 |
+| Library JS, gzip kB | 15.92 | 16.69 |
+| Library CSS, gzip kB | 4.30 | 4.38 |
+
+Electron 43, development build, fresh profile, 1440 × 900 at 1×. The screenshots show a seeded 500-document
+Library, the command palette on fixture 01 and the Chinese Windows submenu in Dark. Stored shelf fell back to
+List at 760 and 375 px with header scroll width equal to client width (728 and 343 px). The fixture emitted
+one first-paint event. The Ctrl and Command shortcuts dispatched two save events in total, with none for ś.
+The Chromium layout-shift observer recorded zero entries for shelf selection, shortcut dispatch, opening and
+searching the palette, and the Windows submenu. The populated feature panels require new measurements later.
+
+## Deviations
+
+| Area | Reason |
+| --- | --- |
+| Split validation | Implemented the bounded four-leaf validator early to preserve real split layouts during backup and sync. WP6 still owns capture and restore. |
+| Startup | The first session validation trial weighed 765,391 B. Loading the inference algorithm only when scanning kept the cached-outline path synchronous and brought the build below baseline. |
+| Tests | The old registry inventory asserted exact equality with the Phase 28 set. Extended its name, icon and palette lists and accounted for two new list queries. Shortcut tests were unchanged. Storage and sync tests were added alongside implementation. |
+| Menu | Used the existing lazy CommandMenuRows path for Windows, keeping the new icons out of the shell entry. The Library card menu is rendered by LibraryView. |
+| Narrow layout | Below 521 px search takes its own row to keep the controls usable. |
 
 ## Contracts at 7225990
 

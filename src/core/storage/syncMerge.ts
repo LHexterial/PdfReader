@@ -132,7 +132,7 @@ export function mergeWorkspaceSnapshots(
   const translationSettings = mergePreference(
     redactTranslation(a.translationSettings), redactTranslation(b.translationSettings), local.exportedAt, remote.exportedAt,
   );
-  // Merged by its own time, not the export's (R17), so a peer that dropped the field can't erase it.
+  // Layouts and colour meanings have independent clocks. An older peer can omit either field.
   const empty = { layouts: [], marks: [] };
   const deskLayouts = a.deskLayouts || b.deskLayouts
     ? mergeDeskLayouts(a.deskLayouts ?? empty, b.deskLayouts ?? empty, now) : undefined;
