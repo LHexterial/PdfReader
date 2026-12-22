@@ -1,15 +1,24 @@
-import { useId, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Settings2, X } from 'lucide-react';
+import { isRecorded, lookupKeeping, lookupTerm, shouldRecordLookup } from '../../core/storage/lookupHistory';
 import { useI18n } from '../../i18n';
+import { takeLookupsFocus, useRecentLookups } from '../../store/lookupsView';
 import type { OpenDocument } from '../../store/readerState';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
 import { IconButton, TextSwitcher } from '../layout/controls';
 import { Ornament } from '../ornaments/Ornament';
+import spotLookups from '../ornaments/art/spot-lookup-history.svg?raw';
 import spotParallel from '../ornaments/art/spot-parallel.svg?raw';
 import { AreaVisionCard } from './AreaVisionCard';
 import { PageBilingualPanel } from './PageBilingualPanel';
 import { StudyThread } from './StudyThread';
 import { TranslationActions, TranslationCard } from './TranslationCard';
+
+const LookupHistory = lazy(async () => {
+  const module = await import('./LookupHistory');
+  await module.loadGlosses();
+  return module;
+});
 
 export function TranslatePanel({ opened, pageNumber }: { opened?: OpenDocument; pageNumber?: number } = {}) {
   const { t } = useI18n();
@@ -18,6 +27,29 @@ export function TranslatePanel({ opened, pageNumber }: { opened?: OpenDocument; 
   const [input, setInput] = useState('');
   const manualInput = useRef<HTMLTextAreaElement>(null);
   const modeId = useId();
+  const lookups = useRecentLookups();
+  // Terms belong to the lookup history. What it doesn't hold stays in the session's list.
+  const passages = useMemo(() => {
+    const terms = new Set(lookups?.map(({ term }) => term));
+    const keep = lookupKeeping.get();
+    return history.filter(({ selection, result: { cleanedText } }) =>
+      !(selection && (isRecorded(selection) || (keep && shouldRecordLookup(cleanedText)))) && !terms.has(lookupTerm(cleanedText)));
+  }, [history, lookups]);
+  const keeping = lookupKeeping.get();
+  const noLookups = lookups?.length === 0;
+  // The palette's *Lookup history*: the list takes the focus, or this field while there is no list.
+  useEffect(() => {
+    if (!noLookups) return;
+    const later = () => requestAnimationFrame(() => {
+      if (takeLookupsFocus()) document.getElementById('manual-translation')?.focus({ preventScroll: true });
+    });
+    const frame = later();
+    window.addEventListener('lexipdf:open-lookups', later);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('lexipdf:open-lookups', later);
+    };
+  }, [noLookups]);
   const idleLookup = (!opened || inspectorMode === 'lookup') && !query && !visionResult;
 
   return <section className="translate-panel" data-idle-lookup={idleLookup || undefined}>
@@ -59,16 +91,25 @@ export function TranslatePanel({ opened, pageNumber }: { opened?: OpenDocument; 
             streamPreview={streamPreview} streamStopped={streamStopped} />
           <StudyThread key={`study:${query}`} documentId={opened?.docMeta.id} pageNumber={pageNumber} />
         </div>}
-        {idleLookup && !history.length && <div className="translate-resting">
-          <Ornament svg={spotParallel} name="spot-parallel" className="translate-resting-art" still />
+        {idleLookup && noLookups && !passages.length && <div className="translate-resting">
+          <Ornament svg={keeping ? spotLookups : spotParallel} name={keeping ? 'spot-lookup-history' : 'spot-parallel'}
+            className="translate-resting-art" still />
           <p>{t('translate.restingHint')}</p>
+          {keeping && <p>{t('lookups.empty')}</p>}
         </div>}
-        {history.length > 0 && <section className="translation-history" aria-labelledby="translation-history-heading">
+        {Boolean(lookups?.length) && <Suspense fallback={null}>
+          <LookupHistory records={lookups!} onShow={({ term, surface }) => {
+            const entry = history.find(({ result: { cleanedText } }) => lookupTerm(cleanedText) === term);
+            if (entry) store.showHistory(entry);
+            else store.lookup(surface);
+          }} />
+        </Suspense>}
+        {passages.length > 0 && <section className="translation-history" aria-labelledby="translation-history-heading">
           <header className="translation-history-head">
-            <h3 id="translation-history-heading">{t('translate.historyHeading')}</h3>
+            <h3 id="translation-history-heading">{t('lookups.passages')}</h3>
             <button className="button secondary" type="button" onClick={store.clearHistory}>{t('translate.clearHistory')}</button>
           </header>
-          <ol className="translation-history-list scroll-area">{history.map((entry) => <li key={entry.id}>
+          <ol className="translation-history-list scroll-area">{passages.map((entry) => <li key={entry.id}>
             <button className="translation-history-entry" type="button" aria-current={result === entry.result ? 'true' : undefined}
               onClick={() => store.showHistory(entry)}>
               <strong id={`translation-history-text-${entry.id}`}>{entry.result.cleanedText}</strong>

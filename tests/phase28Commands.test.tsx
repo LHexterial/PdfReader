@@ -84,10 +84,10 @@ describe('registry', () => {
     for (const descriptor of catalogue) {
       const command = await descriptor.load();
       expect(command.run).toBeTypeOf('function');
-      if (!menuCommands.has(descriptor.name as CommandName) && !['sentence_at', 'paragraph_at', 'span_for_quote', 'grow_selection', 'shrink_selection', 'resolve_location', 'page_preview', 'format_quote', 'edit_meanings', 'get_color_meanings'].includes(descriptor.name)) {
+      if (!menuCommands.has(descriptor.name as CommandName) && !['sentence_at', 'paragraph_at', 'span_for_quote', 'grow_selection', 'shrink_selection', 'resolve_location', 'page_preview', 'format_quote', 'edit_meanings', 'get_color_meanings', 'recent_lookups', 'open_lookup_history'].includes(descriptor.name)) {
         await expect(command.run(undefined, ctx)).rejects.toEqual(new CommandError('invalid', 'not implemented'));
       }
-      if (descriptor.name !== 'get_color_meanings') await expect(runCommand(descriptor.name, undefined, ctx)).resolves.toBeUndefined();
+      if (!['get_color_meanings', 'recent_lookups'].includes(descriptor.name)) await expect(runCommand(descriptor.name, undefined, ctx)).resolves.toBeUndefined();
     }
     await expect(runCommand('missing', undefined, ctx)).rejects.toThrow(/Unknown command/);
     expect(errors).not.toHaveBeenCalled();
@@ -287,6 +287,10 @@ describe('stubs', () => {
       expect(readFileSync(join(folder, component.split('/')[1]), 'utf8')).toContain(`import './${sheet}';`);
       if (sheet === 'placeholders.css') {
         expect(readFileSync(join(folder, sheet), 'utf8')).toContain('.placeholder-slip');
+        continue;
+      }
+      if (sheet === 'lookupTimesLine.css') {
+        expect(readFileSync(join(folder, sheet), 'utf8')).toContain('.popover-times');
         continue;
       }
       if (sheet === 'selectionUnitLabel.css' || sheet === 'colorHintLine.css') {

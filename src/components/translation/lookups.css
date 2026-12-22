@@ -1,0 +1,42 @@
+/* Phase 28 W6 · recent lookups in Translate › Lookup (lazy, with LookupHistory). */
+.lookups { margin-top: var(--space-4); }
+.lookups-head { display: flex; align-items: center; justify-content: space-between; }
+.lookups-head h3 { font: 500 var(--text-md) / var(--leading-md) var(--serif); }
+.lookups-group > h4 { margin: var(--space-3) 0 var(--space-1); color: var(--frame-ink-soft); font: var(--weight-sans) var(--text-xs) var(--sans); letter-spacing: var(--tracking-label); }
+.lookups-group > ul { margin: 0; padding: 0; list-style: none; }
+/* Rows off screen cost no layout or paint; the size is a row's own. */
+.lookup-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  gap: 0 var(--space-2);
+  min-height: 52px;
+  margin-inline: calc(-1 * var(--space-2));
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 68px;
+}
+.lookup-row:is(:hover, :focus-within) { background: var(--hover); }
+.lookup-entry { display: contents; }
+.lookup-term { display: flex; align-items: baseline; gap: var(--space-2); }
+.lookup-term > button { overflow: hidden; font: var(--weight-serif) var(--text-md) / var(--leading-md) var(--serif); text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+.lookup-term .times { flex: none; color: var(--muted); font: var(--weight-sans) var(--text-xs) var(--sans); font-variant-numeric: tabular-nums; }
+.lookup-gloss { grid-row: 2; overflow: hidden; color: var(--muted); font: var(--weight-sans) var(--text-sm) / var(--leading-sm) var(--sans); text-overflow: ellipsis; white-space: nowrap; }
+/* Under the actions, so a long name has the row's whole width. */
+.lookup-source { grid-column: 1 / -1; display: flex; min-width: 0; color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-xs); white-space: pre; }
+.lookup-source > :first-child { overflow: hidden; text-overflow: ellipsis; }
+.lookup-source > :last-child { flex: none; }
+.lookup-actions { grid-area: 1 / 2; display: flex; align-self: center; gap: var(--space-1); }
+.lookup-actions .icon-button { width: var(--control-xs); height: var(--control-xs); }
+.lookup-actions .icon-button svg { width: var(--icon-sm); height: var(--icon-sm); }
+@media (hover: hover) {
+  .lookup-row:not(:hover, :focus-within) .lookup-actions { opacity: 0; }
+}
+@media (pointer: coarse) {
+  .lookup-row .lookup-actions .icon-button { width: var(--hit-min); height: var(--hit-min); }
+}
+/* With terms above it, the session's list scrolls with the panel, not inside it. */
+.lookups ~ .translation-history { flex: none; }
+[data-idle-lookup] .lookups ~ .translation-history .translation-history-list { overflow: visible; }
