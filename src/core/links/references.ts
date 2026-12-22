@@ -8,8 +8,18 @@ export type LinkLine = ExtractRequest['lines'][number];
 
 const author = /^([\p{Lu}][\p{L}'’-]+),\s*\p{Lu}/u;
 const ended = /(?:[.!?。]|\b(?:19|20)\d{2}[a-z]?\)?|\d+[-–]\d+)$/;
-const marker = (line: string) => BRACKET_ENTRY.exec(line)?.[1] ?? DOTTED_ENTRY.exec(line)?.[1]
-  ?? /^\((\d{1,3})\)\s*\S/.exec(line)?.[1];
+type Style = 'bracket' | 'dotted' | 'paren';
+const markers: [Style, RegExp][] = [['bracket', BRACKET_ENTRY], ['dotted', DOTTED_ENTRY], ['paren', /^\((\d{1,3})\)\s*\S/]];
+function marker(line: string) {
+  for (const [style, pattern] of markers) {
+    const value = pattern.exec(line)?.[1];
+    if (value) return { style, value: Number(value) };
+  }
+}
+
+// A wrapped line sits right of its entry's first line. A larger step is the next column.
+const indented = (line: LinkLine, entry: LinkLine) =>
+  line.page === entry.page && line.left > entry.left + .012 && line.left < entry.left + .2;
 
 // Some PDF producers emit rows across columns. Split only when both columns
 // have a body of text and a wide empty band separates their line starts.
@@ -32,15 +42,17 @@ export function extractReferences(lines: readonly LinkLine[]): ReferenceEntry29[
   const ordered = readingOrder(lines.slice(start + 1));
   const refs: ReferenceEntry29[] = [];
   let current: LinkLine | undefined;
-  let number: string | undefined;
+  let number: number | undefined;
+  let style: Style | undefined;
   let text = '';
   let previous: LinkLine | undefined;
   function finish() {
     if (!current) return;
-    const yearText = text.replace(/10\.\d{4,9}\/\S+|\d{4}\.\d{4,5}(?:v\d+)?/gi, '');
+    // Identifiers and page ranges can look like years.
+    const yearText = text.replace(/10\.\d{4,9}\/\S+|\d{4}\.\d{4,5}(?:v\d+)?|\d+\s*[-–—]\s*\d+/gi, '');
     const year = Number(yearText.match(/\b((?:19|20)\d{2})[a-z]?\b/i)?.[1]) || undefined;
     const surname = author.exec(text)?.[1];
-    refs.push({ label: number ?? (surname && year ? surname + ', ' + year : undefined),
+    refs.push({ label: number !== undefined ? String(number) : (surname && year ? surname + ', ' + year : undefined),
       page: current.page, top: current.top, norm: entry(text), year, doi: doi(text), arxiv: arxiv(text) });
     current = undefined;
   }
@@ -48,16 +60,22 @@ export function extractReferences(lines: readonly LinkLine[]): ReferenceEntry29[
     const value = line.text.normalize('NFKC').trim();
     if (!value || /^\d+$/.test(value)) continue;
     if (END_REFERENCES_HEADING.test(value)) break;
-    const label = marker(value);
+    const wrapped = !!current && indented(line, current);
+    const mark = marker(value);
+    // As in buildReferenceIndex, the first entry fixes the numbering. ACM entries can wrap before "2017. Title".
+    const label = mark && !wrapped && (!style || mark.style === style)
+      && !(mark.style === 'dotted' && /^(?:19|20)\d{2}$/.test(String(mark.value)) && number !== mark.value - 1);
     const unindented = current && previous && previous.page === line.page
       && previous.left > line.left + Math.max(.005, line.height / 2)
       && Math.abs(line.left - current.left) < .012;
-    const byAuthor = author.test(value) && (!current || ended.test(text));
+    // In a numbered list "Springer, New York" continues the entry.
+    const byAuthor = !style && !wrapped && author.test(value) && (!current || ended.test(text));
     if (label || byAuthor || unindented || (!current && start >= 0)) {
       finish();
       if (refs.length === 400) break;
       current = line;
-      number = label && String(Number(label));
+      number = label ? mark.value : undefined;
+      if (label) style = mark.style;
       text = value;
     } else if (current && text.length < 4096) text += '\n' + value;
     previous = line;

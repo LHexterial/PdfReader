@@ -43,3 +43,16 @@ it.each(library29)('identifies paper $id without taking identifiers from its bib
   expect(identity.arxiv).toBe(paper.arxiv);
   expect(identity.titleNorm).toBe(['05', '06', '12'].includes(paper.id) ? undefined : title(paper.title));
 });
+
+it('takes no identifier from a first page that names several other papers', () => {
+  const page = (...text: string[]) => ({ info: {}, lines: [text.map((value, i) =>
+    ({ text: value, top: .1 + i * .05, fontSize: i ? .012 : .03 }))] });
+  const body = page('A Fine Study of Many River Deltas', 'Anna Field', 'Abstract',
+    'We extend BERT (arXiv:1810.04805) and GPT', 'following arXiv:2005.14165 closely, see 10.1000/one and 10.1000/two.');
+  expect(paperIdentity('x.pdf', body)).toMatchObject({ arxiv: undefined, doi: undefined });
+  // Links must not settle what the text leaves open, and several links are as unclear as several mentions.
+  expect(paperIdentity('x.pdf', body, undefined, ['https://doi.org/10.1000/one']).doi).toBeUndefined();
+  const plain = page('A Fine Study of Many River Deltas', 'Anna Field');
+  expect(paperIdentity('x.pdf', plain, undefined, ['https://doi.org/10.1000/one', 'https://doi.org/10.1000/ONE']).doi).toBe('10.1000/one');
+  expect(paperIdentity('x.pdf', plain, undefined, ['https://doi.org/10.1000/one', 'https://doi.org/10.1000/two']).doi).toBeUndefined();
+});

@@ -83,3 +83,19 @@ phase17BufferBar. Symptoms included waiting for PDF pages, dialogs or tabs and e
 render time limits. The Electron harness overlapped run 3 but had stopped before run 6.
 Both runs count as failures. No test thresholds or existing tests were changed.
 Runs 7–9 used the same command and code with 15 seconds of idle time before each run.
+
+## Review, 2026-12-22
+
+The fixture's entries are all short and cleanly numbered, so it missed line breaks that real bibliographies have.
+Fixed on `phase29/review-fixes`, each with a test:
+
+| Found | Now |
+| --- | --- |
+| A numbered entry wrapping to `Springer, New York, 2006.` became two entries, the second holding the DOI | A surname starts an entry only in lists without numbers, and never on an indented line |
+| An ACM entry wrapping to `2017. Title` became two, the second labelled 2017 | The first entry fixes the numbering style, as in `buildReferenceIndex` and the plan. A year followed by a full stop starts an entry only after the entry one below it |
+| `12:1998-2010, 2015` gave the year 1998 | Page ranges are left out when looking for the year |
+| A first page citing `arXiv:1810.04805` and another paper took the first as its own id | Several different ids in the text, or in the links, give none (brief §4.1 rule 1) |
+
+A first page that names exactly one other paper, and has no id of its own, still takes that id, as R5 and the plan say.
+`LINKS_ALGORITHM` is 2, so records made by the first version are rebuilt. The mixed-format test had `3.` inside a `[1]`
+list; it now has `[3]`.
