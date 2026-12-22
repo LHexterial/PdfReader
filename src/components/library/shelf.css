@@ -23,7 +23,14 @@
  *   · page flags: the reader's own highlight colours, as small flags at the head, the way margin marks and desk
  *     search rows already show annotations. They are the document's colours (style guide §2.4), never UI accents.
  */
-.shelf { display: grid; padding: var(--space-2) var(--space-4) var(--space-6); }
+.shelf {
+  --spine-round: none;
+  --spine-shadow: var(--elev-1);
+  --spine-laid: var(--motif-ink);
+  --shelf-lip: none;
+  display: grid;
+  padding: var(--space-2) var(--space-4) var(--space-6);
+}
 .shelf-row {
   position: relative;
   display: flex;
@@ -37,7 +44,7 @@
 /* The shelf, library-shelf.svg in CSS: a top rule the books stand on, and a second rule 6px below and 8px in,
    resting on two short brackets. */
 .shelf-row::before, .shelf-row::after { content: ""; position: absolute; pointer-events: none; }
-.shelf-row::before { left: 0; right: 0; bottom: 7px; border-top: var(--hairline) solid var(--strong-line); }
+.shelf-row::before { left: 0; right: 0; bottom: 7px; border-top: var(--hairline) solid var(--strong-line); box-shadow: var(--shelf-lip); }
 .shelf-row::after { left: var(--space-2); right: var(--space-2); bottom: 0; height: 2px; border: var(--hairline) solid var(--line); border-bottom: 0; }
 /* Shelf mark: where this shelf sits in the current sort (A – D, This week, 2025), like a library's shelf label. */
 .shelf-mark {
@@ -65,11 +72,11 @@
   padding: var(--space-3) 0;
   border: 0;
   border-radius: var(--radius-xs);
-  background: var(--stock);
+  background: var(--spine-round), var(--stock);
   color: var(--library-title-ink);
   /* A drawn edge, as on the hero's books: the shelf stands on the Library sheet, which is the ivory paper's own colour. */
   --spine-edge: 0 0 0 var(--hairline) var(--line);
-  box-shadow: var(--spine-edge), var(--elev-1), var(--edge-light);   /* one light from above: a lit head, a soft contact shadow */
+  box-shadow: var(--spine-edge), var(--spine-shadow), var(--edge-light);   /* one light from above: a lit head, a soft contact shadow */
   box-sizing: border-box;
   cursor: default;
   transition: transform var(--dur-2) var(--ease-enter);
@@ -81,11 +88,21 @@
   z-index: -1;
   inset: 0;
   border-radius: inherit;
-  background: var(--motif-ink);
+  background: var(--spine-laid);
   mask-image: var(--motif-laid-paper);
   mask-size: 96px 24px;
   mask-position: calc(50% - 48px) 0;   /* centre a chain line on the spine */
   pointer-events: none;
+}
+/* Dark has less room between the sheet and the papers, so depth comes from light: each spine is a little rounded, lit
+   from the left and turning away on the right, its laid lines are a shade clearer, the books cast a deeper shadow, and
+   the shelf has a lip. */
+.app-shell[data-theme="dark"] .shelf {
+  --spine-turn: color-mix(in srgb, var(--engrave-dark) 45%, transparent);
+  --spine-round: linear-gradient(90deg, transparent, var(--engrave-light) 22%, transparent 55%, var(--spine-turn));
+  --spine-shadow: var(--elev-2);
+  --spine-laid: color-mix(in srgb, var(--motif-ink-strong) 70%, transparent);
+  --shelf-lip: 0 1px 0 var(--engrave-dark);
 }
 /* Head and tail bands, 6px from each end, as in the hero drawing. */
 .spine::after {
@@ -101,7 +118,7 @@
 .spine[data-stock="buff"]  { --stock: var(--stock-buff); }
 .spine[data-stock="stone"] { --stock: var(--stock-stone); }
 .spine:hover { transform: translateY(-4px); }
-.spine[aria-selected="true"] { background: linear-gradient(var(--library-selected), var(--library-selected)), var(--stock); }
+.spine[aria-selected="true"] { background: linear-gradient(var(--library-selected), var(--library-selected)), var(--spine-round), var(--stock); }
 .spine[data-dragging] { opacity: .5; }
 
 /* Body: the title, with the progress gauge alongside it. */
@@ -211,16 +228,19 @@
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion="full"]) .spine { transition: none; }
   html:not([data-motion="full"]) .spine:hover { transform: none; }
-  html:not([data-motion="full"]) .spine:hover:not([aria-selected="true"]) { background-image: var(--library-card-hover); }   /* no lift: the card's wash */
+  html:not([data-motion="full"]) .spine:hover:not([aria-selected="true"]) { background-image: var(--library-card-hover), var(--spine-round); }   /* no lift: the card's wash */
   html:not([data-motion="full"]) :is(.shelf[data-settle] .spine, .spine[data-landing], .spine[data-pulling]) { animation: none; }
 }
 html[data-motion="reduced"] .spine { transition: none; }
 html[data-motion="reduced"] .spine:hover { transform: none; }
-html[data-motion="reduced"] .spine:hover:not([aria-selected="true"]) { background-image: var(--library-card-hover); }
+html[data-motion="reduced"] .spine:hover:not([aria-selected="true"]) { background-image: var(--library-card-hover), var(--spine-round); }
 html:is([data-motion="reduced"], [data-delights="off"]) :is(.shelf[data-settle] .spine, .spine[data-landing], .spine[data-pulling]) { animation: none; }
 
 /* ── High contrast and forced colours ───────────────────────────────────────────────────────────────────────── */
-@media (prefers-contrast: more), (forced-colors: active) { .spine::before { display: none; } }
+@media (prefers-contrast: more), (forced-colors: active) {
+  .spine::before { display: none; }
+  .app-shell[data-theme] .shelf { --spine-round: none; }
+}
 @media (forced-colors: active) {
   .spine { outline: 1px solid CanvasText; outline-offset: -1px; }
   .spine[data-ghost] { outline: 1px dashed CanvasText; }
