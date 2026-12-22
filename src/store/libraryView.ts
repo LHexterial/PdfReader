@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-type Options = { collection?: string; query?: string; panel?: 'calendar' };
+type Options = { collection?: string; query?: string; panel?: 'calendar' | 'layouts' };
 type Route = Options & { open: boolean; nonce: number };
 let route: Route = { open: false, nonce: 0 };
 const listeners = new Set<() => void>();
@@ -22,6 +22,8 @@ export function openLibrary(options?: Options): void {
 export function closeLibrary(): void {
   publish({ open: false, nonce: route.nonce });
 }
+
+export const isLibraryOpen = () => route.open;
 
 export function useLibraryRoute(): Route {
   return useSyncExternalStore(subscribe, () => route, () => route);

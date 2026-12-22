@@ -19,7 +19,7 @@ import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/u
 import type { LiveProgressSnapshot } from '../../store/useReaderStore';
 import { useOptionalTranslationActions } from '../../store/useTranslationStore';
 import { clampPage, resolveAmbience } from '../../store/readerState';
-import { RESUME_MARKER_MIN_Y, sampleReadingLineAnchor } from '../../core/reading/anchor';
+import { anchorsClose, RESUME_MARKER_MIN_Y, sampleReadingLineAnchor } from '../../core/reading/anchor';
 import type { NavigationState, OpenDocument, WindowPreferencesPatch } from '../../store/readerState';
 import { findLeaf } from '../../store/windowTree';
 import type { ViewportAnchor } from '../../store/windowTree';
@@ -245,6 +245,8 @@ export const PdfViewer = memo(function PdfViewer({
   const pendingJumpAnchor = useRef<ReadingAnchor>(undefined);
   const [resumeMarker, setResumeMarker] = useState<{ page: number; y: number; key: number } | null>(null);
   const resumeShownFor = useRef<number | undefined>(undefined);
+  /** Phase 29 R16 · the line the reader came back to. It holds through layout changes until they scroll away from it. */
+  const resumed = useRef<ViewportAnchor>(undefined);
   const [jumpOrigin, setJumpOrigin] = useState<{ page: number; key: number } | null>(null);
   const jumpOriginRef = useRef(jumpOrigin);
   jumpOriginRef.current = jumpOrigin;
@@ -880,9 +882,12 @@ export const PdfViewer = memo(function PdfViewer({
       if (canReportViewport) reportCurrentViewport();
       return;
     }
-    const point = restoredViewport
+    // A fit is measured after the first layout. The top of the viewport can lie on an earlier page than the reading
+    // line, so its anchor alone would move a short page.
+    const held = !jumped && anchorsClose(resumed.current, lastReadingAnchor.current) ? resumed.current : undefined;
+    const point = held ?? (restoredViewport
       ? { page: clampPage(restoredViewport.page, opened.pages.length), y: restoredViewport.y, x: restoredViewport.x }
-      : jumped ? { page: currentPage, y: 0, x: 0.5 } : anchor.current;
+      : jumped ? { page: currentPage, y: 0, x: 0.5 } : anchor.current);
     const target = slots.current[point.page - 1];
     if (!target) return;
     const stage = viewportBounds(node);
@@ -918,7 +923,8 @@ export const PdfViewer = memo(function PdfViewer({
     const rect = jumped && !restoredViewport && navigation.rect
       ? denormalizeRect(navigation.rect, opened.pages[point.page - 1].rotation + rotation)
       : undefined;
-    const isResume = Boolean(restoredViewport?.resume);
+    const isResume = Boolean(restoredViewport?.resume || held);
+    resumed.current = isResume ? point : undefined;
     // A history step back to a recorded anchor restores the reading line exactly, as resuming does.
     const anchorY = jumped && !restoredViewport && navigation.anchorY !== undefined ? navigation.anchorY : undefined;
     const readingY = isResume ? point.y : anchorY;
