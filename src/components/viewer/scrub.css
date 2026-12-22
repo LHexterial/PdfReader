@@ -1,0 +1,106 @@
+@import '../ornaments/motifs/type-lines.css';
+
+/* Phase 28 W3 · scrub card. Loaded with ScrubCard, the first time the pointer reaches the margin map. */
+.scrub-rider {
+  position: absolute;
+  top: 0;
+  right: calc(100% + var(--space-3));
+  width: 176px;
+  pointer-events: none;
+  will-change: transform;
+}
+.scrub-card {
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--float-solid);
+  box-shadow: var(--elev-3);
+  color: var(--ink);
+  font: var(--weight-sans) var(--text-xs) / var(--leading-xs) var(--sans);
+}
+.scrub-band {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: var(--radius-xs);
+  background: var(--paper-white);
+  outline: var(--hairline) solid var(--line);
+}
+/* Before the bitmap: lines of type, the motif Pages shows before a thumbnail. */
+.scrub-type-lines {
+  position: absolute;
+  inset: 12%;
+  background: var(--motif-ink-strong);
+  mask-image: var(--motif-type-lines);
+  mask-size: 100% auto;
+  mask-repeat: repeat-y;
+}
+.scrub-band .bitmap {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: auto;
+  animation: scrub-bitmap var(--dur-2) var(--ease-standard) both;
+}
+.scrub-band .bitmap[hidden] { display: none; }
+/* The page looks as it does in the pane. */
+[data-paper="sepia"] .scrub-band { background: var(--paper-sepia); }
+[data-paper="sepia"] .scrub-band .bitmap { filter: sepia(.32) brightness(.975); }
+[data-paper="night"] .scrub-band { background: var(--paper-night); }
+[data-paper="night"] .scrub-band .bitmap { filter: invert(.9) hue-rotate(180deg) saturate(.78) brightness(.92); }
+[data-paper="dim"] .scrub-band { background: var(--paper-dim); }
+[data-paper="dim"] .scrub-band .bitmap { filter: brightness(.84) contrast(.96) sepia(.08); }
+
+.scrub-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+.scrub-meta b { color: var(--ink); font-weight: var(--weight-sans-strong); }
+.scrub-meta > :last-child:not(:first-child) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.scrub-section {
+  min-height: var(--leading-sm);
+  margin-top: var(--space-1);
+  font: var(--weight-serif) var(--text-sm) / var(--leading-sm) var(--serif);
+}
+.scrub-marks {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) 0 0;
+  border-top: var(--hairline) solid var(--line);
+  list-style: none;
+}
+.scrub-marks li { display: flex; gap: var(--space-2); align-items: center; min-width: 0; color: var(--muted); }
+.scrub-marks li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scrub-marks li > svg { flex: none; color: var(--accent); }
+.scrub-marks i {
+  flex: none;
+  width: 2px;
+  height: 12px;
+  border-radius: var(--radius-xs);
+  background: rgb(var(--annotation-rgb) / .96);
+  outline: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.scrub-marks [data-kind="bookmark"] i { background: var(--ribbon-fill, var(--accent)); }
+.scrub-marks em { font-style: normal; color: var(--ink); }
+
+.scrub-card[data-state="entering"] { animation: scrub-in var(--dur-2) var(--ease-enter) both; }
+.scrub-card[data-state="leaving"] { animation: scrub-out calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) both; }
+@keyframes scrub-in { from { opacity: 0; transform: translateX(6px); } }
+@keyframes scrub-out { to { opacity: 0; transform: translateX(6px); } }
+@keyframes scrub-bitmap { from { opacity: 0; } }
+@keyframes scrub-fade-out { to { opacity: 0; } }
+
+/* Reduced motion keeps a short fade and no travel. The app-wide rule that stops every animation is !important. */
+html[data-motion="reduced"] .scrub-card[data-state="entering"] { animation: scrub-bitmap var(--dur-1) var(--ease-standard) both !important; }
+html[data-motion="reduced"] .scrub-card[data-state="leaving"] { animation: scrub-fade-out var(--dur-1) var(--ease-standard) both !important; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .scrub-card[data-state="entering"] { animation: scrub-bitmap var(--dur-1) var(--ease-standard) both !important; }
+  html:not([data-motion="full"]) .scrub-card[data-state="leaving"] { animation: scrub-fade-out var(--dur-1) var(--ease-standard) both !important; }
+}
+@media (prefers-contrast: more), (forced-colors: active) { .scrub-type-lines { display: none; } }
+@media (forced-colors: active) { .scrub-card { border: 1px solid CanvasText; } }
