@@ -1,8 +1,9 @@
+import type { CardColors } from '../core/phase29Contracts';
 import type { PdfDocumentMeta } from './pdf';
 
 export type LibrarySort = 'recent' | 'progress' | 'time' | 'name' | 'due' | 'added';
 export type LibraryFilter = 'in-progress' | 'finished' | 'not-here';
-export interface LibraryPreferences { sort: LibrarySort; view: 'list' | 'grid' }   // default { sort: 'recent', view: 'list' }
+export interface LibraryPreferences { sort: LibrarySort; view: 'list' | 'grid'; shelf?: boolean }   // default { sort: 'recent', view: 'list' }
 export interface LibraryCollection {
   id: string;                   // 'c_' + 10 base36 chars
   name: string;                 // trimmed, 1–40 characters, unique case-insensitively among live collections
@@ -20,6 +21,7 @@ export interface LibraryCardModel {
   secondsOnDevice: number;      // sum of ReadingSession.activeSeconds for this id
   lastReadAt: number;           // lastOpenedAt
   addedAt: number;              // addedAt ?? lastOpenedAt
+  colors: CardColors;           // highlights by colour, including uncached documents
   notes: number;                // annotations of this document
   words: number;                // vocab entries whose primary context is in this document
   due: number;                  // of those, due now

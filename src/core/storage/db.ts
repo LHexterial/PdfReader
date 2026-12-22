@@ -7,6 +7,7 @@ import type {
   KnownWordRecord, VocabEntry, TextIndexRecord, LibraryCollection, LibrarySort,
 } from '../../types';
 import type { StorageAdapter } from '../../platform/storage';
+import type { PaperLinksRecord } from '../phase29Contracts';
 import type { ColorMeaningsRecord, LookupRecord } from '../phase28Contracts';
 import { sanitizeToolbarPreferences } from '../../components/annotations/toolbarRegistry';
 import { annotationColors, annotationLabels } from '../pdf/annotationStyles';
@@ -32,6 +33,7 @@ export interface LexiDatabase extends DBSchema {
     value: PdfDocumentMeta;
     indexes: { byLastOpened: number };
   };
+  paperLinks: { key: string; value: PaperLinksRecord };
   textIndex: { key: string; value: TextIndexRecord };
   documentBlobs: { key: string; value: Uint8Array<ArrayBuffer> };
   annotations: { key: string; value: AnnotationRecord; indexes: { byDocumentId: string } };
@@ -49,7 +51,7 @@ export interface LexiDatabase extends DBSchema {
 }
 
 export const DB_NAME = 'lexipdf-db';
-export const DB_VERSION = 5;
+export const DB_VERSION = 6;
 export const MAX_CACHED_PDF_SIZE = 40 * 1024 * 1024;
 export const MAX_TOTAL_CACHED_PDF_BYTES = 250 * 1024 * 1024;
 let connection: Promise<IDBPDatabase<LexiDatabase>> | undefined;
@@ -84,6 +86,7 @@ export function getDatabase() {
         if (!vocab.indexNames.contains('byNormalized')) vocab.createIndex('byNormalized', 'normalized');
       }
       if (oldVersion < 5) db.createObjectStore('textIndex', { keyPath: 'documentId' });
+      if (oldVersion < 6) db.createObjectStore('paperLinks', { keyPath: 'documentId' });
     },
     blocking() {
       void connection?.then((db) => db.close());
@@ -392,6 +395,7 @@ export function libraryPreferences(library: unknown, indexFullText: unknown): Pi
     const { sort, view } = library;
     if ((view === 'list' || view === 'grid') && ['recent', 'progress', 'time', 'name', 'due', 'added'].includes(sort as string)) {
       prefs.library = { sort: sort as LibrarySort, view };
+      if (typeof library.shelf === 'boolean') prefs.library.shelf = library.shelf;
     }
   }
   return prefs;
@@ -705,7 +709,7 @@ export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
 
   async removeDocument(id) {
     const db = await getDatabase();
-    const tx = db.transaction(['documents', 'documentBlobs', 'textIndex', 'vocab'], 'readwrite');
+    const tx = db.transaction(['documents', 'documentBlobs', 'textIndex', 'paperLinks', 'vocab'], 'readwrite');
     const unlink = async () => {
       for (let cursor = await tx.objectStore('vocab').openCursor(); cursor; cursor = await cursor.continue()) {
         const entry = cursor.value;
@@ -718,6 +722,7 @@ export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
       tx.objectStore('documents').delete(id),
       tx.objectStore('documentBlobs').delete(id),
       tx.objectStore('textIndex').delete(id),
+      tx.objectStore('paperLinks').delete(id),
       tx.done,
     ]);
     forgetGeometry(id);
