@@ -621,6 +621,9 @@ labels' cross-fade, and both fallbacks.
    - **WP10 on touch:** no comment preview.
    - **WP11 in Firefox and Safari (or WebKit):** record, reload, Clear then reload at once, Jump into another document.
    - **WP11 on touch and at ≤ 760 px:** row actions visible and 44 px, Jump closes the inspector sheet.
+   - **WP12 in Firefox and Safari (or WebKit):** each grade, Undo at once and later. Without `@starting-style` the next card
+     must still end up right, only without the rise.
+   - **WP12 on touch:** grade by tap, no card left over.
 
 **Accept:** brief §6 in full.
 
