@@ -1,6 +1,6 @@
 # LexiPDF UI style guide and visual design specification
 
-**Version** 1.8 · 2026-12-19 · matches app v0.15.0 (Phase 24 "think on the page")
+**Version** 1.9 · 2026-12-22 · matches app v0.16.0 (Phase 28 "reading craft")
 **For:** designers, illustrators, front-end contributors and AI agents creating LexiPDF interfaces or visual assets.
 **Language:** English. All interface copy is bilingual (English and Simplified Chinese); §13 has the rules.
 **Shareable copy:** the "LexiPDF Design System" artifact (https://claude.ai/artifact/FPHvZCQMjBct8WLXHXb52T) holds this guide plus the tokens, fonts, logo, icons and illustrations in browsable form. It is private until you share it; keep it in step when this file changes.
@@ -404,12 +404,13 @@ Use these shared tokens for `z-index` across component boundaries. Local stackin
 
 ### 7.3 LexiPDF's own icons
 
-Eighteen concept icons for features lucide doesn't cover:
+Twenty-two concept icons for features lucide doesn't cover:
 - Phase 16 (12): Reading lamp, Reading ruler, Inline gloss, Link peek, Margin map, Auto-scroll, Focus mode, Parallel text, Region recognition, Fit column, Trim margins, Auto outline.
 - Phase 22 (6): Cloze (`Cloze` 挖空卡), Word contexts (`WordContexts` 语境), Suggested gloss (`GlossSuggest` 建议注音), Known word (`WordKnown` 我认识), Reading level (`ReadingLevel` 阅读难度), Glossary (`Glossary` 术语表).
+- Phase 28 (4): Second pass (`SecondPass` 回看批注), Placeholder (`Placeholder` 夹页条), Colour meanings (`ColorMeanings` 颜色含义), Drag out as a quote (`DragQuote` 拖出引文).
 - There are also four **state-morph** icons: bookmark (off/on), sidebar toggle (closed/open), theme (light/sepia/dark) and play/pause.
 
-- Sources of truth: `design/phase16/icons/icons.mjs` and `design/phase22/icons/icons.mjs` (lucide IconNode data, compiled into `src/components/icons/index.tsx` with `/* @__PURE__ */` annotations).
+- Sources of truth: `design/phase16/icons/icons.mjs` and `design/phase22/icons/icons.mjs` (lucide IconNode data, compiled into `src/components/icons/index.tsx` with `/* @__PURE__ */` annotations). Phase 28's come from `design/phase28/tools/build-icons.mjs` into `src/components/icons/craft.tsx`, so an icon is bundled only where it is used.
 - Phase 17 icon references (buffers, mini page, customize toolbar, drag grip, add to toolbar, resize handle, menu switch) live in `design/phase17/assets/icons/`.
 
 ### 7.4 Drawing a new icon
@@ -575,6 +576,8 @@ LexiPDF borrows its ornament from the **book and print trade**: endpapers, laid 
 | Command palette | Halftone bottom shade only while more results remain below |
 | Chapter card | Medallion holding the chapter number when the title has one |
 | What's new | A key border along the top |
+| Page edge, on the desk (Phase 28) | A **placeholder slip**: a 20 × 32px paper tab with a 2px clay edge and its number, at the page's outer edge, never on the paper (§10.17) |
+| Colour meanings, Recent lookups, Second pass (Phase 28) | `spot-color-meanings` in the empty Settings editor, `spot-lookup-history` when nothing has been looked up, `empty-second-pass` in the toast when a document has no marks |
 | Settings | Laid paper under the category list; an Oxford rule (thick over thin) under each pane title |
 | Settings › About | Four corner flourishes, page mark and version spine label (§10.5) |
 | Toasts, loading, syncing, empty vocabulary | Drawn check, writing loop, travelling seed, vocabulary spot drawing |
@@ -670,7 +673,14 @@ Bottom center of the reading area, full radius, frosted L3, padding 4 × 8, 16px
 
 ### 10.12 Tooltips
 
-Use native `title` tooltips with the format `Label (Shortcut)`, for example `Hide navigation (Ctrl + \)`. Buttons with visible labels already name their action.
+Every icon-only control has a drawn tooltip. **Never use the native `title` attribute**: `tests/phase28Guards.test.ts` holds the count at zero (SVG `<title>` and an `<iframe>`'s `title` are allowed).
+
+- **How to add one.** Use `IconButton` with `label` and `shortcutHint`, or put `data-tip`, `data-tip-keys`, `data-tip-detail` and `data-tip-placement` on any element. One host in the shell (`tooltipHost`) serves them all, and its view loads on demand. Write keys as `Ctrl + \`; the tooltip shows the platform's own keycaps.
+- **What it says.** The action, then its keys. A disabled control may add a reason in `data-tip-detail` (*Already on the first page*). Buttons with visible labels have no tooltip, and neither does a control whose panel is open.
+- **Look.** `--raised` with `--elev-3`, `--radius-sm`, sans `--text-xs`, a 6px tail that points at the control, at most 280px wide. Keycaps are 16px high on `--keycap`. A comment preview is serif `--text-sm`, two lines.
+- **Timing.** 500ms after the pointer rests, 300ms after keyboard focus. For 600ms after one closes, the next shows at once with a `--dur-1` fade and no travel. Esc closes the tooltip first and leaves the surface under it open.
+- **Placement.** Automatic, with a flip at the window's edge. Use `right` or `left` only for a vertical rail: beside other controls, a side placement covers them.
+- **Accessibility.** The bubble is `aria-hidden`, so a control is announced once, by its own name. Only a detail is linked with `aria-describedby`. Nothing shows on touch.
 
 ### 10.13 Say it once
 
@@ -721,6 +731,20 @@ Every Phase 24 surface is **calm by default**: nothing loads until it's opened, 
   - the reading level;
   - Cite this paper and Skim this paper with a `⇧S` keycap, `--control-md`, on one row;
   - after a rule, the file line: size · PDF version · added date.
+
+### 10.17 Reading craft (Phase 28, v0.16)
+
+These surfaces help a reader keep a place, come back to one, or take a passage along. None of them redraws a page canvas, and each loads the first time it is used.
+
+- **Selecting text.** Three clicks select a sentence, four a paragraph, and Alt + Shift + → / ← grow and shrink. A small label (*Sentence*, *Paragraph*) shows in the popover's action row and fades after about 1.4s.
+- **Page finder.** Under the page field: 320px, `--float-solid`, `--elev-3`, rows of `--control-md` with a kind icon, the title and the page in tabular `--quiet`. Contents rows use the outline's dot leaders. The first row is what Enter does. A number means the file's page first, then the printed one.
+- **Margin map and scrub card.** Dragging the rail past 4px shows a 176px card beside the pointer: a page picture, the folio, the section in serif and the nearest marks. Letting go jumps there with *Back* available. Esc, or moving 48px sideways, cancels. Until the picture is ready the card shows lines of type, never a spinner. The current search match is 3px high and glides. Placeholders are notches.
+- **Second pass.** Skim's shade (§10.16), open at the reader's own marks (rect + 2px). The current mark has a 2px outline in its colour at 60%, drawn once around all its lines. Sticky notes stay lit whatever the filter. The chip holds the position, the colour filter, *Read (Esc)* and the first line of the comment, which never widens it. Skim and second pass never run together, and the lamp steps aside without its setting being written.
+- **Colour meanings.** Five optional names. **With none set, every surface looks as it did before.** A name follows its colour everywhere the colour is chosen or filtered (*Amber · Claim*), and stands alone where the dot already shows the colour. A refused name explains itself at the end of its own field, so no row moves.
+- **Recent lookups.** Rows of at least 52px under day headings: the term in serif, the count in tabular `--text-xs`, the meaning in sans `--text-sm` `--muted`, then the document and page. Save, Jump and Remove show on hover or focus, and always on touch at `--hit-min`.
+- **Placeholder slips.** At most three per document, on the desk at the page's outer edge (§9.7), or beyond the note column when margin notes show. The visible slip is 20 × 32px, its target larger.
+- **Dragging out a quote.** Selected text, a Notes row or a margin note, by its `DragQuote` grip. The picture under the pointer is a small card: a rule in the mark's colour, up to three lines of the quote and its source.
+- **Review stack.** Up to two sheets under the card, 4 and 8px lower, each with a `--strong-line` hairline (in dark they share the dialog's colour). *Again* sinks into the pile. *Hard*, *Good* and *Easy* leave to the left. Undo brings a card back the way it went. The grade buttons don't move.
 
 ---
 
@@ -775,6 +799,21 @@ Interaction rules:
 7. Theme switching uses one view-transition wipe and disables all other transitions for that frame.
 
 The **reading lamp** glides between targets over `--dur-2` with `--ease-enter`, starting from wherever the light is if a new target arrives mid-move, and fades on and off over `--dur-3`. Its shade is twelve opaque pieces in one group whose opacity is the shade, so overlaps never darken and the 24px feather never stretches.
+
+**Phase 28 rows.** All are instant under reduced motion, except the scrub card, which keeps a `--dur-1` fade.
+
+| Motion | What moves | Timing |
+| --- | --- | --- |
+| Tooltip | Opacity, 4px of travel from the control | `--dur-2` enter; `--dur-1` fade when warm |
+| Scrub card | Opacity, 6px from the rail. Then it follows the pointer with no easing | `--dur-2` enter |
+| Placeholder slip | Opacity, 8px out of the page's edge | `--dur-3` enter, exit of `--dur-2` |
+| Highlight removed | Wipes away in reading direction, as it was drawn | `--dur-3` exit, a quarter of `--stagger` per line |
+| Highlight recoloured | The old colour fades over the new one | `--dur-3` standard |
+| Second pass ring | Glides between marks on one page | `--dur-2` standard |
+| Review card | *Again*: 8px down and .97. Others: 24px to the left. The next card rises | `--dur-3`, `--ease-standard` for movement; the next card waits 2 × `--stagger` |
+| Search ticks | Settle in from the rail's outer edge, .4 × `--stagger` each, at most `--dur-4` | `--dur-2` |
+
+**Anything a reader can interrupt is a transition, not a keyframe.** A keyframe restarts, or jumps to its end. A transition (with `@starting-style` for arrivals) goes on from what is on screen, so a quick undo or a second change never flashes. Where `@starting-style` is missing, the element is simply there.
 
 Examples in the product: the welcome entrance sequence (greeting → input → list, 6px rise, staggered), bookmark ribbon drop, highlight ink strokes, the theme wipe, link-peek cards, chapter cards, dialog scale 0.98 → 1 with fade.
 
@@ -842,6 +881,10 @@ Calm, plain, helpful, a little warm. We speak like a good librarian: brief, spec
 | Cite this paper | 引用本文 | BibTeX / RIS for the open document |
 | Cited N times | 被引用 N 次 | The ledger row on a reference's peek card |
 | About this document | 关于本文档 | The overview in Document details |
+| Second pass | 回看批注 | A walk through the reader's own marks |
+| Placeholder | 夹页条 | A numbered slip at the page's edge. Not a bookmark (书签): it goes when the tab closes |
+| Colour meanings | 颜色含义 | The reader's names for the five highlight colours |
+| Recent lookups | 最近查词 | The lookup history, on this device only |
 
 When a term is missing, search `src/i18n/en.ts` and `src/i18n/zh-CN.ts` before inventing one. Every new key must exist in both files.
 
@@ -969,6 +1012,7 @@ A design or asset is done when it passes the checklist above, has been viewed at
 | Phase 16 design kit (tokens, 41 refinement details, icons, logo, copy, review board) | `design/phase16/` (start with `README.md` and `details.md`) |
 | Phase 17 kit (layered desk tokens, board, illustrations, icons, textures) | `design/phase17/README.md` |
 | Phase 21 placements, triggers and reserved artwork | [Design brief and asset inventory](phase21/README.md) |
+| Phase 28 tooltips, selection, scrub, second pass, meanings, lookups, placeholders and review stack | [Brief](phase28/brief.md), [work orders](phase28/work-orders.md), [copy](phase28/copy/strings.md), [motion](phase28/motion/spec.md), [evidence](phase28/evidence/), [resolution](../resolutions/28-phase28-resolution.md) |
 | Phase 24 margin notes, Figures, ledger, Cite, skim and overview | [Brief](phase24/brief.md), [work orders](phase24/work-orders.md), [copy](phase24/copy/strings.md), [evidence](phase24/evidence/), [resolution](../resolutions/24-phase24-resolution.md) |
 | Phase 23 Library, search, icons and review board | [Design kit](phase23/README.md), [brief](phase23/brief.md), [resolution](../resolutions/23-phase23-resolution.md) |
 | Phase 22 learning surfaces, tokens, icons, artwork and review board | [Design kit](phase22/README.md), [brief](phase22/brief.md), [resolution](../resolutions/22-phase22-resolution.md) |
@@ -980,6 +1024,7 @@ A design or asset is done when it passes the checklist above, has been viewed at
 
 ## Changelog
 
+- **v1.9 (2026-12-22 · app v0.16.0, Phase 28):** Drawn tooltips replace native ones (§10.12 rewritten). Added four concept icons (§7.3), the placeholder slip and three drawings (§9.7), the Phase 28 surfaces (§10.17), their motion and the rule that anything interruptible is a transition (§12), and four terminology rows (§13.5).
 - **v1.8 (2026-12-19 · app v0.15.0, Phase 24):** Added margin notes and ticks, the Figures grid, the ledger row, Cite this paper, the skim mask and chip, and About this document (§10.16). Added the mark meanings for the pilcrow and `StickyNote` and the Phase 24 lucide icon list (§7.2, R12, R43, R44), and six terminology rows (§13.5).
 - **v1.7 (2026-12-17 · app v0.14.0, Phase 23)** documents the Library, collection tabs, unavailable files, pin lozenge and search scopes (§10.15), with Library and Collection terminology (§13.5).
 

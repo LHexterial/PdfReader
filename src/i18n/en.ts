@@ -1363,8 +1363,8 @@ export const enMessages = {
   'cmd.readingLamp': 'Reading lamp',
   'cmd.readingRuler': 'Reading ruler',
   'cmd.theme': 'Theme: {theme}',
-  'whatsNew.title': 'Think on the page',
-  'whatsNew.body': 'Your comments now sit in the margin beside their passages. Browse every figure in Pages › Figures, follow a reference through the paper, cite it in one step, and press Shift + S to skim.',
+  'whatsNew.title': 'Reading craft',
+  'whatsNew.body': 'Triple-click selects a sentence. Press Shift + H for a second pass through your highlights, M to keep your place, and type a section or a figure into the page field. Your colours can mean something now.',
   'whatsNew.dismiss': 'Got it',
   'shortcuts.commandPalette': 'Open the command palette',
 
