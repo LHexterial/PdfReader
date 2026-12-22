@@ -146,7 +146,8 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
     filters, sort, selection, clearSelection, toggleSelect, selectRange } = library;
   const mode = library.shelf ? narrow ? 'list' : 'shelf' : library.view;
   const view: 'list' | 'grid' = mode === 'grid' ? 'grid' : 'list';
-  const [panel, setPanel] = useState<{ kind: 'calendar' | 'layouts'; anchor: HTMLElement }>();
+  const [panel, setPanel] = useState<{ kind: 'calendar' | 'layouts'; anchor: HTMLElement; day?: string }>();
+  const calendarButton = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -198,6 +199,14 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
     if (scroll) scroll.scrollTop = 0;
     root.focus({ preventScroll: true });
   }, []);
+  useEffect(() => {
+    if (library.route.panel !== 'calendar') return;
+    // The palette returns the focus first; a float closes when the focus leaves it.
+    const frame = requestAnimationFrame(() => {
+      if (calendarButton.current) setPanel({ kind: 'calendar', anchor: calendarButton.current });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [library.route]);
   const reader = useRef(getReaderState);
   useLayoutEffect(() => { reader.current = getReaderState; }, [getReaderState]);
   useEffect(() => {
@@ -318,6 +327,9 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
     if (split && canSplit) splitWindow('vertical');
     onOpenRecent(card.meta);
   }
+  function togglePanel(kind: 'calendar' | 'layouts', anchor: HTMLElement) {
+    setPanel(panel?.kind === kind ? undefined : { kind, anchor });
+  }
   function extend(id: string) {
     if ((!library.anchor || !ids.includes(library.anchor)) && active) toggleSelect(active);
     selectRange(id, ids);
@@ -425,10 +437,10 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
           onClick={() => { setQuery(''); searchRef.current?.focus(); }}><X aria-hidden="true" /></button> : <kbd>/</kbd>}
       </form>
       <div className="library-desk-tools">
-        <button type="button" className="icon-button hit" aria-label={t('calendar.title')} data-tip={t('calendar.title')}
-          onClick={e => setPanel({ kind: 'calendar', anchor: e.currentTarget })}><CalendarDays aria-hidden="true" /></button>
+        <button ref={calendarButton} type="button" className="icon-button hit" aria-label={t('calendar.title')} data-tip={t('calendar.title')}
+          onClick={e => togglePanel('calendar', e.currentTarget)}><CalendarDays aria-hidden="true" /></button>
         <button type="button" className="icon-button hit" aria-label={t('layouts.libraryButton')} data-tip={t('layouts.title')}
-          onClick={e => setPanel({ kind: 'layouts', anchor: e.currentTarget })}><DeskLayout aria-hidden="true" /></button>
+          onClick={e => togglePanel('layouts', e.currentTarget)}><DeskLayout aria-hidden="true" /></button>
       </div>
       <div className="library-view-toggle" role="radiogroup" aria-label={t('library.viewLabel')}
         onKeyDown={e => {
@@ -509,13 +521,21 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
           : t('welcome.recentsEmpty')}
       </div>}
     </div>
-    {panel && <Suspense fallback={null}>
+    <Presence show={!!panel && library.loaded}>{panel && <Suspense fallback={null}>
       {panel.kind === 'calendar'
-        ? <ReadingCalendar anchor={panel.anchor} sessions={library.sessions} onClose={() => setPanel(undefined)} />
+        ? <ReadingCalendar key={panel.day} anchor={panel.anchor} sessions={library.sessions} cards={cards} day={panel.day}
+          onOpen={card => { setPanel(undefined); open(card); }} onClose={() => setPanel(undefined)} />
         : <LayoutsFloat anchor={panel.anchor} onClose={() => setPanel(undefined)} />}
-    </Suspense>}
+    </Suspense>}</Presence>
     <Presence show={!!menu}>{menu && (menu.kind === 'log'
-      ? <ReadingLog anchor={menu.anchor} documentId={menu.card.meta.id} sessions={library.sessions} onClose={() => setMenu(null)} />
+      ? <ReadingLog anchor={menu.anchor} documentId={menu.card.meta.id} sessions={library.sessions} onClose={() => setMenu(null)}
+        onAllReading={() => {
+          void import('../../core/calendar/month').then(({ lastReadDay, withDays }) => {
+            const day = lastReadDay(withDays(library.sessions), menu.card.meta.id);
+            setMenu(null);
+            setPanel({ kind: 'calendar', anchor: calendarButton.current ?? menu.anchor, day });
+          });
+        }} />
       : <LibraryFloat anchor={menu.anchor} label={card ? t('library.menuAria', { name: card.meta.name }) : sortLabel}
           onClose={() => setMenu(null)}>
         <div className="float-scroll scroll-area" onClick={e => {

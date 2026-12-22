@@ -18,8 +18,8 @@ export function durationLabel(seconds: number, t: ReturnType<typeof useI18n>['t'
 type Anchor = { anchor: HTMLElement; onClose(): void };
 
 // The menu, its replacement log and the sort choices share positioning and dismissal.
-export function LibraryFloat({ anchor, onClose, titleId, label, children }: Anchor & {
-  titleId?: string; label?: string; children: ReactNode;
+export function LibraryFloat({ anchor, onClose, titleId, label, className = 'reading-log', children }: Anchor & {
+  titleId?: string; label?: string; /** Of a dialog; a menu has its own. */ className?: string; children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const sheet = useSyncExternalStore(subscribeRuntimeViewport, isMobileViewport);
@@ -38,7 +38,7 @@ export function LibraryFloat({ anchor, onClose, titleId, label, children }: Anch
       panel.style.top = Math.max(8, below + panel.offsetHeight <= innerHeight ? below : box.top - panel.offsetHeight - 8) + 'px';
     };
     position();
-    (panel.querySelector<HTMLElement>('[role^="menuitem"]') ?? panel).focus({ preventScroll: true });
+    (panel.querySelector<HTMLElement>('[role^="menuitem"], [data-autofocus]') ?? panel).focus({ preventScroll: true });
     const outside = (e: PointerEvent) => {
       if (!panel.contains(e.target as Node) && !anchor.contains(e.target as Node)) close.current();
     };
@@ -65,7 +65,7 @@ export function LibraryFloat({ anchor, onClose, titleId, label, children }: Anch
   }, [anchor, sheet, closing, titleId]);
 
   return createPortal(<div ref={ref} tabIndex={-1} role={titleId ? 'dialog' : 'menu'}
-    className={titleId ? 'reading-log popover library-float float-rise' : 'popover-panel library-float float-rise'}
+    className={titleId ? className + ' popover library-float float-rise' : 'popover-panel library-float float-rise'}
     aria-labelledby={titleId} aria-label={label} data-sheet={sheet || undefined}
     data-presence={closing ? 'closing' : undefined} inert={closing || undefined}
     onKeyDown={e => {
@@ -83,8 +83,8 @@ export function LibraryFloat({ anchor, onClose, titleId, label, children }: Anch
     }}>{children}</div>, anchor.closest('.app-shell') ?? document.body);
 }
 
-export function ReadingLog({ sessions, documentId, ...props }: Anchor & {
-  sessions: readonly ReadingSession[]; documentId: string;
+export function ReadingLog({ sessions, documentId, onAllReading, ...props }: Anchor & {
+  sessions: readonly ReadingSession[]; documentId: string; onAllReading?(): void;
 }) {
   const { t, locale } = useI18n();
   const titleId = useId();
@@ -105,6 +105,7 @@ export function ReadingLog({ sessions, documentId, ...props }: Anchor & {
       (e.currentTarget.previousElementSibling as HTMLElement).focus();
       setShowAll(true);
     }}>{t('library.log.showAll', { count: entries.length })}</button>}
-    <p className="reading-log-note">{t('library.log.note')}</p>
+    <p className="reading-log-note">{t('library.log.note')}
+      {onAllReading && <button type="button" className="text-button" onClick={onAllReading}>{t('calendar.allReading')}</button>}</p>
   </LibraryFloat>;
 }

@@ -106,8 +106,8 @@ export function useLibrary(contentMatches?: ReadonlyMap<string, unknown>) {
   const [state, setState] = useState(() => transient(route.collection, route.query));
   const { tab, query, filters } = state;
   const { collections, map } = useCollectionSnapshot();
-  const [data, setData] = useState<{ sessions: ReadingSession[]; annotations: AnnotationRecord[]; vocab: VocabEntry[] }>(
-    { sessions: [], annotations: [], vocab: [] });
+  const [data, setData] = useState<{ loaded: boolean; sessions: ReadingSession[]; annotations: AnnotationRecord[]; vocab: VocabEntry[] }>(
+    { loaded: false, sessions: [], annotations: [], vocab: [] });
 
   useEffect(() => {
     setState(transient(route.collection, route.query));
@@ -116,9 +116,11 @@ export function useLibrary(contentMatches?: ReadonlyMap<string, unknown>) {
     const load = loadCollections();
     void Promise.all([readingStatsStorage.readSessions(), annotationStorage.listAll(), vocabStorage.list(), load])
       .then(([sessions, annotations, vocab]) => {
-        if (active) setData({ sessions, annotations, vocab });
+        if (active) setData({ loaded: true, sessions, annotations, vocab });
       }).catch(() => {
-        if (active) history?.showToast({ key: 'app.storageUnavailable' });
+        if (!active) return;
+        setData(data => ({ ...data, loaded: true }));
+        history?.showToast({ key: 'app.storageUnavailable' });
       });
     return () => { active = false; };
   }, [route, history]);
@@ -157,7 +159,7 @@ export function useLibrary(contentMatches?: ReadonlyMap<string, unknown>) {
   }
 
   return {
-    ...state, sort, view, shelf, connection, cards, visibleCards, collections, sessions: data.sessions,
+    ...state, sort, view, shelf, connection, cards, visibleCards, collections, sessions: data.sessions, loaded: data.loaded, route,
     clearConnection: libraryConnectionFilter.clear,
     resetTransient: () => setState(transient()),
     setSort: (sort: LibrarySort) => setPreferences({ library: { sort, view, ...(shelf && { shelf }) } }),
