@@ -163,3 +163,22 @@ it('uses the same lazy module for a sweep and respects platform-specific key nam
   expect(tip()).toHaveTextContent('Second');
   expect(await import('../src/components/layout/TooltipView')).toBe(first);
 });
+
+it('draws above a modal, in the layer the toasts use, and clears with it', async () => {
+  const dialog = document.createElement('dialog');
+  dialog.setAttribute('open', '');
+  dialog.innerHTML = '<button data-tip="Close settings" data-tip-detail="Why">x</button><div class="modal-toast-layer"></div>';
+  button.parentElement!.append(dialog);
+  const close = dialog.querySelector('button')!;
+  hover(close);
+  await advance(500);
+  expect(tip()!.parentElement).toHaveClass('modal-toast-layer');
+  expect(close).toHaveAccessibleDescription('Why');
+  fireEvent.pointerDown(close);
+  await advance(300);
+  // Back on the page, the tip leaves the modal's layer again and there is still one description.
+  hover();
+  await advance(0);
+  expect(tip()!.parentElement).toBe(button.parentElement);
+  dialog.remove();
+});

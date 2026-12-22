@@ -23,6 +23,7 @@ export const parsePageQuery: ParsePageQuery = input => {
   if (/^(?:§\s*\d+|§?\s*\d+(?:\.\d+)+|§?\s*[ivxlcdm]+)$/i.test(text)) {
     readings.push({ kind: 'section', number: text.replace(/^§\s*/, '') });
   }
-  if (!readings.some(r => r.kind === 'section')) readings.push({ kind: 'text', text });
+  // "mix" and "di" are numerals too, or the start of a heading.
+  if (!readings.some(r => r.kind === 'section') || /^[ivxlcdm]+$/i.test(text)) readings.push({ kind: 'text', text });
   return readings;
 };

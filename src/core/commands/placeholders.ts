@@ -5,6 +5,9 @@ import type { HistoryActions } from '../../store/useHistoryStore';
 import type { ReadingAnchor } from '../../types';
 import type { Command } from './types';
 
+// `preview.ts` takes the pane from here: a shared chunk of its own would add its name to the startup script.
+export { placeholderPane };
+
 function compare(a: ReadingAnchor, b: ReadingAnchor) {
   return a.page - b.page || a.y - b.y;
 }
@@ -13,6 +16,11 @@ function nearby(items: readonly Placeholder[], line: ReadingAnchor, height: numb
   if (height <= 0) return;
   return items.filter(p => p.page === line.page && Math.abs(p.y - line.y) * height <= 24 + 1e-8)
     .sort((a, b) => Math.abs(a.y - line.y) - Math.abs(b.y - line.y))[0];
+}
+
+function nearest(items: readonly Placeholder[], line: ReadingAnchor) {
+  const distance = (p: Placeholder) => Math.abs(p.page + p.y - line.page - line.y);
+  return [...items].sort((a, b) => distance(a) - distance(b))[0];
 }
 
 function undoRemoval(history: HistoryActions, removed: readonly Placeholder[], replacement?: Placeholder) {
@@ -54,6 +62,7 @@ export const dropPlaceholder: Command = {
   },
 };
 
+/** A slot, `'nearest'` (the menu row, which has no slip under it), or nothing: the slip at the reading line. */
 export const liftPlaceholder: Command = {
   async run(slot, ctx) {
     const pane = placeholderPane(ctx);
@@ -61,7 +70,8 @@ export const liftPlaceholder: Command = {
     const { documentId, count, history } = pane;
     const items = view.list(documentId, count);
     const line = pane.read();
-    const hit = slot === undefined && line ? nearby(items, line, pane.height(line.page)) : items.find(p => p.slot === slot);
+    const hit = slot === 'nearest' && line ? nearest(items, line)
+      : slot === undefined && line ? nearby(items, line, pane.height(line.page)) : items.find(p => p.slot === slot);
     if (!hit) return;
     view.lift(documentId, hit.slot);
     history?.showToast({

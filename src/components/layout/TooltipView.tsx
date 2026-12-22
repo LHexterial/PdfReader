@@ -30,6 +30,8 @@ function place(tip: HTMLElement, rect: DOMRect, placement: TipSpec['placement'])
 
 export function renderTip(root: HTMLElement, anchor: Element | DOMRect, spec: TipSpec, warm: boolean, hide: () => void) {
   const el = anchor instanceof Element ? anchor : undefined;
+  // A modal covers the shell from the top layer. Draw in the layer it keeps for toasts instead.
+  const layer = el?.closest('dialog')?.querySelector('.modal-toast-layer') ?? root;
   root.querySelector('#tooltip-host')?.remove();
   const tip = node('tip');
   tip.id = 'tooltip-host';
@@ -56,7 +58,7 @@ export function renderTip(root: HTMLElement, anchor: Element | DOMRect, spec: Ti
       el.setAttribute('aria-describedby', [described, twin.id].filter(Boolean).join(' '));
     }
   }
-  root.append(tip);
+  layer.append(tip);
   place(tip, anchor instanceof Element ? anchor.getBoundingClientRect() : anchor, spec.placement);
   if (warm) tip.dataset.warm = '';
   tip.dataset.state = 'entering';

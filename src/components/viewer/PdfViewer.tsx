@@ -1476,6 +1476,8 @@ export const PdfViewer = memo(function PdfViewer({
   const jumpToMark = useCallback((target: MarginTarget) => {
     focusPaneRef.current();
     if (target.matchIndex !== undefined && selectMatch) selectMatch(target.matchIndex, id);
+    // A spot on the rail (a scrub, or a click between marks) lands on the reading line.
+    else if (target.y !== undefined) goToPage(target.page, undefined, undefined, undefined, id, false, target.y);
     else goToPage(target.page, target.rect, undefined, undefined, id);
   }, [goToPage, selectMatch, id]);
   const finishJourney = useCallback(() => setJourney(null), []);
@@ -1620,7 +1622,7 @@ export const PdfViewer = memo(function PdfViewer({
       </div>
       {hasViewport && !deskOpen && (marginMapEnabled || journey || (!compactTouchUi && jumpOrigin)) && <div className="pane-rail-anchor">
         {marginMapEnabled && <MarginMap opened={opened} offsets={offsets} railHeight={view.height} topInset={view.topInset}
-          root={root} matches={visibleMatches} currentMatch={activeMatch ? activeMatchIndex : undefined} rotation={rotation} touch={compactTouchUi} paneScrollKey={paneScrollKey} onNavigate={jumpToMark} />}
+          root={root} matches={visibleMatches} currentMatch={activeMatch ? activeMatchIndex : undefined} rotation={rotation} touch={compactTouchUi} paneScrollKey={paneScrollKey} peekEnabled={peekEnabled} onNavigate={jumpToMark} />}
         {journey && <JourneyRail key={`journey-${journey.key}`} journey={journey} height={view.height} onDone={finishJourney} />}
         {!compactTouchUi && jumpOrigin && <button type="button" className="jump-origin-marker hit" key={`origin-${jumpOrigin.key}`}
           style={{ bottom: 12 + view.topInset - view.height }} onClick={returnToOrigin}
