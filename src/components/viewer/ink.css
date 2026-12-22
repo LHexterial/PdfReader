@@ -1,0 +1,103 @@
+/*
+ * Phase 28 W10 · ink comes off the way it went on, and a new colour takes over from the old one.
+ *
+ * A mark keeps its element while it is drawn, leaves, comes back or fades, and all of it is transitions: whatever
+ * interrupts one carries on from what is on screen. A keyframe animation would not: it hands over to nothing. So these
+ * rules also take over from the Phase 11 keyframes that draw new ink (annotations.css). Under reduced motion the
+ * app-wide rule drops the transitions and the store keeps no ghosts.
+ */
+.annotation-layer { --ink-undrawn: inset(0 100% 0 0); --ink-lifted: inset(0 0 0 100%); }
+.annotation-layer[data-rotation="90"] { --ink-undrawn: inset(0 0 100% 0); --ink-lifted: inset(100% 0 0 0); }
+.annotation-layer[data-rotation="180"], [dir="rtl"] .annotation-layer[data-rotation="0"] {
+  --ink-undrawn: inset(0 0 0 100%);
+  --ink-lifted: inset(0 100% 0 0);
+}
+.annotation-layer[data-rotation="270"] { --ink-undrawn: inset(100% 0 0 0); --ink-lifted: inset(0 0 100% 0); }
+
+/* At rest. The return trip of an interrupted lift runs on these. */
+.annotation-mark:is(.mark-highlight, .mark-underline, .mark-strikethrough)::before {
+  clip-path: inset(0);
+  transition: clip-path var(--dur-2) var(--ease-enter), opacity var(--dur-3) var(--ease-standard),
+    background-color var(--dur-1);
+}
+.annotation-mark.mark-area { transition: opacity var(--dur-3) var(--ease-standard), background-color var(--dur-2) var(--ease-enter); }
+/* The frame lies on the border, at its real size: dashes on a stretched drawing do not add up to its length. */
+.annotation-layer .ink-area-frame { inset: -1.5px; /* optical */ }
+.annotation-layer .ink-area-frame rect {
+  x: .75px;
+  y: .75px;
+  width: calc(100% - 1.5px);
+  height: calc(100% - 1.5px);
+  rx: calc(var(--radius-xs) - .75px);
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset var(--dur-3) var(--ease-enter);
+}
+.annotation-markers .annotation-marker {
+  transition: scale var(--dur-1) var(--ease-spring), opacity var(--dur-2) var(--ease-enter), transform var(--dur-2) var(--ease-enter);
+}
+
+/* Drawing: the same strokes, timing and stagger as before, as transitions. */
+.annotation-layer[data-rotation] .annotation-mark[data-fresh]::before, .annotation-layer[data-rotation] .annotation-mark.mark-area[data-fresh],
+.annotation-layer .ink-area-frame rect, .annotation-markers .annotation-marker[data-fresh] { animation: none; }
+.annotation-mark:is(.mark-highlight, .mark-underline, .mark-strikethrough)[data-fresh]::before {
+  transition-delay: calc(var(--stroke-index, 0) * var(--stagger)), 0s, 0s;
+}
+@starting-style {
+  .annotation-mark:is(.mark-highlight, .mark-underline, .mark-strikethrough)[data-fresh]::before { clip-path: var(--ink-undrawn); }
+  .annotation-mark.mark-area[data-fresh] { background-color: rgb(var(--annotation-rgb) / 0); }
+  .annotation-mark.mark-area[data-fresh] .ink-area-frame rect { stroke-dashoffset: 100; }
+  .annotation-markers .annotation-marker[data-fresh] { opacity: 0; transform: translate(-50%, -75%) scale(.85); }
+}
+
+/* Leaving. Highlighter pales at once, so a delete answers immediately while the wipe gathers speed. Six lines at a
+   quarter of the usual stagger end within the ghost's 320ms. */
+.annotation-mark:is(.mark-highlight, .mark-underline, .mark-strikethrough)[data-leaving]::before {
+  clip-path: var(--ink-lifted);
+  transition: clip-path var(--dur-3) var(--ease-exit) calc(var(--stroke-index, 0) * var(--stagger) / 4),
+    opacity var(--dur-3) var(--ease-enter);
+}
+.annotation-mark.mark-highlight[data-leaving]::before { opacity: .4; }
+.annotation-mark.mark-area[data-leaving] {
+  border-color: transparent;
+  background-color: rgb(var(--annotation-rgb) / 0);
+  transition: background-color var(--dur-3) var(--ease-enter);
+}
+.annotation-mark.mark-area[data-leaving] .ink-area-frame rect { stroke-dashoffset: 100; transition-timing-function: var(--ease-exit); }
+/* After the rule above: a settled area gets its frame only now, and it starts whole. */
+@starting-style { .annotation-mark.mark-area[data-leaving] .ink-area-frame rect { stroke-dashoffset: 0; } }
+.annotation-markers .annotation-marker[data-leaving] {
+  opacity: 0;
+  transform: translate(-50%, -75%) scale(.85);
+  pointer-events: none;
+}
+
+/* A large batch fades as one layer. The group does the blending, as its marks would each have done alone. */
+.ink-group {
+  position: absolute;
+  inset: 0;
+  mix-blend-mode: multiply;
+  animation: ink-group-out var(--dur-2) var(--ease-exit) both;
+}
+[data-paper="night"] .ink-group { mix-blend-mode: normal; }
+.ink-group .mark-highlight::before { mix-blend-mode: normal; }
+@keyframes ink-group-out { to { opacity: 0; } }
+
+/* Recolour: one element per colour. The new one fades in as the old one fades out, so the ink never doubles up,
+   and a quick change back turns both round. */
+.annotation-mark:not(.mark-area)[data-previous]::before, .annotation-mark.mark-area[data-previous] { opacity: 0; }
+@starting-style {
+  .annotation-mark:not(.mark-area)[data-recoloured]::before, .annotation-mark.mark-area[data-recoloured] { opacity: 0; }
+}
+/* In the card, the selection ring closes on the old colour and opens on the new one. */
+.annotation-popover .annotation-color-dot {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  transition: transform var(--dur-2) var(--ease-standard), outline-color var(--dur-2) var(--ease-standard),
+    outline-offset var(--dur-2) var(--ease-standard);
+}
+
+/* Small touches off, also when they are switched off halfway through. */
+html[data-delights="off"] :is(.annotation-mark[data-leaving], .annotation-mark[data-previous], .annotation-marker[data-leaving], .ink-group) { display: none; }
+html[data-delights="off"] .annotation-layer[data-rotation] .annotation-mark,
+html[data-delights="off"] .annotation-layer[data-rotation] .annotation-mark::before { transition: none; }
+html[data-delights="off"] .annotation-markers .annotation-marker { transition: scale var(--dur-1) var(--ease-spring); }

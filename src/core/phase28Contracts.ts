@@ -12,7 +12,13 @@ import type { ReferenceIndex } from './pdf/referenceIndex';
 // ── Tooltips (R1) ────────────────────────────────────────────────────────────────────────
 export type TipPlacement = 'auto' | 'top' | 'bottom' | 'left' | 'right';
 /** Keys use the platformShortcut() hint syntax ("Ctrl + \\"). */
-export interface TipSpec { label: string; keys?: string; detail?: string; placement?: TipPlacement; preview?: string }
+export interface TipSpec {
+  label: string; keys?: string; detail?: string; placement?: TipPlacement;
+  /** A comment. Its first two lines show, as wrapped in the tip. */
+  preview?: string;
+  /** What to say when more than one line of `preview` stays hidden. */
+  previewMore?: (hiddenLines: number) => string;
+}
 /** data-tip, data-tip-keys, data-tip-detail, data-tip-placement on any element. */
 export type ReadTipSpec = (element: Element) => TipSpec | undefined;
 /** For surfaces that compute their tip on the fly (the highlight comment preview, W1 extra). */

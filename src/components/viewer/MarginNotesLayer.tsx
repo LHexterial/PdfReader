@@ -40,15 +40,11 @@ function PageMargin({ documentId, paneId, pageNumber, rotation, side, width, mod
   const [hover, setHover] = useState<string>();
   const ticks = mode === 'ticks';
   const items = useMemo(() => {
-    let offset = 0;
     return annotations.flatMap(note => {
       if (current !== documentId || note.pageNumber !== pageNumber || !note.rects.length) return [];
-      // AnnotationLayer flattens all rects in store order, including uncommented marks.
-      const start = offset;
-      offset += note.rects.length;
       if (!(note.comment.trim() || note.kind === 'note' || note.id === editing)) return [];
       const rect = denormalizeRect(note.rects[0], rotation);
-      return [{ note, id: note.id, createdAt: note.createdAt, rect, anchorY: rect.y * pageHeight, start }];
+      return [{ note, id: note.id, createdAt: note.createdAt, rect, anchorY: rect.y * pageHeight }];
     }).sort((a, b) => a.anchorY - b.anchorY || a.createdAt - b.createdAt);
   }, [annotations, current, documentId, editing, pageNumber, rotation, pageHeight]);
 
@@ -101,7 +97,7 @@ function PageMargin({ documentId, paneId, pageNumber, rotation, side, width, mod
     const item = items.find(item => item.id === hover);
     if (!item) return;
     const marks = Array.from(region.current!.parentElement!.querySelectorAll<HTMLElement>('.annotation-mark'))
-      .slice(item.start, item.start + item.note.rects.length);
+      .filter(mark => mark.dataset.annotationId === item.id);
     marks.forEach(mark => { mark.dataset.linked = item.id; });
     return () => marks.forEach(mark => { delete mark.dataset.linked; });
   }, [items, hover]);
