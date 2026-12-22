@@ -5,10 +5,8 @@ import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
-import { catalogue, commandsWithoutDocument, get, list, menuCommands, runCommand } from '../src/core/commands/catalogue';
-import type { CommandName } from '../src/core/commands/types';
+import { catalogue, commandsWithoutDocument, get, list, runCommand } from '../src/core/commands/catalogue';
 import { register } from '../src/core/commands/registry';
-import { CommandError } from '../src/core/phase28Contracts';
 import { getDatabase, readerStorage } from '../src/core/storage/db';
 import { enMessages as en } from '../src/i18n/en';
 import { zhCNMessages as zhCN } from '../src/i18n/zh-CN';
@@ -78,15 +76,13 @@ describe('registry', () => {
     expect([...icons].sort()).toEqual(['ColorMeanings', 'DragQuote', 'Hash', 'History', 'Placeholder', 'SecondPass']);
   });
 
-  it('loads each stub lazily; a stub throws CommandError and runCommand swallows it quietly', async () => {
+  it('loads each command lazily, and does nothing quietly without a document', async () => {
     const errors = vi.spyOn(console, 'error');
     const warnings = vi.spyOn(console, 'warn');
     for (const descriptor of catalogue) {
       const command = await descriptor.load();
       expect(command.run).toBeTypeOf('function');
-      if (!menuCommands.has(descriptor.name as CommandName) && !['sentence_at', 'paragraph_at', 'span_for_quote', 'grow_selection', 'shrink_selection', 'resolve_location', 'page_preview', 'format_quote', 'edit_meanings', 'get_color_meanings', 'recent_lookups', 'open_lookup_history'].includes(descriptor.name)) {
-        await expect(command.run(undefined, ctx)).rejects.toEqual(new CommandError('invalid', 'not implemented'));
-      }
+      if (/second_pass|annotation_pass/.test(descriptor.name)) await expect(command.run(undefined, ctx)).rejects.toMatchObject({ code: 'no-document' });
       if (!['get_color_meanings', 'recent_lookups'].includes(descriptor.name)) await expect(runCommand(descriptor.name, undefined, ctx)).resolves.toBeUndefined();
     }
     await expect(runCommand('missing', undefined, ctx)).rejects.toThrow(/Unknown command/);
@@ -205,7 +201,6 @@ describe('menu seams', () => {
   });
 
   afterEach(() => {
-    (menuCommands as Set<CommandName>).delete('start_second_pass');
     cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -222,20 +217,7 @@ describe('menu seams', () => {
     return document.querySelector<HTMLElement>('[data-presence="open"] > .more-menu-panel')!;
   }
 
-  it('shows the live Placeholders submenu and hides the Second pass stub', async () => {
-    const panel = await openMore();
-    await act(async () => { await import('../src/components/layout/CommandMenuRows'); });
-    expect(await within(panel).findByRole('button', { name: 'Placeholders' })).toBeEnabled();
-    fireEvent.click(within(panel).getByRole('button', { name: 'Reading aids' }));
-    const aids = screen.getByRole('group', { name: 'Reading aids' });
-    expect(within(aids).queryByRole('switch', { name: 'Second pass' })).toBeNull();
-    expect(within(aids).queryByRole('button', { name: 'Second pass' })).toBeNull();
-  });
-
-  it('adds the Placeholders submenu and the Second pass row once their commands land', async () => {
-    for (const name of ['drop_placeholder', 'go_to_placeholder', 'lift_placeholder', 'clear_placeholders', 'start_second_pass'] as const) {
-      (menuCommands as Set<CommandName>).add(name);
-    }
+  it('shows the Placeholders submenu and the Second pass row', async () => {
     const panel = await openMore();
     const trigger = await within(panel).findByRole('button', { name: 'Placeholders' });
     expect(trigger.querySelector('svg')).not.toBeNull();

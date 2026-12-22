@@ -33,8 +33,3 @@ export async function runCommand(name: string, args: unknown, ctx: CommandContex
     throw error;
   }
 }
-
-/** The body of a command whose work order hasn't landed yet. */
-export async function notImplemented(): Promise<never> {
-  throw new CommandError('invalid', 'not implemented');
-}

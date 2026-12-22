@@ -14,6 +14,8 @@ interface HistoryLabel {
 interface ToastMessage extends HistoryLabel {
   action?: { labelKey: MessageKey; onAction: () => void };
   actionDescription?: HistoryLabel;
+  /** A drawing in place of the check, as raw SVG from `ornaments/art`. */
+  art?: { svg: string; name: string };
 }
 
 export interface HistoryState {

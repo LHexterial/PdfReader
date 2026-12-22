@@ -99,7 +99,8 @@ export interface PassStop extends MaskHole { annotationId: string; color: Annota
 export type PlanAnnotationPass = (input: {
   annotations: readonly { id: string; pageNumber: number; rects: NormalizedRect[]; color: AnnotationColor; kind: string; comment?: string }[];
   colors?: readonly AnnotationColor[];   // filter; undefined = all
-  columnsOf: (page: number) => readonly { left: number; right: number }[] | undefined;
+  /** WP9 · with the columns' top and bottom, marks in a full-width title or footer keep their place. */
+  columnsOf: (page: number) => readonly { left: number; right: number; top?: number; bottom?: number }[] | undefined;
 }) => PassStop[];
 
 // ── Placeholders (R22) ───────────────────────────────────────────────────────────────────

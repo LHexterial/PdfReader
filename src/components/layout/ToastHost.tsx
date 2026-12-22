@@ -56,7 +56,7 @@ export function ToastHost() {
       if (!hovered.current && !event.currentTarget.contains(event.relatedTarget)) history?.resumeToast();
     }}>
     {/* O10 · the check draws itself once per toast. */}
-    {toast && <span className="toast-status-icon" aria-hidden="true"><Ornament key={toast.id} svg={drawnCheck} name="check" /></span>}
+    {toast && <span className="toast-status-icon" aria-hidden="true"><Ornament key={toast.id} svg={drawnCheck} name="check" {...toast.art} /></span>}
     <div className="history-toast-status" role="status">
       {toast && <span key={toast.id}>{t(toast.key, {
         ...toast.params,

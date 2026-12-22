@@ -9,9 +9,10 @@ import { annotationColorLabel, annotationKindLabel, formatLocalizedMessage, useI
 import type { MessageKey } from '../../i18n';
 import { isNarrowReaderViewport } from '../../platform/runtime';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
-import { ColorMeanings } from '../icons/craft';
+import { ColorMeanings, SecondPass } from '../icons/craft';
 import { useColorMeanings } from '../../store/meaningsView';
-import { useReaderActions } from '../../store/useReaderStore';
+import { usePassing } from '../../store/passView';
+import { useReaderActions, useReaderSelector } from '../../store/useReaderStore';
 import { useAreaRecognition } from '../../store/useAreaRecognition';
 import type { OpenDocument } from '../../store/readerState';
 import type { AnnotationColor, AnnotationKind, AnnotationRecord } from '../../types';
@@ -68,6 +69,8 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
   const [preset, setPreset] = useState<MarkdownExportPreset>(readSavedPreset);
   const [grouped, setGrouped] = useState(readSavedGrouping);
   const meanings = useColorMeanings();
+  const paneId = useReaderSelector(({ state }) => state.activeWindowId) ?? undefined;
+  const passing = usePassing(paneId);
   const anyMeaning = annotationColorOptions.some((option) => meanings[option]);
   const editor = useRef<HTMLTextAreaElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -148,6 +151,12 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
     if (isNarrowReaderViewport()) setPreferences({ rightInspectorOpen: false });
   }
 
+  async function walk() {
+    if (isNarrowReaderViewport()) setPreferences({ rightInspectorOpen: false });
+    const { runCommand } = await import('../../core/commands/catalogue');
+    await runCommand('start_second_pass', { toggle: true }, { documentId: opened.docMeta.id, paneId, locale });
+  }
+
   const status = error ?? importFeedback ?? (feedback && { key: feedback });
   return <div className="study-panel">
     {/* Phase 20 · R3: one control row. Filters and exports live in two menus beside the search field. */}
@@ -160,6 +169,8 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
             searchInput.current?.focus();
           }}><X /></IconButton>}
         </div>
+        {annotations.length > 0 && <IconButton label={t('pass.start')} shortcutHint="Shift + H" aria-pressed={Boolean(paneId) && passing}
+          onClick={() => void walk()}><SecondPass /></IconButton>}
         <Popover className={`note-filter-menu${color || kind ? ' is-filtered' : ''}`}
           label={color || kind ? t('notes.filterMenuActive', { count: Number(Boolean(color)) + Number(Boolean(kind)) }) : t('notes.filterMenu')}
           trigger={<ListFilter />}>

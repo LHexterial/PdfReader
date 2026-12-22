@@ -1,6 +1,7 @@
 import { CiteHost } from './components/layout/CiteHost';
 import { registerPreferenceWriter } from './store/marginNotesView';
 import { registerSidebarWriter } from './store/pagesView';
+import { endPass, usePassEmpty, usePassing } from './store/passView';
 import { endSkim, useSkimming } from './store/skimView';
 import { installTooltips } from './components/layout/tooltipHost';
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -73,6 +74,7 @@ function SplitWorkspace(props: React.ComponentProps<typeof LazyWorkspace>) {
   return <PaneShell {...props} />;
 }
 const SkimChip = lazy(() => import('./components/viewer/SkimChip'));
+const PassChip = lazy(() => import('./components/viewer/pass/PassChip').then(({ PassChip }) => ({ default: PassChip })));
 const DeskRuntime = lazy<ComponentType>(() => import('./components/library/DeskRuntime').catch(() => ({ default: () => null })));
 const LearningRuntime = lazy<ComponentType>(() => import('./components/learning/LearningRuntime').catch(() => ({ default: () => null })));
 const LeftSidebar = lazy(() => import('./components/layout/LeftSidebar')
@@ -326,14 +328,17 @@ function Workspace() {
   const openedId = opened?.docMeta.id;
   const openedInstance = opened?.instance;
   const skimming = useSkimming();
+  const passing = usePassing();
+  const passEmpty = usePassEmpty();
   useLayoutEffect(() => registerPreferenceWriter(() => readerActions.getReaderState().preferences, setPreferences),
     [readerActions, setPreferences]);
   useLayoutEffect(() => registerSidebarWriter(() => openedId, ({ leftTab }) => setLeftTab(leftTab)),
     [openedId, setLeftTab]);
   useLayoutEffect(endSkim, [activeWindowId, openedInstance, deskOpen, focused]);
+  useLayoutEffect(endPass, [activeWindowId, openedInstance, deskOpen, focused]);
   useLayoutEffect(() => {
-    if (skimming) annotationActions.setTool('select');
-  }, [skimming, annotationActions]);
+    if (skimming || passing) annotationActions.setTool('select');
+  }, [skimming, passing, annotationActions]);
   useEffect(() => {
     if (import.meta.env.DEV) {
       const hook: Record<string, unknown> = { annotations: annotationActions };
@@ -667,6 +672,7 @@ function Workspace() {
   }, [focused, exitFocusMode, readerOpen, leftSidebarOpen, rightInspectorOpen, annotationActions, translations, ambience]);
   const toggleLamp = useCallback(() => {
     endSkim();
+    endPass();
     const current = effectiveLampMode(ambience.lamp.mode);
     const next = current === 'off' ? lastLampMode() : 'off';
     rememberLampMode(current);
@@ -814,6 +820,7 @@ function Workspace() {
           <FocusPanelInput request={focusSearch} />
         </Suspense>}
         {skimming ? <Suspense fallback={null}><SkimChip /></Suspense> :
+        openedId && activeWindowId && (passing || passEmpty) ? <Suspense fallback={null}><PassChip documentId={openedId} paneId={activeWindowId} /></Suspense> :
         <Presence show={readerOpen && !focused && activeTool !== 'select'}>
           <div className="tool-mode-chip" role="group" aria-label={t(annotationToolLabels[activeTool])}>
             <span className="tool-mode-chip-label" role="status">{t(annotationToolLabels[activeTool])}</span>

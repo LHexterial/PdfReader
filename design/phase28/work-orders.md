@@ -624,6 +624,9 @@ labels' cross-fade, and both fallbacks.
    - **WP12 in Firefox and Safari (or WebKit):** each grade, Undo at once and later. Without `@starting-style` the next card
      must still end up right, only without the rise.
    - **WP12 on touch:** grade by tap, no card left over.
+   - **WP9 in Firefox and Safari (or WebKit):** the shade's openings and soft edges, the ring gliding, Space after
+     starting from Notes, the palette and Reading aids, the colour menu, a rotated page.
+   - **WP9 on touch:** start from Notes and from Reading aids, a tap on a mark leaves there, 44 px targets in the chip.
 
 **Accept:** brief §6 in full.
 
