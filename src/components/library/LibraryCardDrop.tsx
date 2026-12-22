@@ -158,7 +158,7 @@ export function LibraryCardDrop(props: { meta: PdfDocumentMeta; onReattached(met
   const onFile = useEffectEvent(attach);
   useEffect(() => {
     const input = picker.current!;
-    const card = input.closest<HTMLElement>('.library-card, .missing-pane');
+    const card = input.closest<HTMLElement>('.library-card, .spine, .missing-pane');
     let depth = 0;
     function open(event: Event) {
       if ((event as CustomEvent<{ documentId: string }>).detail?.documentId === meta.id) input.click();

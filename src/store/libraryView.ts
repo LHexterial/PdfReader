@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-type Options = { collection?: string; query?: string; panel?: 'calendar' | 'layouts' };
+type Options = { collection?: string; query?: string; panel?: 'calendar' | 'layouts'; shelf?: boolean };
 type Route = Options & { open: boolean; nonce: number };
 let route: Route = { open: false, nonce: 0 };
 const listeners = new Set<() => void>();

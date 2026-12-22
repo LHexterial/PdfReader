@@ -36,6 +36,7 @@ export function renderTip(root: HTMLElement, anchor: Element | DOMRect, spec: Ti
   const tip = node('tip');
   tip.id = 'tooltip-host';
   tip.setAttribute('role', 'tooltip');
+  if (spec.title) tip.dataset.title = '';
   const row = node('tip-row');
   row.append(node('tip-label', spec.label));
   if (spec.keys) {
@@ -51,7 +52,7 @@ export function renderTip(root: HTMLElement, anchor: Element | DOMRect, spec: Ti
   const described = el?.getAttribute('aria-describedby');
   if (spec.detail) {
     tip.append(node('tip-detail', spec.detail));
-    if (el) {
+    if (el && !spec.title) {
       const twin = root.querySelector('#tooltip-detail') ?? root.appendChild(node('visually-hidden'));
       twin.id = 'tooltip-detail';
       twin.textContent = spec.detail;

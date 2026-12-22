@@ -77,7 +77,11 @@ describe('Phase 15 motion tokens', () => {
       // An alpha mask: only the opacity of these colors is used.
       /mask-image|^\s*#000 calc\(100% - 14px\)/,
     ];
-    const offenders = cssFiles.filter(({ name }) => !TOKEN_FILES.has(name)).flatMap(declarations)
+    // Phase 29 R2: the shelf's paper stocks load with the shelf, so their block stays out of tokens.css.
+    const stocks = /\/\* stocks:begin \*\/[\s\S]*?\/\* stocks:end \*\//;
+    const offenders = cssFiles.filter(({ name }) => !TOKEN_FILES.has(name))
+      .map(file => file.name === 'components/library/shelf.css' ? { ...file, text: file.text.replace(stocks, '') } : file)
+      .flatMap(declarations)
       .filter(({ text }) => /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab)\(\s*[\d.]/i.test(text))
       .filter(({ text }) => !allowed.some((pattern) => pattern.test(text)))
       .map(({ file, line, text }) => `${file}:${line}: ${text.trim()}`);
