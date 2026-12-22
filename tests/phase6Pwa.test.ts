@@ -191,7 +191,9 @@ it('limits the complete first-load JavaScript set against v0.13 (R38)', async ()
     // Phase 24 measured 756,638 B at WP12 (+1,455 B over 755,183 B at its start, inside its 4,096 B allowance, brief §4.3) and
     // locked the next 256 B step (design/phase24/evidence/WP12/notes.md, "Sizes").
     // Phase 28 starts at 756,626 B and allows 2,048 B, all for WP2's tooltip host (design/phase28/brief.md §4.3).
+    // WP7 measured 758,821 B. The startup script lists the name of every lazy chunk (40 to 60 B each), and WP8 to WP12 still
+    // add some, so the owner approved a measured raise of 1,024 B (design/phase28/evidence/WP7/notes.md, "Sizes").
     // WP13 ratchets this down to the measured result rounded up to the next 256 B.
-    expect(sizes.reduce((sum, bytes) => sum + bytes, 0)).toBeLessThanOrEqual(758784);
+    expect(sizes.reduce((sum, bytes) => sum + bytes, 0)).toBeLessThanOrEqual(759808);
   }
 }, 40_000);
