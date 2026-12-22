@@ -490,13 +490,25 @@ function PageTextLayer({
       // PDF.js alternates measureText with span insertion. Keep those writes off the live
       // document so each measurement doesn't force style recalculation for the reader.
       const staging = document.createElement('div');
-      layer = new TextLayer({ container: staging, viewport, textContentSource: page.streamTextContent(TEXT_OPTIONS) });
+      // Match PDF.js's measurement canvas, including lang="" for untagged PDFs.
+      // Otherwise the UI locale can change the fallback font and shift selection boundaries.
+      let language: string | null = null;
+      const textContentSource = page.streamTextContent(TEXT_OPTIONS).pipeThrough(
+        new TransformStream<{ lang: string | null }>({
+          transform(chunk, controller) {
+            language ??= chunk.lang;
+            controller.enqueue(chunk);
+          },
+        }),
+      );
+      layer = new TextLayer({ container: staging, viewport, textContentSource });
       setTextLayerDimensions(text, viewport);
       const current = { layer, page, viewport, ready: false };
       layerRef.current = current;
       await layer.render();
       if (!live) return;
       if (builtScale !== current.viewport.scale) layer.update?.({ viewport: current.viewport });
+      text.lang = language ?? '';
       text.style.setProperty('--min-font-size', staging.style.getPropertyValue('--min-font-size'));
       text.dataset.mainRotation = String(current.viewport.rotation);
       // Move, don't clone: search and reference hit testing use TextLayer.textDivs.

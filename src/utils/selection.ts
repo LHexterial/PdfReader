@@ -81,6 +81,20 @@ function anchorBounds(rects: DOMRect[]): AnchorRect {
   return { left, right, top, bottom, width: right - left, height: bottom - top };
 }
 
+// A fully selected PDF.js span can contribute both its inline box and its glyph box.
+// Compare in unrotated page coordinates so a nested box never darkens the same text twice.
+function uniqueTextBoxes(boxes: NormalizedRect[]) {
+  const epsilon = .0001;
+  return boxes.filter((box, index) => !boxes.some((other, i) => {
+    if (i === index || Math.abs(other.x - box.x) >= epsilon || Math.abs(other.width - box.width) >= epsilon) return false;
+    if (Math.abs(other.height - box.height) < epsilon) {
+      return i < index && Math.abs(other.y - box.y) < epsilon;
+    }
+    return other.height > box.height && other.y <= box.y + epsilon
+      && other.y + other.height >= box.y + box.height - epsilon;
+  }));
+}
+
 export function readPdfSelection(selection = window.getSelection(), layoutOf?: (page: number) => PageTextLayout | undefined): SelectionPayload | undefined {
   if (!selection?.rangeCount || selection.isCollapsed) return;
   const range = selection.getRangeAt(0);
@@ -104,10 +118,7 @@ export function readPdfSelection(selection = window.getSelection(), layoutOf?: (
   const cleanedText = cleanPdfText(text);
   if (!cleanedText || !/[\p{L}\p{N}]/u.test(cleanedText)) return;
   const rotation = Number(layer.dataset.mainRotation) || 0;
-  const normalizedRects = rects.map((rect) => normalizeSelectionRect(rect, bounds, rotation))
-    .filter((rect, index, all) => !all.slice(0, index).some((other) =>
-      Math.abs(other.x - rect.x) < .0001 && Math.abs(other.y - rect.y) < .0001
-      && Math.abs(other.width - rect.width) < .0001 && Math.abs(other.height - rect.height) < .0001));
+  const normalizedRects = uniqueTextBoxes(rects.map((rect) => normalizeSelectionRect(rect, bounds, rotation)));
 
   // Anchor to the visible part of the selection if the range extends beyond the scrolling reader.
   const viewport = layer.closest('.reader-scroll')?.getBoundingClientRect();

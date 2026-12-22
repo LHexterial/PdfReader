@@ -9,6 +9,7 @@ import { SettingsHost } from '../src/components/layout/SettingsHost';
 import { translationStorage } from '../src/core/storage/db';
 import { defaultTranslationSettings } from '../src/core/translation/settings';
 import { TranslationProvider, useTranslationActions } from '../src/store/useTranslationStore';
+import { decorateMatches, findMatches, indexText } from '../src/core/pdf/search';
 import { positionPopover } from '../src/utils/positioning';
 import { normalizeSelectionRect, readPdfSelection } from '../src/utils/selection';
 
@@ -83,6 +84,46 @@ describe('PDF DOM selection', () => {
         normalizeSelectionRect(line2, rect(100, 10, 400, 500), 90),
       ],
     });
+  });
+
+  it.each([0, 90, 180, 270])('keeps one annotation per text fragment across a search hit at %i°', rotation => {
+    const layer = fixture();
+    layer.dataset.mainRotation = String(rotation);
+    const [first, second] = layer.querySelectorAll('span');
+    const str = 'While the linear transformations are the same';
+    first.textContent = str;
+    second.textContent = 'from layer to layer.';
+    const hits = findMatches(indexText([{ str }]), 3, 'linear transformations');
+    decorateMatches([first], [str], hits, hits[0].id);
+    expect(first.querySelector('mark.active')).toHaveTextContent('linear transformations');
+
+    // Chromium reports both the inline box and the taller text box for fully selected spans.
+    const sideways = rotation % 180 !== 0;
+    const box = (x: number, y: number, w: number, h: number) =>
+      sideways ? rect(100 + y, x, h, w) : rect(x, y, w, h);
+    const before = box(120, 60, 50, 28);
+    const hit = box(170, 60, 100, 28);
+    const after = box(270, 60, 55, 28);
+    const next = box(170, 87, 100, 28);
+    const boxes = [before, hit, box(170, 62, 100, 25), after, box(170, 89, 100, 25), next];
+    setBrowserSelection(first.firstChild!, 0, second.firstChild!, second.textContent.length, boxes);
+    expect(readPdfSelection()).toMatchObject({
+      cleanedText: str + ' from layer to layer.',
+      copyText: str + ' from layer to layer.',
+      normalizedRects: [before, hit, after, next].map(r => normalizeSelectionRect(r, rect(100, 10, 400, 500), rotation)),
+    });
+  });
+
+  it.each(['th', 'the'])('respects a partial or complete word inside a search highlight (%s)', ending => {
+    const first = fixture().querySelector('span')!;
+    const str = 'While the linear transformations are the same';
+    first.textContent = str;
+    const hits = findMatches(indexText([{ str }]), 3, 'the same');
+    decorateMatches([first], [str], hits, hits[0].id);
+    const end = first.querySelector('mark')!.firstChild!;
+    setBrowserSelection(first.firstChild!, 0, end, ending.length, [rect(120, 60, 220, 28)]);
+    const expected = 'While the linear transformations are ' + ending;
+    expect(readPdfSelection()).toMatchObject({ text: expected, cleanedText: expected, copyText: expected });
   });
 
   it('rejects collapsed selections and ranges extending outside the PDF text layer', () => {
