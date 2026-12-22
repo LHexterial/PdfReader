@@ -6,6 +6,8 @@
   z-index: 1;
   transform-origin: 0 0;
   text-align: initial;
+  /* PDF.js measures with a normal-weight canvas font, independent of the UI. */
+  font-weight: normal;
   line-height: 1;
   letter-spacing: normal;
   word-spacing: normal;

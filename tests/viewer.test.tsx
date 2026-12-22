@@ -14,19 +14,19 @@ import type { ReaderStoreValue } from '../src/store/useReaderStore';
 import type { ReaderPreferences } from '../src/types';
 
 const textLayer = vi.hoisted(() => ({
-  render: vi.fn<(container: HTMLDivElement) => Promise<void>>(), update: vi.fn(), cancel: vi.fn(),
+  render: vi.fn<(container: HTMLDivElement, source: ReadableStream) => Promise<void>>(), update: vi.fn(), cancel: vi.fn(),
 }));
 
 vi.mock('pdfjs-dist', () => ({
   TextLayer: class {
-    constructor(private readonly options: { container: HTMLDivElement; viewport: { rotation: number } }) {
+    constructor(private readonly options: { container: HTMLDivElement; textContentSource: ReadableStream; viewport: { rotation: number } }) {
       const { container, viewport } = options;
       container.dataset.mainRotation = String(viewport.rotation);
     }
     render() {
       this.options.container.append(document.createElement('span'));
       this.options.container.style.setProperty('--min-font-size', '1.25');
-      return textLayer.render(this.options.container);
+      return textLayer.render(this.options.container, this.options.textContentSource);
     }
     update(options: unknown) { textLayer.update(options); }
     cancel() { textLayer.cancel(); }
@@ -82,7 +82,7 @@ function viewerWithStore(opened: OpenDocument, store: object) {
   </ReaderContext.Provider>;
 }
 
-function openViewer(renderPage = vi.fn(() => ({ promise: Promise.resolve(), cancel: vi.fn() })), numPages = 1) {
+function openViewer(renderPage = vi.fn(() => ({ promise: Promise.resolve(), cancel: vi.fn() })), numPages = 1, lang: string | null = null) {
   const store = {
     state: {
       preferences: { ...DEFAULT_PREFERENCES, fitMode: 'manual' } as ReaderPreferences,
@@ -97,7 +97,13 @@ function openViewer(renderPage = vi.fn(() => ({ promise: Promise.resolve(), canc
   const documentProxy = {
     getPage: async () => ({
       rotate: 0,
-      streamTextContent: () => new ReadableStream(),
+      streamTextContent: () => new ReadableStream({
+        start(controller) {
+          controller.enqueue({ lang, items: ['first'] });
+          controller.enqueue({ lang: null, items: ['second'] });
+          controller.close();
+        },
+      }),
       getViewport: ({ scale, rotation }: { scale: number; rotation: number }) => ({
         width: 600 * scale, height: 800 * scale, rotation, scale, userUnit: 1,
       }),
@@ -247,6 +253,22 @@ describe('Desktop PDF interactions', () => {
     expect(isAnyPaneZooming()).toBe(false);
     await act(async () => vi.advanceTimersByTimeAsync(220));
     expect(store.setPreferences).not.toHaveBeenCalled();
+  });
+
+  it.each([null, 'ja-JP'])('uses the PDF measurement language (%s) without dropping stream chunks', async (lang) => {
+    const chunks: unknown[] = [];
+    textLayer.render.mockImplementationOnce(async (_, source) => {
+      const reader = source.getReader();
+      for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) chunks.push(chunk.value);
+    });
+    const { page, store, refresh } = openViewer(undefined, 1, lang);
+    page.lang = 'zh-CN';
+    await waitFor(() => expect(page.querySelector('.textLayer')).toHaveAttribute('lang', lang ?? ''));
+    expect(chunks).toEqual([{ lang, items: ['first'] }, { lang: null, items: ['second'] }]);
+    page.lang = 'en';
+    store.setPreferences({ scale: 1.5 });
+    refresh();
+    expect(page.querySelector('.textLayer')).toHaveAttribute('lang', lang ?? '');
   });
 
   it('updates the same text layer after a zoom during and after its initial render', async () => {

@@ -86,7 +86,7 @@ describe('ready page marks', () => {
   const terms = [{ id: 't', tokens: ['FFT'], term: 'FFT', caseSensitive: true }];
   const draw = vi.fn(() => ({ promise: Promise.resolve(), cancel() {} }));
   const doc = { numPages: 1, getPage: async () => ({
-    rotate: 0, render: draw, streamTextContent() {}, getAnnotations: async () => [],
+    rotate: 0, render: draw, streamTextContent: () => new ReadableStream(), getAnnotations: async () => [],
     getViewport: () => ({ width: 400, height: 600, scale: 1, rotation: 0, userUnit: 1 }),
   }) } as unknown as PDFDocumentProxy;
   const event = { lemma: 'drive', documentId: 'paper', pageNumber: 1, rects: entries[1].rects };
