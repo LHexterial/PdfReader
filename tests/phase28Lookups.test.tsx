@@ -327,8 +327,9 @@ describe('settings and commands', () => {
   });
 
   it('reads at most 50 lookups, and asks the app to show the list', async () => {
+    const now = Date.now(); // Read once: a tick between two records would swap them.
     await lookupHistory.restore(Array.from({ length: 60 }, (_, i) =>
-      record(`t${i}`, { id: `l_${String(i).padStart(10, '0')}`, lastAt: Date.now() - i - 1, firstAt: 1 })), 'replace');
+      record(`t${i}`, { id: `l_${String(i).padStart(10, '0')}`, lastAt: now - i - 1, firstAt: 1 })), 'replace');
     const ctx = { locale: 'en' };
     expect(await runCommand('recent_lookups', undefined, ctx)).toHaveLength(50);
     expect(await runCommand('recent_lookups', { limit: 2 }, ctx)).toEqual([
