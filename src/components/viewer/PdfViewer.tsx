@@ -343,7 +343,7 @@ export const PdfViewer = memo(function PdfViewer({
 
   const matches = useMemo(() => groupMatches(visibleMatches), [visibleMatches]);
   const activeMatch = visibleMatches[activeMatchIndex];
-  useDragQuote(root);
+  useDragQuote(root, opened);
   const rows = useMemo(() => buildPageRows(opened.pages, viewMode, coverPage), [opened.pages, viewMode, coverPage]);
   // Phase 15 · trim margins: fit the sampled text block instead of the whole sheet, once it is known.
   const [contentBox, setContentBox] = useState<{ doc: OpenDocument['pdfDoc']; boxes?: ContentBoxes }>();

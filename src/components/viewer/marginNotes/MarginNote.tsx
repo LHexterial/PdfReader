@@ -8,6 +8,8 @@ import type { AnnotationRecord } from '../../../types';
 import { copyToClipboard } from '../../../utils/clipboard';
 import { ColorDot } from '../../annotations/ColorDot';
 import { Popover } from '../../layout/controls';
+import { QuoteGrip } from '../QuoteGrip';
+import { useNoteDrag } from '../useDragQuote';
 import { MarginEditor } from './MarginEditor';
 
 export function NoteText({ note }: { note: AnnotationRecord }) {
@@ -31,6 +33,7 @@ export function MarginNote({ note, editing, edit, exit, full, clipped, expand, r
   const panel = useAnnotationEditor();
   const description = useId();
   const article = useRef<HTMLElement>(null);
+  const drag = useNoteDrag()(note);
   return <article className="margin-note" data-full={full || undefined} data-color={note.color} ref={article} tabIndex={0}
     aria-describedby={description} aria-keyshortcuts="Enter"
     onDoubleClick={event => { if (!(event.target as Element).closest('button,textarea')) edit(); }}
@@ -45,6 +48,7 @@ export function MarginNote({ note, editing, edit, exit, full, clipped, expand, r
       if (document.activeElement === article.current?.querySelector('textarea')) article.current?.focus({ preventScroll: true });
       exit();
     }} /> : <>
+      {drag && <QuoteGrip {...drag} />}
       <NoteText note={note} />
       {clipped && <button className="margin-more hit" onClick={expand}>{t('margin.readMore')}</button>}
       <Popover className="margin-menu" label={t('margin.menuAria')} trigger={<Ellipsis />}>

@@ -20,6 +20,8 @@ import { IconButton, Popover } from '../layout/controls';
 import bracket from '../ornaments/art/margin-bracket.svg?raw';
 import { Ornament } from '../ornaments/Ornament';
 import '../ornaments/ornaments.css';
+import { QuoteGrip } from '../viewer/QuoteGrip';
+import { useNoteDrag } from '../viewer/useDragQuote';
 import { ColorDot } from './ColorDot';
 import { NoteCommentField } from './NoteCommentField';
 
@@ -49,6 +51,7 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
   } = useAnnotationStore();
   const actions = useAnnotationActions();
   const recognizeArea = useAreaRecognition();
+  const dragNote = useNoteDrag();
   const [color, setColor] = useState<AnnotationColor>();
   const [kind, setKind] = useState<AnnotationKind>();
   const [query, setQuery] = useState('');
@@ -219,7 +222,8 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
         {notes.map((note) => {
           const kindText = annotationKindLabel(locale, note.kind);
           const kindLower = locale === 'en' ? kindText.toLowerCase() : kindText;
-          return <li key={note.id} className="study-card note-card" data-color={note.color}
+          const drag = dragNote(note);
+          return <li key={note.id} className="study-card note-card" data-color={note.color} {...drag}
             data-focused={focusedAnnotationId === note.id} ref={focusedAnnotationId === note.id ? focusedCard : undefined} onClick={(event) => {
               if (event.target instanceof Element && !event.target.closest('button, textarea, select')) jump(note);
             }}>
@@ -228,6 +232,7 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
                 aria-label={t('notes.jumpAria', { kind: kindLower, page: pageNumber })}>
                 {kindText} <ArrowUpRight />
               </button>
+              {drag && <QuoteGrip />}
               <select aria-label={t('notes.colorSelectAria', { kind: kindLower })} value={note.color}
                 onChange={(event) => void actions.update(note, { color: event.target.value as AnnotationColor })}>
                 {annotationColorOptions.map((option) => <option key={option} value={option}>{annotationColorLabel(locale, option)}</option>)}
