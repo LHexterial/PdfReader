@@ -26,23 +26,24 @@ export function IndexerRuntime(): null {
   }, []);
 
   useEffect(() => {
-    if (!ready || !enabled) {
+    const opened = id && pdfDoc && instance !== undefined ? { id, pdfDoc, instance } : undefined;
+    const reading = !!opened && !deskOpen;
+    if (!ready || (!enabled && !reading)) {
       indexer.current?.setEnabled(false);
       return;
     }
     let live = true;
-    void readerStorage.listCachedDocumentIds().then(async ids => {
+    void (enabled ? readerStorage.listCachedDocumentIds() : Promise.resolve([])).then(async ids => {
       if (!live) return;
-      if (!ids.length) {
+      if (!ids.length && !reading) {
         indexer.current?.setEnabled(false);
         return;
       }
       const { getTextIndexer } = await import('../../core/search/textIndexer');
       if (!live) return;
       const current = indexer.current = getTextIndexer();
-      const opened = id && pdfDoc && instance !== undefined ? { id, pdfDoc, instance } : undefined;
       current.update({ opened, deskOpen, libraryOpen });
-      current.setEnabled(true);
+      current.setEnabled(enabled, !enabled && reading);
     }).catch(() => undefined);
     return () => { live = false; };
   }, [ready, enabled, deskOpen, id, pdfDoc, instance, recents, cached, libraryOpen]);

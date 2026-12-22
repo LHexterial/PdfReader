@@ -185,12 +185,14 @@ export const detectCitation: DetectCitation = ({ lines, info, xmp }, fileName) =
     doi: found.includes('doi') ? doi : undefined, arxiv: found.includes('arxiv') ? arxiv : undefined }, found };
 };
 
-export const loadFirstPages: LoadFirstPages = async (doc, signal) => {
+export const loadFirstPages = async (doc: Parameters<LoadFirstPages>[0], signal?: AbortSignal,
+  checkpoint?: () => Promise<void>): Promise<FirstPages> => {
   signal?.throwIfAborted();
   const { info, metadata } = await doc.getMetadata();
   signal?.throwIfAborted();
   const lines: IndexLine[][] = [];
   for (let i = 1; i <= Math.min(2, doc.numPages); i++) {
+    await checkpoint?.();
     const page = await doc.getPage(i);
     signal?.throwIfAborted();
     const { items } = await page.getTextContent();
