@@ -216,7 +216,9 @@ describe('in the Translate panel', () => {
   const panel = () => render(<Shell><TranslationProvider><TranslatePanel /></TranslationProvider></Shell>);
 
   it('removes one and clears all, each with Undo, and moves focus along', async () => {
-    await seed(record('robust', { lastAt: Date.now() - 1 }), record('novel', { lastAt: Date.now() - 2 }));
+    // One clock reading: a tick between two would tie them, and ties sort by name.
+    const now = Date.now();
+    await seed(record('robust', { lastAt: now - 1 }), record('novel', { lastAt: now - 2 }));
     panel();
     await screen.findByRole('region', { name: 'Recent lookups' });
     const remove = () => screen.getAllByRole('button', { name: 'Remove from history' });
