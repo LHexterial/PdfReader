@@ -5,6 +5,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { ReactNode } from 'react';
+import type { OpenBeside } from '../core/phase29Contracts';
 import type { TabSessionV2 } from '../core/phase28Contracts';
 import { MAX_CACHED_PDF_SIZE, readerStorage } from '../core/storage/db';
 import { anchorsClose, isReadingAnchor } from '../core/reading/anchor';
@@ -21,7 +22,7 @@ import { synchronizeDarkPaperPreferences } from '../utils/darkPaperMode';
 import { canGoBack, canGoForward } from './navigationHistory';
 import { applyMetaPatch, clampPage, DEFAULT_PREFERENCES, initialState, readerReducer, resolveAmbience, resolveNavigationWindow } from './readerState';
 import { useInferredOutline } from './inferredOutline';
-import { storedInferredOutline } from '../core/pdf/inferOutline';
+import { storedInferredOutline } from '../core/pdf/storedOutline';
 import type { LeftTab, PageTarget, RightTab, ViewportSnapshot, WindowPreferencesPatch } from './readerState';
 import { findLeaf, listLeaves } from './windowTree';
 import type { FocusDirection, SplitDirection, ViewportAnchor } from './windowTree';
@@ -54,11 +55,20 @@ const tabSessionKey = 'lexipdf:session-tabs';
 /** Phase 28 R22 · `placeholders` is optional and owned by `placeholdersView.ts`; older builds ignore it. */
 type TabSession = TabSessionV2;
 
-function readTabSession(): TabSession | undefined {
+function readStoredTabs(): TabSession | undefined {
   try {
     const saved: TabSession | null = JSON.parse(window.localStorage.getItem(tabSessionKey) ?? 'null');
     if (Array.isArray(saved?.documentIds)) return saved;
   } catch { /* Unavailable or invalid session storage does not prevent reading. */ }
+}
+
+async function readTabSession() {
+  const saved = readStoredTabs();
+  if (saved?.windows) {
+    saved.windows = await import('../core/layouts/serialize')
+      .then(module => module.sanitizeSessionWindows(saved.windows)).catch(() => undefined);
+  }
+  return saved;
 }
 
 function destroyTask(task?: PdfTask) {
@@ -388,10 +398,9 @@ function useReaderController() {
     }).catch(() => {
       if (live) setStorageStatus(true);
     });
-    void Promise.all([documentsReady, cacheReady, preferencesReady]).then(([entries, cachedIds]) => {
+    void Promise.all([documentsReady, cacheReady, preferencesReady, readTabSession()]).then(([entries, cachedIds, , saved]) => {
       if (!live || !entries || !cachedIds) return;
       if (!startedOpening.current && !stateRef.current.tabs.length) {
-        const saved = readTabSession();
         if (saved) {
           const byId = new Map(entries.map((entry) => [entry.id, entry]));
           const documents = Array.from(new Set(saved.documentIds)).flatMap((id) => {
@@ -438,7 +447,7 @@ function useReaderController() {
           deskOpen,
         };
         // Keep the restored tabs' placeholders; a closed tab's entry goes with it.
-        const placeholders = readTabSession()?.placeholders;
+        const placeholders = readStoredTabs()?.placeholders;
         if (placeholders) session.placeholders = Object.fromEntries(Object.entries(placeholders)
           .filter(([id]) => session.documentIds.includes(id)));
         const json = JSON.stringify(session);
@@ -1086,8 +1095,20 @@ function useReaderController() {
     setCachedRecentIds(new Set(ids));
   }, [flushProgress]);
 
+  const focusOrder = useRef<string[]>([]);
+  useLayoutEffect(() => {
+    const id = state.activeWindowId;
+    focusOrder.current = id
+      ? [...focusOrder.current.filter(item => item !== id && findLeaf(stateRef.current.windowTree, item)), id]
+      : [];
+  }, [state.activeWindowId]);
+  const openBeside: OpenBeside = useCallback<OpenBeside>(async (id, options) => {
+    const module = await import('./openBeside');
+    return module.openBeside(stateRef, focusOrder, { openRecent, switchTab, focusWindow, splitWindow, goToPage }, id, options);
+  }, [openRecent, switchTab, focusWindow, splitWindow, goToPage]);
+
   const actions = useMemo(() => ({
-    openFiles, openRecent, removeRecent, cancel, setPreferences, goToPage, goBack, goForward,
+    openBeside, openFiles, openRecent, removeRecent, cancel, setPreferences, goToPage, goBack, goForward,
     switchTab, hydrateTab, closeTab, reorderTab, closeAllDocuments, openDesk, closeDesk,
     splitWindow, closeWindow, onlyWindow, focusWindow, focusWindowDirection, cycleWindow, resizeSplit, equalizeSplits,
     setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
@@ -1122,7 +1143,7 @@ function useReaderController() {
       prompt.submit(value);
     },
   }), [
-    openFiles, openRecent, removeRecent, cancel, setPreferences, goToPage, goBack, goForward,
+    openBeside, openFiles, openRecent, removeRecent, cancel, setPreferences, goToPage, goBack, goForward,
     switchTab, hydrateTab, closeTab, reorderTab, closeAllDocuments, openDesk, closeDesk,
     splitWindow, closeWindow, onlyWindow, focusWindow, focusWindowDirection, cycleWindow, resizeSplit, equalizeSplits,
     setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,

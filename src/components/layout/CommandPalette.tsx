@@ -18,6 +18,7 @@ import { useModalDialog, usePresenceClosing } from '../../utils/presence';
 import { Collections, DeskSearch } from '../icons/library';
 import type { DeskControls, OpenFileToGo } from './DeskSearchResults';
 import { MiniPage, MiniPageActive } from '../icons/phase17';
+import { useLayoutsMenu } from './layoutsMenu';
 import { commandIcons } from './commandIcons';
 import { onDialogBackdropClick, useBottomScrollShade } from './controls';
 import { settingsCategories, useShellActions, useShellCommands } from './shellActions';
@@ -117,6 +118,7 @@ export default function CommandPalette({ onClose, openFileToGo }: {
   const [scope, setScope] = useState<DeskScope>('commands');
   const previousScope = useRef(scope);
   const [announcement, announce] = useState('');
+  const layouts = useLayoutsMenu();
   const [collections, setCollections] = useState<LibraryCollection[]>([]);
   const [deskCount, setDeskCount] = useState(0);
   const desk = useRef<DeskControls>(null);
@@ -229,6 +231,12 @@ export default function CommandPalette({ onClose, openFileToGo }: {
         } else all.push(row('next', { label: t('placeholder.next'), ...none }));
       } else all.push(row(undefined, command.name === 'clear_placeholders' ? none : {}));
     }
+    for (const layout of layouts) {
+      const id = 'command:open_layout:' + layout.id;
+      const Icon = commandIcons.DeskLayout;
+      all.push({ id, group: 'actions', label: t('palette.openLayout', { name: layout.name }), icon: <Icon aria-hidden="true" />,
+        recent: recentIds.includes(id), run: () => void runCommand('open_layout', layout.id, { locale }) });
+    }
     for (const collection of collections) {
       const id = 'collection:' + collection.id;
       all.push({
@@ -267,7 +275,7 @@ export default function CommandPalette({ onClose, openFileToGo }: {
       });
     }
     return all;
-  }, [collections, openDesk, tabs, activeTabId, deskOpen, switchTab, actions, reader, bookmarks, recents, recentIds,
+  }, [layouts, collections, openDesk, tabs, activeTabId, deskOpen, switchTab, actions, reader, bookmarks, recents, recentIds,
     commands, goToPage, openRecent, t, locale, activeWindowId, placeholders]);
 
   const groups = useMemo(() => {

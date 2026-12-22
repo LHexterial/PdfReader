@@ -5,7 +5,7 @@ import type { IndexedMatch } from '../core/pdf/search';
 import type { PageGeometry } from '../core/pdf/document';
 import { sanitizeToolbarPreferences } from '../components/annotations/toolbarRegistry';
 import { clampZoomStepPercent, DEFAULT_ZOOM_STEP_PERCENT } from '../core/pdf/zoom';
-import { storedInferredOutline } from '../core/pdf/inferOutline';
+import { storedInferredOutline } from '../core/pdf/storedOutline';
 import { isReadingAnchor } from '../core/reading/anchor';
 import type {
   BufferBarMode, FitMode, NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences, ResolvedAmbience, Rotation, ViewMode,

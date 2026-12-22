@@ -97,7 +97,7 @@ describe('local reading history', () => {
     expect(db.name).toBe(DB_NAME);
     expect(db.version).toBe(DB_VERSION);
     expect(Array.from(db.objectStoreNames)).toEqual([
-      'annotations', 'bookmarks', 'customDict', 'documentBlobs', 'documents', 'settings', 'textIndex', 'translationCache', 'vocab',
+      'annotations', 'bookmarks', 'customDict', 'documentBlobs', 'documents', 'paperLinks', 'settings', 'textIndex', 'translationCache', 'vocab',
     ]);
     expect(Array.from(db.transaction('documents').store.indexNames)).toEqual(['byLastOpened']);
   });

@@ -1,3 +1,4 @@
+import { ConnectedCount } from './ConnectedCount';
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { DragEvent, MouseEvent } from 'react';
 import { openCite } from '../../store/citeView';
@@ -111,7 +112,7 @@ export const LibraryCard = memo(function LibraryCard({ card, hit, active, select
             : t('library.progress', { percent: Math.round(card.progress * 100) + '%' })}
           {' · '}{secondsOnDevice ? t('library.timeOnDevice', { time: durationLabel(secondsOnDevice, t) }) : t('library.timeNone')}
           {when && ' · ' + when}</>}</span>
-        <span className="library-card-counts" id={id + '-counts'}>{counts}
+        <span className="library-card-counts" id={id + '-counts'}>{counts}<ConnectedCount documentId={meta.id} />
           {meta.keepCached && <span className="library-kept">{counts && ' · '}<KeepOnDevice aria-hidden="true" /> {t('library.kept')}</span>}
         </span>
         {hit && <Snippet hit={hit} grid={view === 'grid'} />}

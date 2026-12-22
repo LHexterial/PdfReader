@@ -31,7 +31,7 @@ it('upgrades all eight populated v4 stores and retains their indexes', async () 
   const rows = await Promise.all(names.map(name => old.getAll(name)));
   old.close();
   const db = await getDatabase();
-  expect(db.version).toBe(5);
+  expect(db.version).toBe(6);
   expect(db.transaction('textIndex').store.keyPath).toBe('documentId');
   expect(await Promise.all(names.map(name => db.getAll(name as 'documents')))).toEqual(rows);
   expect(await db.getFromIndex('documents', 'byLastOpened', 0)).toEqual(meta('0'));

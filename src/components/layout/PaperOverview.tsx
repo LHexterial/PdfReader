@@ -1,3 +1,4 @@
+import { ConnectionsLine } from './ConnectionsLine';
 import { lazy, Suspense, useEffect, useId, useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { extractAbstract } from '../../core/pdf/abstract';
@@ -182,6 +183,7 @@ export default function PaperOverview({ opened }: { opened: OpenDocument }) {
     <div className="overview-counts" role="group" aria-label={t('overview.countsLabel')} aria-busy={!countItems || undefined}>
       {countItems?.map((item, i) => <span key={i}>{i > 0 && <span aria-hidden="true"> · </span>}{item}</span>)}
     </div>
+    <ConnectionsLine documentId={docMeta.id} />
     {time && <p className="overview-time">{time}</p>}
     <Suspense fallback={<div className="level-row-placeholder" aria-hidden="true" style={{ minHeight: 'var(--control-lg)' }} />}>
       <ReadingLevelRow opened={opened} open />

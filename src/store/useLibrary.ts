@@ -6,6 +6,7 @@ import { resolveLocale } from '../i18n';
 import type { AnnotationRecord, LibraryCollection, LibraryFilter, LibrarySort, PdfDocumentMeta,
   ReadingSession, VocabEntry } from '../types';
 import { createExternalState } from './externalState';
+import { libraryConnectionFilter } from './libraryConnectionFilter';
 import { useLibraryRoute } from './libraryView';
 import { requestRemoval, useHiddenIds } from './pendingRemoval';
 import { type HistoryActions, useOptionalHistoryActions } from './useHistoryStore';
@@ -98,7 +99,8 @@ export function useLibrary(contentMatches?: ReadonlyMap<string, unknown>) {
   const documents = useReaderSelector(s => s.recents);
   const cachedIds = useReaderSelector(s => s.cachedRecentIds);
   const preferences = useReaderSelector(s => s.state.preferences);
-  const { sort = 'recent', view = 'list' } = preferences.library ?? {};
+  const connection = useSyncExternalStore(libraryConnectionFilter.subscribe, libraryConnectionFilter.getSnapshot);
+  const { sort = 'recent', view = 'list', shelf = false } = preferences.library ?? {};
   const locale = resolveLocale(preferences.locale);
   const hidden = useHiddenIds();
   const [state, setState] = useState(() => transient(route.collection, route.query));
@@ -126,10 +128,11 @@ export function useLibrary(contentMatches?: ReadonlyMap<string, unknown>) {
   const visibleCards = useMemo(() => {
     const text = query.trim().toLocaleLowerCase(locale);
     const matches = (name: string) => name.toLocaleLowerCase(locale).includes(text);
-    const filtered = filterCards(cards, filters, tab);
+    const filtered = filterCards(connection ? cards.filter(card =>
+      card.meta.id === connection.documentId || connection.related.has(card.meta.id)) : cards, filters, tab);
     return sortCards(text ? filtered.filter(card => matches(card.meta.name) || contentMatches?.has(card.meta.id)
       || card.collections.some(id => matches(map[id].name))) : filtered, sort, locale);
-  }, [cards, filters, tab, query, contentMatches, map, sort, locale]);
+  }, [cards, connection, filters, tab, query, contentMatches, map, sort, locale]);
 
   function assign(ids: readonly string[], collectionId: string, on: boolean) {
     const live = new Set(collections.map(c => c.id));
@@ -154,10 +157,13 @@ export function useLibrary(contentMatches?: ReadonlyMap<string, unknown>) {
   }
 
   return {
-    ...state, sort, view, cards, visibleCards, collections, sessions: data.sessions,
+    ...state, sort, view, shelf, connection, cards, visibleCards, collections, sessions: data.sessions,
+    clearConnection: libraryConnectionFilter.clear,
     resetTransient: () => setState(transient()),
-    setSort: (sort: LibrarySort) => setPreferences({ library: { sort, view } }),
-    setView: (view: 'list' | 'grid') => setPreferences({ library: { sort, view } }),
+    setSort: (sort: LibrarySort) => setPreferences({ library: { sort, view, ...(shelf && { shelf }) } }),
+    setView: (mode: 'list' | 'grid' | 'shelf') => setPreferences({
+      library: mode === 'shelf' ? { sort, view, shelf: true } : { sort, view: mode },
+    }),
     setTab: (tab: string) => setState(s => ({ ...s, tab })),
     setQuery: (query: string) => setState(s => ({ ...s, query })),
     toggleFilter: (filter: LibraryFilter) => setState(s => ({ ...s, filters: toggle(s.filters, filter) })),

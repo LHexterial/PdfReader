@@ -23,7 +23,7 @@ export function buildCards({ documents, cachedIds, sessions, annotations, vocab,
     const card = {
       meta, cached: cached.has(meta.id), progress, finished: meta.finishedAt !== undefined || progress >= 0.98,
       lastReadAt: meta.lastOpenedAt, addedAt: meta.addedAt ?? meta.lastOpenedAt,
-      secondsOnDevice: 0, notes: 0, words: 0, due: 0,
+      secondsOnDevice: 0, notes: 0, colors: {}, words: 0, due: 0,
       collections: (meta.collections ?? []).filter(id => live.has(id)),
     };
     byId.set(meta.id, card);
@@ -37,7 +37,9 @@ export function buildCards({ documents, cachedIds, sessions, annotations, vocab,
   }
   for (const note of annotations) {
     const card = byId.get(note.documentId);
-    if (card) card.notes++;
+    if (!card) continue;
+    card.notes++;
+    if (note.kind === 'highlight') card.colors[note.color] = (card.colors[note.color] ?? 0) + 1;
   }
   for (const entry of vocab) {
     const id = primaryContext(entryContexts(entry))?.documentId;
