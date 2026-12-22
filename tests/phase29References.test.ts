@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { entry } from '../src/core/links/normalize';
-import { extractReferences, bibliographyStart, extractRecord } from '../src/core/links/references';
+import { indexedHeading, fallbackStart } from '../src/core/links/linksStage';
+import { extractReferences, extractRecord } from '../src/core/links/references';
 import { library29 } from './fixtures/library29';
 
 it.each(library29)('splits the whole bibliography of $id, preserving geometry', paper => {
@@ -14,9 +15,9 @@ it.each(library29)('splits the whole bibliography of $id, preserving geometry', 
 
 const line = (text: string, top = .1, left = .1) => ({ page: 5, text, top, left, height: .02 });
 
-it('uses the last heading, stops before an appendix, and falls back to the last quarter', () => {
-  expect(bibliographyStart(['References', 'Body', '7. Literature cited', 'Refs'])).toBe(3);
-  expect(bibliographyStart(Array(30).fill('Body'))).toBe(23);
+it('uses the last heading, stops before an appendix, and falls back to the last quarter', async () => {
+  expect(await indexedHeading(['References', 'Body', '7. Literature cited', 'Refs'], async () => {})).toBe(3);
+  expect(fallbackStart(30)).toBe(23);
   expect(extractReferences([line('References'), line('[1] Old.'), line('Works cited'), line('（2） Li, X. 2020a.'),
     line('Appendix A'), line('3. Not a reference')])).toEqual([
     expect.objectContaining({ label: '2', year: 2020, norm: '2 li x 2020a' }),

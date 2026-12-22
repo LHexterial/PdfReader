@@ -6,19 +6,10 @@ import { cappedRecord } from './record';
 type ExtractRequest = Extract<LinksRequest, { kind: 'extract' }>;
 export type LinkLine = ExtractRequest['lines'][number];
 
-export function hasBibliographyHeading(text: string) {
-  return text.split(/\r?\n/).some(line => REFERENCES_HEADING.test(line));
-}
-
-export function bibliographyStart(pages: readonly string[]) {
-  const last = pages.findLastIndex(hasBibliographyHeading);
-  return last >= 0 ? last + 1 : Math.floor(pages.length * .75) + 1;
-}
-
 const author = /^([\p{Lu}][\p{L}'’-]+),\s*\p{Lu}/u;
 const ended = /(?:[.!?。]|\b(?:19|20)\d{2}[a-z]?\)?|\d+[-–]\d+)$/;
 const marker = (line: string) => BRACKET_ENTRY.exec(line)?.[1] ?? DOTTED_ENTRY.exec(line)?.[1]
-  ?? /^\((\d{1,4})\)\s*\S/.exec(line)?.[1];
+  ?? /^\((\d{1,3})\)\s*\S/.exec(line)?.[1];
 
 // Some PDF producers emit rows across columns. Split only when both columns
 // have a body of text and a wide empty band separates their line starts.
@@ -37,8 +28,8 @@ function readingOrder(lines: readonly LinkLine[]) {
 }
 
 export function extractReferences(lines: readonly LinkLine[]): ReferenceEntry29[] {
-  const ordered = readingOrder(lines);
-  const start = ordered.findLastIndex(line => REFERENCES_HEADING.test(line.text));
+  const start = lines.findLastIndex(line => REFERENCES_HEADING.test(line.text));
+  const ordered = readingOrder(lines.slice(start + 1));
   const refs: ReferenceEntry29[] = [];
   let current: LinkLine | undefined;
   let number: string | undefined;
@@ -53,8 +44,7 @@ export function extractReferences(lines: readonly LinkLine[]): ReferenceEntry29[
       page: current.page, top: current.top, norm: entry(text), year, doi: doi(text), arxiv: arxiv(text) });
     current = undefined;
   }
-  for (let i = start + 1; i < ordered.length; i++) {
-    const line = ordered[i];
+  for (const line of ordered) {
     const value = line.text.normalize('NFKC').trim();
     if (!value || /^\d+$/.test(value)) continue;
     if (END_REFERENCES_HEADING.test(value)) break;
