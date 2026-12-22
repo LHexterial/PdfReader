@@ -16,6 +16,7 @@
 }
 .pass-count { font-variant-numeric: tabular-nums lining-nums; }
 .pass-filter .popover-trigger {
+  position: relative;
   display: inline-flex;
   gap: var(--space-1);
   width: auto;
@@ -24,6 +25,8 @@
   color: var(--muted);
   font: inherit;
 }
+/* The pointer area of .hit (app.css): the trigger's own class isn't ours to add to. */
+.pass-filter .popover-trigger::before { content: ""; position: absolute; inset: min(0px, calc(50% - var(--hit-min) / 2)); }
 .pass-filter .popover-trigger:is(:hover, [aria-expanded="true"]) { color: var(--ink); }
 .pass-filter .popover-trigger svg { width: var(--icon-sm); height: var(--icon-sm); }
 .pass-filter-name { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
