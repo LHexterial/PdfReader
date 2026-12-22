@@ -5,6 +5,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { ReactNode } from 'react';
+import type { OpenBeside } from '../core/phase29Contracts';
 import type { TabSessionV2 } from '../core/phase28Contracts';
 import { MAX_CACHED_PDF_SIZE, readerStorage } from '../core/storage/db';
 import { anchorsClose, isReadingAnchor } from '../core/reading/anchor';
@@ -1094,8 +1095,20 @@ function useReaderController() {
     setCachedRecentIds(new Set(ids));
   }, [flushProgress]);
 
+  const focusOrder = useRef<string[]>([]);
+  useLayoutEffect(() => {
+    const id = state.activeWindowId;
+    focusOrder.current = id
+      ? [...focusOrder.current.filter(item => item !== id && findLeaf(stateRef.current.windowTree, item)), id]
+      : [];
+  }, [state.activeWindowId]);
+  const openBeside: OpenBeside = useCallback<OpenBeside>(async (id, options) => {
+    const module = await import('./openBeside');
+    return module.openBeside(stateRef, focusOrder, { openRecent, switchTab, focusWindow, splitWindow, goToPage }, id, options);
+  }, [openRecent, switchTab, focusWindow, splitWindow, goToPage]);
+
   const actions = useMemo(() => ({
-    openFiles, openRecent, removeRecent, cancel, setPreferences, goToPage, goBack, goForward,
+    openBeside, openFiles, openRecent, removeRecent, cancel, setPreferences, goToPage, goBack, goForward,
     switchTab, hydrateTab, closeTab, reorderTab, closeAllDocuments, openDesk, closeDesk,
     splitWindow, closeWindow, onlyWindow, focusWindow, focusWindowDirection, cycleWindow, resizeSplit, equalizeSplits,
     setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
@@ -1130,7 +1143,7 @@ function useReaderController() {
       prompt.submit(value);
     },
   }), [
-    openFiles, openRecent, removeRecent, cancel, setPreferences, goToPage, goBack, goForward,
+    openBeside, openFiles, openRecent, removeRecent, cancel, setPreferences, goToPage, goBack, goForward,
     switchTab, hydrateTab, closeTab, reorderTab, closeAllDocuments, openDesk, closeDesk,
     splitWindow, closeWindow, onlyWindow, focusWindow, focusWindowDirection, cycleWindow, resizeSplit, equalizeSplits,
     setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
