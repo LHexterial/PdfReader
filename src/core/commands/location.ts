@@ -45,6 +45,8 @@ export const resolveLocation: ResolveLocation = async (query, ctx, signal) => {
       }
       case 'section':
       case 'text': {
+        // A numeral that named a page or section isn't also a heading search.
+        if (r.kind === 'text' && readings.some(reading => reading.kind === 'section') && rows.length) break;
         const match = (kind: LocationCandidate['kind'], page: number, label: string, top?: number) => {
           const result = fuzzyMatch(label, query);
           if (result) add(kind, page, label, .5 + Math.max(0, result.score) / 1000, top);

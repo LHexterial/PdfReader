@@ -66,6 +66,18 @@ it('toggles within 24 CSS pixels and keeps farther positions on one page', async
   expect(list()).toHaveLength(1);
 });
 
+it('lifts the nearest slip from the menu, however far the reader is', async () => {
+  await drop(2);
+  await drop(9, .1);
+  await drop(9, .8);
+  line = { page: 8, y: .9 };
+  await runCommand('lift_placeholder', 'nearest', ctx);
+  expect(list().map(p => p.slot)).toEqual([1, 3]);
+  expect(history.getSnapshot().toast).toMatchObject({ key: 'placeholder.lifted', params: { n: 2 } });
+  history.getSnapshot().toast!.action!.onAction();
+  expect(list()).toHaveLength(3);
+});
+
 it('cycles in page and y order, wraps, follows slots and goes back from a lone slip', async () => {
   await drop(6, .6);
   await go('next');

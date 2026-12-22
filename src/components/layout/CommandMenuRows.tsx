@@ -63,7 +63,7 @@ function Rows({ kind, Row, describedBy, focus, run, onKeyDown, onPreview }: {
         ? [row('go_to_placeholder', t('placeholder.next'), 'next', { keys: "'", disabled: true })]
         : placeholders.map(({ slot }) => row('go_to_placeholder', t('placeholder.goTo', { n: slot }), slot,
           { id: `go_to_placeholder:${slot}`, shortcut: undefined }))),
-      row('lift_placeholder', t('placeholder.lift'), undefined, { disabled: none }),
+      row('lift_placeholder', t('placeholder.lift'), 'nearest', { disabled: none }),
       row('clear_placeholders', t('placeholder.clear'), undefined, { disabled: none }),
     ];
 

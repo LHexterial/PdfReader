@@ -51,6 +51,17 @@ describe.each(['en', 'zh-CN'])('page queries in %s', locale => {
   });
 });
 
+it('still searches headings for words made only of Roman-numeral letters', async () => {
+  const outline = [{ id: 'm', title: '4 Mixture models', pageNumber: 9, items: [] }, { id: 'd', title: 'Discussion', pageNumber: 12, items: [] }];
+  const find = async (query: string) => (await resolveLocation(query, { ...doc, outline })).map(r => [r.kind, r.page]);
+  for (const q of ['mi', 'mix', 'MIX']) expect(await find(q), q).toEqual([['heading', 9]]);
+  expect(await find('di')).toEqual([['heading', 12], ['bookmark', 15]]); // Discussion, Reading notes
+  // A numeral that names a page or a section stays that, with no heading noise after it.
+  expect(await find('xii')).toEqual([['label', 1]]);
+  expect(parsePageQuery('iv').map(r => r.kind)).toEqual(['label', 'section', 'text']);
+  expect(parsePageQuery('§iv').map(r => r.kind)).toEqual(['section']);
+});
+
 it('requires a formula on the same baseline for parenthesized numbers', async () => {
   const { buildReferenceIndex } = await import('../src/core/pdf/referenceIndex');
   const line = (text: string, top: number) => ({ text, top, fontSize: .012 });
