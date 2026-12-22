@@ -35,3 +35,12 @@ An ended session now waits in `localStorage` (`lexipdf:ended-sessions`) until it
 already being lost on a reload.
 
 Sessions dropped by the old limit can't be brought back. Days before the oldest one still kept stay empty.
+
+## Kept for the final verification (WP10)
+
+The owner asked for these to stay on the list. None has been checked for WP6, WP7 or WP8 yet:
+
+- Firefox and Safari: the shelf (vertical titles, `:has`, masks), the calendar, layouts and reload restore.
+- A real touch screen: opening, selecting and scrolling the shelf, and layouts.
+- A screen reader: the shelf's grid, the calendar's grid, the layout dialog.
+- Dragging a book or a layout with a real pointer.
