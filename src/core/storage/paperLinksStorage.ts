@@ -1,8 +1,20 @@
 import { cappedRecord } from '../links/record';
 import type { PaperLinksRecord } from '../phase29Contracts';
-import { getDatabase } from './db';
+import { getDatabase, subscribeDocumentRemoved } from './db';
+
+const listeners = new Set<() => void>();
+const changed = () => { for (const listener of listeners) listener(); };
 
 export const paperLinksStorage = {
+  /** Tells when a record is stored or deleted, or its document removed. */
+  subscribe(listener: () => void) {
+    listeners.add(listener);
+    const removed = subscribeDocumentRemoved(listener);
+    return () => {
+      listeners.delete(listener);
+      removed();
+    };
+  },
   async get(documentId: string) {
     return (await getDatabase()).get('paperLinks', documentId);
   },
@@ -23,8 +35,10 @@ export const paperLinksStorage = {
       await tx.objectStore('paperLinks').put(value);
     }
     await tx.done;
+    changed();
   },
   async delete(documentId: string) {
     await (await getDatabase()).delete('paperLinks', documentId);
+    changed();
   },
 };

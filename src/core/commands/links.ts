@@ -1,11 +1,45 @@
+import type { Connection } from '../phase29Contracts';
+import { readerStorage } from '../storage/db';
 import { paperLinksStorage } from '../storage/paperLinksStorage';
+import { CommandError } from './types';
 import type { Command } from './types';
 
+async function documentName(id: unknown) {
+  if (typeof id !== 'string') throw new CommandError('invalid', 'documentId');
+  const meta = await readerStorage.getDocument(id);
+  if (!meta) throw new CommandError('not-found', id);
+  return meta.name;
+}
+
+/** `identify_paper` · title, authors' first family name, year and identifiers, as the indexer found them. */
 export const identifyPaper: Command = {
   async run(id) {
-    if (typeof id === 'string') return (await paperLinksStorage.get(id))?.identity;
+    if (id === undefined) return;
+    await documentName(id);
+    return (await paperLinksStorage.get(id as string))?.identity;
   },
 };
-// WP3 and WP5 attach the graph and the float.
-export const relatedOnDesk: Command = { async run() {} };
+
+/** `related_on_desk` · the papers here that this one cites, and those that cite it. A row's label, page and top say
+    where the reference is: in this paper for `cites`, in the other for `citedBy`. */
+export const relatedOnDesk: Command = {
+  async run(id) {
+    if (id === undefined) return;
+    await documentName(id);
+    const { linksClient } = await import('../links/linksClient');
+    const graph = await linksClient.current().catch(() => { throw new CommandError('aborted', 'connections'); });
+    const rows = (connections: readonly Connection[] = [], side: 'from' | 'to') =>
+      Promise.all(connections.map(async connection => {
+        const documentId = connection[side];
+        const { confidence, label, page, top } = connection;
+        const title = (await paperLinksStorage.get(documentId))?.identity.title ?? await documentName(documentId);
+        return { documentId, title, confidence, label, page, top };
+      }));
+    const [cites, citedBy] = await Promise.all([
+      rows(graph.cites.get(id as string), 'to'), rows(graph.citedBy.get(id as string), 'from'),
+    ]);
+    return { cites, citedBy };
+  },
+};
+// WP5 attaches the float.
 export const showConnections: Command = { async run() {} };
