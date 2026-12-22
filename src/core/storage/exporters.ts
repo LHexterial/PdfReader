@@ -1,5 +1,6 @@
 import type { AnnotationColor, AnnotationRecord, VocabEntry } from '../../types';
-import { annotationColors, annotationLabels } from '../pdf/annotationStyles';
+import { annotationColorOptions, annotationColors, annotationLabels } from '../pdf/annotationStyles';
+import type { ColorMeanings } from '../phase28Contracts';
 import { cleanCopiedText, linesFromText } from '../text/cleanCopy';
 
 export type MarkdownExportPreset = 'standard' | 'obsidian' | 'outline';
@@ -23,14 +24,36 @@ function yamlString(value: string) {
   return JSON.stringify(lines(value).join(' '));
 }
 
+export interface MarkdownExportOptions {
+  /** The reader's names for the colours (Phase 28 W5). */
+  meanings?: ColorMeanings;
+  /** One heading per meaning, in the colours' order, then `otherLabel` for the rest. */
+  groupByMeaning?: boolean;
+  otherLabel?: string;
+}
+
+/** A meaning as an Obsidian tag: letters, digits, "_" and "-", and never digits alone. */
+function obsidianTag(meaning: string) {
+  const tag = meaning.toLowerCase().replace(/[^\p{L}\p{M}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '');
+  return /^[\p{N}_-]*$/u.test(tag) ? '' : tag;
+}
+
 export function exportAnnotationsMarkdown(
   docName: string,
   annotations: readonly AnnotationRecord[],
   preset: MarkdownExportPreset = 'standard',
+  { meanings = {}, groupByMeaning = false, otherLabel = 'Other' }: MarkdownExportOptions = {},
 ): string {
   const ordered = [...annotations].sort((a, b) => a.pageNumber - b.pageNumber || a.createdAt - b.createdAt);
+  const named = annotationColorOptions.filter((color) => meanings[color]);
+  const groups = !groupByMeaning || !named.length ? [{ heading: undefined, notes: ordered }] : [
+    ...named.map((color) => ({ heading: meanings[color]!, notes: ordered.filter((note) => note.color === color) })),
+    { heading: otherLabel, notes: ordered.filter((note) => !meanings[note.color]) },
+  ].filter(({ notes }) => notes.length);
 
   if (preset === 'obsidian') {
+    const tags = new Set(named.filter((color) => ordered.some((note) => note.color === color))
+      .map((color) => obsidianTag(meanings[color]!)).filter(Boolean));
     const sections = [
       [
         '---',
@@ -40,52 +63,65 @@ export function exportAnnotationsMarkdown(
         `annotations: ${ordered.length}`,
         'tags:',
         '  - pdf-notes',
+        ...[...tags].map((tag) => `  - ${tag}`),
         '---',
       ].join('\n'),
       `# ${inline(docName)}`,
     ];
-    for (const note of ordered) {
-      const callout = obsidianCalloutByColor[note.color];
-      const title = `Page ${note.pageNumber} · ${annotationLabels[note.kind]} (${annotationColors[note.color].label})`;
-      const body: string[] = [`> [!${callout}] ${title}`];
-      const text = excerpt(note);
-      if (text) {
-        for (const line of lines(text)) body.push(line ? `> ${inline(line)}` : '>');
+    for (const { heading, notes } of groups) {
+      if (heading) sections.push(`## ${inline(heading)}`);
+      for (const note of notes) {
+        const callout = obsidianCalloutByColor[note.color];
+        const meaning = meanings[note.color];
+        // The page stays in the #p tag below, so a meaning can be the whole title.
+        const title = meaning ? inline(meaning)
+          : `Page ${note.pageNumber} · ${annotationLabels[note.kind]} (${annotationColors[note.color].label})`;
+        const body: string[] = [`> [!${callout}] ${title}`];
+        const text = excerpt(note);
+        if (text) {
+          for (const line of lines(text)) body.push(line ? `> ${inline(line)}` : '>');
+        }
+        if (note.comment.trim()) {
+          if (text) body.push('>');
+          for (const line of lines(note.comment.trim())) body.push(line ? `> ${line}` : '>');
+        }
+        body.push(`> #p${note.pageNumber}`);
+        sections.push(body.join('\n'));
       }
-      if (note.comment.trim()) {
-        if (text) body.push('>');
-        for (const line of lines(note.comment.trim())) body.push(line ? `> ${line}` : '>');
-      }
-      body.push(`> #p${note.pageNumber}`);
-      sections.push(body.join('\n'));
     }
     return finish(sections);
   }
 
   if (preset === 'outline') {
     const sections = [`# ${inline(docName)}`];
-    const items = ordered.map((note) => {
+    const item = (note: AnnotationRecord) => {
       const parts: string[] = [`**p.${note.pageNumber}** (${annotationLabels[note.kind]})`];
       const text = excerpt(note);
       if (text) parts.push(`"${inline(text)}"`);
       if (note.comment.trim()) parts.push(`— ${lines(note.comment.trim()).join(' ')}`);
       return `- ${parts.join(' ')}`;
-    });
-    if (items.length) sections.push(items.join('\n'));
+    };
+    for (const { heading, notes } of groups) {
+      if (heading) sections.push(`## ${inline(heading)}`);
+      if (notes.length) sections.push(notes.map(item).join('\n'));
+    }
     return finish(sections);
   }
 
   const sections = [`# Notes for ${inline(docName)}`];
-  let pageNumber = 0;
-  for (const note of ordered) {
-    if (note.pageNumber !== pageNumber) {
-      pageNumber = note.pageNumber;
-      sections.push(`## Page ${pageNumber}`);
+  for (const { heading, notes } of groups) {
+    if (heading) sections.push(`## ${inline(heading)}`);
+    let pageNumber = 0;
+    for (const note of notes) {
+      if (!heading && note.pageNumber !== pageNumber) {
+        pageNumber = note.pageNumber;
+        sections.push(`## Page ${pageNumber}`);
+      }
+      sections.push(`### ${heading ? `Page ${note.pageNumber} · ` : ''}${annotationLabels[note.kind]} · ${annotationColors[note.color].label}`);
+      const text = excerpt(note);
+      if (text) sections.push(quote(text));
+      if (note.comment.trim()) sections.push(note.comment.trim());
     }
-    sections.push(`### ${annotationLabels[note.kind]} · ${annotationColors[note.color].label}`);
-    const text = excerpt(note);
-    if (text) sections.push(quote(text));
-    if (note.comment.trim()) sections.push(note.comment.trim());
   }
   return finish(sections);
 }

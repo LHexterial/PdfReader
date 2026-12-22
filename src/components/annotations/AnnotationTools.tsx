@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { Download, Ellipsis, Highlighter, LoaderCircle, MousePointer2, Redo2, SquareDashed, StickyNote, Undo2 } from 'lucide-react';
 import { useSlidingIndicator } from '../../utils/slidingIndicator';
 import { annotationColorOptions } from '../../core/pdf/annotationStyles';
-import { annotationColorLabel, formatLocalizedMessage, useI18n } from '../../i18n';
+import { formatLocalizedMessage, useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
 import { useHistoryStore, useOptionalHistoryActions } from '../../store/useHistoryStore';
@@ -18,7 +18,9 @@ import { ToolbarAdd, ToolbarCustomize } from '../icons/phase17';
 import { DISMISS_POPOVERS_EVENT, dismissPopovers, IconButton, MenuCheckSlot, MenuSwitch, Popover, useBottomScrollShade } from '../layout/controls';
 import { ToastPortal } from '../layout/ToastHost';
 import { useShellActions, useShellCommands } from '../layout/shellActions';
+import { useColorName } from '../../store/meaningsView';
 import { ColorDot } from './ColorDot';
+import { MeaningsSwitch } from './MeaningsSwitch';
 import { useRestoreToolbar } from './useRestoreToolbar';
 import { DEFAULT_TOOLBAR_ITEMS, isDefaultToolbar, MAX_TOOLBAR_VISIBLE, TOOLBAR_CATALOG } from './toolbarRegistry';
 
@@ -48,7 +50,8 @@ interface ToolbarAction {
 }
 
 export function useAnnotationToolbar(opened: OpenDocument, focused: boolean) {
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
+  const colorName = useColorName();
   const { activeTool, activeColor, ready, exporting, exportFeedback, error } = useAnnotationStore();
   const annotations = useAnnotationActions();
   const history = useOptionalHistoryActions();
@@ -59,7 +62,7 @@ export function useAnnotationToolbar(opened: OpenDocument, focused: boolean) {
   const status = exporting ? t('annot.exportingPdf') : exportFeedback ? t(exportFeedback)
     : error && formatLocalizedMessage(t, error);
   const buttons: Record<string, ToolbarAction> = {
-    color: { label: t('annot.activeColor', { color: annotationColorLabel(locale, activeColor) }),
+    color: { label: t('annot.activeColor', { color: colorName(activeColor) }),
       icon: <ColorDot color={activeColor} decorative /> },
     gloss: { label: t('annot.inlineGloss'), icon: <InlineGloss />, pressed: showInlineGloss, stateKind: 'toggle',
       run: () => vocab.setInlineGloss(!showInlineGloss) },
@@ -130,7 +133,7 @@ function MenuAction({ item, run }: { item: ToolbarAction; run: () => void }) {
 function ColorMenu({ toolbar }: { toolbar: AnnotationToolbar }) {
   const { label, icon } = toolbar.buttons.color;
   return <Popover className="annotation-color-menu" label={label} trigger={icon}>
-    {(dismiss) => <div className="toolbar-colors">{toolbar.colors(dismiss)}</div>}
+    {(dismiss) => <MeaningsSwitch>{(edit) => <><div className="toolbar-colors">{toolbar.colors(dismiss)}</div>{edit}</>}</MeaningsSwitch>}
   </Popover>;
 }
 

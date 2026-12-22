@@ -1,5 +1,5 @@
 import './glossary.css';
-import { useEffect, useId, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useState } from 'react';
 import { useOptionalHistoryActions } from '../../store/useHistoryStore';
 import { formatBytes } from '../../utils/format';
 import { Ornament } from '../ornaments/Ornament';
@@ -24,6 +24,8 @@ import { isDefaultToolbar, resolveToolbarItems } from '../annotations/toolbarReg
 import { useRestoreToolbar } from '../annotations/useRestoreToolbar';
 import { themeOptions, useShellCommands } from './shellActions';
 import type { SettingsCategory } from './shellActions';
+
+const ColorMeaningsEditor = lazy(() => import('../annotations/ColorMeaningsEditor'));
 
 const lampModes = [
   { id: 'off', key: 'ambience.lamp.off' },
@@ -422,6 +424,13 @@ export function PreferencesContent({ category, onClose }: {
         </div>
       </div>
       <p className="ambience-hint">{t('ambience.paper.marginNotesHint')}</p>
+    </section>}
+    {category === 'papers' && <section className="ambience-group">
+      <Suspense fallback={null}><ColorMeaningsEditor settings>
+        <Toggle pressed={paper.meaningsInPdf !== false} onClick={() => change({ paper: { ...paper, meaningsInPdf: paper.meaningsInPdf === false } })}>
+          {t('meanings.pdfSubject')}
+        </Toggle>
+      </ColorMeaningsEditor></Suspense>
     </section>}
   </div>;
 }

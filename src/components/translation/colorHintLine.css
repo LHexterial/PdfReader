@@ -1,1 +1,3 @@
 /* Phase 28 · ColorHintLine (WP8). Its own stylesheet keeps these rules out of entry CSS (R30). */
+.selection-hint.color-legend { flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.selection-hint.color-legend span { margin: 0; white-space: nowrap; }

@@ -1,0 +1,4 @@
+/* Phase 28 W5 · a colour's meaning on a Notes row and in the annotation popover. */
+.meaning-tag { min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--text-xs); white-space: nowrap; text-overflow: ellipsis; }
+.note-filter-menu-panel .note-color-row .annotation-color-dot { flex: none; }
+.note-filter-menu-panel .note-color-row:not([data-meaning]) { color: var(--muted); }

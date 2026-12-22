@@ -475,11 +475,13 @@ export function createAnnotationStore(history?: HistoryActions) {
         const [{ pdfInteropClient }, { pdfStem, shareOrDownloadFile }] = await Promise.all([
           import('../core/pdf/pdfInteropClient'), import('../utils/download'),
         ]);
+        const subjects = (await readerStorage.readPreferences())?.ambience?.paper?.meaningsInPdf === false ? undefined
+          : (await (await import('../core/storage/colorMeanings')).colorMeaningsStorage.read())?.meanings;
         const replaceIds = opened.docMeta.importedPdfAnnotIds?.length
           ? new Set(opened.docMeta.importedPdfAnnotIds)
           : undefined;
         const bytes = await pdfInteropClient.export(opened.rawBytes, annotations, {
-          replaceNativeAnnotIds: replaceIds,
+          replaceNativeAnnotIds: replaceIds, ...subjects && { subjects },
         });
         if (request !== revision) return;
         const result = await shareOrDownloadFile(`${pdfStem(opened.docMeta.name)}-annotated.pdf`, bytes, 'application/pdf');

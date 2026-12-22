@@ -31,6 +31,11 @@ export function SettingsHost({ category, onCategory, backup = noopBackup }: {
     if (settingsOpen && category !== 'translation') onCategory('translation');
   }, [settingsOpen, category, onCategory]);
   useEffect(() => {
+    const open = (event: Event) => onCategory((event as CustomEvent<SettingsCategory>).detail);
+    window.addEventListener('lexipdf:open-settings', open);
+    return () => window.removeEventListener('lexipdf:open-settings', open);
+  }, [onCategory]);
+  useEffect(() => {
     if (active && !wasOpen.current) setDetail(true);
     wasOpen.current = Boolean(active);
   }, [active]);

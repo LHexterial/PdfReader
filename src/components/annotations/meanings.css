@@ -1,0 +1,51 @@
+/* Phase 28 W5 · the colour meanings editor. Settings gives it the pane's width, a colour menu 360px. */
+.meanings-editor { display: grid; gap: var(--space-2); }
+.meanings-editor[data-popover] { width: min(344px, calc(100vw - 48px)); padding: var(--space-1) var(--space-2) var(--space-2); }
+/* The annotation card has its own width and padding. */
+.annotation-popover .meanings-editor[data-popover] { width: 100%; padding: 0; }
+.meanings-editor[data-popover] .popover-heading { padding: 0; }
+.meanings-description { margin: 0; max-width: 62ch; color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-xs); }
+.meanings-list { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.meaning-row { display: grid; grid-template-columns: 16px 1fr auto; align-items: center; gap: var(--space-3); min-height: var(--control-md); }
+.meaning-row .annotation-color-dot { width: var(--icon-sm); height: var(--icon-sm); }
+.meaning-field { position: relative; }
+.meaning-field input {
+  width: 100%;
+  height: var(--control-md);
+  padding: 0 var(--space-3);
+  border: var(--hairline) solid var(--strong-line);
+  border-radius: var(--radius-sm);
+  background: var(--inset);
+  color: var(--ink);
+  font: var(--weight-sans) var(--text-md) var(--sans);
+}
+.meaning-field input::placeholder { color: var(--muted); }
+.meaning-field input:focus-visible { box-shadow: var(--focus-ring-shadow); }
+/* The hint takes the end of its own field, so no row moves when it comes. */
+.meaning-field input[aria-invalid] { padding-inline-end: calc(var(--space-10) * 2 + var(--space-3)); border-color: var(--danger-ink); }
+.meaning-hint { position: absolute; inset-block: 0; inset-inline-end: var(--space-3); display: flex; align-items: center; color: var(--danger-ink); font-size: var(--text-xs); pointer-events: none; }
+.meaning-row kbd {
+  min-width: var(--space-5);
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--keycap);
+  box-shadow: var(--keycap-edge);
+  color: var(--quiet);
+  font: inherit;
+  font-size: var(--text-xs);
+  text-align: center;
+}
+.meanings-suggest { display: flex; align-items: center; gap: var(--space-3); }
+.meanings-suggest .ornament { flex: none; width: 120px; height: 90px; }
+.meanings-suggest button {
+  min-height: var(--control-sm);
+  padding: var(--space-1) var(--space-3);
+  border: var(--hairline) dashed var(--strong-line);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--muted);
+  font: var(--weight-sans) var(--text-xs) var(--sans);
+  text-align: start;
+}
+.meanings-suggest button:hover { background: var(--hover); color: var(--ink); }
