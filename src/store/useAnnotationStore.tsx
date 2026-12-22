@@ -92,13 +92,18 @@ export function createAnnotationStore(history?: HistoryActions) {
       if (!disposed) patch({ freshAnnotationIds: getSnapshot().freshAnnotationIds.filter((fresh) => fresh !== id) });
     }, FRESH_ANNOTATION_MS));
   }
-  // Phase 28 W10 · leaving and recoloured marks. The rules load with the reader (annotationGhosts.ts).
-  function ghost(before: readonly AnnotationRecord[], after: readonly AnnotationRecord[]) {
-    const { documentId } = getSnapshot();
-    const at = Date.now();
-    void import('./annotationGhosts').then(({ trackGhosts }) => {
-      if (getSnapshot().documentId === documentId) trackGhosts(external, before, after, at, () => !disposed);
-    });
+  // Phase 28 W10 · leaving and recoloured marks. The rules load with the reader (annotationGhosts.ts). Once they have,
+  // a change and its ghosts reach the page in one render, so a mark's element lives on.
+  let trackGhosts: typeof import('./annotationGhosts').trackGhosts | undefined;
+  function patchAnnotations(annotations: AnnotationRecord[], change?: Partial<AnnotationState>) {
+    const { documentId, annotations: before } = getSnapshot();
+    patch({ ...change, annotations });
+    const track = () => trackGhosts!(external, before, annotations, Date.now(), () => !disposed);
+    if (trackGhosts) track();
+    else void loadGhosts().then(() => { if (getSnapshot().documentId === documentId) track(); });
+  }
+  async function loadGhosts() {
+    ({ trackGhosts } = await import('./annotationGhosts'));
   }
   function closePopover() {
     const { documentId, activePopover } = getSnapshot();
@@ -129,24 +134,25 @@ export function createAnnotationStore(history?: HistoryActions) {
     const next = annotations.some(({ id }) => id === record.id)
       ? annotations.map((item) => item.id === record.id ? record : item)
       : [...annotations, record];
-    ghost(annotations, next);
-    patch({ annotations: next });
+    patchAnnotations(next);
   }
 
   async function restoreRecord(record: AnnotationRecord) {
     const restored = await annotationStorage.save({ ...record, updatedAt: Math.max(Date.now(), record.updatedAt + 1) });
-    if (restored) upsertRecord(restored);
+    if (!restored) return;
+    const { annotations, leavingAnnotations, documentId } = getSnapshot();
+    const known = [...annotations, ...leavingAnnotations.map(({ record: leaving }) => leaving)].some(({ id }) => id === restored.id);
+    upsertRecord(restored);
+    // Inks back in. A mark still lifting off turns round where it is instead.
+    if (!known && documentId === restored.documentId) markFresh(restored.id);
   }
 
   async function removeById(id: string, documentId: string) {
-    clearFresh(id);
     await annotationStorage.removeMany([id]);
+    clearFresh(id);
     const { annotations, editingId, activePopover, documentId: current } = getSnapshot();
     if (current === documentId) {
-      const next = annotations.filter((item) => item.id !== id);
-      ghost(annotations, next);
-      patch({
-        annotations: next,
+      patchAnnotations(annotations.filter((item) => item.id !== id), {
         editingId: editingId === id ? undefined : editingId,
         activePopover: activePopover?.id === id ? undefined : activePopover,
       });
@@ -218,7 +224,7 @@ export function createAnnotationStore(history?: HistoryActions) {
         importFeedback: undefined, freshAnnotationIds: [],
       });
       if (!documentId) return;
-      ghost([], []);  // loads the ghost rules before the first change
+      void loadGhosts();
       try {
         const annotations = await listRecords(documentId);
         if (request === revision) patch({ annotations, ready: true });
@@ -255,9 +261,8 @@ export function createAnnotationStore(history?: HistoryActions) {
             clearFresh();
             const { activePopover } = getSnapshot();
             // A sync tombstone or a recolour from another device animates like a local change.
-            ghost(getSnapshot().annotations, annotations);
-            patch({
-              annotations, ready: true, error: undefined, ...pendingNativeAnnotations(meta?.importedPdfAnnotIds),
+            patchAnnotations(annotations, {
+              ready: true, error: undefined, ...pendingNativeAnnotations(meta?.importedPdfAnnotIds),
               activePopover: activePopover && annotations.some(({ id }) => id === activePopover.id)
                 ? activePopover : undefined,
             });
@@ -314,8 +319,7 @@ export function createAnnotationStore(history?: HistoryActions) {
             const { documentId: current, annotations, editingId, activePopover } = getSnapshot();
             if (current !== documentId) return;
             clearTimeout(importTimer);
-            patch({
-              annotations: [...annotations.filter(({ id }) => !ids.has(id)), ...saved],
+            patchAnnotations([...annotations.filter(({ id }) => !ids.has(id)), ...saved], {
               ...pendingNativeAnnotations(metadata.importedPdfAnnotIds),
               nativeBannerDismissed: imported || wasDismissed,
               importFeedback: undefined,

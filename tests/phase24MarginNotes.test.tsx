@@ -74,7 +74,8 @@ async function setup(mode: 'notes' | 'ticks' = 'notes', focusMode = false) {
 }
 
 it('links articles to the correct mark and quote, retains sticky notes and dims only outside the lit paragraph', async () => {
-  const { container, create } = await setup();
+  const { container, create, records } = await setup();
+  container.querySelector<HTMLElement>('.annotation-mark')!.dataset.annotationId = records()[0].id;
   await create('');
   await create('', { kind: 'note', pageNumber: 2 });
   await create('Invisible', { pageNumber: 3 });

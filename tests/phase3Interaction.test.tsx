@@ -652,13 +652,13 @@ describe('Inline annotation popover', () => {
     hit(pages[0]);
     const tools = within(popover());
     const color = tools.getByRole('button', { name: 'Mint' });
-    const mark = pages[0].querySelector('.mark-highlight');
+    const mark = () => pages[0].querySelector('.mark-highlight[data-annotation-id]');
     fireEvent.click(color);
-    await waitFor(() => expect(mark).toHaveAttribute('data-color', 'mint'));
+    await waitFor(() => expect(mark()).toHaveAttribute('data-color', 'mint'));
     expect(color).toHaveAttribute('aria-pressed', 'true');
 
     fireEvent.keyDown(color, { key: 'z', ctrlKey: true });
-    await waitFor(() => expect(mark).toHaveAttribute('data-color', 'amber'));
+    await waitFor(() => expect(mark()).toHaveAttribute('data-color', 'amber'));
     expect(tools.getByRole('button', { name: 'Amber' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.keyDown(color, { key: 'Z', ctrlKey: true, shiftKey: true });
     await waitFor(() => expect(color).toHaveAttribute('aria-pressed', 'true'));
@@ -712,10 +712,10 @@ describe('Inline annotation popover', () => {
       fireEvent.click(tools.getByRole('button', { name: 'Delete highlight' }));
       expect(queryPopover()).not.toBeInTheDocument();
       const message = await screen.findByText('Annotation deleted.');
-      expect(pages[0].querySelector('.mark-highlight')).not.toBeInTheDocument();
+      expect(pages[0].querySelector('.mark-highlight[data-annotation-id]')).not.toBeInTheDocument();
       expect(await annotationStorage.get('highlight')).toBeUndefined();
       fireEvent.click(within(message.closest<HTMLElement>('.history-toast-host')!).getByRole('button', { name: 'Undo' }));
-      await waitFor(() => expect(pages[0].querySelector('.mark-highlight')).toBeInTheDocument());
+      await waitFor(() => expect(pages[0].querySelector('.mark-highlight[data-annotation-id]')).toBeInTheDocument());
       expect(await annotationStorage.get('highlight')).toMatchObject({ comment: 'Keep this' });
     } finally {
       if (original) Object.defineProperty(navigator, 'clipboard', original);

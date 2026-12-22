@@ -46,7 +46,7 @@ export function renderTip(root: HTMLElement, anchor: Element | DOMRect, spec: Ti
     row.append(keys);
   }
   tip.append(row);
-  if (spec.preview) tip.append(node('tip-note', spec.preview));
+  const note = spec.preview && tip.appendChild(node('tip-note', spec.preview));
   // Keep the accessible description separate from the visual label and keycaps.
   const described = el?.getAttribute('aria-describedby');
   if (spec.detail) {
@@ -59,6 +59,10 @@ export function renderTip(root: HTMLElement, anchor: Element | DOMRect, spec: Ti
     }
   }
   layer.append(tip);
+  if (note && spec.previewMore) {
+    const hidden = Math.round((note.scrollHeight - note.clientHeight) / parseFloat(getComputedStyle(note).lineHeight));
+    if (hidden > 1) note.after(node('tip-detail', spec.previewMore(hidden)));
+  }
   place(tip, anchor instanceof Element ? anchor.getBoundingClientRect() : anchor, spec.placement);
   if (warm) tip.dataset.warm = '';
   tip.dataset.state = 'entering';
