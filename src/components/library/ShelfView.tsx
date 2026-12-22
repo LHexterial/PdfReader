@@ -43,7 +43,7 @@ function useYears(cards: readonly LibraryCardModel[]) {
       try {
         for (let i = 0; i < ids.length && live; i += BATCH) {
           const batch = ids.slice(i, i + BATCH);
-          for (const record of await Promise.all(batch.map(id => paperLinksStorage.get(id)))) {
+          for (const record of await paperLinksStorage.getMany(batch)) {
             if (record?.identity.year) detected.set(record.documentId, record.identity.year);
             else if (record) detected.delete(record.documentId);
           }

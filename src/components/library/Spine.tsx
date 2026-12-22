@@ -11,6 +11,16 @@ import { LibraryCardDrop } from './LibraryCardDrop';
 
 type Translate = ReturnType<typeof useI18n>['t'];
 const rgb = (color: keyof typeof annotationColors) => annotationColors[color].rgb.map(channel => Math.round(channel * 255)).join(' ');
+// One formatter for the shelf: toLocaleString builds its own each time, a third of the first render at 500 books.
+let numbers: Intl.NumberFormat | undefined;
+let numbersFor = '';
+function format(value: number, locale: string) {
+  if (!numbers || numbersFor !== locale) {
+    numbers = new Intl.NumberFormat(locale);
+    numbersFor = locale;
+  }
+  return numbers.format(value);
+}
 /** The file's name, as its card and the Name sort have it. */
 export const spineTitle = (meta: PdfDocumentMeta) => meta.name.replace(/\.pdf$/i, '');
 
@@ -27,11 +37,11 @@ export function spineFacts(card: LibraryCardModel, year: number | undefined, col
     byline: [authors, year].filter(Boolean).join(' · '),
     progress: [
       !card.cached ? t('library.notHere') : card.finished ? t('welcome.finished') : t('shelf.tipProgress', {
-        page: meta.lastPage.toLocaleString(locale), total: meta.numPages.toLocaleString(locale),
+        page: format(meta.lastPage, locale), total: format(meta.numPages, locale),
         percent: Math.round(card.progress * 100) + '%',
       }), collections].filter(Boolean).join(' · '),
     highlights: highlights ? t(highlights === 1 ? 'shelf.highlightsOne' : 'shelf.highlights',
-      { count: highlights.toLocaleString(locale) }) : '',
+      { count: format(highlights, locale) }) : '',
   };
 }
 
@@ -73,7 +83,7 @@ export const Spine = memo(function Spine({ card, index, year, collections, activ
     <span className="spine-body"><span className="spine-title">{name}</span>
       {cached && !finished && <i className="spine-gauge" />}</span>
     <span className="spine-plate">{meta.pinned && <i className="spine-pin" />}
-      <span className="spine-year">{year ?? t('shelf.pages', { count: meta.numPages.toLocaleString(locale) })}</span>
+      <span className="spine-year" data-pages={!year || undefined}>{year ?? t('shelf.pages', { count: format(meta.numPages, locale) })}</span>
       {finished && <Check className="spine-finished" aria-hidden="true" />}</span>
     {!cached && <LibraryCardDrop meta={meta} onReattached={onReattached} />}
   </div>;

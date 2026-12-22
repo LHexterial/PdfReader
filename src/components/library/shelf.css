@@ -67,7 +67,9 @@
   border-radius: var(--radius-xs);
   background: var(--stock);
   color: var(--library-title-ink);
-  box-shadow: var(--elev-1), var(--edge-light);   /* one light from above: a lit head, a soft contact shadow */
+  /* A drawn edge, as on the hero's books: the shelf stands on the Library sheet, which is the ivory paper's own colour. */
+  --spine-edge: 0 0 0 var(--hairline) var(--line);
+  box-shadow: var(--spine-edge), var(--elev-1), var(--edge-light);   /* one light from above: a lit head, a soft contact shadow */
   box-sizing: border-box;
   cursor: default;
   transition: transform var(--dur-2) var(--ease-enter);
@@ -119,7 +121,6 @@
 /* Progress: a 2px gauge inside the fore edge, from the head band down, in quiet ink (the pin is the one clay mark). */
 .spine-gauge { position: absolute; top: 0; bottom: var(--space-1); right: 3px; width: 2px; border-radius: var(--radius-full); background: var(--line); }
 .spine-gauge::after { content: ""; position: absolute; inset: 0 0 auto; height: calc(var(--progress, 0) * 100%); border-radius: inherit; background: var(--quiet); }
-.spine[data-finished] .spine-gauge { display: none; }
 
 /* Label: spine-label.svg at spine scale. A pasted paper label (no laid lines under the type), double-ruled, holding
    the year like a volume number (tabular figures), or the page count when no year was found. The author is in the
@@ -148,6 +149,8 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* The tail of the "p" in 42 p clears the label's inner rule. */
+.spine-year[data-pages]:lang(en) { translate: 1px; }
 .spine-pin {
   position: absolute;
   top: 0;
@@ -175,23 +178,24 @@
   background: rgb(var(--annotation-rgb));
   box-sizing: content-box;
 }
+/* Three flags are 25px wide: on the narrowest spines they move toward the fore edge instead of hanging off the back. */
+.spine-flags:has(i:nth-child(3)) { right: clamp(2px, calc(var(--w, 28px) - 26px), var(--space-2)); }
 .spine-flags i[data-step="2"] { --flag-h: 5px; }
 .spine-flags i[data-step="3"] { --flag-h: 7px; }
-.spine[data-ghost] .spine-flags { opacity: .55; }   /* the notes are still on this device; the paper isn't */
+.spine[data-ghost] .spine-flags { bottom: 100%; opacity: .55; }   /* the notes are still on this device; the paper isn't */
 .spine-finished { width: var(--icon-xs); height: var(--icon-xs); color: var(--library-meta-ink); }
 
 /* Not on this device: the paper isn't here, so neither is its texture. Dashed edge and label, no shadow, quiet type.
    (No crosshatch on the shelf: laid paper is this view's one motif, and the missing texture says it.)
    The edge is the label's --strong-line: --ghost-sheet-edge has no Dark value, and there it can't be seen. */
 .spine[data-ghost] { background: var(--ghost-card-bg); box-shadow: none; outline: var(--hairline) dashed var(--strong-line); outline-offset: calc(-1 * var(--hairline)); color: var(--quiet); }
-.spine[data-ghost]::before, .spine[data-ghost] .spine-gauge { display: none; }
-.spine[data-ghost]::after { display: none; }
+.spine[data-ghost]::before, .spine[data-ghost]::after { display: none; }
 .spine[data-ghost] .spine-plate { background: transparent; border-style: dashed; box-shadow: none; }
 /* Selection mode: the card's selected tint and an ink edge. The tint alone turns ivory into stone, within a shade.
-   No check: it would be a second clay mark. */
-.spine[aria-selected="true"] { outline: var(--hairline) solid var(--ink); outline-offset: 0px; }
+   No check: it would be a second clay mark. The edge comes after the focus rule, so a focused book keeps it. */
 .spine[data-ghost][aria-selected="true"] { background: linear-gradient(var(--library-selected), var(--library-selected)), var(--ghost-card-bg); }
 .spine:focus-visible { outline: none; box-shadow: var(--elev-1), var(--focus-ring-shadow); z-index: 2; }
+.spine[aria-selected="true"] { outline: var(--hairline) solid var(--ink); outline-offset: 0; }
 .spine .library-card-crops { --crop-inset: 2px; }
 .spine .library-card-crops .drop-crop { width: 10px; }
 
@@ -207,25 +211,19 @@
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion="full"]) .spine { transition: none; }
   html:not([data-motion="full"]) .spine:hover { transform: none; }
-  html:not([data-motion="full"]) .shelf[data-settle] .spine,
-  html:not([data-motion="full"]) .spine[data-landing],
-  html:not([data-motion="full"]) .spine[data-pulling] { animation: none; }
+  html:not([data-motion="full"]) .spine:hover:not([aria-selected="true"]) { background-image: var(--library-card-hover); }   /* no lift: the card's wash */
+  html:not([data-motion="full"]) :is(.shelf[data-settle] .spine, .spine[data-landing], .spine[data-pulling]) { animation: none; }
 }
 html[data-motion="reduced"] .spine { transition: none; }
 html[data-motion="reduced"] .spine:hover { transform: none; }
-html[data-motion="reduced"] .shelf[data-settle] .spine,
-html[data-motion="reduced"] .spine[data-landing],
-html[data-motion="reduced"] .spine[data-pulling] { animation: none; }
-html[data-delights="off"] .shelf[data-settle] .spine,
-html[data-delights="off"] .spine[data-landing],
-html[data-delights="off"] .spine[data-pulling] { animation: none; }
+html[data-motion="reduced"] .spine:hover:not([aria-selected="true"]) { background-image: var(--library-card-hover); }
+html:is([data-motion="reduced"], [data-delights="off"]) :is(.shelf[data-settle] .spine, .spine[data-landing], .spine[data-pulling]) { animation: none; }
 
 /* ── High contrast and forced colours ───────────────────────────────────────────────────────────────────────── */
-@media (prefers-contrast: more) { .spine::before { display: none; } }
+@media (prefers-contrast: more), (forced-colors: active) { .spine::before { display: none; } }
 @media (forced-colors: active) {
   .spine { outline: 1px solid CanvasText; outline-offset: -1px; }
-  .spine::before { display: none; }
-  .spine[data-ghost] { outline-style: dashed; outline-color: CanvasText; }
+  .spine[data-ghost] { outline: 1px dashed CanvasText; }
   .spine[aria-selected="true"] { outline-width: 3px; }
   .spine:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 1px; }
   .spine-gauge, .spine-gauge::after, .spine-pin, .spine-flags i { forced-color-adjust: none; background: CanvasText; }

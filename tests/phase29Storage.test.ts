@@ -59,6 +59,7 @@ it('keeps the largest prefix fitting both the UTF-8 and entry caps without modif
   for (const ref of record.refs) ref.norm = 'a';
   await paperLinksStorage.put(record);
   expect((await paperLinksStorage.get('large'))?.refs).toHaveLength(400);
+  expect((await paperLinksStorage.getMany(['none', 'large'])).map(found => found?.documentId)).toEqual([undefined, 'large']);
   record.identity.title = '文'.repeat(20000);
   await expect(paperLinksStorage.put(record)).rejects.toThrow('paper-links-cap');
   await paperLinksStorage.delete('large');

@@ -108,8 +108,8 @@ it('stands every book on a shelf, in the grid pattern, with the list gone', asyn
 });
 
 it('shows the year the indexer found', async () => {
-  vi.spyOn(paperLinksStorage, 'get').mockImplementation(async id => id === 'book-2'
-    ? { documentId: id, algorithm: 2, identity: { source: 'detected', year: 1998 }, refs: [], builtAt: 1 } : undefined);
+  vi.spyOn(paperLinksStorage, 'getMany').mockImplementation(async ids => ids.map(id => id === 'book-2'
+    ? { documentId: id, algorithm: 2, identity: { source: 'detected', year: 1998 }, refs: [], builtAt: 1 } : undefined));
   await mountShelf();
   expect(spine(2).querySelector('.spine-year')).toHaveTextContent('1998');
 });

@@ -6,6 +6,11 @@ export const paperLinksStorage = {
   async get(documentId: string) {
     return (await getDatabase()).get('paperLinks', documentId);
   },
+  /** Several records in one transaction. */
+  async getMany(documentIds: readonly string[]) {
+    const { store } = (await getDatabase()).transaction('paperLinks');
+    return Promise.all(documentIds.map(id => store.get(id)));
+  },
   async list() {
     return (await getDatabase()).getAll('paperLinks');
   },
