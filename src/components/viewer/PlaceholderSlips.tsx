@@ -35,7 +35,7 @@ function PaneBinding({ documentId }: { documentId: string }) {
       if (!node) return;
       const bounds = (page: number) => node.querySelector<HTMLElement>(`.pdf-page[data-page-number="${page}"]`)?.getBoundingClientRect();
       return {
-        documentId, count: opened.docMeta.numPages, history,
+        documentId, count: opened.docMeta.numPages, name: opened.docMeta.name, history,
         source: {
           doc: opened.pdfDoc, docInstance: opened.instance,
           rotation: leaf?.rotation ?? actions.getReaderState().preferences.rotation,

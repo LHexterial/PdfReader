@@ -6,6 +6,8 @@ import type { HistoryActions } from './useHistoryStore';
 interface PlaceholderPane {
   documentId: string;
   count: number;
+  /** File name, the title of last resort for `format_quote`. */
+  name?: string;
   /** The open PDF as this pane shows it, for `page_preview`. */
   source?: ScrubSource;
   read(): ReadingAnchor | undefined;

@@ -84,7 +84,7 @@ describe('registry', () => {
     for (const descriptor of catalogue) {
       const command = await descriptor.load();
       expect(command.run).toBeTypeOf('function');
-      if (!menuCommands.has(descriptor.name as CommandName) && !['sentence_at', 'paragraph_at', 'span_for_quote', 'grow_selection', 'shrink_selection', 'resolve_location', 'page_preview'].includes(descriptor.name)) {
+      if (!menuCommands.has(descriptor.name as CommandName) && !['sentence_at', 'paragraph_at', 'span_for_quote', 'grow_selection', 'shrink_selection', 'resolve_location', 'page_preview', 'format_quote'].includes(descriptor.name)) {
         await expect(command.run(undefined, ctx)).rejects.toEqual(new CommandError('invalid', 'not implemented'));
       }
       await expect(runCommand(descriptor.name, undefined, ctx)).resolves.toBeUndefined();
