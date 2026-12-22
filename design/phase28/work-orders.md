@@ -611,6 +611,14 @@ labels' cross-fade, and both fallbacks.
      what happens.
    - **The native drag picture:** drag in a visible window, in Chromium and in Firefox, and capture the picture the
      desktop shows under the pointer in Paper and Dark. The rule, the shadow and the rounded corners should survive.
+9. Browser compatibility checks still open (owner's request, 2026-12-22; record each in `notes.md`):
+   - **WP8 in Firefox:** the meanings editor in Settings, in the toolbar's colour menu and in the annotation card, with
+     an input method; the legend and the named tooltips; Markdown and PDF export.
+   - **WP8 on touch and at ≤ 760 px:** the editor inside the annotation sheet, the colour menu, the Notes filter.
+   - **WP10 in Firefox and Safari (or WebKit):** delete, undo halfway, recolour twice quickly. `ink.css` relies on
+     `@starting-style` and on transitions that start from a running animation. Without them a mark must still end up
+     right, only without the motion.
+   - **WP10 on touch:** no comment preview.
 
 **Accept:** brief §6 in full.
 
