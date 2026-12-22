@@ -223,6 +223,15 @@ describe('notes', () => {
     noCards();
   });
 
+  it('fetches the source on press too, for a row that appeared under a resting pointer', async () => {
+    const opened = document_();
+    const container = await panel(opened, [note(opened.docMeta.id)]);
+    fireEvent.pointerDown(container.querySelector('.note-card')!, { pointerType: 'mouse' });
+    await ready(opened);
+    expect(opened.pdfDoc.getMetadata).toHaveBeenCalledOnce();
+    expect(peekQuoteSource(opened.pdfDoc, 2, 'Paper.pdf', 'en')?.author).toBe('Ada Lovelace');
+  });
+
   it('leaves the comment field and touch scrolling alone', async () => {
     const opened = document_();
     const container = await panel(opened, [note(opened.docMeta.id)]);

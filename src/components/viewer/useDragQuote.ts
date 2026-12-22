@@ -93,13 +93,16 @@ export function useNoteDrag() {
       const { opened, tabs } = actions.getReaderState();
       return [opened, ...tabs.map(({ runtime }) => runtime)].find((item) => item?.docMeta.id === note.documentId);
     };
+    const ready = () => {
+      const opened = find();
+      if (opened) prime(opened, locale);
+    };
     return {
       draggable: true,
-      onPointerEnter() {
-        const opened = find();
-        if (opened) prime(opened, locale);
-      },
+      onPointerEnter: ready,
       onPointerDown({ currentTarget, target, pointerType }: ReactPointerEvent<HTMLElement>) {
+        // Again, for a row that appeared under a resting pointer.
+        ready();
         const from = target as Element;
         // A draggable parent would swallow text selection in the comment, and scrolling by touch.
         currentTarget.draggable = pointerType === 'mouse' ? !from.closest('textarea, select') : !!from.closest('.quote-grip');
