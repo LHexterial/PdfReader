@@ -341,7 +341,14 @@ function Workspace() {
   }, [skimming, passing, annotationActions]);
   useEffect(() => {
     if (import.meta.env.DEV) {
-      const hook: Record<string, unknown> = { annotations: annotationActions };
+      const hook: Record<string, unknown> = {
+        annotations: annotationActions,
+        async seedLibrary(count: number) {
+          const { seedLibrary } = await import('./core/library/seedLibrary');
+          await seedLibrary(count);
+          await readerActions.reloadFromStorage();
+        },
+      };
       Object.assign(window, { __lexipdf: hook });
       // Phase 28 · the placeholder and pass stores for the evidence toolkit, loaded on demand (dev builds only).
       void Promise.all([import('./store/placeholdersView'), import('./store/passView')]).then(([placeholders, pass]) => {
@@ -349,7 +356,7 @@ function Workspace() {
       });
       return () => { Reflect.deleteProperty(window, '__lexipdf'); };
     }
-  }, [annotationActions]);
+  }, [annotationActions, readerActions]);
   const currentPage = useReaderSelector(({ state }) => state.currentPage);
   const openDocumentIds = useMemo(() => [...new Set(tabs.map(({ documentId }) => documentId))], [tabs]);
   const finishPage = useReaderSelector(({ recents, state }) => firstFinishPage(openedId

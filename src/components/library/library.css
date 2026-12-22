@@ -13,12 +13,15 @@
 /* Header: one 40px row. The search field keeps its width in every state, so typing never moves the toggles. */
 .library-head {
   display: grid;
-  grid-template-columns: auto 1fr minmax(200px, 320px) auto;
+  grid-template-columns: auto 1fr minmax(160px, 320px) auto auto;
   align-items: center;
   gap: var(--space-3);
   min-height: var(--control-lg);
   margin-bottom: var(--space-4);
 }
+.library-desk-tools { display: flex; gap: var(--space-1); }
+.library-connection-filter { min-width: 0; max-width: 60%; }
+.library-connection-filter span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .library-title {
   font: var(--weight-serif) var(--text-2xl)/var(--leading-2xl) var(--serif);
   color: var(--ink);
@@ -150,7 +153,7 @@
 /* Narrow windows: no hero (above), tabs scroll (collection-tabs), grid in two columns, the menu as a bottom sheet. */
 @media (max-width: 760px) {
   .library-view { width: calc(100% - 24px); padding-top: var(--space-3); }
-  .library-head { grid-template-columns: auto 1fr auto; }
+  .library-head { grid-template-columns: auto 1fr auto auto; gap: var(--space-1); }
   .library-head .library-title { display: none; }
   .library-search { grid-column: 2; }
   .library-view[data-view="grid"] .library-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -365,4 +368,10 @@ html[data-motion="reduced"] .library-card[data-state="reattached"] .library-thum
   html:not([data-motion="full"]) .library-card[data-state="reattached"] .library-thumb-hatch {
     opacity: 0;
   }
+}
+
+@media (max-width: 520px) {
+  .library-head { grid-template-columns: 1fr auto auto; }
+  .library-search { grid-row: 2; grid-column: 1 / -1; }
+  .library-back { justify-self: start; }
 }

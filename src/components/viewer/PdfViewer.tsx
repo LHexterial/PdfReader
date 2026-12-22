@@ -41,6 +41,7 @@ import { linkTargetRect } from '../../core/pdf/links';
 import type { DestinationTarget } from '../../core/pdf/outline';
 import type { DocumentOffsets } from '../../core/pdf/marginMarks';
 import { documentRatio } from '../../core/pdf/marginMarks';
+import { DeskRefMarks } from './DeskRefMarks';
 import { markPointerActivatedDoc, PdfPage } from './PdfPage';
 import { ReadingLampLayer } from './ReadingLampLayer';
 import { openOverlay, Presence } from '../../utils/presence';
@@ -288,6 +289,23 @@ export const PdfViewer = memo(function PdfViewer({
   const pageGap = compactTouchUi ? PAGE_GAP_COMPACT : PAGE_GAP;
   const coverPage = viewMode === 'double' && Boolean(doublePageCover);
   const root = useRef<HTMLDivElement>(null);
+  const paintedInstance = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const node = root.current;
+    if (!node || paintedInstance.current === opened.instance) return;
+    const report = () => {
+      if (!node.querySelector('.pdf-canvas-stage[data-painted]')) return;
+      observer.disconnect();
+      paintedInstance.current = opened.instance;
+      node.dispatchEvent(new CustomEvent('lexipdf:first-paint', {
+        bubbles: true, detail: { paneId: paneScrollKey, documentId: opened.docMeta.id, instance: opened.instance },
+      }));
+    };
+    const observer = new MutationObserver(report);
+    observer.observe(node, { subtree: true, childList: true, attributeFilter: ['data-painted'] });
+    report();
+    return () => observer.disconnect();
+  }, [opened.instance, opened.docMeta.id, paneScrollKey]);
   const folioTimer = useRef<number>(undefined);
   const stack = useRef<HTMLDivElement>(null);
   useCleanCopy({ root, doc: opened.pdfDoc, docInstance: opened.instance, enabled: cleanCopy });
@@ -1559,6 +1577,10 @@ export const PdfViewer = memo(function PdfViewer({
               textReferences={textReferences}
               figureColors={paper === 'night' ? keepFigureColors : 'off'}
             />
+            {showMargin && active && mode !== 'none' && <DeskRefMarks
+              documentId={opened.docMeta.id} pageNumber={number} paneId={paneScrollKey} rotation={pageRotation}
+              side={row.length === 2 && !col ? 'left' : 'right'} width={width}
+              pageWidth={dimensions.width * scale} pageHeight={dimensions.height * scale} />}
             <PlaceholderSlips documentId={opened.docMeta.id} pageNumber={number} side={row.length === 2 && !col ? 'left' : 'right'} />
             <span className="page-folio" aria-hidden="true">{number}</span>
             {showMargin && mode !== 'none' && <Suspense fallback={null}>

@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ComponentProps, DragEvent, KeyboardEvent, MouseEvent, RefObject } from 'react';
-import { ArrowLeft, ArrowUpDown, Check, FolderOpen, LayoutGrid, List, Search, X } from 'lucide-react';
+import { ArrowLeft, ArrowUpDown, CalendarDays, Check, FolderOpen, LibraryBig, LayoutGrid, List, Search, X } from 'lucide-react';
 import { MAX_TOTAL_CACHED_PDF_BYTES } from '../../core/storage/db';
 import { resolveVocabulary } from '../../core/vocab/vocabularyPreferences';
 import { useI18n } from '../../i18n';
@@ -25,7 +25,14 @@ import { CollectionTabs } from './CollectionTabs';
 import { CollectionsPopover } from './CollectionsPopover';
 import { LibraryCard, LibraryCiteItem } from './LibraryCard';
 import { LibraryFloat, ReadingLog } from './ReadingLog';
+import { DeskLayout } from '../icons/desk';
+import { ConnectedFilterChip } from './ConnectedFilterChip';
 import './library.css';
+
+const ShelfView = lazy(() => import('./ShelfView'));
+const ReadingCalendar = lazy(() => import('./ReadingCalendar'));
+const LayoutsFloat = lazy(() => import('../layout/LayoutsFloat'));
+const modes = ['list', 'grid', 'shelf'] as const;
 
 const sorts = ['recent', 'progress', 'time', 'name', 'due', 'added'] as const;
 const filterKeys = { 'in-progress': 'inProgress', finished: 'finished', 'not-here': 'notHere' } as const;
@@ -135,8 +142,11 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
   const reduced = useReducedMotion();
   const hint = useOnceHint('library');
   const library = useSearchableLibrary();
-  const { cards, visibleCards, collections, tab, setTab, view, setView, query, setQuery, matches,
+  const { cards, visibleCards, collections, tab, setTab, setView, query, setQuery, matches,
     filters, sort, selection, clearSelection, toggleSelect, selectRange } = library;
+  const mode = library.shelf ? narrow ? 'list' : 'shelf' : library.view;
+  const view: 'list' | 'grid' = mode === 'grid' ? 'grid' : 'list';
+  const [panel, setPanel] = useState<{ kind: 'calendar' | 'layouts'; anchor: HTMLElement }>();
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -343,6 +353,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
       if (menu) setMenu(null);
       else if (popover) setCollectionsPopover(null);
       else if (selection.size) clearSelection();
+      else if (library.connection) library.clearConnection();
       else if (query) setQuery('');
       else closeLibrary();
       return;
@@ -397,7 +408,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
   const events = useCardEvents({ onMenu: cardMenu, onActivate: activate,
     onDragStart: dragStart, onDragEnd: dragEnd, onReattached: onOpenRecent });
   const cardProps = { ...events, resolved, view, columns, total: ids.length, onFocus: setActiveId };
-  return <div ref={rootRef} className="library-view" data-view={view} data-state="entering"
+  return <div ref={rootRef} className="library-view" data-view={mode} data-state="entering"
     aria-labelledby="library-title" tabIndex={-1} onKeyDown={handleKeyDown}>
     <span className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
       {selection.size ? selectedLabel : hasSelected ? t('library.selection.cleared') : null}
@@ -413,16 +424,31 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
         {query ? <button type="button" className="icon-button hit" aria-label={t('nav.clearSearch')}
           onClick={() => { setQuery(''); searchRef.current?.focus(); }}><X aria-hidden="true" /></button> : <kbd>/</kbd>}
       </form>
+      <div className="library-desk-tools">
+        <button type="button" className="icon-button hit" aria-label={t('calendar.title')} data-tip={t('calendar.title')}
+          onClick={e => setPanel({ kind: 'calendar', anchor: e.currentTarget })}><CalendarDays aria-hidden="true" /></button>
+        <button type="button" className="icon-button hit" aria-label={t('layouts.libraryButton')} data-tip={t('layouts.title')}
+          onClick={e => setPanel({ kind: 'layouts', anchor: e.currentTarget })}><DeskLayout aria-hidden="true" /></button>
+      </div>
       <div className="library-view-toggle" role="radiogroup" aria-label={t('library.viewLabel')}
         onKeyDown={e => {
           if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
           e.preventDefault();
-          setView(grid ? 'list' : 'grid');
-          e.currentTarget.querySelector<HTMLElement>('[aria-checked="false"]')?.focus();
+          const buttons = e.currentTarget.querySelectorAll('button');
+          const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+          const index = (modes.indexOf(mode) + step + buttons.length) % buttons.length;
+          e.stopPropagation();
+          setView(modes[index]);
+          buttons[index].focus();
         }}>
-        {(['list', 'grid'] as const).map(mode => <button key={mode} type="button" role="radio" aria-checked={view === mode}
-          tabIndex={view === mode ? 0 : -1} aria-label={t(mode === 'list' ? 'library.viewList' : 'library.viewGrid')}
-          onClick={() => setView(mode)}>{mode === 'list' ? <List aria-hidden="true" /> : <LayoutGrid aria-hidden="true" />}</button>)}
+        {modes.map(item => {
+          if (item === 'shelf' && narrow) return null;
+          const Icon = item === 'list' ? List : item === 'grid' ? LayoutGrid : LibraryBig;
+          return <button key={item} type="button" role="radio" aria-checked={mode === item}
+            tabIndex={mode === item ? 0 : -1} aria-label={t(item === 'list' ? 'library.viewList'
+              : item === 'grid' ? 'library.viewGrid' : 'library.viewShelf')}
+            onClick={() => setView(item)}><Icon aria-hidden="true" /></button>;
+        })}
       </div>
     </header>
     <div className="library-tabs">
@@ -448,13 +474,13 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
         <button type="button" className="library-sort chip-button" aria-haspopup="menu" aria-expanded={menu?.kind === 'sort'}
           onClick={e => setMenu(menu?.kind === 'sort' ? null : { kind: 'sort', anchor: e.currentTarget })}>
           <ArrowUpDown aria-hidden="true" />{prefix}<b>{sortName}</b>{suffix}</button>
-        <div key={sort} className="library-filters" role="group" aria-label={t('library.filtersLabel')}>
+        {library.connection ? <ConnectedFilterChip title={library.connection.title} /> : <div key={sort} className="library-filters" role="group" aria-label={t('library.filtersLabel')}>
           {(['in-progress', 'finished', 'not-here'] as const).map(filter =>
             <button key={filter} type="button" className="library-filter" aria-pressed={filters.has(filter)}
               onClick={() => library.toggleFilter(filter)}>
               {filter === 'not-here' && <NotOnDevice aria-hidden="true" />}{t(`library.filter.${filterKeys[filter]}`)}
             </button>)}
-        </div>
+        </div>}
         {!narrow && status}
       </div>}
       {narrow && status}
@@ -462,6 +488,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
         inert={!showHint} role="note">{t(collections.length ? 'library.hint' : 'library.hintStart')}
         <button type="button" className="icon-button hit" aria-label={t('app.dismissMessage')} onClick={hint.spend}>
           <X aria-hidden="true" /></button></div>}
+      {mode === 'shelf' && <Suspense fallback={null}><ShelfView cards={visibleCards} /></Suspense>}
       <div ref={listRef} className="library-list" role="listbox" aria-multiselectable="true"
         aria-label={t('library.listLabel')} tabIndex={ids.length ? -1 : 0} data-snippets={!!matches.size || undefined} style={style}>
         {indices.map(index => {
@@ -482,6 +509,11 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
           : t('welcome.recentsEmpty')}
       </div>}
     </div>
+    {panel && <Suspense fallback={null}>
+      {panel.kind === 'calendar'
+        ? <ReadingCalendar anchor={panel.anchor} sessions={library.sessions} onClose={() => setPanel(undefined)} />
+        : <LayoutsFloat anchor={panel.anchor} onClose={() => setPanel(undefined)} />}
+    </Suspense>}
     <Presence show={!!menu}>{menu && (menu.kind === 'log'
       ? <ReadingLog anchor={menu.anchor} documentId={menu.card.meta.id} sessions={library.sessions} onClose={() => setMenu(null)} />
       : <LibraryFloat anchor={menu.anchor} label={card ? t('library.menuAria', { name: card.meta.name }) : sortLabel}
@@ -503,6 +535,10 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
               <KeepOnDevice aria-hidden="true" />{t('library.menu.keep')}{card.meta.keepCached && <Check aria-hidden="true" />}</button>}
             <button type="button" role="menuitem" onClick={() => setMenu({ kind: 'log', card, anchor: menu.anchor })}>
               <LogIcon aria-hidden="true" />{t('library.menu.log')}</button>
+            <button type="button" role="menuitem" onClick={() => {
+              void import('../../core/commands/catalogue').then(({ runCommand }) =>
+                runCommand('show_connections', card.meta.id, { locale, documentId: card.meta.id }));
+            }}>{t('links.showConnections')}</button>
             <LibraryCiteItem cached={card.cached} meta={card.meta} />
             <button type="button" role="menuitem" onClick={() => remove([card])}>{t('library.menu.remove')}</button>
           </> : sorts.map(key => <button key={key} type="button" role="menuitemradio" aria-checked={sort === key}
