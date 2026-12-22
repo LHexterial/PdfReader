@@ -605,8 +605,15 @@ labels' cross-fade, and both fallbacks.
    languages, at 1440 and 1024 (760 for the fallbacks). List everything you find, even what you fixed, with the
    commit and the work order whose lane it entered.
 7. Write the resolution in Chinese, in the same shape as Phase 24's.
+8. Two WP7 checks that needed a visible desktop (owner's request, 2026-12-22; record both in `notes.md`):
+   - **Firefox:** drag a selection, a Notes row (by its grip and by its empty space) and a margin note's grip into a
+     plain textarea and a contenteditable. Firefox may not start a drag from the row's quote, which is a button: say
+     what happens.
+   - **The native drag picture:** drag in a visible window, in Chromium and in Firefox, and capture the picture the
+     desktop shows under the pointer in Paper and Dark. The rule, the shadow and the rounded corners should survive.
 
 **Accept:** brief §6 in full.
 
 **Evidence:** `notes.md` with the cross-check table, the final sizes, the three-run result and `test:perf` output;
-`whats-new--{paper,dark}--en.png`, `whats-new--paper--zh.png`, `shortcuts--paper--en.png`.
+`whats-new--{paper,dark}--en.png`, `whats-new--paper--zh.png`, `shortcuts--paper--en.png`,
+`drag-native--{chromium,firefox}--{paper,dark}.png`.
