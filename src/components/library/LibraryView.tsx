@@ -37,15 +37,15 @@ const modes = ['list', 'grid', 'shelf'] as const;
 // Not lazy(): React holds a Suspense reveal back for 300 ms, and the shelf is the whole view. Without its file (offline,
 // or just updated) the list stands in.
 let ShelfView: typeof import('./ShelfView').default | undefined;
+const loadShelf = () => import('./ShelfView').then(module => { ShelfView = module.default; });
+/** The pointer or the focus on its button is notice enough to fetch it. */
+const expectShelf = () => { if (!ShelfView) void loadShelf().catch(() => undefined); };
 function useShelfView(wanted: boolean) {
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>(ShelfView ? 'ready' : 'loading');
   useEffect(() => {
     if (!wanted || ShelfView) return;
     let live = true;
-    void import('./ShelfView').then(module => {
-      ShelfView = module.default;
-      if (live) setState('ready');
-    }, () => { if (live) setState('failed'); });
+    void loadShelf().then(() => { if (live) setState('ready'); }, () => { if (live) setState('failed'); });
     return () => { live = false; };
   }, [wanted]);
   return state;
@@ -494,6 +494,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
           return <button key={item} type="button" role="radio" aria-checked={mode === item}
             tabIndex={mode === item ? 0 : -1} aria-label={t(item === 'list' ? 'library.viewList'
               : item === 'grid' ? 'library.viewGrid' : 'library.viewShelf')}
+            onPointerEnter={item === 'shelf' ? expectShelf : undefined} onFocus={item === 'shelf' ? expectShelf : undefined}
             onClick={() => setView(item)}><Icon aria-hidden="true" /></button>;
         })}
       </div>
