@@ -1,6 +1,6 @@
 import { LOOKUP_HISTORY_CAP, LOOKUP_HISTORY_DAYS } from '../phase28Contracts';
 import type { LookupRecord, LookupSource, ShouldRecordLookup } from '../phase28Contracts';
-import type { NormalizedRect } from '../../types';
+import type { NormalizedRect, SelectionPayload, TranslationResult } from '../../types';
 import { getDatabase } from './db';
 
 /*
@@ -25,7 +25,9 @@ const MAX_HAN = 8;
  */
 export const shouldRecordLookup: ShouldRecordLookup = (cleanedText) => {
   const text = cleanedText.trim();
-  if (!text || text.length > SURFACE_MAX || text.split(/\s+/).length > MAX_WORDS) return false;
+  // Numbers and symbols are not terms.
+  if (!/\p{L}/u.test(text)) return false;
+  if (text.length > SURFACE_MAX || text.split(/\s+/).length > MAX_WORDS) return false;
   if ((text.match(/\p{Script=Han}/gu)?.length ?? 0) > MAX_HAN) return false;
   // Full-width marks end a Chinese sentence anywhere; ASCII ones only when more text follows ("e.g." is fine).
   return !/[。！？；]|[.!?;]\s+\S/u.test(text);
@@ -105,6 +107,62 @@ export interface LookupInput {
   source: LookupSource;
 }
 
+/** One key per term, so "Robust", "robust," and a line-wrapped phrase share a record. */
+export function lookupTerm(text: string) {
+  return text.normalize('NFKC').replace(/\s+/g, ' ').trim()
+    .replace(/^["'“‘([{«]+|["'”’)\]}».,!?;:，。；：！？、]+$/g, '').toLowerCase();
+}
+
+/*
+ * *Keep lookup history*. It stays on this device, like the history: were it a synced preference, another device could
+ * switch recording back on here.
+ */
+const KEEP_KEY = 'lexipdf-keep-lookups';
+let keepFallback = true;
+const keepListeners = new Set<() => void>();
+
+export const lookupKeeping = {
+  get(): boolean {
+    try {
+      return localStorage.getItem(KEEP_KEY) !== 'off';
+    } catch { return keepFallback; }
+  },
+  set(keep: boolean) {
+    keepFallback = keep;
+    try {
+      if (keep) localStorage.removeItem(KEEP_KEY);
+      else localStorage.setItem(KEEP_KEY, 'off');
+    } catch { /* The choice holds for this session. */ }
+    for (const listener of [...keepListeners]) listener();
+  },
+  subscribe(listener: () => void) {
+    keepListeners.add(listener);
+    return () => { keepListeners.delete(listener); };
+  },
+};
+
+const RESULT_SOURCE: Partial<Record<TranslationResult['source'], LookupSource>> = {
+  offline: 'dictionary', 'custom-dict': 'dictionary', 'online-dict': 'online', 'online-mt': 'online', ai: 'ai',
+};
+
+const recorded = new WeakSet<SelectionPayload>();
+/** Whether this selection's lookup is already counted. */
+export const isRecorded = (selection: SelectionPayload) => recorded.has(selection);
+
+/** Records a page selection's lookup if it is a term and the reader keeps a history (R19). */
+export async function recordSelection(
+  selection: SelectionPayload, result: TranslationResult, document: { id: string; name: string },
+) {
+  const source = RESULT_SOURCE[result.cachedSource ?? result.source];
+  const term = lookupTerm(result.cleanedText);
+  if (!source || !term || !lookupKeeping.get() || !shouldRecordLookup(result.cleanedText)) return;
+  await lookupHistory.record({
+    term, surface: result.cleanedText.replace(/\s+/g, ' ').trim(), documentId: document.id, documentName: document.name,
+    page: selection.pageNumber, rect: selection.normalizedRects[0], sentence: selection.contextSentence, source,
+  });
+  recorded.add(selection);
+}
+
 type Listener = (records: readonly LookupRecord[]) => void;
 const listeners = new Set<Listener>();
 let cache: LookupRecord[] | undefined;
@@ -113,6 +171,9 @@ let loading: Promise<LookupRecord[]> | undefined;
 let removed = new Set<string>();
 let clearedAt: number | undefined;
 let dirty = false;
+/** What storage held when this tab last read or wrote it: each term and its last lookup. */
+let base = new Map<string, number>();
+const remember = (records: readonly LookupRecord[]) => { base = new Map(records.map(({ term, lastAt }) => [term, lastAt])); };
 let lastWrite = -Infinity;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let writing: Promise<void> = Promise.resolve();
@@ -120,8 +181,10 @@ let flushOnHide = false;
 
 function load(): Promise<LookupRecord[]> {
   if (cache) return Promise.resolve(cache);
-  loading ??= getDatabase().then((db) => db.get('settings', 'lookupHistory')).then((raw) => {
-    cache ??= sanitizeLookups(raw);
+  loading ??= getDatabase().then((db) => db.get('settings', 'lookupHistory'))
+    // Without storage the history lasts for the session. A later write merges with whatever is stored.
+    .catch(() => undefined).then((raw) => {
+    if (!cache) remember(cache = sanitizeLookups(raw));
     return cache;
   }).finally(() => { loading = undefined; });
   return loading;
@@ -141,7 +204,10 @@ function changed(records: LookupRecord[]) {
   else timer = setTimeout(() => { void write(); }, wait);
 }
 
-/** Reads what another tab may have stored and keeps it, unless this tab removed or cleared it since. */
+/**
+ * Reads what another tab may have stored and keeps it, unless this tab removed or cleared it since. The other way
+ * round, a record this tab hasn't touched that storage no longer has was removed or cleared in another tab.
+ */
 function write(): Promise<void> {
   if (timer !== undefined) clearTimeout(timer);
   timer = undefined;
@@ -157,11 +223,19 @@ function write(): Promise<void> {
   writing = writing.then(async () => {
     const tx = (await getDatabase()).transaction('settings', 'readwrite');
     const store = tx.objectStore('settings');
-    const stored = sanitizeLookups(await store.get('lookupHistory'))
-      .filter((record) => !gone.has(record.id) && (cleared === undefined || record.lastAt > cleared));
-    const merged = mergeLookups(stored, records);
+    const raw = sanitizeLookups(await store.get('lookupHistory'));
+    const there = new Set(raw.map(({ term }) => term));
+    const kept = records.filter(({ term, lastAt }) => there.has(term) || base.get(term) !== lastAt);
+    const stored = raw.filter((record) => !gone.has(record.id) && (cleared === undefined || record.lastAt > cleared));
+    const merged = mergeLookups(stored, kept);
     await Promise.all([store.put(merged, 'lookupHistory'), tx.done]);
-    if (cache === records) cache = merged;
+    remember(merged);
+    if (cache !== records) return;
+    cache = merged;
+    // Another tab's changes came in with this write.
+    if (merged.length !== records.length || merged.some(({ term, count }, i) => term !== records[i].term || count !== records[i].count)) {
+      for (const listener of [...listeners]) listener(cache);
+    }
   }).catch(() => { /* Lookup history is optional: a failed write leaves the reader unaffected. */ });
   return writing;
 }
@@ -190,17 +264,20 @@ export const lookupHistory = {
     changed([next, ...records.filter((record) => record !== previous)]);
     return next;
   },
+  /** Removing and clearing write at once: closing the tab right after must not bring anything back. */
   async remove(id: string): Promise<void> {
     const records = await load();
     if (!records.some((record) => record.id === id)) return;
     removed.add(id);
     changed(records.filter((record) => record.id !== id));
+    await write();
   },
   async clear(now = Date.now()): Promise<void> {
     await load();
     clearedAt = now;
     removed.clear();
     changed([]);
+    await write();
   },
   /** Restores a backup's lookups: merged with these by term, or replacing them. */
   async restore(records: readonly LookupRecord[], mode: 'merge' | 'replace', now = Date.now()): Promise<void> {
@@ -211,6 +288,20 @@ export const lookupHistory = {
     }
     changed(mode === 'replace' ? [...records] : mergeLookups(current, records, now));
     await write();
+  },
+  /** Shows what other tabs changed. Does nothing while this tab has a change of its own to write: that merges. */
+  async refresh(): Promise<void> {
+    if (!cache || dirty) return;
+    await writing;
+    const before = cache;
+    const stored = sanitizeLookups(await (await getDatabase()).get('settings', 'lookupHistory'));
+    if (dirty || cache !== before || JSON.stringify(stored) === JSON.stringify(before)) return;
+    remember(cache = stored);
+    for (const listener of [...listeners]) listener(cache);
+  },
+  /** The records in memory, if storage has been read. */
+  peek(): readonly LookupRecord[] | undefined {
+    return cache;
   },
   /** Writes a pending change now. */
   flush(): Promise<void> {

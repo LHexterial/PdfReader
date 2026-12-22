@@ -619,6 +619,8 @@ labels' cross-fade, and both fallbacks.
      `@starting-style`, also for drawing new ink. Without it a mark must still end up
      right, only without the motion.
    - **WP10 on touch:** no comment preview.
+   - **WP11 in Firefox and Safari (or WebKit):** record, reload, Clear then reload at once, Jump into another document.
+   - **WP11 on touch and at ≤ 760 px:** row actions visible and 44 px, Jump closes the inspector sheet.
 
 **Accept:** brief §6 in full.
 

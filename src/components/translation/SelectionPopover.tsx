@@ -270,7 +270,7 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
         </>} />
       <TranslationCard query={activeSelection.cleanedText} result={result} pending={pending} error={error}
         streamPreview={streamPreview} streamStopped={streamStopped} compact />
-      <LookupTimesLine query={activeSelection.cleanedText} result={result} />
+      <LookupTimesLine query={activeSelection.cleanedText} selection={activeSelection} result={result} />
     </div>
     <ColorHintLine hint={hint} />
   </section>}</Presence>;

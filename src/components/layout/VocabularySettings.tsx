@@ -1,10 +1,12 @@
-import { lazy, Suspense, useId, useRef, useState } from 'react';
+import { lazy, Suspense, useId, useRef, useState, useSyncExternalStore } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
 import { parseKnownList } from '../../core/vocab/knownWords';
 import { resolveVocabulary } from '../../core/vocab/vocabularyPreferences';
 import { loadWordTiers } from '../../core/vocab/wordTiers';
 import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
+import { lookupKeeping } from '../../core/storage/lookupHistory';
+import { clearLookups, useRecentLookups } from '../../store/lookupsView';
 import { useHistoryActions } from '../../store/useHistoryStore';
 import { clearAll, exportText, importLemmas, useKnownWords } from '../../store/useKnownWords';
 import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
@@ -89,6 +91,8 @@ export default function VocabularySettings({ titleId, onOpenAmbience }: {
   const [confirmClear, setConfirmClear] = useState(false);
   const [busy, setBusy] = useState(false);
   const suggestLabelId = useId();
+  const keepLookups = useSyncExternalStore(lookupKeeping.subscribe, lookupKeeping.get);
+  const lookups = useRecentLookups();
 
   const update = (patch: Partial<VocabularyPreferences>) => {
     setPreferences({ vocabulary: resolveVocabulary({ ...vocab, ...patch }) });
@@ -207,6 +211,16 @@ export default function VocabularySettings({ titleId, onOpenAmbience }: {
           {t('prefs.vocab.fadingOpen')}
         </button>
       </p>
+    </section>
+
+    <section className="ambience-group">
+      <h3>{t('lookups.palette')}</h3>
+      <Toggle pressed={keepLookups} onClick={() => lookupKeeping.set(!keepLookups)}>{t('lookups.keep')}</Toggle>
+      <p className="ambience-hint">{t('lookups.keepHint')}</p>
+      <div className="vocab-known-actions">
+        <button type="button" className="button secondary" disabled={!lookups?.length}
+          onClick={() => void clearLookups(history)}>{t('lookups.clear')}</button>
+      </div>
     </section>
 
     <section className="ambience-group">

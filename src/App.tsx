@@ -485,6 +485,19 @@ function Workspace() {
     else if (translations.getSnapshot().settingsOpen) translations.closeSettings();
     setSettingsCategory(category);
   }, [translations]);
+  // Phase 28 W6 · the lookup history lives in the inspector; on the desk, its settings are the nearest thing.
+  const openLookups = useEffectEvent(() => {
+    if (!readerOpen) return openSettings('vocabulary');
+    exitFocusMode();
+    translations.dismissPopover();
+    translations.setInspectorMode('lookup');
+    setRightTab('translate', true, true);
+  });
+  useEffect(() => {
+    const open = () => openLookups();
+    window.addEventListener('lexipdf:open-lookups', open);
+    return () => window.removeEventListener('lexipdf:open-lookups', open);
+  }, []);
   const openShortcuts = useCallback(() => openSettings('shortcuts'), [openSettings]);
   const openBackup = useCallback(() => openSettings('backup'), [openSettings]);
   const openCommandPalette = useCallback(() => {

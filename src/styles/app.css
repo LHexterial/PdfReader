@@ -1473,7 +1473,7 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
 .vocab-lookup-btn:hover:not(:disabled) { background: var(--hover); }
 .vocab-lookup-btn svg { width: var(--icon-sm); height: var(--icon-sm); }
 @media (pointer: coarse) {
-  .vocab-lookup-btn { min-height: var(--control-touch); }
+  .vocab-lookup-btn { min-height: var(--hit-min); }
 }
 .translation-entry { display: grid; gap: var(--space-1); }
 .headword { font: 500 var(--text-2xl)/1.03 var(--serif); letter-spacing: -.025em; }

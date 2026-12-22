@@ -174,7 +174,7 @@ describe('Phase 19 Inspector content', () => {
     const panel = await screen.findByRole('tabpanel', { name: 'Translate' });
     const hint = within(panel).getByText('Select text on the page, or type a word.');
     const resting = hint.closest('.translate-resting');
-    expect(resting?.querySelector('[data-ornament="spot-parallel"]')).toHaveAttribute('data-still');
+    expect(resting?.querySelector('[data-ornament="spot-lookup-history"]')).toHaveAttribute('data-still');
     expect(panel).toHaveClass('scroll-area');
     expect(panel.previousElementSibling).toHaveClass('sidebar-head');
     expect(panel.nextElementSibling).toHaveClass('document-details');
@@ -194,7 +194,7 @@ describe('Phase 19 Inspector content', () => {
     expect(panel.querySelector('.translate-resting')).not.toBeInTheDocument();
     expect(panel.querySelector('.inspector-translation')).toBeInTheDocument();
     expect(panel.querySelector('.translate-panel')).not.toHaveAttribute('data-idle-lookup');
-    const history = await within(panel).findByRole('region', { name: 'Lookup history' });
+    const history = await within(panel).findByRole('region', { name: 'Passages this session' });
     expect(within(history).getByRole('list')).toHaveClass('scroll-area');
 
     act(() => translations.select({

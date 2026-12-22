@@ -244,7 +244,7 @@ describe('Batch 2 translation controls', () => {
     await waitFor(() => expect(store.getSnapshot().history).toHaveLength(1));
     submit(input, 'access');
     await waitFor(() => expect(store.getSnapshot()).toMatchObject({ pending: false, query: 'access' }));
-    const history = within(screen.getByRole('region', { name: 'Lookup history' }));
+    const history = within(screen.getByRole('region', { name: 'Passages this session' }));
 
     fireEvent.click(history.getByRole('button', { name: 'Remove history entry', description: 'abstract' }));
     expect(history.queryByRole('button', { name: /abstract/ })).not.toBeInTheDocument();
@@ -252,7 +252,7 @@ describe('Batch 2 translation controls', () => {
     expect(history.getByRole('button', { name: 'Remove history entry', description: 'access' })).toBeVisible();
 
     fireEvent.click(history.getByRole('button', { name: 'Clear history' }));
-    expect(screen.queryByRole('region', { name: 'Lookup history' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Passages this session' })).not.toBeInTheDocument();
     expect(store.getSnapshot().query).toBe('access');
     submit(input, 'accuracy');
     expect(await screen.findByRole('button', { name: 'Remove history entry', description: 'accuracy' })).toBeVisible();
@@ -270,7 +270,7 @@ describe('Batch 2 translation controls', () => {
 
     respond(Response.json([{ meanings: [{ definitions: [{ definition: 'Late dictionary result' }] }] }]));
     expect(await screen.findByText('Late dictionary result')).toBeVisible();
-    expect(screen.queryByRole('region', { name: 'Lookup history' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Passages this session' })).not.toBeInTheDocument();
     expect(store.getSnapshot().history).toEqual([]);
   });
 });
