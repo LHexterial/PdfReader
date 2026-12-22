@@ -1,6 +1,6 @@
 /** Phase 13 margin map: where annotations, bookmarks, search hits and sections sit along the whole document. */
 
-export type MarginMarkKind = 'annotation' | 'bookmark' | 'search' | 'section' | 'current';
+export type MarginMarkKind = 'annotation' | 'bookmark' | 'search' | 'section' | 'placeholder' | 'current';
 
 export interface MarginMark {
   kind: MarginMarkKind;
@@ -9,6 +9,10 @@ export interface MarginMark {
   color?: string;
   target: { page: number; y?: number; rect?: { x: number; y: number; width: number; height: number }; matchIndex?: number };
   label: string;
+  /** Search ticks: the match's own key (Phase 28 R14), which survives a zoom or resize. */
+  key?: string;
+  /** The words alone, without the label's "Note on page 4", for the scrub card. */
+  text?: string;
   /** Extent of the mark as a ratio (the current viewport); point marks omit it. */
   span?: number;
 }
@@ -19,7 +23,7 @@ export type LaidOutMark = MarginMark & { y: number; count: number };
 export const MAX_MARGIN_NODES = 400;
 export const DEFAULT_MARK_GAP_PX = 3;
 
-const KIND_ORDER: Record<MarginMarkKind, number> = { section: 0, search: 1, annotation: 2, bookmark: 3, current: 4 };
+const KIND_ORDER: Record<MarginMarkKind, number> = { section: 0, search: 1, annotation: 2, bookmark: 3, placeholder: 4, current: 5 };
 
 /**
  * Places marks on a rail `railHeightPx` tall. Marks of the same kind (and colour) closer than `minGapPx` merge into
@@ -45,8 +49,8 @@ export function layoutMarginMarks(marks: readonly MarginMark[], railHeightPx: nu
       for (const mark of list) {
         const ratio = Math.max(0, Math.min(1, mark.ratio));
         const y = ratio * height;
-        // The viewport block is never merged.
-        if (mark.kind !== 'current' && last && y - last.y < gap) {
+        // The viewport block and the (at most three) placeholders are never merged.
+        if (mark.kind !== 'current' && mark.kind !== 'placeholder' && last && y - last.y < gap) {
           last.count++;
           continue;
         }

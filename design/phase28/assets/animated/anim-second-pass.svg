@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+  <title>Second pass: the page dims, your own marks stay lit, and the current stop steps through them in reading order</title>
+  <!-- Phase 28 · motion reference for WP9, not shipped. The shade fades in over token:dur-3 (.m-fade); the marks stay at full
+       strength; the ring (.m-pop) moves stop to stop with the landing pulse. Under reduced motion the end state shows at
+       once (motion.css rule 1). Two columns: the order runs down the left column, then the right. -->
+  <style>
+    .shade { animation: shade 6s var(--ease-standard, ease) infinite both; }
+    .ring { animation: ring 6s steps(1, end) infinite both; opacity: 0; }
+    .ring.r1 { animation-delay: 1.2s; } .ring.r2 { animation-delay: 2.6s; } .ring.r3 { animation-delay: 4s; }
+    @keyframes shade { 0% { opacity: 0; } 12%, 88% { opacity: .62; } 100% { opacity: 0; } }
+    @keyframes ring { 0% { opacity: 1; } 23% { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .shade { animation: none; opacity: .62; } .ring { animation: none; } .ring.r1 { opacity: 1; } }
+    :root[data-motion="reduced"] .shade { animation: none; opacity: .62; }
+    :root[data-motion="reduced"] .ring { animation: none; } :root[data-motion="reduced"] .ring.r1 { opacity: 1; }
+  </style>
+  <rect x="28" y="8" width="184" height="144" rx="3" style="fill: var(--ornament-paper)"/>
+  <g opacity=".45">
+    <path d="M40 22h72M40 30h68M40 38h72M40 46h60M40 58h72M40 66h70M40 74h72M40 82h52M40 94h72M40 102h66M40 110h72M40 118h70M40 126h48M40 138h66"/>
+    <path d="M128 22h72M128 30h70M128 38h72M128 46h58M128 58h72M128 66h68M128 74h72M128 82h60M128 94h72M128 102h70M128 110h72M128 118h54M128 138h72"/>
+  </g>
+  <rect class="shade" x="28" y="8" width="184" height="144" rx="3" stroke="none" style="fill: var(--ornament-ink, currentColor)"/>
+  <rect x="40" y="35" width="60" height="6" rx="1" stroke="none" style="fill: #f0b847" fill-opacity=".75"/>
+  <rect x="40" y="99" width="66" height="6" rx="1" stroke="none" style="fill: #63bf96" fill-opacity=".75"/>
+  <rect x="128" y="63" width="68" height="6" rx="1" stroke="none" style="fill: #5cabdb" fill-opacity=".75"/>
+  <rect class="ring r1" x="37" y="32" width="66" height="12" rx="3" stroke-width="2" style="stroke: #f0b847"/>
+  <rect class="ring r2" x="37" y="96" width="72" height="12" rx="3" stroke-width="2" style="stroke: #63bf96"/>
+  <rect class="ring r3" x="125" y="60" width="74" height="12" rx="3" stroke-width="2" style="stroke: #5cabdb"/>
+</svg>

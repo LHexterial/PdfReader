@@ -5,13 +5,14 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { ReactNode } from 'react';
+import type { TabSessionV2 } from '../core/phase28Contracts';
 import { MAX_CACHED_PDF_SIZE, readerStorage } from '../core/storage/db';
 import { anchorsClose, isReadingAnchor } from '../core/reading/anchor';
 import { isPdfFile, readPageGeometry } from '../core/pdf/document';
 import type { loadPdf } from '../core/pdf/loadPdf';
 import { clearDocumentParagraphCache } from '../core/pdf/paragraphCache';
 import pageRenderCache from '../core/pdf/pageRenderCache';
-import { nextMatchIndex, searchDocument } from '../core/pdf/search';
+import { nextMatchIndex } from '../core/pdf/nextMatchIndex';
 import type { LocalizedMessage } from '../i18n';
 import { getRenderBudget, isMobileViewport, isNarrowReaderViewport, subscribeRuntimeViewport } from '../platform/runtime';
 import type { DocumentMetaPatch } from './readerState';
@@ -50,11 +51,8 @@ interface ActiveRuntime {
 let nextDocumentInstance = 0;
 const tabSessionKey = 'lexipdf:session-tabs';
 
-interface TabSession {
-  documentIds: string[];
-  activeDocumentId: string | null;
-  deskOpen: boolean;
-}
+/** Phase 28 R22 · `placeholders` is optional and owned by `placeholdersView.ts`; older builds ignore it. */
+type TabSession = TabSessionV2;
 
 function readTabSession(): TabSession | undefined {
   try {
@@ -439,10 +437,15 @@ function useReaderController() {
           activeDocumentId: restorable.find(({ tabId }) => tabId === activeTabId)?.documentId ?? null,
           deskOpen,
         };
+        // Keep the restored tabs' placeholders; a closed tab's entry goes with it.
+        const placeholders = readTabSession()?.placeholders;
+        if (placeholders) session.placeholders = Object.fromEntries(Object.entries(placeholders)
+          .filter(([id]) => session.documentIds.includes(id)));
         const json = JSON.stringify(session);
         if (window.localStorage.getItem(tabSessionKey) !== json) window.localStorage.setItem(tabSessionKey, json);
       } else window.localStorage.removeItem(tabSessionKey);
     } catch { /* Session persistence is optional when localStorage is unavailable. */ }
+    window.dispatchEvent(new CustomEvent('lexipdf:tabs-changed', { detail: tabs.map(({ documentId }) => documentId) }));
   }, [sessionReady, state.tabs, state.activeTabId, state.deskOpen, recents, cachedRecentIds, pendingCacheIds]);
 
   useEffect(() => {
@@ -860,7 +863,8 @@ function useReaderController() {
     if (!pdfDoc || openedInstance === undefined || !searchQuery.trim()) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      void searchDocument(pdfDoc, searchQuery, controller.signal).then((matches) => {
+      void import('../core/pdf/search').then(({ searchDocument }) =>
+        searchDocument(pdfDoc, searchQuery, controller.signal)).then((matches) => {
         dispatch({ type: 'results', query: searchQuery, instance: openedInstance, matches });
       }).catch(() => {
         if (!controller.signal.aborted) {
@@ -895,11 +899,11 @@ function useReaderController() {
   const readWindowAnchor = useCallback((windowId: string | null, tabId: string | null) => {
     return getWindowProgress(windowId ?? undefined, tabId ?? undefined)?.anchor;
   }, [getWindowProgress]);
-  const goToPage = useCallback((page: number, rect?: NormalizedRect, pulse?: boolean, instant?: boolean, requestedId?: string) => {
+  const goToPage = useCallback((page: number, rect?: NormalizedRect, pulse?: boolean, instant?: boolean, requestedId?: string, skipHistory = false, anchorY?: number) => {
     const { windowId, tabId } = resolveNavigationWindow(stateRef.current, requestedId);
     const fromAnchor = readWindowAnchor(windowId, tabId);
     clearViewport(windowId, tabId);
-    dispatch({ type: 'go', page, rect, pulse, instant, fromAnchor, windowId: windowId ?? undefined });
+    dispatch({ type: 'go', page, rect, pulse, instant, skipHistory, anchorY, fromAnchor, windowId: windowId ?? undefined });
   }, [clearViewport, readWindowAnchor]);
   const stepWindowHistory = useCallback((delta: -1 | 1, requestedId?: string) => {
     const { windowId, tabId, leaf } = resolveNavigationWindow(stateRef.current, requestedId);
@@ -1087,7 +1091,7 @@ function useReaderController() {
     switchTab, hydrateTab, closeTab, reorderTab, closeAllDocuments, openDesk, closeDesk,
     splitWindow, closeWindow, onlyWindow, focusWindow, focusWindowDirection, cycleWindow, resizeSplit, equalizeSplits,
     setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
-    reportViewport, getWindowViewport, registerViewportReader, registerProgressReader, saveViewportSnapshot,
+    reportViewport, getWindowViewport, getWindowProgress, registerViewportReader, registerProgressReader, saveViewportSnapshot,
     setVisiblePage, setEffectiveScale, setLeftTab, setRightTab,
     changeQuery, selectMatch, updateOpenedDocMeta, reloadFromStorage, getOpenedDocument, flushProgress, editInferredOutline, patchDocumentMeta,
     submitSearch: () => {
@@ -1122,7 +1126,7 @@ function useReaderController() {
     switchTab, hydrateTab, closeTab, reorderTab, closeAllDocuments, openDesk, closeDesk,
     splitWindow, closeWindow, onlyWindow, focusWindow, focusWindowDirection, cycleWindow, resizeSplit, equalizeSplits,
     setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
-    reportViewport, getWindowViewport, registerViewportReader, registerProgressReader, saveViewportSnapshot,
+    reportViewport, getWindowViewport, getWindowProgress, registerViewportReader, registerProgressReader, saveViewportSnapshot,
     setVisiblePage, setEffectiveScale, setLeftTab, setRightTab,
     changeQuery, selectMatch, updateOpenedDocMeta, reloadFromStorage, getOpenedDocument, flushProgress, editInferredOutline, patchDocumentMeta,
   ]);

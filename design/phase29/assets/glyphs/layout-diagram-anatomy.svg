@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 232" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" font-family="DM Sans, sans-serif" font-size="10">
+  <title>Layout diagram: the saved window tree drawn at its true ratios, 200 × 120 in the dialog and 120 × 72 in the list</title>
+  <!-- Phase 29 · reference only, not shipped. LayoutDiagram.tsx (WP6) draws the LayoutNode tree with CSS grid
+       (.layout-diagram, .layout-sheet in the kit). Ratios are the saved ones, clamped to 0.18–0.82. -->
+  <!-- 200 × 120: left pane 0.55, right split 0.5 -->
+  <rect x="24" y="24" width="200" height="120" rx="4" style="fill: var(--ornament-shadow)" stroke="none"/>
+  <rect x="27" y="27" width="107.3" height="114" rx="2" style="fill: var(--ornament-paper)"/>
+  <path d="M27 28h107.3" stroke-width="2" style="stroke: var(--ornament-accent)"/>
+  <text x="33" y="41" fill="currentColor" stroke="none" font-family="Newsreader, serif" font-size="12">Attention Is…</text>
+  <path d="M32 122h97M32 126h97M32 130h97M32 134h97" stroke-width=".5" opacity=".35"/>
+  <rect x="137.3" y="27" width="83.7" height="55.5" rx="2" style="fill: var(--ornament-paper)"/>
+  <text x="143" y="41" fill="currentColor" stroke="none" font-family="Newsreader, serif" font-size="12" opacity=".7">BERT</text>
+  <rect x="137.3" y="85.5" width="83.7" height="55.5" rx="2" stroke-dasharray="2 2" opacity=".55"/>
+  <text x="143" y="99" fill="currentColor" stroke="none" font-family="Newsreader, serif" font-size="12" opacity=".5">GPT-2</text>
+  <g opacity=".7">
+    <path d="M24 156h200M24 153v6M224 153v6"/><text x="124" y="170" fill="currentColor" stroke="none" text-anchor="middle">200 × 120 · pad 3 · gap 3 · --inset, --radius-sm</text>
+    <path d="M27 172v8"/><text x="24" y="190" fill="currentColor" stroke="none">split ratios as saved (0.55 here; clamped 0.18–0.82)</text>
+    <path d="M134.3 20v-8"/><text x="24" y="8" fill="currentColor" stroke="none" dy="4">active pane: 2px clay top edge, --ink title</text>
+    <text x="24" y="206" fill="currentColor" stroke="none">sheet: --sheet, --elev-1, r 2 · title serif 12, --muted, one line</text>
+    <text x="24" y="222" fill="currentColor" stroke="none">type lines: 14px of 1px --line rules every 4px at the foot</text>
+    <path d="M221 113h24"/><text x="249" y="110" fill="currentColor" stroke="none">missing document: dashed --strong-line,</text><text x="249" y="122" fill="currentColor" stroke="none">transparent, --quiet title</text>
+  </g>
+  <g transform="translate(170 0)">
+  <!-- 120 × 72: the same tree, no titles -->
+  <rect x="300" y="24" width="120" height="72" rx="4" style="fill: var(--ornament-shadow)" stroke="none"/>
+  <rect x="302" y="26" width="64.4" height="68" rx="2" style="fill: var(--ornament-paper)"/>
+  <path d="M302 27h64.4" stroke-width="2" style="stroke: var(--ornament-accent)"/>
+  <rect x="368.4" y="26" width="49.6" height="33" rx="2" style="fill: var(--ornament-paper)"/>
+  <rect x="368.4" y="61" width="49.6" height="33" rx="2" stroke-dasharray="2 2" opacity=".55"/>
+  <g opacity=".7">
+    <path d="M300 108h120M300 105v6M420 105v6"/><text x="360" y="122" fill="currentColor" stroke="none" text-anchor="middle">120 × 72 · pad 2 · gap 2</text>
+    <text x="300" y="140" fill="currentColor" stroke="none">no titles at this size (12px minimum);</text>
+    <text x="300" y="152" fill="currentColor" stroke="none">the row’s documents line names them,</text>
+    <text x="300" y="164" fill="currentColor" stroke="none">and aria-label = layouts.diagramAria</text>
+  </g>
+  </g>
+</svg>

@@ -6,7 +6,7 @@ import { splitNameTail } from '../../utils/middleEllipsis';
  */
 export function MiddleEllipsisText({ name, className }: { name: string; className?: string }) {
   const [head, tail] = splitNameTail(name);
-  return <span className={className ? `middle-ellipsis ${className}` : 'middle-ellipsis'}>
+  return <span data-tip={name} className={className ? `middle-ellipsis ${className}` : 'middle-ellipsis'}>
     <span className="middle-ellipsis-head">{head}</span>
     {tail && <span className="middle-ellipsis-tail">{tail}</span>}
   </span>;

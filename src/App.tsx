@@ -1,7 +1,9 @@
 import { CiteHost } from './components/layout/CiteHost';
 import { registerPreferenceWriter } from './store/marginNotesView';
 import { registerSidebarWriter } from './store/pagesView';
+import { endPass, usePassEmpty, usePassing } from './store/passView';
 import { endSkim, useSkimming } from './store/skimView';
+import { installTooltips } from './components/layout/tooltipHost';
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import type { ComponentType, CSSProperties, DragEvent, FormEvent } from 'react';
@@ -72,6 +74,7 @@ function SplitWorkspace(props: React.ComponentProps<typeof LazyWorkspace>) {
   return <PaneShell {...props} />;
 }
 const SkimChip = lazy(() => import('./components/viewer/SkimChip'));
+const PassChip = lazy(() => import('./components/viewer/pass/PassChip').then(({ PassChip }) => ({ default: PassChip })));
 const DeskRuntime = lazy<ComponentType>(() => import('./components/library/DeskRuntime').catch(() => ({ default: () => null })));
 const LearningRuntime = lazy<ComponentType>(() => import('./components/learning/LearningRuntime').catch(() => ({ default: () => null })));
 const LeftSidebar = lazy(() => import('./components/layout/LeftSidebar')
@@ -166,9 +169,7 @@ function ChromeProgressBar() {
       {sections.length > 1 && sections.length <= MAX_PROGRESS_TICKS && sections.slice(1).map(({ id, pageNumber }) =>
         <b key={id} className="chrome-progress-tick" style={{ left: `${ratio(pageNumber) * 100}%` }} />)}
     </div>
-    {hint && <div className="chrome-progress-hit" role="group" tabIndex={0} aria-label={hint} title={hint}>
-      <span className="chrome-progress-tooltip" aria-hidden="true">{hint}</span>
-    </div>}
+    {hint && <div className="chrome-progress-hit" role="group" tabIndex={0} aria-label={hint} data-tip={hint} />}
   </>;
 }
 
@@ -278,6 +279,7 @@ function Workspace() {
     document.documentElement.lang = locale;
   }, [locale]);
   const shell = useRef<HTMLDivElement>(null);
+  useEffect(() => installTooltips(shell.current!), []);
   const reducedMotion = useReducedMotion();
   // Phase 20 · R7: the page centres on the desk minus its scrollbar gutter, so the page pill counts the gutter too.
   useLayoutEffect(() => {
@@ -326,17 +328,25 @@ function Workspace() {
   const openedId = opened?.docMeta.id;
   const openedInstance = opened?.instance;
   const skimming = useSkimming();
+  const passing = usePassing();
+  const passEmpty = usePassEmpty();
   useLayoutEffect(() => registerPreferenceWriter(() => readerActions.getReaderState().preferences, setPreferences),
     [readerActions, setPreferences]);
   useLayoutEffect(() => registerSidebarWriter(() => openedId, ({ leftTab }) => setLeftTab(leftTab)),
     [openedId, setLeftTab]);
   useLayoutEffect(endSkim, [activeWindowId, openedInstance, deskOpen, focused]);
+  useLayoutEffect(endPass, [activeWindowId, openedInstance, deskOpen, focused]);
   useLayoutEffect(() => {
-    if (skimming) annotationActions.setTool('select');
-  }, [skimming, annotationActions]);
+    if (skimming || passing) annotationActions.setTool('select');
+  }, [skimming, passing, annotationActions]);
   useEffect(() => {
     if (import.meta.env.DEV) {
-      Object.assign(window, { __lexipdf: { annotations: annotationActions } });
+      const hook: Record<string, unknown> = { annotations: annotationActions };
+      Object.assign(window, { __lexipdf: hook });
+      // Phase 28 · the placeholder and pass stores for the evidence toolkit, loaded on demand (dev builds only).
+      void Promise.all([import('./store/placeholdersView'), import('./store/passView')]).then(([placeholders, pass]) => {
+        Object.assign(hook, { placeholders: placeholders.placeholdersView, pass });
+      });
       return () => { Reflect.deleteProperty(window, '__lexipdf'); };
     }
   }, [annotationActions]);
@@ -480,6 +490,19 @@ function Workspace() {
     else if (translations.getSnapshot().settingsOpen) translations.closeSettings();
     setSettingsCategory(category);
   }, [translations]);
+  // Phase 28 W6 · the lookup history lives in the inspector; on the desk, its settings are the nearest thing.
+  const openLookups = useEffectEvent(() => {
+    if (!readerOpen) return openSettings('vocabulary');
+    exitFocusMode();
+    translations.dismissPopover();
+    translations.setInspectorMode('lookup');
+    setRightTab('translate', true, true);
+  });
+  useEffect(() => {
+    const open = () => openLookups();
+    window.addEventListener('lexipdf:open-lookups', open);
+    return () => window.removeEventListener('lexipdf:open-lookups', open);
+  }, []);
   const openShortcuts = useCallback(() => openSettings('shortcuts'), [openSettings]);
   const openBackup = useCallback(() => openSettings('backup'), [openSettings]);
   const openCommandPalette = useCallback(() => {
@@ -649,6 +672,7 @@ function Workspace() {
   }, [focused, exitFocusMode, readerOpen, leftSidebarOpen, rightInspectorOpen, annotationActions, translations, ambience]);
   const toggleLamp = useCallback(() => {
     endSkim();
+    endPass();
     const current = effectiveLampMode(ambience.lamp.mode);
     const next = current === 'off' ? lastLampMode() : 'off';
     rememberLampMode(current);
@@ -796,6 +820,7 @@ function Workspace() {
           <FocusPanelInput request={focusSearch} />
         </Suspense>}
         {skimming ? <Suspense fallback={null}><SkimChip /></Suspense> :
+        openedId && activeWindowId && (passing || passEmpty) ? <Suspense fallback={null}><PassChip documentId={openedId} paneId={activeWindowId} /></Suspense> :
         <Presence show={readerOpen && !focused && activeTool !== 'select'}>
           <div className="tool-mode-chip" role="group" aria-label={t(annotationToolLabels[activeTool])}>
             <span className="tool-mode-chip-label" role="status">{t(annotationToolLabels[activeTool])}</span>

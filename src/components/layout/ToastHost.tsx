@@ -42,6 +42,7 @@ export function ToastHost() {
 
   const description = toast?.actionDescription;
   const host = <div className={toast ? "history-toast-host float-rise" : "history-toast-host"} ref={presence.ref} data-visible={visible}
+    data-placeholder={toast?.key.startsWith('placeholder.') || undefined}
     data-presence={presence.closing ? 'closing' : undefined} inert={presence.closing || undefined}
     onMouseEnter={() => {
       hovered.current = true;
@@ -55,7 +56,7 @@ export function ToastHost() {
       if (!hovered.current && !event.currentTarget.contains(event.relatedTarget)) history?.resumeToast();
     }}>
     {/* O10 · the check draws itself once per toast. */}
-    {toast && <span className="toast-status-icon" aria-hidden="true"><Ornament key={toast.id} svg={drawnCheck} name="check" /></span>}
+    {toast && <span className="toast-status-icon" aria-hidden="true"><Ornament key={toast.id} svg={drawnCheck} name="check" {...toast.art} /></span>}
     <div className="history-toast-status" role="status">
       {toast && <span key={toast.id}>{t(toast.key, {
         ...toast.params,
@@ -64,11 +65,11 @@ export function ToastHost() {
     </div>
     {toast && <>
       {toast.action && <>
-        <button type="button" className="text-button toast-undo" disabled={busy}
+        <button key={`action-${toast.id}`} type="button" className="text-button toast-undo" disabled={busy}
           onClick={toast.action.onAction}>{t(toast.action.labelKey)}</button>
         <span className="toast-timer" key={toast.id} aria-hidden="true" />
       </>}
-      <IconButton label={t('app.dismissMessage')} onClick={history?.dismissToast}><X /></IconButton>
+      <IconButton key={toast.id} label={t('app.dismissMessage')} onClick={history?.dismissToast}><X /></IconButton>
     </>}
   </div>;
   return modalLayer ? createPortal(host, modalLayer) : host;

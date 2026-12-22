@@ -38,35 +38,6 @@ html[data-motion="reduced"] *::backdrop {
   outline: 2px solid var(--accent);
   outline-offset: 0;
 }
-.chrome-progress-tooltip {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 50%;
-  transform: translate(-50%, -2px);
-  max-width: min(460px, calc(100vw - 32px));
-  padding: var(--space-1) var(--space-2);
-  border: var(--rule);
-  border-radius: var(--radius-full);
-  background: var(--raised);
-  box-shadow: var(--elev-3), var(--edge-light);
-  color: var(--ink);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity var(--dur-2) var(--ease-enter), transform var(--dur-2) var(--ease-enter), visibility 0s linear var(--dur-2);
-}
-.chrome-progress-hit:is(:hover, :focus-visible) .chrome-progress-tooltip {
-  opacity: 1;
-  visibility: visible;
-  transform: translate(-50%, 0);
-  transition: opacity var(--dur-2) var(--ease-enter), transform var(--dur-2) var(--ease-enter), visibility 0s;
-}
-
 
 /* Chapter card: a zero-height sticky anchor keeps it at the top of the pane without affecting layout. */
 .chapter-card-anchor {

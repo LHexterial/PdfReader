@@ -13,7 +13,8 @@ import type { ReaderStoreValue } from '../src/store/useReaderStore';
 import { setMotionPreference } from '../src/utils/motion';
 
 const neighbor = vi.hoisted(() => ({ layout: undefined as PageTextLayout | undefined }));
-vi.mock('../src/core/pdf/paragraphCache', () => ({
+vi.mock('../src/core/pdf/paragraphCache', async original => ({
+  ...await original<typeof import('../src/core/pdf/paragraphCache')>(),
   peekPageLayout: (_doc: unknown, _instance: number, number: number) => number === 2 ? neighbor.layout : undefined,
 }));
 vi.mock('pdfjs-dist', () => ({ TextLayer: class {} }));

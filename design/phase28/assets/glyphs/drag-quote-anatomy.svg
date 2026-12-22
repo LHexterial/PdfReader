@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 176" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" font-family="DM Sans, sans-serif" font-size="10">
+  <title>Drag-quote anatomy: an off-screen card, at most 280px, a 2px annotation-colour rule, a serif quote of up to three lines and a quiet source line</title>
+  <!-- Phase 28 · reference only, not shipped. The card is .drag-quote (kit), built by core/text/dragQuote.ts and handed to setDragImage (WP7). -->
+  <rect x="24" y="24" width="280" height="96" rx="12" style="fill: var(--ornament-paper)"/>
+  <path d="M25 30v84" stroke-width="2" style="stroke: #f0b847"/>
+  <text x="40" y="48" fill="currentColor" stroke="none" font-family="Newsreader, serif" font-size="12">“Self-attention, sometimes called intra-attention,</text>
+  <text x="40" y="64" fill="currentColor" stroke="none" font-family="Newsreader, serif" font-size="12">is an attention mechanism relating different</text>
+  <text x="40" y="80" fill="currentColor" stroke="none" font-family="Newsreader, serif" font-size="12">positions of a single sequence…”</text>
+  <text x="40" y="104" fill="currentColor" stroke="none" opacity=".6">Vaswani et al., Attention Is All You Need, p. 2</text>
+  <path d="M248 112l18 18 4-9 9-4z" style="fill: var(--ornament-paper)"/>
+  <g opacity=".7">
+    <path d="M24 136h280M24 133v6M304 133v6"/><text x="164" y="150" fill="currentColor" stroke="none" text-anchor="middle">max 280 · pad 12 / 12 / 12 / 16 · radius 12 · --elev-4</text>
+    <path d="M18 30v84" stroke-dasharray="2 2"/><text x="8" y="168" fill="currentColor" stroke="none">2px rule: the highlight's colour (clay when the source is a plain selection)</text>
+    <path d="M304 62h12"/><text x="320" y="60" fill="currentColor" stroke="none">serif 13, clamp 3</text>
+    <path d="M304 102h12"/><text x="320" y="100" fill="currentColor" stroke="none">source, --quiet 12</text><text x="320" y="111" fill="currentColor" stroke="none">printed page label</text>
+  </g>
+  <text x="24" y="14" fill="currentColor" stroke="none" opacity=".7">payload: text/plain · text/html · application/x-lexipdf-quote</text>
+</svg>

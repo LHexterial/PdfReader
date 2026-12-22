@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 248" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" font-family="DM Sans, sans-serif" font-size="10">
+  <title>Calendar anatomy: 40 × 40 day cells with the four dot steps, today's ring, the selected sheet, a future day, and the reserved day detail</title>
+  <!-- Phase 29 · reference only, not shipped. ReadingCalendar.tsx (WP8), kit .cal-*. The dots are token:calendar-ink,
+       never clay; today's ring is the drawing's one accent. Nothing joins the dots: no streak lines. -->
+  <g font-size="10" fill="currentColor" stroke="none" opacity=".6">
+    <text x="28" y="30">4</text><text x="74" y="30">5</text><text x="120" y="30">6</text><text x="166" y="30">7</text><text x="212" y="30">8</text><text x="258" y="30">9</text>
+  </g>
+  <rect x="24" y="20" width="40" height="40" rx="3" stroke-dasharray="2 2" opacity=".3"/>
+  <circle cx="44" cy="46" r="2" stroke="none" fill="currentColor" opacity=".55"/>
+  <rect x="70" y="20" width="40" height="40" rx="3" stroke-dasharray="2 2" opacity=".3"/>
+  <circle cx="90" cy="46" r="4" stroke="none" fill="currentColor" opacity=".55"/>
+  <rect x="116" y="20" width="40" height="40" rx="3" stroke-dasharray="2 2" opacity=".3"/>
+  <circle cx="136" cy="46" r="6" stroke="none" fill="currentColor" opacity=".55"/>
+  <rect x="162" y="20" width="40" height="40" rx="3" style="fill: var(--ornament-paper)"/>
+  <circle cx="182" cy="46" r="8" stroke="none" fill="currentColor" opacity=".55"/>
+  <rect x="208" y="20" width="40" height="40" rx="3" stroke-dasharray="2 2" opacity=".3"/>
+  <circle cx="228" cy="43" r="10" stroke-width="1.5" style="stroke: var(--ornament-accent)"/>
+  <circle cx="228" cy="46" r="2" stroke="none" fill="currentColor" opacity=".55"/>
+  <rect x="254" y="20" width="40" height="40" rx="3" stroke-dasharray="2 2" opacity=".12"/>
+  <g opacity=".7">
+    <path d="M44 64v12M90 64v12M136 64v12M182 64v12"/>
+    <text x="24" y="88" fill="currentColor" stroke="none">4–7 · dot = step × 4px: under 15 min · under 45 · under 90 · from 90</text>
+    <text x="24" y="102" fill="currentColor" stroke="none">--calendar-ink (ink at 55%, 3:1 on the desk) · centred, 6px below the middle</text>
+    <text x="24" y="118" fill="currentColor" stroke="none">7 · selected: --sheet, --elev-1, --radius-sm</text>
+    <text x="24" y="132" fill="currentColor" stroke="none">8 · today: 20px ring, 1.5px --accent (the calendar’s one clay)</text>
+    <text x="24" y="146" fill="currentColor" stroke="none">9 · after today: 40% opacity</text>
+    <path d="M24 160h40M24 157v6M64 157v6"/><text x="24" y="174" fill="currentColor" stroke="none">40 × 40 cell · gap 4 / 6 · number top-left, sans 12, --quiet, tabular</text>
+    <text x="24" y="196" fill="currentColor" stroke="none">month line under the grid: “12 h 40 min · 9 documents”, sans 12, --muted</text>
+    <text x="24" y="212" fill="currentColor" stroke="none">never: streak lines, consecutive-day counts, “missed” marks, a colour scale, a year view</text>
+  </g>
+  <!-- the reserved day detail -->
+  <g transform="translate(490 0)">
+    <rect x="0" y="20" width="168" height="132" rx="2" stroke-dasharray="3 3" opacity=".4"/>
+    <path d="M0 20h168" opacity=".5"/>
+    <text x="8" y="36" fill="currentColor" stroke="none" opacity=".7">Wed 7 May</text>
+    <text x="8" y="56" fill="currentColor" stroke="none" font-family="Newsreader, serif" font-size="12">Attention Is All You Need</text>
+    <text x="8" y="70" fill="currentColor" stroke="none" opacity=".55">14:05–14:48 · 38 min · 12 pages</text>
+    <text x="8" y="92" fill="currentColor" stroke="none" font-family="Newsreader, serif" font-size="12">Deep Residual Learning</text>
+    <text x="8" y="106" fill="currentColor" stroke="none" opacity=".55">21:10–21:32 · 22 min · 6 pages</text>
+    <g opacity=".7">
+      <path d="M176 20v132M173 20h6M173 152h6"/>
+      <text x="0" y="170" fill="currentColor" stroke="none">day detail: 132px reserved,</text>
+      <text x="0" y="184" fill="currentColor" stroke="none">scrolls inside; the grid never moves</text>
+      <text x="0" y="198" fill="currentColor" stroke="none">title serif 13 · meta tabular --quiet</text>
+      <text x="0" y="212" fill="currentColor" stroke="none">empty day: “No reading recorded”</text>
+    </g>
+  </g>
+</svg>

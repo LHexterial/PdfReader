@@ -163,7 +163,7 @@ describe('Phase 17 open documents bar', () => {
     const name = 'A long filename with enough words to require middle truncation.pdf';
     await openPdf(name);
     const beta = within(tablist()).getByRole('tab', { name, selected: true });
-    expect(beta).toHaveAttribute('title', name);
+    expect(beta).toHaveAttribute('data-tip', name);
     // The tail (version, extension) stays outside the part CSS truncates, so the ellipsis lands in the middle.
     expect(beta.querySelector('.middle-ellipsis-tail')).toHaveTextContent(/^truncation\.pdf$/);
     expect(beta.querySelector('.middle-ellipsis')).toHaveTextContent(name);

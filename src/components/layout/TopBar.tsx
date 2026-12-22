@@ -1,5 +1,5 @@
 import { lazy, memo, Suspense, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { KeyboardEvent, MouseEvent } from 'react';
+import type { ComponentType, KeyboardEvent, MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { PanelRightDashed, BookOpen, Check, ChevronLeft, ChevronRight, Columns2, Ellipsis, Minus, MoveHorizontal, Plus, Scan, Square } from 'lucide-react';
 import { FitColumn, TrimMargins } from '../icons';
@@ -8,6 +8,7 @@ import {
   stepScale, ZOOM_STEP_PRESETS,
 } from '../../core/pdf/zoom';
 import { useI18n } from '../../i18n';
+import type { MessageKey } from '../../i18n';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
 import { useBookmarkActions } from '../../store/useBookmarkStore';
 import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
@@ -20,7 +21,6 @@ import { useSlidingIndicator } from '../../utils/slidingIndicator';
 import { panelSize } from '../../utils/positioning';
 import { getActiveReader } from '../../utils/readerDom';
 import { IconButton, MenuCheckSlot, MenuSwitch, Popover, useBottomScrollShade } from './controls';
-import { RollingDigits } from './RollingDigits';
 import { AnnotationTools } from '../annotations/AnnotationTools';
 import { getLiveZoomScale, subscribeLiveZoom } from '../viewer/scrollActivity';
 import { requestFitColumn } from '../viewer/columnView';
@@ -33,8 +33,15 @@ const menuZoomPresets = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4] as const;
 const darkPaperModes = ['invert', 'dim', 'white'] as const satisfies readonly DarkPaperMode[];
 const figureColorModes = ['off', 'images', 'images-and-charts'] as const satisfies readonly KeepFigureColors[];
 const fitModes = ['fit-width', 'fit-page', 'fit-column'] as const;
+// Phase 28 · registry rows (Second pass, Placeholders) and their icons load with the menu (brief §4.3).
+const RollingDigits = lazy(() => import('./RollingDigits').then(({ RollingDigits }) => ({ default: RollingDigits })));
+
+const loadCommandRows = () => import('./CommandMenuRows');
+const CommandMenuRows = lazy(loadCommandRows);
+type TriggerIcon = ComponentType<{ 'aria-hidden'?: 'true' }>;
 const submenus = {
   'reading-aids': { label: 'menu.readingAids', Icon: BookOpen, items: ['lamp', 'ruler', 'auto-scroll', 'gloss', 'focus', 'bookmark', 'margin-notes', 'skim'] },
+  placeholders: { label: 'placeholder.menu', Icon: null, items: [] },
   windows: { label: 'menu.windows', Icon: Columns2, items: ['split-vertical', 'split-horizontal'] },
 } as const;
 type SubmenuId = keyof typeof submenus;
@@ -42,7 +49,7 @@ const menuLayout = {
   document: ['open', 'buffers', 'export'],
   find: ['find', 'palette'],
   view: ['sidebar', 'inspector', 'two-page', 'cover', 'trim-margins', 'rotate'],
-  submenus: ['reading-aids', 'windows'],
+  submenus: ['reading-aids', 'placeholders', 'windows'],
   app: ['customize-toolbar', 'settings'],
 } as const;
 
@@ -96,6 +103,7 @@ function MoreMenuRows({ actions, owner, open, reader, compactTouchUi, dismiss, g
   useLayoutEffect(() => {
     if (!open || !reader) return;
     if (window.matchMedia?.(previewQuery).matches) void loadAidPreview();
+    void loadCommandRows();
     const workspace = getActiveReader()?.closest('.workspace');
     const update = () => setColumnView(getActiveReader()?.dataset.columnView === 'on');
     update();
@@ -115,6 +123,8 @@ function MoreMenuRows({ actions, owner, open, reader, compactTouchUi, dismiss, g
     return ids.flatMap((id) => {
       const action = actions.get(id);
       return action ? [<button key={id} type="button" disabled={action.disabled} aria-label={action.label}
+        data-tip={action.disabled ? action.label : undefined}
+        data-tip-detail={action.disabled && id === 'buffers' ? t('tip.disabledNoDocument') : undefined}
         aria-pressed={action.pressed} aria-keyshortcuts={action.keys} aria-haspopup={action.dialog ? 'dialog' : undefined}
         onPointerEnter={closeSubmenu} onKeyDown={navigateMoreMenu} onClick={(event) => run(action, event)}>
         <ActionRow action={action} />
@@ -143,12 +153,12 @@ function MoreMenuRows({ actions, owner, open, reader, compactTouchUi, dismiss, g
         {rows(menuLayout.view)}
       </div>
       <div className="menu-group" role="group">
-        {menuLayout.submenus.filter((id) => submenus[id].items.some((item) => actions.has(item))).map((id) => {
+        {menuLayout.submenus.filter((id) => id === 'placeholders' || submenus[id].items.some((item) => actions.has(item))).map((id) => {
           const { label, Icon } = submenus[id];
           const expanded = submenu?.id === id;
           const submenuId = `${owner}-${id}`;
           const show = (trigger: HTMLButtonElement, focus: boolean) => setSubmenu({ id, trigger, focus });
-          return <button key={id} type="button" aria-expanded={expanded} aria-controls={expanded ? submenuId : undefined}
+          const trigger = (Glyph: TriggerIcon) => <button key={id} type="button" aria-expanded={expanded} aria-controls={expanded ? submenuId : undefined}
             onPointerEnter={(event) => { if (event.pointerType !== 'touch') show(event.currentTarget, false); }}
             onClick={(event) => show(event.currentTarget, false)}
             onKeyDown={(event) => {
@@ -160,8 +170,10 @@ function MoreMenuRows({ actions, owner, open, reader, compactTouchUi, dismiss, g
                 navigateMoreMenu(event);
               }
             }}>
-            <Icon aria-hidden="true" /><span className="action-label">{t(label)}</span><ChevronLeft aria-hidden="true" />
+            <Glyph aria-hidden="true" /><span className="action-label">{t(label)}</span><ChevronLeft aria-hidden="true" />
           </button>;
+          // Phase 28 · the Placeholders row and its icon come with the registry rows, once its commands are in menus.
+          return Icon ? trigger(Icon) : <Suspense key={id} fallback={null}><CommandMenuRows kind="trigger" trigger={trigger} /></Suspense>;
         })}
       </div>
     </>}
@@ -195,6 +207,8 @@ const previewQuery = '(hover: hover) and (pointer: fine) and (min-height: 640px)
 const loadAidPreview = () => import('./AidPreview');
 const AidPreview = lazy(loadAidPreview);
 export type ReadingAidId = typeof submenus['reading-aids']['items'][number];
+/** The aids the Reading aids preview draws: the menu's own, plus Phase 28's Second pass row. */
+export type PreviewAidId = ReadingAidId | 'second-pass';
 // The original button aids remain distinct from the binary switches.
 export type AidId = Exclude<ReadingAidId, 'margin-notes' | 'skim'>;
 
@@ -206,8 +220,9 @@ function MoreSubmenu({ id, owner, label, trigger, focus, close, actions, run }: 
   const aids = id === `${owner}-reading-aids`;
   const matches = useMediaQuery(previewQuery);
   const [showPreview] = useState(aids && matches);
-  const [selected, setSelected] = useState(() => (actions.find((action) => !action.disabled) ?? actions[0]).id as ReadingAidId);
-  const caption = (aid: ReadingAidId) => t(`aids.preview.${aid === 'auto-scroll' ? 'autoScroll' : aid === 'margin-notes' ? 'marginNotes' : aid}`);
+  const [selected, setSelected] = useState(() => (actions.find((action) => !action.disabled) ?? actions[0])?.id as PreviewAidId);
+  // 'auto-scroll' → aids.preview.autoScroll, 'second-pass' → aids.preview.secondPass.
+  const caption = (aid: PreviewAidId) => t(`aids.preview.${aid.replace(/-./, (dash) => dash[1].toUpperCase())}` as MessageKey);
   const panel = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   useBottomScrollShade(content, true);
@@ -279,7 +294,12 @@ function MoreSubmenu({ id, owner, label, trigger, focus, close, actions, run }: 
           <ActionRow action={action} />
           {description && <span id={description} className="visually-hidden">{caption(aid)}</span>}
         </button>;
-      })}</div>
+      })}
+      {(aids || id === `${owner}-placeholders`) && <Suspense fallback={null}>
+        <CommandMenuRows kind={aids ? 'second-pass' : 'placeholders'} Row={ActionRow} describedBy={aids ? id : undefined}
+          focus={focus && !aids} run={run} onKeyDown={navigateMoreMenu}
+          onPreview={showPreview ? () => setSelected('second-pass') : undefined} />
+      </Suspense>}</div>
     </div>
     <span className="popover-bottom-shade" aria-hidden="true" />
     {showPreview && <div className="aid-preview" aria-hidden="true">
@@ -361,11 +381,11 @@ export const TopBar = memo(function TopBar({ syncing }: { syncing?: boolean }) {
           onClick={() => setPreferences({ leftSidebarOpen: !leftSidebarOpen })}><SidebarToggleMorph open={leftSidebarOpen} /></IconButton>}
         {opened || deskOpen
           ? <button className="wordmark" type="button" aria-label={t('app.name')} aria-pressed={deskOpen}
-              title={t(deskOpen ? 'welcome.resumeCurrent' : 'topbar.backToDesk')} onClick={commands?.toggleDesk ?? (deskOpen ? closeDesk : openDesk)}>
+              data-tip={t(deskOpen ? 'welcome.resumeCurrent' : 'topbar.backToDesk')} onClick={commands?.toggleDesk ?? (deskOpen ? closeDesk : openDesk)}>
               <BrandMark />{!reader && <span>{t('app.name')}</span>}
             </button>
           : <div className="wordmark"><BrandMark /><span>{t('app.name')}</span></div>}
-        {reader && <h1 className="document-title" title={reader.docMeta.name} aria-label={reader.docMeta.name}>
+        {reader && <h1 className="document-title" data-tip={reader.docMeta.name} aria-label={reader.docMeta.name}>
           <MiddleEllipsisText name={reader.docMeta.name} />
         </h1>}
       </div>
@@ -407,9 +427,11 @@ const TopBarPageNav = memo(function TopBarPageNav({ documentId, count }: { docum
 
   return <div className="page-navigation">
     <IconButton label={t('topbar.prevPage')} shortcutHint="[" className="page-arrow" disabled={currentPage <= 1}
+      data-tip-detail={currentPage <= 1 ? t('tip.firstPage') : undefined}
       onClick={() => goToPage(currentPage - 1, undefined, undefined, true)}><ChevronLeft /></IconButton>
-    <span className="goal-ring-host"><PageNumber current={currentPage} count={count} go={goToPage} /><GoalRing /></span>
+    <span className="goal-ring-host"><PageNumber key={documentId} current={currentPage} count={count} go={goToPage} /><GoalRing /></span>
     <IconButton label={t('topbar.nextPage')} shortcutHint="]" className="page-arrow" disabled={currentPage >= count}
+      data-tip-detail={currentPage >= count ? t('tip.lastPage') : undefined}
       onClick={() => goToPage(currentPage + 1, undefined, undefined, true)}><ChevronRight /></IconButton>
     <IconButton label={t(pageBookmarked ? 'topbar.removeBookmark' : 'topbar.bookmarkPage')} className="page-bookmark"
       shortcutHint="B" aria-pressed={pageBookmarked}
@@ -430,9 +452,11 @@ const ZoomControls = memo(function ZoomControls() {
     setPreferences({ fitMode: 'manual', scale: stepScale(effectiveScale, direction, preferences.zoomStepPercent) });
   };
   return <div className="zoom-controls">
-    <IconButton label={t('topbar.zoomOut')} shortcutHint="−" className="zoom-step" disabled={atMinimum} onClick={() => zoom(-1)}><Minus /></IconButton>
+    <IconButton label={t('topbar.zoomOut')} shortcutHint="−" className="zoom-step" disabled={atMinimum}
+      data-tip-detail={atMinimum ? t('tip.minZoom') : undefined} onClick={() => zoom(-1)}><Minus /></IconButton>
     <ZoomMenu />
-    <IconButton label={t('topbar.zoomIn')} shortcutHint="+" className="zoom-step" disabled={atMaximum} onClick={() => zoom(1)}><Plus /></IconButton>
+    <IconButton label={t('topbar.zoomIn')} shortcutHint="+" className="zoom-step" disabled={atMaximum}
+      data-tip-detail={atMaximum ? t('tip.maxZoom') : undefined} onClick={() => zoom(1)}><Plus /></IconButton>
   </div>;
 });
 
@@ -441,7 +465,8 @@ const ZoomPercentLabel = memo(function ZoomPercentLabel({ activeWindowId, effect
   effectiveScale: number;
 }) {
   const liveScale = useSyncExternalStore(subscribeLiveZoom, () => getLiveZoomScale(activeWindowId));
-  return <RollingDigits value={`${Math.round((liveScale ?? effectiveScale) * 100)}%`} />;
+  const value = `${Math.round((liveScale ?? effectiveScale) * 100)}%`;
+  return <Suspense fallback={value}><RollingDigits value={value} /></Suspense>;
 });
 
 const ZoomMenu = memo(function ZoomMenu() {
@@ -492,11 +517,11 @@ const ZoomMenu = memo(function ZoomMenu() {
           <button type="button" aria-keyshortcuts="Shift+W" onClick={() => {
             dismiss(); requestFitColumn();
           }}><FitColumn /> {t('topbar.fitColumn')} <kbd aria-hidden="true">{platformShortcut('Shift + W')}</kbd></button>
-          <button type="button" aria-pressed={trimMargins} title={t('topbar.trimMarginsHint')}
+          <button type="button" aria-pressed={trimMargins} data-tip={t('topbar.trimMarginsHint')}
             onClick={() => setPreferences({ trimMargins: !trimMargins })}>
             <TrimMargins /> {t('topbar.trimMargins')} <span className="action-end"><MenuSwitch on={trimMargins} /></span>
           </button>
-          <button type="button" aria-pressed={notesRoom} title={t('zoom.roomForNotesHint')}
+          <button type="button" aria-pressed={notesRoom} data-tip={t('zoom.roomForNotesHint')}
             onClick={() => setPreferences({ notesRoom: !notesRoom })}>
             <PanelRightDashed /> {t('zoom.roomForNotes')} <span className="action-end"><MenuSwitch on={notesRoom} /></span>
           </button>
@@ -556,27 +581,31 @@ function ZoomStepSetting({ zoomStep, onChange }: { zoomStep: number; onChange: (
   </div>;
 }
 
-function PageNumber({ current, count, go }: { current: number; count: number; go: (page: number) => void }) {
+const PageFinder = lazy(() => import('./PageFinder'));
+
+export function PageNumber(props: { current: number; count: number; go: ReturnType<typeof useReaderActions>['goToPage'] }) {
+  const { current, count, go } = props;
   const { t } = useI18n();
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, setDraft] = useState<string>();
+  const listId = useId();
+  const [field, setField] = useState<HTMLInputElement | null>(null);
   const [focused, setFocused] = useState(false);
-  return <form className="page-field" onSubmit={(event) => {
+  return <form className="page-field" onSubmit={event => {
     event.preventDefault();
-    if (draft?.trim()) go(Number(draft));
-    setDraft(null);
-    event.currentTarget.querySelector('input')?.blur();
+    if (!focused && draft && /^\d+$/.test(draft)) { go(Number(draft)); setDraft(undefined); }
   }}>
-    <span className="page-current"><input id="reader-page-number" aria-label={t('topbar.pageNumber')} aria-keyshortcuts="Control+G Meta+G"
-      type="text" inputMode="numeric" autoComplete="off"
-      style={{ width: `calc(${Math.max(2, String(count).length)}ch + 2 * var(--space-1))` }} value={draft ?? current}
-      onFocus={(event) => { setFocused(true); event.currentTarget.select(); }}
-      onChange={(event) => setDraft(event.target.value.replace(/[^0-9]/g, ''))}
-      onBlur={() => { setFocused(false); setDraft(null); }}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') event.currentTarget.blur();
-      }} />
-      <RollingDigits value={String(current)} enabled={!focused} overlay />
+    <span className="page-current"><input ref={setField} id="reader-page-number" aria-label={t('topbar.pageNumber')}
+      role={focused ? 'combobox' : undefined} aria-expanded={focused || undefined}
+      aria-controls={focused ? listId : undefined} aria-autocomplete={focused ? 'list' : undefined}
+      aria-keyshortcuts="Control+G Meta+G" type="text" inputMode="text" autoComplete="off"
+      style={{ width: `calc(${Math.max(2, String(count).length)}ch + 2 * var(--space-1))` }}
+      value={draft ?? current} onChange={event => setDraft(event.target.value)}
+      onFocus={event => { setFocused(true); event.currentTarget.select(); }}
+      onBlur={() => { setFocused(false); setDraft(undefined); }} />
+      <Suspense fallback={null}><RollingDigits value={String(current)} enabled={!focused} overlay /></Suspense>
     </span>
     <span aria-label={t('topbar.ofPages', { count })}>/ {count}</span>
+    {field && <Suspense fallback={null}><PageFinder {...props} id={listId} field={field} open={focused}
+      query={draft ?? String(current)} complete={setDraft} /></Suspense>}
   </form>;
 }

@@ -1,6 +1,7 @@
 import { forwardPages, projectedPages, RapidScroll, ScrollDirection } from './forwardPreload';
 import '../../styles/navigation.css';
 import { useMarginEditorRequest } from '../../store/marginNotesView';
+import { usePassing, usePassStop } from '../../store/passView';
 import { useSkimming } from '../../store/skimView';
 import { lazy, Suspense, memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
@@ -32,6 +33,8 @@ import { EndColophon } from './EndColophon';
 import { JourneyRail } from './JourneyRail';
 import type { Journey } from './JourneyRail';
 import { MarginMap } from './MarginMap';
+import { PlaceholderSlips } from './PlaceholderSlips';
+import { useDragQuote } from './useDragQuote';
 import type { MarginTarget } from './MarginMap';
 import { PeekHost } from './PeekHost';
 import { linkTargetRect } from '../../core/pdf/links';
@@ -132,6 +135,8 @@ function focusAmbience(preferences: ReaderPreferences) {
 const loadMargin = () => import('./MarginNotesLayer');
 const MarginNotesLayer = lazy(loadMargin);
 const SkimLayer = lazy(() => import('./SkimLayer'));
+const PassLayer = lazy(() => import('./pass/PassLayer'));
+const PassControls = lazy(() => import('./pass/PassLayer').then(({ PassControls }) => ({ default: PassControls })));
 
 interface PdfViewerProps {
   opened: OpenDocument;
@@ -341,6 +346,7 @@ export const PdfViewer = memo(function PdfViewer({
 
   const matches = useMemo(() => groupMatches(visibleMatches), [visibleMatches]);
   const activeMatch = visibleMatches[activeMatchIndex];
+  useDragQuote(root, opened);
   const rows = useMemo(() => buildPageRows(opened.pages, viewMode, coverPage), [opened.pages, viewMode, coverPage]);
   // Phase 15 · trim margins: fit the sampled text block instead of the whole sheet, once it is known.
   const [contentBox, setContentBox] = useState<{ doc: OpenDocument['pdfDoc']; boxes?: ContentBoxes }>();
@@ -1473,11 +1479,15 @@ export const PdfViewer = memo(function PdfViewer({
   const jumpToMark = useCallback((target: MarginTarget) => {
     focusPaneRef.current();
     if (target.matchIndex !== undefined && selectMatch) selectMatch(target.matchIndex, id);
+    // A spot on the rail (a scrub, or a click between marks) lands on the reading line.
+    else if (target.y !== undefined) goToPage(target.page, undefined, undefined, undefined, id, false, target.y);
     else goToPage(target.page, target.rect, undefined, undefined, id);
   }, [goToPage, selectMatch, id]);
   const finishJourney = useCallback(() => setJourney(null), []);
 
   const skimming = useSkimming(paneScrollKey);
+  const passing = usePassing(paneScrollKey);
+  const passStop = usePassStop(paneScrollKey);
   const hasComments = useSyncExternalStore(annotations.subscribe, () => {
     const snapshot = annotations.getSnapshot();
     return snapshot.documentId === opened.docMeta.id &&
@@ -1549,6 +1559,7 @@ export const PdfViewer = memo(function PdfViewer({
               textReferences={textReferences}
               figureColors={paper === 'night' ? keepFigureColors : 'off'}
             />
+            <PlaceholderSlips documentId={opened.docMeta.id} pageNumber={number} side={row.length === 2 && !col ? 'left' : 'right'} />
             <span className="page-folio" aria-hidden="true">{number}</span>
             {showMargin && mode !== 'none' && <Suspense fallback={null}>
               <MarginNotesLayer documentId={opened.docMeta.id} pageNumber={number} paneId={paneScrollKey}
@@ -1558,11 +1569,14 @@ export const PdfViewer = memo(function PdfViewer({
             {skimming && <Suspense fallback={null}>
               <SkimLayer opened={opened} pageNumber={number} paneId={paneScrollKey} active={active} rotation={pageRotation} />
             </Suspense>}
+            {passing && active && <Suspense fallback={null}>
+              <PassLayer pageNumber={number} paneId={paneScrollKey} rotation={pageRotation} />
+            </Suspense>}
           </div>
         );
       })}
     </div>
-  ), [metrics, view.width, margins, showMargin, marginReady, skimming, opened, scale, rotation, dpr,
+  ), [metrics, view.width, margins, showMargin, marginReady, skimming, passing, opened, scale, rotation, dpr,
     hasViewport, t, paneScrollKey, getRenderPriority, direction, matches, activeMatch,
     onMatchReady, navigation, pageGap, resumeMarker, fadingGloss, textReferences, paper, keepFigureColors]);
 
@@ -1616,26 +1630,27 @@ export const PdfViewer = memo(function PdfViewer({
       </div>
       {hasViewport && !deskOpen && (marginMapEnabled || journey || (!compactTouchUi && jumpOrigin)) && <div className="pane-rail-anchor">
         {marginMapEnabled && <MarginMap opened={opened} offsets={offsets} railHeight={view.height} topInset={view.topInset}
-          root={root} matches={visibleMatches} rotation={rotation} touch={compactTouchUi} paneScrollKey={paneScrollKey} onNavigate={jumpToMark} />}
+          root={root} matches={visibleMatches} currentMatch={activeMatch ? activeMatchIndex : undefined} passStop={passStop} rotation={rotation} touch={compactTouchUi} paneScrollKey={paneScrollKey} peekEnabled={peekEnabled} onNavigate={jumpToMark} />}
         {journey && <JourneyRail key={`journey-${journey.key}`} journey={journey} height={view.height} onDone={finishJourney} />}
         {!compactTouchUi && jumpOrigin && <button type="button" className="jump-origin-marker hit" key={`origin-${jumpOrigin.key}`}
           style={{ bottom: 12 + view.topInset - view.height }} onClick={returnToOrigin}
-          title={t('journey.backAria', { page: jumpOrigin.page })} aria-label={t('journey.backAria', { page: jumpOrigin.page })}>
+          data-tip={t('journey.backAria', { page: jumpOrigin.page })} aria-label={t('journey.backAria', { page: jumpOrigin.page })}>
           <span aria-hidden="true">↩</span>{t('journey.back', { page: jumpOrigin.page })}
         </button>}
       </div>}
       {peekEnabled && <PeekHost opened={opened} windowId={paneScrollKey} paper={paper} compact={compactTouchUi}
         onJump={jumpToPeek} />}
+      {passing && <Suspense fallback={null}><PassControls opened={opened} rotation={rotation} paneId={paneScrollKey} /></Suspense>}
       {focusLayers && ruler.enabled && <ReadingRuler root={root} locator={pageLocator} doc={opened.pdfDoc}
         docInstance={opened.instance} pages={opened.pages} scale={scale} rotation={rotation} ruler={ruler} touch={compactTouchUi}
-        withLamp={lampMode !== 'off' && !skimming} layoutKey={ambienceLayoutKey} />}
+        withLamp={lampMode !== 'off' && !skimming && !passing} layoutKey={ambienceLayoutKey} />}
       <div
         className="page-stack"
         ref={stack}
         style={{ '--stage-inset': `${stageInset}px`, gap: pageGap, visibility: view.width ? undefined : 'hidden' } as CSSProperties}
       >
         {pageRows}
-        <Presence show={focusLayers && lampMode !== 'off' && !skimming}>
+        <Presence show={focusLayers && lampMode !== 'off' && !skimming && !passing}>
           <ReadingLampLayer root={root} stack={stack} locator={pageLocator}
             doc={opened.pdfDoc} docInstance={opened.instance} pages={opened.pages} rotation={rotation}
             mode={lampMode === 'off' ? 'follow-scroll' : lampMode} dim={lampDim} layoutKey={ambienceLayoutKey} />

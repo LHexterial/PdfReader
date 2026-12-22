@@ -36,7 +36,7 @@ function AddSentence({ entry }: { entry: VocabEntry }) {
   const match = selection && matcher?.locateWord(selection.cleanedText, entry);
   const enabled = documentId && match && match.wordStart >= 0;
   return <button type="button" className="context-add" disabled={!enabled}
-    title={enabled ? undefined : t('vocab.addSelectedSentenceHint', { word: entry.word })}
+    data-tip={enabled ? undefined : t('vocab.addSelectedSentenceHint', { word: entry.word })}
     onMouseDown={event => event.preventDefault()}
     onClick={() => {
       if (!selection || !matcher || !match || !documentId) return;
@@ -121,7 +121,7 @@ function ContextChip({ entry, ctx, main }: { entry: VocabEntry; ctx: VocabContex
       if (trigger?.getAttribute('aria-expanded') === 'false') trigger.click();
     }}>
     <button type="button" className="context-folio" aria-label={label} aria-disabled={!canJump}
-      title={canJump ? t('vocab.jumpToContext') : undefined} onClick={canJump ? jump : undefined}
+      data-tip={canJump ? t('vocab.jumpToContext') : undefined} onClick={canJump ? jump : undefined}
       aria-describedby={peek ? tooltip : undefined}
       onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}
       onKeyDown={event => { if (event.key === 'Escape') hide(); }}>

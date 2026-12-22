@@ -1,0 +1,65 @@
+.tip {
+  position: fixed;
+  z-index: var(--z-float);
+  display: flex;
+  flex-direction: column;
+  gap: 2px; /* optical */
+  max-width: min(280px, 100vw - 16px);
+  overflow-wrap: anywhere;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  box-shadow: var(--elev-3);
+  color: var(--ink);
+  font: var(--weight-sans) var(--text-xs) / var(--leading-xs) var(--sans);
+  text-wrap: balance;
+  pointer-events: none;
+}
+.tip-row { display: flex; align-items: center; gap: var(--space-2); }
+.tip-keys { display: inline-flex; gap: 2px; /* optical */ margin-inline-start: auto; }
+.tip kbd {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-xs);
+  background: var(--keycap);
+  box-shadow: var(--keycap-edge);
+  color: var(--muted);
+  font: inherit;
+  line-height: 16px;
+  text-align: center;
+  white-space: nowrap;
+}
+.tip-detail { color: var(--muted); }
+.tip-note { white-space: pre-line; text-wrap: wrap; font-family: var(--serif); font-size: var(--text-sm); line-height: var(--leading-sm); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* 6px tail; the host sets --tail-x and data-side. */
+.tip::after {
+  content: "";
+  position: absolute;
+  left: var(--tail-x, 50%);
+  width: 10px;
+  height: 10px;
+  background: inherit;
+  border-radius: calc(var(--radius-xs) / 2); /* optical: the tail is a 45° square, its corner softened */
+  transform: translate(-50%, 0) rotate(45deg);
+  box-shadow: var(--elev-1);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+.tip[data-side="bottom"]::after { top: -5px; }
+.tip[data-side="top"]::after { bottom: -5px; transform: translate(-50%, 0) rotate(225deg); }
+.tip[data-side="left"]::after { left: auto; right: -5px; top: var(--tail-y, 50%); transform: translate(0, -50%) rotate(135deg); }
+@media (forced-colors: active) { .tip { border: 1px solid CanvasText; } .tip::after { display: none; } }
+.tip[data-side="right"]::after { left: -5px; top: var(--tail-y); transform: translate(0, -50%) rotate(-45deg); }
+.tip[data-state="entering"] { animation: tip-in var(--dur-2) var(--ease-enter) both; }
+.tip[data-state="entering"][data-warm],
+html[data-motion="reduced"] .tip[data-state="entering"] { animation: tip-warm var(--dur-1) var(--ease-standard) both; }
+.tip[data-state="leaving"] { animation: tip-out calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) both; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .tip[data-state="entering"] { animation: tip-warm var(--dur-1) var(--ease-standard) both; }
+}
+@keyframes tip-in { from { opacity: 0; transform: translate(var(--tip-x, 0), var(--tip-y, -4px)); } }
+@keyframes tip-warm { from { opacity: 0; } }
+@keyframes tip-out { to { opacity: 0; } }
+.tip[data-side="top"] { --tip-y: 4px; }
+.tip[data-side="left"] { --tip-y: 0; --tip-x: 4px; }
+.tip[data-side="right"] { --tip-y: 0; --tip-x: -4px; }

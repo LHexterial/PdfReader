@@ -1,5 +1,6 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { QuoteFormat } from '../../types';
+import { getPageLabels } from '../pdf/pageLabels';
 
 /** Phase 15 · "Copy as quote": the cleaned selection with author, year and the page as the PDF labels it. */
 
@@ -46,23 +47,40 @@ export function formatQuote(text: string, source: QuoteSource, format: QuoteForm
   return zh ? `“${text}”（${credit}）` : `"${text}" (${credit})`;
 }
 
-const labels = new WeakMap<PDFDocumentProxy, Promise<string[] | null>>();
+interface QuoteDetails { labels: string[] | null; info: Record<string, unknown> }
+const details = new WeakMap<PDFDocumentProxy, Promise<QuoteDetails>>();
+const loaded = new WeakMap<PDFDocumentProxy, QuoteDetails>();
 
-/** Author, year, title and page label for a page of a document. Missing details are left out. */
-export async function loadQuoteSource(doc: PDFDocumentProxy, pageNumber: number, fallbackTitle: string, locale: string): Promise<QuoteSource> {
-  let pageLabels = labels.get(doc);
-  if (!pageLabels) labels.set(doc, pageLabels = doc.getPageLabels().catch(() => null));
-  const [list, metadata] = await Promise.all([
-    pageLabels,
-    doc.getMetadata().catch(() => undefined),
-  ]);
-  const info = (metadata?.info ?? {}) as Record<string, unknown>;
-  const label = list?.[pageNumber - 1]?.trim();
+function loadQuoteDetails(doc: PDFDocumentProxy) {
+  let pending = details.get(doc);
+  if (!pending) {
+    pending = Promise.all([getPageLabels(doc), doc.getMetadata().catch(() => undefined)]).then(([labels, metadata]) => {
+      const found = { labels, info: (metadata?.info ?? {}) as Record<string, unknown> };
+      loaded.set(doc, found);
+      return found;
+    });
+    details.set(doc, pending);
+  }
+  return pending;
+}
+
+function sourceOf({ labels, info }: QuoteDetails, pageNumber: number, fallbackTitle: string, locale: string): QuoteSource {
   const title = typeof info.Title === 'string' && info.Title.trim() ? info.Title.trim() : fallbackTitle.replace(/\.pdf$/i, '');
   return {
     author: shortAuthor(info.Author, locale),
     year: pdfDateYear(info.CreationDate),
     title: title || undefined,
-    page: label || String(pageNumber),
+    page: labels?.[pageNumber - 1]?.trim() || String(pageNumber),
   };
+}
+
+/** Author, year, title and page label for a page of a document. Missing details are left out. */
+export async function loadQuoteSource(doc: PDFDocumentProxy, pageNumber: number, fallbackTitle: string, locale: string): Promise<QuoteSource> {
+  return sourceOf(await loadQuoteDetails(doc), pageNumber, fallbackTitle, locale);
+}
+
+/** R26 · the same source from memory, for `dragstart`, which can't wait. Undefined until a load has finished. */
+export function peekQuoteSource(doc: PDFDocumentProxy, pageNumber: number, fallbackTitle: string, locale: string) {
+  const found = loaded.get(doc);
+  return found && sourceOf(found, pageNumber, fallbackTitle, locale);
 }

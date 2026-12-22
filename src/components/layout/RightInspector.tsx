@@ -69,9 +69,9 @@ function DocumentDetails({ opened }: { opened: OpenDocument }) {
   const fileSize = formatBytes(size);
 
 
-  return <section className="document-details" aria-label={t('inspector.detailsTitle')} title={name}>
+  return <section className="document-details" aria-label={t('inspector.detailsTitle')} data-tip={name}>
     <button type="button" className="details-toggle" aria-expanded={detailsOpen} aria-controls="document-details-body"
-      title={name} onClick={() => setDetailsOpen((open) => !open)}>
+      data-tip={name} onClick={() => setDetailsOpen((open) => !open)}>
       <span>{t(numPages === 1 ? 'inspector.detailsSummaryOne' : 'inspector.detailsSummary',
         { pages: numPages, size: fileSize, current: currentPage })}</span>
       <ChevronDown aria-hidden="true" />

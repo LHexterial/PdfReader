@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <title>Connections: two papers joined by a thread, tied with one knot</title>
+  <!-- Phase 29 · spot-connections · 160 × 120 spot. The Connections float when a paper has no links on the desk.
+       One clay touch: the knot. The thread is dashed where it has not reached the second sheet: "not yet". -->
+  <ellipse cx="80" cy="108" rx="56" ry="5" style="fill: var(--ornament-shadow)" stroke="none"/>
+  <path d="M24 30h40v54H24z" style="fill: var(--ornament-paper)"/>
+  <path d="M32 42h22M32 50h24M32 58h18" opacity=".45"/>
+  <path d="M100 40h40v54h-40z" style="fill: var(--ornament-paper)" opacity=".75"/>
+  <path d="M108 52h22M108 60h24M108 68h16" opacity=".35"/>
+  <path d="M64 62c12 0 14-18 26-18"/>
+  <path d="M90 44c4 0 7 2 10 6" stroke-dasharray="2 4" opacity=".6"/>
+  <circle cx="78" cy="53" r="3" style="fill: var(--ornament-accent); stroke: var(--ornament-accent)"/>
+</svg>

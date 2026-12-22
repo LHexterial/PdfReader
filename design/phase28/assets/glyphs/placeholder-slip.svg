@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+  <title>Placeholder slip: reference drawing at 2× (a 20 × 32 slip beside the page's outer edge)</title>
+  <!-- Phase 28 · reference only, not shipped. The real slip is CSS (components/phase28.next.css .placeholder-slip):
+       token:sheet fill, token:elev-1, square on the page side, 4px radius outside, a 2px clay top edge, number in sans 12 / 560.
+       Drawn here at 2×: page edge at x = 16, slip 40 × 64 units = 20 × 32 px. -->
+  <path d="M2 2h14v60H2z" style="fill: var(--ornament-paper)" opacity=".6"/>
+  <path d="M16 2v60"/>
+  <path d="M16 16h32a8 8 0 0 1 8 8v24a8 8 0 0 1-8 8H16z" style="fill: var(--ornament-paper)"/>
+  <path d="M16 16h32a8 8 0 0 1 8 8" stroke-width="4" style="stroke: var(--ornament-accent)"/>
+  <path d="M34 30v14M31 33l3-3" stroke-width="2"/>
+</svg>

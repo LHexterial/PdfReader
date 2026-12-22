@@ -49,9 +49,73 @@
   border-radius: var(--radius-md);
   background: var(--sheet);
   box-shadow: var(--elev-2), var(--edge-light);
-  animation: review-card-in var(--dur-3) var(--ease-enter) both;
 }
-@keyframes review-card-in { from { opacity: 0; transform: translateX(12px); } }
+
+/* Phase 28 W11 · the pile. Cards and sheets turn on their bottom edge, so a sheet shows 4 or 8px under a card of any
+   height, and the margin keeps that room whether or not there is a pile. */
+.review-stack {
+  position: relative;
+  display: grid;
+  flex: none;
+  isolation: isolate;
+  margin: 0 var(--space-6) var(--space-2);
+  overflow-wrap: anywhere;
+}
+.review-stack > i {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-md);
+  background: var(--sheet);
+  /* The dialog has the sheet's own colour, so the edge draws the pile. */
+  border: var(--hairline) solid var(--strong-line);
+  box-shadow: var(--elev-2);
+  transform-origin: 50% 100%;
+  pointer-events: none;
+}
+.review-stack > i[data-depth="1"] { opacity: .7; transform: translateY(4px) scale(.985); }
+.review-stack > i[data-depth="2"] { opacity: .45; transform: translateY(8px) scale(.97); }
+
+/* Transitions, not keyframes: Undo or the next grade picks a card up from where it is. */
+.review-stack > .review-card {
+  z-index: 1;
+  grid-area: 1 / 1;
+  min-width: 0;
+  margin: 0;
+  transform-origin: 50% 100%;
+  transition: opacity var(--dur-3) var(--ease-enter), transform var(--dur-3) var(--ease-enter);
+}
+.review-stack > .review-card[data-exit] { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.review-stack > .review-card[data-exit="again"] {
+  opacity: 0;
+  transform: translateY(8px) scale(.97);
+  transition-timing-function: var(--ease-exit), var(--ease-standard);
+}
+.review-stack > .review-card[data-exit="done"] {
+  opacity: 0;
+  transform: translateX(-24px);
+  transition-duration: calc(var(--dur-3) * var(--exit-factor));
+  transition-timing-function: var(--ease-exit), var(--ease-standard);
+}
+/* The graded card moves off at once and fades last; the next one waits two staggers, or it would rise unseen. */
+.review-stack > .review-card[data-enter="pile"] { transition-delay: calc(var(--stagger) * 2); }
+.review-stack > .review-card[data-exit="under"] { z-index: 0; opacity: .7; transform: translateY(4px) scale(.985); }
+@starting-style {
+  .review-stack > .review-card[data-enter="pile"] { opacity: .7; transform: translateY(4px) scale(.985); }
+  .review-stack > .review-card[data-enter="undo"] { opacity: 0; transform: translateX(-24px); }
+  .review-stack > .review-card[data-enter="undo-again"] { opacity: 0; transform: translateY(8px) scale(.97); }
+}
+/* Small touches off: the cards dissolve into each other without travel. */
+html[data-delights="off"] .review-stack > .review-card { transform: none; }
+html[data-delights="off"] .review-stack > .review-card[data-exit="under"] { opacity: 1; }
+@starting-style {
+  html[data-delights="off"] .review-stack > .review-card[data-enter] { transform: none; }
+  html[data-delights="off"] .review-stack > .review-card[data-enter="pile"] { opacity: 1; }
+}
+/* A card that Undo brings back has its answer on it already. */
+.review-stack > .review-card[data-enter^="undo"] :is(.review-answer-space[data-revealed] .review-answer, .cloze-gap[data-revealed] .cloze-fill, .cloze-meaning) { animation: none; }
+@media (forced-colors: active) {
+  .review-stack > :is(i, .review-card) { border: 1px solid CanvasText; }
+}
 .review-word-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
 .review-word {
   margin: 0;
@@ -152,6 +216,8 @@
   font-weight: 560;
 }
 .review-grade small { color: var(--quiet); font-size: var(--text-xs); font-weight: 400; font-variant-numeric: tabular-nums; }
+.review-interval { transition: opacity var(--dur-1) var(--ease-standard); }
+@starting-style { .review-interval { opacity: 0; } }
 .review-grade:hover { background: var(--hover); }
 .review-grade[data-grade="3"] { background: var(--sheet); box-shadow: var(--elev-2), var(--edge-light); }
 .review-grade[data-grade="1"] span { color: var(--danger-ink); }
@@ -179,13 +245,15 @@
 .review-done p { margin: 0; color: var(--muted); }
 .review-done .button { margin-top: var(--space-3); min-width: 120px; justify-content: center; }
 
-html[data-motion="reduced"] :is(.review-card, .review-done) { animation-name: review-fade-in; }
+html[data-motion="reduced"] .review-done { animation-name: review-fade-in; }
 html[data-motion="reduced"] .review-answer-space { --review-cover-exit: 0s; }
 html[data-motion="reduced"] .review-answer-space[data-revealed] .review-answer { animation: none; }
 @keyframes review-fade-in { from { opacity: 0; } }
 
 @media (max-width: 600px) {
+  .review-stack { margin-inline: var(--space-3); }
   .review-card { margin-inline: var(--space-3); padding: var(--space-5) var(--space-4) var(--space-4); }
+  .review-stack > .review-card { margin: 0; }
   .review-actions { padding-inline: var(--space-3); }
   .review-head { padding-inline-start: var(--space-4); }
 }

@@ -1,7 +1,10 @@
 import { Fragment, lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Bookmark, ListTree, Search, Settings, X } from 'lucide-react';
+import { Bookmark, Hash, ListTree, Search, Settings, X } from 'lucide-react';
+import { catalogue, commandsWithoutDocument, runCommand } from '../../core/commands/catalogue';
 import { useI18n } from '../../i18n';
+import type { MessageKey } from '../../i18n';
+import { usePlaceholders } from '../../store/placeholdersView';
 import { useBookmarkStore } from '../../store/useBookmarkStore';
 import { useReaderStore } from '../../store/useReaderStore';
 import { takeDeskSearchRequest } from '../../store/deskSearchView';
@@ -15,6 +18,7 @@ import { useModalDialog, usePresenceClosing } from '../../utils/presence';
 import { Collections, DeskSearch } from '../icons/library';
 import type { DeskControls, OpenFileToGo } from './DeskSearchResults';
 import { MiniPage, MiniPageActive } from '../icons/phase17';
+import { commandIcons } from './commandIcons';
 import { onDialogBackdropClick, useBottomScrollShade } from './controls';
 import { settingsCategories, useShellActions, useShellCommands } from './shellActions';
 import type { ShellAction } from './shellActions';
@@ -132,7 +136,8 @@ export default function CommandPalette({ onClose, openFileToGo }: {
   useLayoutEffect(() => input.current?.focus(), []);
 
   const reader = state.opened && !state.deskOpen ? state.opened : null;
-  const { tabs, activeTabId, deskOpen } = state;
+  const { tabs, activeTabId, deskOpen, activeWindowId } = state;
+  const placeholders = usePlaceholders(reader?.docMeta.id ?? '', reader?.docMeta.numPages);
   const available = scopes.filter(id => id !== 'document' || reader);
   const changeScope = (id: DeskScope) => {
     input.current?.focus();
@@ -198,6 +203,32 @@ export default function CommandPalette({ onClose, openFileToGo }: {
         run: () => action.run(),
       });
     }
+    // Phase 28 R11 · registry commands. A command that can't act yet (a stub) resolves quietly.
+    for (const command of catalogue) {
+      if (!command.palette) continue;
+      const Icon = commandIcons[command.icon ?? ''] ?? Hash;
+      const id = `command:${command.name}`;
+      const blocked = !commandsWithoutDocument.has(command.name) && !reader;
+      const row = (args: unknown, extra: Partial<Item> = {}): Item => ({
+        id, group: 'actions', label: t(command.labelKey as MessageKey), icon: <Icon aria-hidden="true" />,
+        shortcut: command.shortcut, disabled: blocked, hint: blocked ? t('palette.needsDocument') : undefined,
+        recent: recentIds.includes(extra.id ?? id),
+        run: () => void runCommand(command.name, args, {
+          documentId: reader?.docMeta.id, paneId: activeWindowId ?? undefined, locale,
+        }),
+        ...extra,
+      });
+      const none = reader && !placeholders.length
+        ? { disabled: true, hint: t('placeholder.none') } : {};
+      if (command.name === 'go_to_placeholder') {
+        if (reader && placeholders.length) {
+          for (const { slot, page } of placeholders) all.push(row(slot, {
+            id: `${id}:${slot}`, label: t('palette.goToPlaceholder', { n: slot }),
+            detail: t('palette.page', { page }), shortcut: undefined, recent: recentIds.includes(`${id}:${slot}`),
+          }));
+        } else all.push(row('next', { label: t('placeholder.next'), ...none }));
+      } else all.push(row(undefined, command.name === 'clear_placeholders' ? none : {}));
+    }
     for (const collection of collections) {
       const id = 'collection:' + collection.id;
       all.push({
@@ -236,7 +267,8 @@ export default function CommandPalette({ onClose, openFileToGo }: {
       });
     }
     return all;
-  }, [collections, openDesk, tabs, activeTabId, deskOpen, switchTab, actions, reader, bookmarks, recents, recentIds, commands, goToPage, openRecent, t]);
+  }, [collections, openDesk, tabs, activeTabId, deskOpen, switchTab, actions, reader, bookmarks, recents, recentIds,
+    commands, goToPage, openRecent, t, locale, activeWindowId, placeholders]);
 
   const groups = useMemo(() => {
     if (wide) return [];

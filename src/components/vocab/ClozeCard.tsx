@@ -26,7 +26,7 @@ function fitProse(node: HTMLSpanElement, text: string, before: boolean) {
 }
 
 function Sentence({ context, active, revealed, typing, input, check }: {
-  context: VocabContext; active: boolean; revealed: boolean; typing: boolean; input: Ref<HTMLInputElement>; check(): void;
+  context: VocabContext; active: boolean; revealed: boolean; typing: boolean; input?: Ref<HTMLInputElement>; check(): void;
 }) {
   const { t } = useI18n();
   const reduced = useReducedMotion();
@@ -74,9 +74,9 @@ function Sentence({ context, active, revealed, typing, input, check }: {
   </p>;
 }
 
-export function ClozeCard({ entry, contexts, context, revealed, typing, input, hint, answer, check, next, jump }: {
+export function ClozeCard({ entry, contexts, context, revealed, typing, input, hint, answer, titleId, check, next, jump }: {
   entry: VocabEntry; contexts: VocabContext[]; context: VocabContext; revealed: boolean; typing: boolean;
-  hint: boolean; answer: Ref<HTMLDivElement>; input: Ref<HTMLInputElement>; check(): void; next(): void; jump?: () => void;
+  hint: boolean; answer?: Ref<HTMLDivElement>; input?: Ref<HTMLInputElement>; titleId?: string; check(): void; next(): void; jump?: () => void;
 }) {
   const { t } = useI18n();
   const { documentName, pageNumber, primary } = context;
@@ -85,7 +85,7 @@ export function ClozeCard({ entry, contexts, context, revealed, typing, input, h
     <span>{[documentName, t('vocab.pageShort', { page: pageNumber })].filter(Boolean).join(' · ')}</span>
   </>;
   return <>
-    <p className="review-prompt" id="review-word">{t('review.clozePrompt')}</p>
+    <p className="review-prompt" id={titleId}>{t('review.clozePrompt')}</p>
     <p className="cloze-hint">{t('review.clozeHint', { letter: surface(context)[0], count: context.wordLength })}</p>
     {hint && <p className="review-note">{t('review.hintCloze')}</p>}
     <div className="cloze-contexts">
@@ -94,7 +94,7 @@ export function ClozeCard({ entry, contexts, context, revealed, typing, input, h
     </div>
     <div className="context-chips">
       {jump ? <button className="context-chip review-source" onClick={jump} aria-keyshortcuts="J"
-        aria-label={t('review.jumpToContext')} title={t('review.jumpToContext')}
+        aria-label={t('review.jumpToContext')} data-tip={t('review.jumpToContext')}
         aria-description={primary ? t('vocab.contextChipMain', { document: documentName, page: pageNumber }) : undefined}>
         {folio}<ArrowUpRight size={16} />
       </button> : <span className="context-chip review-source">{folio}</span>}

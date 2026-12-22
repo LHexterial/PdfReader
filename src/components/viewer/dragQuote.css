@@ -1,0 +1,56 @@
+/* Phase 28 W9 · the picture under the pointer while a quote is dragged. The browser takes it off screen. */
+.drag-quote {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: max-content;
+  max-width: 280px;
+  padding: var(--space-3);
+  border-inline-start: 2px solid rgb(var(--annotation-rgb, 192 96 60) / .9);
+  border-radius: var(--radius-md);
+  background: var(--float-solid);
+  /* Firefox counts the shadow as part of the picture and holds that by its corner, so a large one would carry the
+     card away from the pointer. Chromium cuts the shadow off. */
+  box-shadow: var(--elev-1);
+  outline: var(--hairline) solid var(--line);
+  outline-offset: calc(-1 * var(--hairline));
+  color: var(--ink);
+  pointer-events: none;
+}
+.drag-quote q {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font: var(--weight-serif) var(--text-sm) / var(--leading-sm) var(--serif);
+  overflow-wrap: anywhere;
+}
+.drag-quote cite {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--quiet);
+  font: normal var(--weight-sans) var(--text-xs) var(--sans);
+}
+
+/* The grip shows on hover, in space its row already leaves free. Coarse pointers always see it. */
+.quote-grip {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: var(--control-sm);
+  color: var(--quiet);
+  cursor: grab;
+  opacity: 0;
+  transition: opacity var(--dur-1) var(--ease-standard);
+}
+.quote-grip svg { width: var(--icon-sm); height: var(--icon-sm); }
+.quote-grip:hover { color: var(--accent-ink); }
+.quote-grip:active { cursor: grabbing; }
+:is(.note-card, .margin-note):is(:hover, :focus-within) .quote-grip { opacity: 1; }
+@media (pointer: coarse) { .quote-grip { opacity: 1; } }
+/* Margin notes have no header, so the grip stands beside the first line. Its target reaches over the colour rule. */
+.margin-note .quote-grip { position: absolute; top: 0; right: calc(100% - 8px); height: var(--hit-min); justify-items: start; }
+[data-side="left"] .margin-note .quote-grip { right: auto; left: calc(100% - 8px); justify-items: end; }
+/* A tick's card clips what leaves it, so the card makes room. */
+.margin-card:has(.quote-grip) { padding-inline-start: var(--space-5); }

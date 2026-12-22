@@ -117,7 +117,7 @@ describe('Phase 16 shell', () => {
     const name = 'A rather long conference paper on reading interfaces and attention that keeps going on.pdf';
     await openReader(name);
     const title = screen.getByRole('heading', { level: 1, name });
-    expect(title).toHaveAttribute('title', name);
+    expect(title).toHaveAttribute('data-tip', name);
     // The head truncates with CSS at any width while the tail (version, extension) stays visible.
     expect(title.querySelector('.middle-ellipsis-head')?.textContent).toBe(name.slice(0, -'going on.pdf'.length));
     expect(title.querySelector('.middle-ellipsis-tail')).toHaveTextContent(/^going on\.pdf$/);

@@ -120,7 +120,7 @@ export function PageBilingualPanel({ opened, pageNumber: requestedPage }: { open
         return <li key={paragraph.id} onClick={(event) => {
           if (event.target instanceof Element && !event.target.closest('button') && !window.getSelection()?.toString()) locate();
         }}>
-          <button className="paragraph-source" type="button" onClick={locate} title={t('phase7.locateParagraph')}>
+          <button className="paragraph-source" type="button" onClick={locate} data-tip={t('phase7.locateParagraph')}>
             <span dir="auto">
               <span className="paragraph-flag">{paragraphHasAnnotation(paragraph, pageNotes) && <>
                 <Ornament svg={pilcrow} name="pilcrow" still />

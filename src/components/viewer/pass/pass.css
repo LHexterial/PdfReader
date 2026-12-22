@@ -1,0 +1,50 @@
+/* Phase 28 W4 · second pass. Lazy: loaded with the first pass. The shade itself is skim's (skim.css). */
+.pass-current-ring { fill: rgb(var(--annotation-rgb)); opacity: .6; }
+/* margin.css hides these markers while their notes stand in the margin, so there is nothing to light. */
+.page-row:is([data-marginalia="notes"], [data-marginalia="ticks"]) .pass-marker-opening:not([data-kind="note"]) { display: none; }
+
+/* The tool chip's slot and surface, with a second line for the current mark's comment. */
+.tool-mode-chip.pass-chip {
+  display: grid;
+  grid-template-columns: auto auto auto;
+  border-radius: var(--radius-lg);
+}
+.pass-chip[data-empty] {
+  display: block;
+  padding: var(--space-2) var(--space-4);
+  animation: pass-fade-in var(--dur-2) var(--ease-standard) both;
+}
+.pass-count { font-variant-numeric: tabular-nums lining-nums; }
+.pass-filter .popover-trigger {
+  position: relative;
+  display: inline-flex;
+  gap: var(--space-1);
+  width: auto;
+  min-width: 0;
+  padding-inline: var(--space-2);
+  color: var(--muted);
+  font: inherit;
+}
+/* The pointer area of .hit (app.css): the trigger's own class isn't ours to add to. */
+.pass-filter .popover-trigger::before { content: ""; position: absolute; inset: min(0px, calc(50% - var(--hit-min) / 2)); }
+.pass-filter .popover-trigger:is(:hover, [aria-expanded="true"]) { color: var(--ink); }
+.pass-filter .popover-trigger svg { width: var(--icon-sm); height: var(--icon-sm); }
+.pass-filter-name { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
+.pass-chip .annotation-color-dot { flex: none; width: 8px; height: 8px; }
+/* It takes the chip's width and never sets it, so the buttons above it stay where they are. */
+.pass-note {
+  grid-column: 1 / -1;
+  width: 0;
+  min-width: calc(100% - var(--space-3));
+  overflow: hidden;
+  padding-bottom: var(--space-1);
+  color: var(--muted);
+  font: var(--weight-serif) var(--text-sm) / var(--leading-sm) var(--serif);
+  text-overflow: ellipsis;
+  animation: pass-fade-in var(--dur-2) var(--ease-standard) both;
+}
+@keyframes pass-fade-in { from { opacity: 0; } }
+
+/* The empty case's toast shows its drawing where the check would be. */
+.toast-status-icon:has(> [data-ornament="empty-second-pass"]) { width: auto; height: auto; }
+.toast-status-icon > .ornament[data-ornament="empty-second-pass"] { width: 96px; height: 72px; color: var(--muted); }

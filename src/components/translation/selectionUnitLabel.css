@@ -1,0 +1,22 @@
+.selection-unit { color: var(--quiet); font-size: var(--text-xs); letter-spacing: var(--tracking-label); }
+.selection-unit[data-fresh] { animation: unit-hold calc(var(--dur-folio-hold) + var(--dur-2)) var(--ease-standard) both; }
+@keyframes unit-hold { 0%, 100% { opacity: 0; } 12%, 88% { opacity: 1; } }
+html[data-motion="reduced"] .selection-unit[data-fresh] { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .selection-unit[data-fresh] { animation: none; }
+}
+
+/* Use the empty space under the action icons. A label must never wrap the controls onto a third row. */
+.selection-popover .translation-tools-buttons { position: relative; }
+.selection-popover .selection-unit:has(+ .selection-note-tools) {
+  position: absolute;
+  inset-inline-end: var(--space-3);
+  bottom: var(--space-2);
+  pointer-events: none;
+}
+@container (max-width: 357px) {
+  .selection-popover .selection-unit:has(+ .selection-note-tools) {
+    inset-inline-start: var(--space-3);
+    inset-inline-end: auto;
+  }
+}

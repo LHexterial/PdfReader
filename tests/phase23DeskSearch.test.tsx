@@ -202,7 +202,7 @@ it('previews the settled tab, indexed page and ghost without loading any PDF', a
   request();
   mount({ opened: true });
   await selected();
-  const preview = screen.getByTitle('Preview');
+  const preview = document.querySelector<HTMLElement>('.desk-preview[data-tip="Preview"]')!;
   expect(preview).toHaveAttribute('aria-hidden', 'true');
   expect(spies.peek).not.toHaveBeenCalled();
   await waitFor(() => expect(preview.querySelector('canvas')).toBeTruthy());
@@ -299,7 +299,7 @@ it('shortens a late note mark only in the row and shows the stored section or ju
     const first = await selected();
     expect(first.querySelector('.desk-row-snippet')?.textContent).toBe('…before before before test');
     expect(first.querySelector('mark')).toHaveTextContent('test');
-    const preview = screen.getByTitle('Preview');
+    const preview = document.querySelector<HTMLElement>('.desk-preview[data-tip="Preview"]')!;
     await within(preview).findByText('p. 4 · Section 4');
     expect(preview.querySelector('.desk-preview-text')?.textContent).toContain(snippet);
     key('ArrowDown');
@@ -391,7 +391,7 @@ it('uses the live outline for an open document preview', async () => {
   rows = [{ ...note, documentId: 'open' }];
   request();
   mount({ opened: true, outline: [{ id: 'section', pageNumber: 2, title: 'Live heading', items: [] }] });
-  await within(screen.getByTitle('Preview')).findByText('p. 3 · Live heading');
+  await within(document.querySelector<HTMLElement>('.desk-preview[data-tip="Preview"]')!).findByText('p. 3 · Live heading');
   expect(spies.pageText).not.toHaveBeenCalled();
 });
 

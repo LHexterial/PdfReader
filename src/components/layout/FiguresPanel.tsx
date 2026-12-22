@@ -119,7 +119,7 @@ function Tile({ opened, goToPage, entry, label, selected, current, select, index
     <div className="figure-label"><strong>{label}</strong><span>{t('vocab.pageShort', { page })}</span></div>
     <div className="figure-caption">{body.split(/(?<=[.!?])\s+|(?<=[。！？])/u)[0]}</div>
     {canPin && <button type="button" className="figure-pin hit" tabIndex={selected ? 0 : -1}
-      title={pinLabel} aria-label={pinLabel} aria-keyshortcuts="P"
+      data-tip={pinLabel} data-tip-keys="P" aria-label={pinLabel} aria-keyshortcuts="P"
       onClick={event => { event.stopPropagation(); pin(); }}><Pin aria-hidden="true" /></button>}
   </div>;
 }

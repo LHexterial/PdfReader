@@ -2,8 +2,8 @@
  * Phase 20 · O1: the word-review deck. An L4 sheet over the desk, one card at a time: the word first, then its
  * meaning in the sentence it was saved from, then four grades scheduled with FSRS (src/core/vocab/fsrs.ts).
  */
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent, Ref } from 'react';
 import { ArrowUpRight, Undo2, Volume2, X } from 'lucide-react';
 import { nextDue, previewIntervals, readReview, schedule, sessionQueue } from '../../core/vocab/fsrs';
 import type { ReviewGrade } from '../../core/vocab/fsrs';
@@ -11,7 +11,8 @@ import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
 import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
 import { useVocabActions, useVocabStore } from '../../store/useVocabStore';
-import type { VocabEntry } from '../../types';
+import type { VocabContext, VocabEntry } from '../../types';
+import { useReducedMotion } from '../../utils/motion';
 import { useModalDialog } from '../../utils/presence';
 import { pronounce } from '../../utils/speech';
 import { IconButton, onDialogBackdropClick } from '../layout/controls';
@@ -28,6 +29,8 @@ import { chooseFace, eligibleContexts, suggestedGrade, surface } from './clozeFa
 import { ClozeCard } from './ClozeCard';
 import { PreviewDeck } from './PreviewDeck';
 import { getReviewDeckOptions } from './reviewDeckState';
+import { layCards, leaveStack } from './reviewStack';
+import type { CardEnter, CardExit } from './reviewStack';
 import './ReviewDeck.css';
 
 const LEARNING_WINDOW = 10 * 60_000;
@@ -43,6 +46,69 @@ function MarkedSentence({ sentence, word }: { sentence: string; word: string }) 
   const at = sentence.toLowerCase().indexOf(word.toLowerCase());
   if (at < 0 || !word) return <>{sentence}</>;
   return <>{sentence.slice(0, at)}<mark>{sentence.slice(at, at + word.length)}</mark>{sentence.slice(at + word.length)}</>;
+}
+
+/** What one card shows. A graded card keeps its last face while it leaves. */
+interface Face {
+  key: string;
+  /** Its place in the session: an earlier card stays ahead of a later one in the document, so neither is moved. */
+  order: number;
+  entry: VocabEntry;
+  isNew: boolean;
+  context?: VocabContext;
+  contexts: VocabContext[];
+  revealed: boolean;
+  hint: boolean;
+  typing: boolean;
+  canJump: boolean;
+}
+
+/** Longer than `--dur-3`, the slowest exit. */
+const EXIT_MS = 320;
+
+function ReviewCard({ face, exit, enter, loading, input, answer, check, next, jump }: {
+  face: Face; exit?: CardExit; enter?: CardEnter; loading?: boolean;
+  input?: Ref<HTMLInputElement>; answer?: Ref<HTMLDivElement>; check(): void; next(): void; jump(): void;
+}) {
+  const { t } = useI18n();
+  const [speechFailed, setSpeechFailed] = useState(false);
+  const { entry, context, contexts, revealed, canJump } = face;
+  const titleId = exit ? undefined : 'review-word';
+  const where = [entry.documentName, entry.pageNumber && t('vocab.pageShort', { page: entry.pageNumber })].filter(Boolean).join(' · ');
+  const away = Boolean(exit) || loading || undefined;
+  return <section className="review-card" data-exit={exit} data-enter={exit ? undefined : enter} aria-labelledby={titleId}
+    aria-hidden={away} aria-busy={loading || undefined} inert={away}>
+    {context ? <ClozeCard entry={entry} context={context} contexts={contexts} revealed={revealed} titleId={titleId}
+      hint={face.hint} typing={face.typing} input={input} answer={answer} check={check} next={next}
+      jump={canJump ? jump : undefined} /> : <>
+      <div className="review-word-row">
+        <h3 id={titleId} className="review-word" lang="en">{entry.word}</h3>
+        {entry.phonetic && <span className="review-phonetic">{entry.phonetic}</span>}
+        <IconButton label={t('vocab.pronounce', { word: entry.word })} onClick={() => {
+          setSpeechFailed(false);
+          void pronounce(entry.lemma ?? entry.word, entry.audioUrl).catch(() => setSpeechFailed(true));
+        }}><Volume2 /></IconButton>
+        {face.isNew && <span className="review-tag">{t('review.new')}</span>}
+      </div>
+      {speechFailed && <p className="review-note" role="status">{t('translate.speechUnavailable')}</p>}
+      <div className="review-answer-space" data-revealed={revealed || undefined}>
+        <div className="review-cover" aria-hidden={revealed || undefined}>
+          <p className="review-prompt">{t('review.prompt')}</p>
+        </div>
+        <div className="review-answer" role="region" aria-label={t('review.answer')} ref={answer} tabIndex={-1}
+          aria-hidden={!revealed || undefined} inert={!revealed || undefined}>
+          {entry.summaryZh && <p className="review-meaning" dir="auto">{entry.summaryZh}</p>}
+          {entry.contextualNote && <p className="review-note" dir="auto">{entry.contextualNote}</p>}
+          {entry.contextSentence && <blockquote className="review-sentence" dir="auto">
+            <MarkedSentence sentence={entry.contextSentence} word={entry.word} />
+          </blockquote>}
+          {entry.pageNumber && (canJump
+            ? <button type="button" className="study-jump review-source" onClick={jump}>{where}<ArrowUpRight /></button>
+            : <p className="review-source">{where}</p>)}
+        </div>
+      </div>
+    </>}
+  </section>;
 }
 
 interface Step {
@@ -72,9 +138,11 @@ function ScheduledDeck({ onClose }: { onClose: () => void }) {
   // The session is chosen once, when the deck opens; grading changes entries but never the set of cards.
   const [session] = useState(() => sessionQueue(entries, Date.now()).map(({ id }) => id));
   const [step, setStep] = useState<Step>({ queue: session, revealed: false });
-  const [history, setHistory] = useState<{ step: Step; entry: VocabEntry }[]>([]);
+  const [history, setHistory] = useState<{ step: Step; entry: VocabEntry; exit: CardExit }[]>([]);
   const [reviewed, setReviewed] = useState(0);
-  const [speechFailed, setSpeechFailed] = useState(false);
+  const [leaving, setLeaving] = useState<(Face & { exit: CardExit })[]>([]);
+  const [enter, setEnter] = useState<CardEnter>();
+  const reduced = useReducedMotion();
 
   const queue = step.queue.filter((id) => byId.has(id));
   const current = queue.length ? byId.get(queue[0]) : undefined;
@@ -100,6 +168,28 @@ function ScheduledDeck({ onClose }: { onClose: () => void }) {
     : tabs.find(tab => tab.documentId === docId && tab.runtime)?.docMeta
       ?? (cachedRecentIds.has(docId) ? recents.find(({ id }) => id === docId) : undefined)) : undefined;
   const loading = !!context && !rotation;
+  const shown: Face | undefined = current && card && { key: `${current.id}:${reviewed}`, order: reviewed, entry: current,
+    isNew: card.state === 'new', context, contexts, revealed: step.revealed, hint: hint.show, typing, canJump: Boolean(source) };
+
+  const stack = useRef<HTMLDivElement>(null);
+  // The stack keeps the tallest height so far, so a shorter card doesn't pull the grade buttons up.
+  useLayoutEffect(() => {
+    if (stack.current) stack.current.style.minHeight = `${stack.current.offsetHeight}px`;
+  }, [shown?.key, step.contextId, loading]);
+  useEffect(() => {
+    const reset = () => { if (stack.current) stack.current.style.minHeight = ''; };
+    window.addEventListener('resize', reset);
+    return () => window.removeEventListener('resize', reset);
+  }, []);
+  useEffect(() => {
+    if (!leaving.length) return;
+    const timer = setTimeout(() => setLeaving([]), EXIT_MS);
+    return () => clearTimeout(timer);
+  }, [leaving]);
+
+  function leave(exit: CardExit) {
+    if (shown && !reduced) setLeaving((cards) => leaveStack(cards, { ...shown, exit }));
+  }
 
   function nextContext() {
     if (!context || step.revealed || contexts.length < 2) return;
@@ -132,7 +222,10 @@ function ScheduledDeck({ onClose }: { onClose: () => void }) {
       void clozeRotationStorage.put(updated).catch(() => undefined);
     }
     const next = schedule(card, value, Date.now(), current.id);
-    setHistory((past) => [...past.slice(-19), { step, entry: current }]);
+    const exit = value === 1 ? 'again' : 'done';
+    leave(exit);
+    setEnter('pile');
+    setHistory((past) => [...past.slice(-19), { step, entry: current, exit }]);
     setReviewed((count) => count + 1);
     const [, ...rest] = queue;
     // A word still in its learning steps comes back later in this session.
@@ -145,6 +238,8 @@ function ScheduledDeck({ onClose }: { onClose: () => void }) {
   function undo() {
     const last = history.at(-1);
     if (!last) return;
+    leave('under');
+    setEnter(last.exit === 'again' ? 'undo-again' : 'undo');
     setHistory((past) => past.slice(0, -1));
     setReviewed((count) => Math.max(0, count - 1));
     setStep({ ...last.step, revealed: true });
@@ -213,51 +308,23 @@ function ScheduledDeck({ onClose }: { onClose: () => void }) {
     <span className="visually-hidden" role="status">{step.suggestion && t(
       step.suggestion === 3 ? 'review.verdictRight' : step.suggestion === 2 ? 'review.verdictClose' : 'review.verdictMissed',
       { grade: t(grades[step.suggestion - 1].key) })}</span>
-    {current && card ? <>
-      <section key={`${current.id}:${reviewed}`} className="review-card" aria-labelledby="review-word" aria-hidden={loading || undefined} aria-busy={loading || undefined} inert={loading || undefined}>
-        {context ? <ClozeCard entry={current} context={context} contexts={contexts} revealed={step.revealed}
-          hint={hint.show} typing={typing} input={input} answer={answer} check={reveal} next={nextContext}
-          jump={source ? jump : undefined} /> : <>
-          <div className="review-word-row">
-            <h3 id="review-word" className="review-word" lang="en">{current.word}</h3>
-            {current.phonetic && <span className="review-phonetic">{current.phonetic}</span>}
-            <IconButton label={t('vocab.pronounce', { word: current.word })} onClick={() => {
-              setSpeechFailed(false);
-              void pronounce(current.lemma ?? current.word, current.audioUrl).catch(() => setSpeechFailed(true));
-            }}><Volume2 /></IconButton>
-            {card.state === 'new' && <span className="review-tag">{t('review.new')}</span>}
-          </div>
-          {speechFailed && <p className="review-note" role="status">{t('translate.speechUnavailable')}</p>}
-          <div className="review-answer-space" data-revealed={step.revealed || undefined}>
-            <div className="review-cover" aria-hidden={step.revealed || undefined}>
-              <p className="review-prompt">{t('review.prompt')}</p>
-            </div>
-            <div className="review-answer" role="region" aria-label={t('review.answer')} ref={answer} tabIndex={-1}
-              aria-hidden={!step.revealed || undefined} inert={!step.revealed || undefined}>
-              {current.summaryZh && <p className="review-meaning" dir="auto">{current.summaryZh}</p>}
-              {current.contextualNote && <p className="review-note" dir="auto">{current.contextualNote}</p>}
-              {current.contextSentence && <blockquote className="review-sentence" dir="auto">
-                <MarkedSentence sentence={current.contextSentence} word={current.word} />
-              </blockquote>}
-              {current.pageNumber && (source
-                ? <button type="button" className="study-jump review-source" onClick={() => void jump()}>
-                  {[current.documentName, t('vocab.pageShort', { page: current.pageNumber })].filter(Boolean).join(' · ')}
-                  <ArrowUpRight />
-                </button>
-                : <p className="review-source">
-                  {[current.documentName, t('vocab.pageShort', { page: current.pageNumber })].filter(Boolean).join(' · ')}
-                </p>)}
-            </div>
-          </div>
-        </>}
-      </section>
+    {shown ? <>
+      <div className="review-stack" ref={stack}>
+        {!loading && queue.length >= 3 && <i data-depth="2" />}
+        {!loading && queue.length >= 2 && <i data-depth="1" />}
+        {layCards(leaving, shown).map((face) => face === shown
+          ? <ReviewCard key={face.key} face={face} enter={enter} loading={loading} input={input} answer={answer}
+            check={reveal} next={nextContext} jump={() => void jump()} />
+          : <ReviewCard key={face.key} face={face} exit={(face as typeof leaving[number]).exit}
+            check={reveal} next={nextContext} jump={() => void jump()} />)}
+      </div>
       <footer className="review-actions" inert={loading || undefined} data-revealed={step.revealed || undefined}>
         {waits && <div className="review-grades" role="group" aria-label={t('review.gradeGroup')}
           aria-hidden={!step.revealed || undefined} inert={!step.revealed || undefined}>
           {grades.map(({ grade: value, key }) => <button key={value} type="button" className={step.suggestion === value ? 'review-grade cloze-verdict' : 'review-grade'}
             data-grade={value} aria-keyshortcuts={String(value)} onClick={() => grade(value)}>
             <span>{t(key)}</span>
-            <small>{formatWait(waits[value], locale)}</small>
+            <small key={formatWait(waits[value], locale)} className="review-interval">{formatWait(waits[value], locale)}</small>
           </button>)}
         </div>}
         <button type="button" className="button primary review-show" ref={showAnswer} onClick={reveal}

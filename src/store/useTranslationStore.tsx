@@ -24,6 +24,8 @@ interface HistoryEntry {
   id: number;
   result: TranslationResult;
   targetLang: string;
+  /** The page selection it came from: a term among these is kept in the lookup history instead (Phase 28 W6). */
+  selection?: SelectionPayload;
 }
 
 interface TranslationState extends BilingualState {
@@ -55,7 +57,10 @@ type AreaRequest = {
   annotationId?: string;
 };
 
-export function createTranslationStore(getDocumentId?: () => string | undefined) {
+/** A triple-click passes through a double-click, and handles pass over words: only a selection that stays is a lookup. */
+export const LOOKUP_SETTLE_MS = 600;
+
+export function createTranslationStore(getDocumentId?: () => string | undefined, getDocumentName?: () => string | undefined) {
   let state: TranslationState = {
     popoverOpen: false, settingsOpen: false, settingsReady: false, pending: false, query: '',
     history: [], settings: defaultTranslationSettings, studyTurns: [], studyPending: false,
@@ -66,6 +71,8 @@ export function createTranslationStore(getDocumentId?: () => string | undefined)
   let dictionaryRevision = 0;
   let settingsRevision = 0;
   let lookup: Lookup | undefined;
+  let unrecorded: SelectionPayload | undefined;
+  let recordTimer: ReturnType<typeof setTimeout> | undefined;
   let initialization: Promise<void> | undefined;
   let studyRequest: AbortController | undefined;
   let visionRequest: AbortController | undefined;
@@ -101,6 +108,17 @@ export function createTranslationStore(getDocumentId?: () => string | undefined)
     });
     return initialization;
   };
+
+  /** Phase 28 R19 · one lookup per selection, from its first result; retries and AI details are the same lookup. */
+  function recordLookup(selection: SelectionPayload, result: TranslationResult, id: string | undefined) {
+    unrecorded = undefined;
+    if (!id) return;
+    const name = getDocumentName?.() ?? '';
+    recordTimer = setTimeout(() => {
+      void import('../core/storage/lookupHistory').then((history) => history.recordSelection(selection, result, { id, name }))
+        .catch(() => { /* The history is optional. */ });
+    }, LOOKUP_SETTLE_MS);
+  }
 
   const bilingual = createBilingualActions(() => state, patch, load);
 
@@ -249,7 +267,8 @@ export function createTranslationStore(getDocumentId?: () => string | undefined)
       void router.translate({ ...request, documentId, settings, useAi, refresh }, {
         onResult(result) {
           if (id !== requestId) return;
-          const history = id > historyClearedThrough ? [{ id, result, targetLang: settings.targetLang },
+          if (selection && selection === unrecorded) recordLookup(selection, result, documentId);
+          const history = id > historyClearedThrough ? [{ id, result, targetLang: settings.targetLang, selection: documentId ? selection : undefined },
             ...state.history.filter((entry) => entry.id !== id && (
               entry.targetLang !== settings.targetLang || entry.result.cleanedText !== result.cleanedText
               || entry.result.contextSentence !== result.contextSentence
@@ -303,6 +322,8 @@ export function createTranslationStore(getDocumentId?: () => string | undefined)
     select(selection: SelectionPayload) {
       noteGlossLookup(selection.text);
       notifyLookupContext(selection);
+      clearTimeout(recordTimer);
+      unrecorded = selection;
       clearStudyThread();
       clearVision();
       run({ text: selection.text, contextSentence: selection.contextSentence || undefined }, selection);
@@ -422,7 +443,8 @@ const StoreContext = createContext<TranslationStore | null>(null);
 
 export function TranslationProvider({ children }: { children: ReactNode }) {
   const reader = useOptionalReaderActions();
-  const [store] = useState(() => createTranslationStore(() => reader?.getReaderState().opened?.docMeta.id));
+  const [store] = useState(() => createTranslationStore(
+    () => reader?.getReaderState().opened?.docMeta.id, () => reader?.getReaderState().opened?.docMeta.name));
   useEffect(() => store.initialize(), [store]);
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
 }

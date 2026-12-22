@@ -69,7 +69,7 @@ export default function FollowTick({ opened, pinned }: { opened: OpenDocument; p
   if (!key || !label) return null;
   return <>
     <button type="button" className="peek-action figure-follow" aria-pressed={follow}
-      title={t('figures.followHint')} onClick={() => setPinnedFollow(pinned.id, !follow)}>{t('figures.follow')}</button>
+      data-tip={t('figures.followHint')} onClick={() => setPinnedFollow(pinned.id, !follow)}>{t('figures.follow')}</button>
     <span className="figure-tick" aria-hidden="true" data-visible={mentioned && follow} />
     <span className="visually-hidden" aria-live="polite">{mentioned && follow && t('figures.mentioned', { label })}</span>
   </>;

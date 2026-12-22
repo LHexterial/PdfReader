@@ -1,8 +1,10 @@
-# Phase 26 plan: the commonplace book — one place to think across what you've read (v0.17.0)
+# Phase 26 plan: the commonplace book — one place to think across what you've read (v0.19.0)
+
+> **Postponed, 2026-12-19.** At the owner's request, the reading-first work comes first: [Phase 28 · Reading craft](28-phase28-reading-craft.md) (0.16.0) and [Phase 29 · Research desk](29-phase29-research-desk.md) (0.17.0). This plan stays approved as written. Only its release moves, from v0.17.0 to **v0.19.0**, and its style guide version from v2.0 to v2.2 (owner decision R6 in [the reading-first roadmap](28-29-reading-first-roadmap.md), confirmed 2026-12-20). Version numbers below have been updated to match. Before its delegation package is written, check the plan against what Phases 28–29 built. Add the notebook's operations (add an entry, link a quotation) to the command layer (`src/core/commands/`, roadmap §4), so that Phase 27 can expose them as tools without new plumbing.
 
 > **Status: approved by the owner, 2026-12-19,** as part of the Phase 25–27 split. Nothing is built. Its *Proposed* decisions stand as written unless the Phase 25 results change them before this phase's delegation package.
 > **Where it comes from:** proposal feature F10, which the owner approved as D1 on 2026-12-19. It was Part B of the Phase 25 first draft, and this plan revises it for the owner's request to join it naturally with AI conversations, annotations, quotations and vocabulary **without redundant features**.
-> **Follows:** [Phase 25](25-phase25-ask-and-write.md) (v0.16). **Precedes:** [Phase 27](27-phase27-assistant-actions.md), whose *organize into reading notes* action writes into this notebook.
+> **Follows:** [Phase 25](25-phase25-ask-and-write.md) (v0.18). **Precedes:** [Phase 27](27-phase27-assistant-actions.md), whose *organize into reading notes* action writes into this notebook.
 > **Constraints:** as Phase 25. The notebook itself needs no AI and works fully without an AI service. Its only AI content is what the reader brings in from Ask.
 > **Scope:** desktop first. The notebook is a split window beside the document. At `≤ 760px` it opens as a full-screen sheet. `android-port/` stays paused.
 
@@ -55,7 +57,7 @@ LexiPDF already has a home for each kind of thing. The notebook **references** t
 | D4 | Quote from a selection | *Add to notebook* in the selection popover creates the highlight (last-used colour) **and** the linked quote, so every quote is visible on its page | Proposed |
 | D5 | Comments on linked quotes | Shared with the annotation (§1 table) | Proposed |
 | D6 | Pages | One page per document (*Notes on <title>*), created on first use, plus free pages for cross-document writing | Proposed |
-| D7 | Version | `0.17.0`, What's New updated | — |
+| D7 | Version | `0.19.0`, What's New updated | — |
 
 ---
 
@@ -209,7 +211,7 @@ export interface QuoteSource {
   - Existing tokens and art only: `margin-bracket`, `anim-split-open`, `book-marked`.
   - Answer blocks carry Sparkles and nothing else does.
   - The mockup (`design/phase26/mockups/notebook.html`) shows every block kind, linked and unlinked quotes, a deleted source, drag in, the index and the export dialog, in three themes and both languages.
-  - Style guide v2.0 adds §10.18 *The notebook*.
+  - Style guide v2.2 adds §10.18 *The notebook*.
 - **Budgets:**
 
 | Work | Budget |
@@ -232,7 +234,7 @@ export interface QuoteSource {
 | WP2 | Window-tree leaf kind, split commands, the sheet at `≤ 760px` | WP0 | M |
 | WP3 | Pane, blocks, block editor, quote / word / answer blocks, shared comments, index and search | WP1, WP2 | L |
 | WP4 | Every way in, notebook marks in Notes and Words, *Pin to page* / *Add to notebook* in Ask, export | WP3 | M |
-| WP5 | Close-out: `0.17.0`, What's New, style guide v2.0, evidence, resolution | all | S |
+| WP5 | Close-out: `0.19.0`, What's New, style guide v2.2, evidence, resolution | all | S |
 
 ---
 

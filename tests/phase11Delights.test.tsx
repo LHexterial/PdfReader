@@ -170,7 +170,7 @@ describe('bookmark ribbon', () => {
     const ribbon = screen.getByRole('button', { name: 'Page 1 bookmark' });
     expect(ribbon).toHaveAttribute('data-state', 'dropping');
     await act(async () => { await actions.rename(first!, 'New title'); });
-    expect(ribbon).toHaveAttribute('title', 'New title');
+    expect(ribbon).toHaveAttribute('data-tip', 'New title');
     await act(async () => { await actions.remove(first!); });
     expect(document.querySelector('.bookmark-ribbon[data-state="leaving"]')).toBeInTheDocument();
     expect(second).toHaveAttribute('data-state', 'resting');
@@ -213,7 +213,7 @@ describe('bookmark ribbon', () => {
     const input = screen.getByLabelText('Rename bookmark');
     fireEvent.change(input, { target: { value: 'Key theorem' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(ribbon()).toHaveAttribute('title', 'Key theorem'));
+    await waitFor(() => expect(ribbon()).toHaveAttribute('data-tip', 'Key theorem'));
 
     // Reloading (sync refresh) keeps ribbon at rest with no animation.
     await act(async () => { await actions.reload(); });
@@ -267,7 +267,7 @@ describe('bookmark ribbon', () => {
       expect(deleteBtn).toBeVisible();
       fireEvent.change(screen.getByLabelText('Rename bookmark'), { target: { value: 'Narrow rename' } });
       fireEvent.click(saveBtn);
-      await waitFor(() => expect(otherRibbon).toHaveAttribute('title', 'Narrow rename'));
+      await waitFor(() => expect(otherRibbon).toHaveAttribute('data-tip', 'Narrow rename'));
       fireEvent.click(otherRibbon);
       fireEvent.click(screen.getByRole('button', { name: 'Delete bookmark' }));
       await waitFor(() => expect(document.querySelector('.bookmark-ribbon[aria-label="Page 3 bookmark"]')).toBeNull());

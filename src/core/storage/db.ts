@@ -7,6 +7,7 @@ import type {
   KnownWordRecord, VocabEntry, TextIndexRecord, LibraryCollection, LibrarySort,
 } from '../../types';
 import type { StorageAdapter } from '../../platform/storage';
+import type { ColorMeaningsRecord, LookupRecord } from '../phase28Contracts';
 import { sanitizeToolbarPreferences } from '../../components/annotations/toolbarRegistry';
 import { annotationColors, annotationLabels } from '../pdf/annotationStyles';
 import { normalizeVocabWord } from '../text/normalizeVocabWord';
@@ -39,9 +40,11 @@ export interface LexiDatabase extends DBSchema {
   translationCache: { key: string; value: TranslationResult };
   customDict: { key: string; value: DictEntry };
   settings: {
-    key: 'reader' | 'translation' | 'sync' | 'tombstones' | 'readingPace' | 'glossExposure' | 'readingSessions' | 'readingGoal' | 'knownWords' | 'clozeRotation' | 'libraryCollections';
+    key: 'reader' | 'translation' | 'sync' | 'tombstones' | 'readingPace' | 'glossExposure' | 'readingSessions' | 'readingGoal' | 'knownWords' | 'clozeRotation' | 'libraryCollections'
+      | 'colorMeanings' | 'lookupHistory';
     value: ReaderPreferences | TranslationSettings | LocalSyncSettings | SyncTombstones | ReadingPace | GlossExposureMap
-      | ReadingSession[] | ReadingGoal | Record<string, KnownWordRecord> | Record<string, string> | Record<string, LibraryCollection>;
+      | ReadingSession[] | ReadingGoal | Record<string, KnownWordRecord> | Record<string, string> | Record<string, LibraryCollection>
+      | ColorMeaningsRecord | LookupRecord[];
   };
 }
 

@@ -152,6 +152,11 @@ export interface PeekRenderOptions {
   docInstance: number;
   dpr?: number;
   suppressMarkupAnnotations?: boolean;
+  /** View rotation on top of the page's own /Rotate. Peeks show pages upright; scrub previews match the pane. */
+  rotation?: number;
+  /** Scheduler priority; lower runs first. */
+  priority?: number;
+  maxPixels?: number;
   cache?: PeekBitmapCache;
   scheduler?: Pick<PdfRenderScheduler, 'schedule'>;
 }
@@ -166,6 +171,16 @@ function draw(target: HTMLCanvasElement, source: CanvasImageSource, sx: number, 
   try {
     const context = target.getContext('2d', { alpha: false });
     if (!context) return;
+    // Page bitmaps are several times larger than a preview, and one big step leaves broken letters: Firefox has no better
+    // filter to ask for, and WebKit's isn't enough. So the bitmap is halved until one last step remains.
+    context.imageSmoothingQuality = 'high';
+    while (sw > target.width * 2 && sh > target.height * 2) {
+      const half = document.createElement('canvas');
+      half.width = Math.ceil(sw / 2);
+      half.height = Math.ceil(sh / 2);
+      half.getContext('2d', { alpha: false })?.drawImage(source, sx, sy, sw, sh, 0, 0, half.width, half.height);
+      [source, sx, sy, sw, sh] = [half, 0, 0, half.width, half.height];
+    }
     context.fillStyle = '#ffffff';
     context.fillRect(0, 0, target.width, target.height);
     context.drawImage(source, sx, sy, sw, sh, 0, 0, target.width, target.height);
@@ -175,7 +190,7 @@ function draw(target: HTMLCanvasElement, source: CanvasImageSource, sx: number, 
 }
 
 /**
- * The whole target page at `cssWidth` (× dpr, within PEEK_MAX_PIXELS), shown upright with its own /Rotate.
+ * The whole target page at `cssWidth` (× dpr, within `maxPixels`), shown upright with its own /Rotate.
  * A cached page bitmap at any scale is reused first; otherwise the page renders once at the lowest scheduler
  * priority. Either way the result is kept only in the peek LRU.
  */
@@ -183,25 +198,28 @@ export async function renderPeekPage(
   doc: PDFDocumentProxy, pageNumber: number, cssWidth: number, signal: AbortSignal, options: PeekRenderOptions,
 ): Promise<PeekPage> {
   if (!(cssWidth > 0)) throw new Error('Peek width must be positive');
-  const { docInstance, suppressMarkupAnnotations = false } = options;
+  const {
+    docInstance, suppressMarkupAnnotations = false, rotation = 0, priority = PEEK_RENDER_PRIORITY, maxPixels = PEEK_MAX_PIXELS,
+  } = options;
   const cache = options.cache ?? peekBitmapCache;
   const dpr = Math.max(1, Math.min(options.dpr ?? (typeof devicePixelRatio === 'number' ? devicePixelRatio : 1), 3));
   if (signal.aborted) throw abortError();
   const page = await doc.getPage(pageNumber);
   if (signal.aborted) throw abortError();
-  const base = page.getViewport({ scale: 1, rotation: normalizeRotation(page.rotate) });
+  const pageRotation = normalizeRotation(page.rotate + rotation);
+  const base = page.getViewport({ scale: 1, rotation: pageRotation });
   if (!(base.width > 0 && base.height > 0)) throw new Error('Peek page has no size');
-  const density = Math.min(dpr, Math.sqrt(PEEK_MAX_PIXELS / (cssWidth * cssWidth * (base.height / base.width))));
+  const density = Math.min(dpr, Math.sqrt(maxPixels / (cssWidth * cssWidth * (base.height / base.width))));
   const width = Math.max(1, Math.round(cssWidth * density));
   const height = Math.max(1, Math.round(width * base.height / base.width));
-  const key = `${docInstance}:${pageNumber}:${width}:${suppressMarkupAnnotations}`;
+  const key = `${docInstance}:${pageNumber}:${width}:${suppressMarkupAnnotations}${rotation ? `:${rotation}` : ''}`;
   const cached = cache.get(key);
   if (cached) return cached;
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const visible = pageRenderCache.peekBitmap(docInstance, pageNumber, 0);
+  const visible = pageRenderCache.peekBitmap(docInstance, pageNumber, rotation);
   if (visible && visible.width >= width * 0.75 && visible.suppressMarkupAnnotations === suppressMarkupAnnotations) {
     draw(canvas, visible.bitmap, 0, 0, visible.width, visible.height);
     const result = { canvas, width, height };
@@ -211,9 +229,9 @@ export async function renderPeekPage(
 
   const scheduler = options.scheduler ?? pdfRenderScheduler;
   const job = scheduler.schedule({
-    getPriority: () => PEEK_RENDER_PRIORITY,
+    getPriority: () => priority,
     async run(jobSignal) {
-      const viewport = page.getViewport({ scale: width / base.width, rotation: normalizeRotation(page.rotate) });
+      const viewport = page.getViewport({ scale: width / base.width, rotation: pageRotation });
       canvas.getContext('2d', { alpha: false });
       const task = page.render({
         canvas, viewport, background: '#ffffff',

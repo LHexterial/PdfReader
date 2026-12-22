@@ -1,0 +1,4 @@
+/* Phase 28 · LookupTimesLine (WP11). Its own stylesheet keeps these rules out of entry CSS (R30). */
+.popover-times { padding: 0 var(--space-4) var(--space-3); color: var(--quiet); font-size: var(--text-xs); }
+/* Save takes the raised default style beside it. */
+.selection-popover:has(.popover-times) .vocab-lookup-btn[aria-keyshortcuts="S"] { border-color: var(--strong-line); background: var(--raised); box-shadow: var(--elev-1); }

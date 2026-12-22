@@ -14,6 +14,9 @@ import { pdfSelectionSignature, readPdfSelection } from '../../utils/selection';
 import { useSheetDragDismiss } from '../../utils/useSheetDragDismiss';
 import { TranslationActions, TranslationCard } from './TranslationCard';
 import { SelectionAnnotationActions } from './SelectionAnnotationActions';
+import { SelectionUnitLabel } from './SelectionUnitLabel';
+import { ColorHintLine } from './ColorHintLine';
+import { LookupTimesLine } from './LookupTimesLine';
 import { haptic } from '../../utils/haptics';
 import '../layout/PopoverTail.css';
 
@@ -251,20 +254,24 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
       setHint(false);
     };
   }, [visible, compactTouchUi, hasDocument]);
-  return <Presence show={visible}>{visible && activeSelection && <section className={compactTouchUi ? "selection-popover" : "selection-popover float-rise"} ref={root} data-sheet={compactTouchUi || undefined}
+  // A changed selection has its own anchor and layout. Retire the previous card as a unit.
+  return <Presence show={visible}>{visible && activeSelection && <section key={activeSelection.cleanedText}
+    className={compactTouchUi ? "selection-popover" : "selection-popover float-rise"} ref={root} data-sheet={compactTouchUi || undefined}
     aria-label={t(compactTouchUi ? 'mobile.selectionAria' : 'translate.selectedAria')}>
     {!compactTouchUi && <span className="popover-tail" aria-hidden="true" />}
     <div className="float-scroll scroll-area">
       <TranslationActions key={query} query={query} result={result} pending={pending}
         close={() => closeSelection.current()} closeLabel={compactTouchUi ? t('mobile.closeSelection') : undefined}
         pin={onPin && (() => { closeSelection.current(); onPin(); })}
-        leading={documentMeta && <SelectionAnnotationActions selection={activeSelection} document={documentMeta}
-          result={result} pending={pending} dismiss={() => closeSelection.current()} canOpenInspector={Boolean(onPin)} />} />
+        leading={<>
+          <SelectionUnitLabel selection={activeSelection} />
+          {documentMeta && <SelectionAnnotationActions selection={activeSelection} document={documentMeta}
+            result={result} pending={pending} dismiss={() => closeSelection.current()} canOpenInspector={Boolean(onPin)} />}
+        </>} />
       <TranslationCard query={activeSelection.cleanedText} result={result} pending={pending} error={error}
         streamPreview={streamPreview} streamStopped={streamStopped} compact />
+      <LookupTimesLine query={activeSelection.cleanedText} selection={activeSelection} result={result} />
     </div>
-    {hint && <p className="selection-hint" role="note">
-      <kbd>1</kbd>–<kbd>5</kbd> <span>{t('hint.selectionHighlight')}</span>
-    </p>}
+    <ColorHintLine hint={hint} />
   </section>}</Presence>;
 }

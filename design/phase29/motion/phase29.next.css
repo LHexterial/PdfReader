@@ -1,0 +1,81 @@
+/*
+ * Phase 29 · motion. Transform, opacity and clip-path only. Durations come from tokens. Every motion has a
+ * reduced-motion and a Small-touches-off fallback at the end of this file.
+ */
+
+/* ── W5 · Shelf ─────────────────────────────────────────────────────────────────────────────────────────────── */
+/* Hover lift lives on .spine as a transition (components). First visit: books settle once, 24ms apart, ≤ 600ms in total. */
+.shelf[data-settle] .spine { animation: spine-settle var(--dur-3) var(--ease-enter) both; animation-delay: min(calc(var(--i, 0) * var(--stagger) * .6), calc(var(--dur-4) + var(--dur-3))); }   /* 24ms per book, capped at 600ms */
+@keyframes spine-settle { from { opacity: 0; transform: translateY(-8px); } }
+/* Return from the reader: the book lands back on the shelf with a 4px settle. */
+.spine[data-landing] { animation: spine-land var(--dur-2) var(--ease-enter) both; }
+@keyframes spine-land { from { transform: translateY(-4px); } }
+
+/* ── W7 · Library → reader ─────────────────────────────────────────────────────────────────────────────────── */
+/* Stage 1 (spine source only): pull 8px up and 2px out, 120ms, then App.tsx deskCommit starts the transition. */
+.spine[data-pulling] { animation: spine-pull calc(var(--dur-1) * 1.2) var(--ease-enter) both; }   /* 120ms */
+@keyframes spine-pull { to { transform: translate(2px, -8px); } }
+
+/* Stage 2: the view transition. The existing group rule (ambience.css) keeps --dur-4 and --ease-standard.
+   For a spine source, the snapshots cross-fade early so the sideways title never stretches visibly. */
+html[data-view-transition="desk"][data-hero-source="spine"]::view-transition-old(lexipdf-doc-hero) {
+  animation: hero-old-out calc(var(--dur-4) * .4) linear both;
+}
+html[data-view-transition="desk"][data-hero-source="spine"]::view-transition-new(lexipdf-doc-hero) {
+  animation: hero-new-in calc(var(--dur-4) * .7) linear calc(var(--dur-4) * .3) both;
+}
+@keyframes hero-old-out { to { opacity: 0; } }
+@keyframes hero-new-in { from { opacity: 0; } }
+/* Title continuity: the card title and the top-bar title travel with the hero. */
+html[data-view-transition="desk"]::view-transition-group(lexipdf-doc-title) {
+  animation-duration: var(--dur-4);
+  animation-timing-function: var(--ease-standard);
+}
+html[data-view-transition="desk"]::view-transition-old(lexipdf-doc-title),
+html[data-view-transition="desk"]::view-transition-new(lexipdf-doc-title) { height: 100%; object-fit: none; object-position: left center; }
+
+/* ── W6 · Calendar month change ────────────────────────────────────────────────────────────────────────────── */
+.cal-grid[data-enter="next"] { animation: cal-from-right var(--dur-3) var(--ease-standard) both; }
+.cal-grid[data-enter="prev"] { animation: cal-from-left var(--dur-3) var(--ease-standard) both; }
+@keyframes cal-from-right { from { opacity: 0; transform: translateX(12px); } }
+@keyframes cal-from-left { from { opacity: 0; transform: translateX(-12px); } }
+
+/* ── W3 · Thread drawing ───────────────────────────────────────────────────────────────────────────────────── */
+/* Curves use the existing .m-draw (pathLength="1"); dots use .m-pop. --i orders them from the centre outwards and
+   the total stays ≤ 600ms. */
+.thread[data-drawing] .curve { animation: m-draw var(--dur-3) var(--ease-standard) both; animation-delay: min(calc(var(--i, 0) * var(--stagger)), var(--dur-3)); }   /* 40ms each, capped at 240ms */
+.thread[data-drawing] .dot { animation: m-pop var(--dur-2) var(--ease-spring) both; animation-delay: min(calc(var(--i, 0) * var(--stagger) + var(--dur-2)), var(--dur-4)); transform-box: fill-box; transform-origin: center; }
+
+/* ── W4 · Layout opened ────────────────────────────────────────────────────────────────────────────────────── */
+/* Panes that open from a layout fade in; the active one first, the others after its first page paints. */
+.pane[data-layout-enter] { animation: pane-in var(--dur-3) var(--ease-enter) both; }
+@keyframes pane-in { from { opacity: 0; } }
+
+/* ── Fallbacks ─────────────────────────────────────────────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .spine { transition: none; }
+  html:not([data-motion="full"]) .shelf[data-settle] .spine,
+  html:not([data-motion="full"]) .spine[data-landing],
+  html:not([data-motion="full"]) .spine[data-pulling],
+  html:not([data-motion="full"]) .thread[data-drawing] .curve,
+  html:not([data-motion="full"]) .thread[data-drawing] .dot,
+  html:not([data-motion="full"]) .pane[data-layout-enter] { animation: none; }
+  html:not([data-motion="full"]) .cal-grid[data-enter] { animation: none; }
+  html:not([data-motion="full"])::view-transition-old(lexipdf-doc-title),
+  html:not([data-motion="full"])::view-transition-new(lexipdf-doc-title) { animation: none; }
+}
+html[data-motion="reduced"] .spine { transition: none; }
+html[data-motion="reduced"] .shelf[data-settle] .spine,
+html[data-motion="reduced"] .spine[data-landing],
+html[data-motion="reduced"] .spine[data-pulling],
+html[data-motion="reduced"] .thread[data-drawing] .curve,
+html[data-motion="reduced"] .thread[data-drawing] .dot,
+html[data-motion="reduced"] .pane[data-layout-enter],
+html[data-motion="reduced"] .cal-grid[data-enter] { animation: none; }
+/* Small touches off: the settle, the pull, the landing and the thread drawing go. Navigation feedback (hover lift,
+   month slide, the morph itself) stays. Skip the pull's 120ms wait in JS too (spec V1). */
+html[data-delights="off"] .shelf[data-settle] .spine,
+html[data-delights="off"] .spine[data-landing],
+html[data-delights="off"] .spine[data-pulling],
+html[data-delights="off"] .thread[data-drawing] .curve,
+html[data-delights="off"] .thread[data-drawing] .dot { animation: none; }

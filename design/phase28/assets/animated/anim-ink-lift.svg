@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+  <title>Ink removal and recolour: a deleted highlight erases in reading direction, the way it was drawn; a recoloured one cross-fades</title>
+  <!-- Phase 28 · motion reference for WP10, not shipped. Row 1: the highlight inks on (the existing ink-stroke, clip-path
+       inset from the right), holds, then lifts the same way it went on (clip-path inset growing from the left), so the
+       ink leaves in reading direction. Row 2: an underline scales out from its start. Row 3: amber to sky, the old colour
+       fading over the new one, never through grey. Durations in the app come from motion.css tokens (motion/spec.md);
+       this file loops a 4 s demonstration. Reduced motion and Small touches off: instant (motion.css rule 1). -->
+  <style>
+    .ink { animation: ink 4s var(--ease-standard, ease) infinite both; }
+    .under { transform-origin: 36px 0; animation: under 4s var(--ease-standard, ease) infinite both; }
+    .old { animation: old 4s var(--ease-standard, ease) infinite both; }
+    @keyframes ink { 0% { clip-path: inset(0 100% 0 0); } 18%, 58% { clip-path: inset(0 0 0 0); } 76%, 100% { clip-path: inset(0 0 0 100%); } }
+    @keyframes under { 0%, 18% { transform: scaleX(0); } 30%, 58% { transform: scaleX(1); } 76%, 100% { transform: scaleX(0); } }
+    @keyframes old { 0%, 40% { opacity: 1; } 56%, 100% { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .ink, .under, .old { animation: none; } }
+    :root[data-motion="reduced"] .ink, :root[data-motion="reduced"] .under, :root[data-motion="reduced"] .old { animation: none; }
+  </style>
+  <g opacity=".45">
+    <path d="M36 24h168M36 52h150M36 84h168"/>
+  </g>
+  <rect class="ink" x="36" y="18" width="132" height="12" rx="1.5" stroke="none" style="fill: #f0b847" fill-opacity=".55"/>
+  <path class="under" d="M36 58h120" stroke-width="1.5" style="stroke: #e9858f"/>
+  <rect x="36" y="78" width="120" height="12" rx="1.5" stroke="none" style="fill: #5cabdb" fill-opacity=".55"/>
+  <rect class="old" x="36" y="78" width="120" height="12" rx="1.5" stroke="none" style="fill: #f0b847" fill-opacity=".55"/>
+  <g font-family="DM Sans, sans-serif" font-size="9" fill="currentColor" stroke="none" opacity=".6">
+    <text x="36" y="44">erase: clip-path, in reading direction</text>
+    <text x="36" y="72">underline · strikethrough: scaleX to 0 from the start</text>
+    <text x="36" y="104">recolour: previous colour fades out over the new one</text>
+  </g>
+</svg>

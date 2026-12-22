@@ -1,0 +1,297 @@
+/*
+ * Phase 29 · Research desk · component reference styles. Tokens from src/styles/tokens.css and
+ * design/phase29/tokens/phase29.next.css (the calendar ink). Merge targets are in design/phase29/README.md §2. Every file named there is
+ * lazy: the entry CSS budget for Phase 29 is 0 B.
+ */
+
+/* ── W5 · Shelf ─────────────────────────────────────────────────────────────────────────────────────────────── */
+/*
+ * Revised twice on 2026-12-19 (plan D7–D10). The shelf renders the app's own drawings instead of inventing a look:
+ *   · library-shelf.svg (the Library hero): paper spines with head and tail bands, a label near the end, a
+ *     double-rule shelf on two brackets;
+ *   · spine-label.svg (Settings › About): a double-ruled label with a clay lozenge set into its top rule;
+ *   · the Settings category list: laid paper at --motif-ink under labels.
+ * Paper, ink and shadow are the Library card's. Laid paper is the shelf view's one motif. No collection colours.
+ * Third pass (same day), two quiet colour accents, both from rules the app already keeps:
+ *   · paper stocks: each spine is one of four warm papers (ivory, cream, buff, stone; hue 40–50°, checked by
+ *     tools/contrast.py), so a shelf isn't one flat tone. Labels stay ivory, so they read as pasted on;
+ *   · page flags: the reader's own highlight colours, as small flags at the head, the way margin marks and desk
+ *     search rows already show annotations. They are the document's colours (style guide §2.4), never UI accents.
+ */
+.shelf { display: grid; padding: var(--space-2) var(--space-4) var(--space-6); }
+.shelf-row {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-1);
+  height: 200px;                 /* 176px tallest spine + 16px headroom for the hover lift + the 8px shelf */
+  padding: 0 var(--space-4) 8px;
+  content-visibility: auto;      /* paint containment: the shelf is drawn inside the row, never below it */
+  contain-intrinsic-size: auto 200px;
+}
+/* The shelf, library-shelf.svg in CSS: a top rule the books stand on, and a second rule 6px below and 8px in,
+   resting on two short brackets. */
+.shelf-row::before, .shelf-row::after { content: ""; position: absolute; pointer-events: none; }
+.shelf-row::before { left: 0; right: 0; bottom: 7px; border-top: var(--hairline) solid var(--strong-line); }
+.shelf-row::after { left: var(--space-2); right: var(--space-2); bottom: 0; height: 2px; border: var(--hairline) solid var(--line); border-bottom: 0; }
+/* Shelf mark: where this shelf sits in the current sort (A – D, This week, 2025), like a library's shelf label. */
+.shelf-mark {
+  height: var(--space-8);
+  padding: var(--space-2) var(--space-4) 0;
+  color: var(--frame-ink-soft);
+  font: var(--weight-sans-strong) var(--text-xs) / var(--leading-xs) var(--sans);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+.spine {
+  --stock: var(--library-card-bg);   /* ivory, the card's paper */
+  --focus-gap: var(--stock);
+  position: relative;
+  z-index: 1;
+  flex: none;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: var(--w, 28px);          /* 28–44px from the page count, on the 4px grid */
+  height: var(--h, 152px);        /* 152px for papers, 176px past 40 pages (the thumbnail's three-sheet rule) */
+  padding: var(--space-3) 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--stock);
+  color: var(--library-title-ink);
+  box-shadow: var(--elev-1), var(--edge-light);   /* one light from above: a lit head, a soft contact shadow */
+  box-sizing: border-box;
+  cursor: default;
+  transition: transform var(--dur-2) var(--ease-enter);
+}
+/* Laid paper: the shelf view's one motif, the same tile and ink as under the Settings categories. */
+.spine::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--motif-ink);
+  mask-image: var(--motif-laid-paper);
+  mask-size: 96px 24px;
+  mask-position: calc(50% - 48px) 0;   /* centre a chain line on the spine */
+  pointer-events: none;
+}
+/* Head and tail bands, 6px from each end, as in the hero drawing. */
+.spine::after {
+  content: "";
+  position: absolute;
+  inset: 6px 0;
+  border-block: var(--hairline) solid var(--line);
+  pointer-events: none;
+}
+/* Paper stocks: chosen by a hash of the document id (stable across sorts and devices), decoration only, never a
+   signal. Warm neutrals from the frame's own family. */
+.spine[data-stock="cream"] { --stock: var(--stock-cream); }
+.spine[data-stock="buff"]  { --stock: var(--stock-buff); }
+.spine[data-stock="stone"] { --stock: var(--stock-stone); }
+.spine:hover, .spine[data-hover] { transform: translateY(-4px); }
+.spine:focus-visible { outline: none; box-shadow: var(--elev-1), var(--focus-ring-shadow); z-index: 2; }
+/* Selection mode: the card's selected tint, nothing more (a clay check would be a second clay mark). */
+.spine[aria-selected="true"] { background: linear-gradient(var(--library-selected), var(--library-selected)), var(--stock); }
+.spine[data-dragging] { opacity: .5; }
+
+/* Body: the title, with the progress gauge alongside it. */
+.spine-body { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; padding: var(--space-1) 0; }
+.spine-title {
+  max-height: 100%;
+  overflow: hidden;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  font: var(--weight-serif) var(--text-sm) / var(--leading-sm) var(--serif);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.spine[data-two-line] .spine-title { white-space: normal; block-size: calc(2 * var(--leading-sm)); }
+/* Progress: a 2px gauge inside the fore edge, from the head band down, in quiet ink (the pin is the one clay mark). */
+.spine-gauge { position: absolute; top: 0; bottom: var(--space-1); right: 3px; width: 2px; border-radius: var(--radius-full); background: var(--line); }
+.spine-gauge::after { content: ""; position: absolute; inset: 0 0 auto; height: calc(var(--progress, 0) * 100%); border-radius: inherit; background: var(--quiet); }
+.spine[data-finished] .spine-gauge { display: none; }
+
+/* Label: spine-label.svg at spine scale. A pasted paper label (no laid lines under the type), double-ruled, holding
+   the year like a volume number (tabular figures), or the page count when no year was found. The author is in the
+   tooltip and the accessible name. The pin lozenge is set into the label's top rule. */
+.spine-plate {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  margin: var(--space-1) var(--space-1) 0;
+  padding: var(--space-2) 0 var(--space-1);
+  border: var(--hairline) solid var(--strong-line);
+  border-radius: 2px;             /* optical: a label's corner at this scale; the radius scale starts at 4 */
+  background: var(--library-card-bg);
+  box-shadow: inset 0 0 0 2px var(--library-card-bg), inset 0 0 0 calc(2px + var(--hairline)) var(--line);
+}
+.spine-author {
+  max-height: 40px;
+  overflow: hidden;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  color: var(--library-meta-ink);
+  font: var(--weight-sans) var(--text-xs) / var(--leading-xs) var(--sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.spine-pin {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  translate: -50% -50%;
+  rotate: 45deg;
+  border-radius: 1px;
+  background: var(--pin-ink);
+  box-shadow: 0 0 0 2px var(--library-card-bg);   /* breaks the rule, as in spine-label.svg */
+}
+/* Page flags: up to three, one per highlight colour the reader used in this document, most-used first from the fore
+   edge. Height steps with that colour's count (1–4: 3px, 5–19: 5px, 20+: 7px), so a well-worked paper bristles a
+   little. The edge ring is the margin mark's (45% of the colour, 25% ink), which keeps pale Amber visible on paper.
+   Counts are in the tooltip and the accessible name; colour is never the only signal. */
+.spine-flags { position: absolute; z-index: -1; bottom: 100%; right: var(--space-2); display: flex; flex-direction: row-reverse; align-items: flex-end; gap: 2px; pointer-events: none; }
+.spine-flags i {
+  width: 5px;
+  height: var(--flag-h, 3px);
+  margin-bottom: -1px;            /* tucked under the head */
+  border: var(--hairline) solid color-mix(in srgb, rgb(var(--annotation-rgb)) 45%, var(--ink) 25%);
+  border-bottom: 0;
+  border-radius: 1px 1px 0 0;
+  background: rgb(var(--annotation-rgb));
+  box-sizing: content-box;
+}
+.spine-flags i[data-step="2"] { --flag-h: 5px; }
+.spine-flags i[data-step="3"] { --flag-h: 7px; }
+.spine[data-ghost] .spine-flags { opacity: .55; }   /* the notes are still on this device; the paper isn't */
+.spine-finished { width: var(--icon-xs); height: var(--icon-xs); color: var(--library-meta-ink); }
+
+/* Not on this device: the paper isn't here, so neither is its texture. Dashed edge and label, no shadow, quiet type.
+   (No crosshatch on the shelf: laid paper is this view's one motif, and the missing texture says it.) */
+.spine[data-ghost] { background: var(--ghost-card-bg); box-shadow: none; outline: var(--hairline) dashed var(--ghost-sheet-edge); outline-offset: calc(-1 * var(--hairline)); color: var(--quiet); }
+.spine[data-ghost]::before, .spine[data-ghost] .spine-gauge { display: none; }
+.spine[data-ghost]::after { display: none; }
+.spine[data-ghost] .spine-plate { background: transparent; border-style: dashed; box-shadow: none; }
+
+/* ── W2 · Peek row and bibliography desk marks ─────────────────────────────────────────────────────────────── */
+.desk-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 2px var(--space-2);
+  align-items: center;
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: var(--hairline) solid var(--line);
+}
+.desk-row .ic { color: var(--accent-ink); }
+.desk-row .label { color: var(--muted); font-size: var(--text-xs); }
+.desk-row .title { grid-column: 2 / 4; overflow: hidden; font: var(--weight-serif) var(--text-sm) / var(--leading-sm) var(--serif); white-space: nowrap; text-overflow: ellipsis; }
+.desk-row .meta { grid-column: 2; color: var(--quiet); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.desk-row .actions { grid-column: 3; display: flex; gap: var(--space-1); }
+.desk-ref-mark { position: absolute; display: grid; place-items: center; width: 32px; height: 32px; color: var(--accent-ink); }
+.desk-ref-mark::before { content: ""; position: absolute; inset: 9px; border-radius: 50%; background: var(--sheet); box-shadow: 0 0 0 var(--hairline) var(--line); }
+.desk-ref-mark .ic { position: relative; }
+
+/* ── W3 · Connections ──────────────────────────────────────────────────────────────────────────────────────── */
+.connections-line { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); color: var(--muted); font-size: var(--text-xs); }
+.connections-line button { padding: 0; border: 0; background: none; color: var(--accent-ink); font: inherit; font-variant-numeric: tabular-nums; }
+.connected-count { display: inline-flex; align-items: center; gap: 2px; color: var(--quiet); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.thread { display: block; width: 100%; height: auto; color: var(--strong-line); }
+.thread .curve { fill: none; stroke: currentColor; stroke-width: 1; }
+.thread .dot { stroke: var(--ink); stroke-width: 1; }
+.thread .dot[data-confidence="title"] { stroke-dasharray: 2 1.5; }
+.thread .more { fill: var(--quiet); font: var(--text-xs) var(--sans); }
+.conn-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-2); align-items: center; padding: var(--space-2); border-radius: var(--radius-sm); }
+.conn-row:hover, .conn-row[data-hover] { background: var(--hover); }
+.conn-row .title { overflow: hidden; font: var(--weight-serif) var(--text-sm) / var(--leading-sm) var(--serif); white-space: nowrap; text-overflow: ellipsis; }
+.conn-row .meta { color: var(--quiet); font-size: var(--text-xs); }
+.conn-row .bar { grid-column: 1; height: 1px; margin-top: var(--space-1); background: linear-gradient(90deg, var(--accent) calc(var(--progress, 0) * 100%), var(--line) 0); }
+.conn-row .actions { grid-row: 1 / span 3; grid-column: 2; display: flex; gap: var(--space-1); opacity: 0; }
+.conn-row:is(:hover, :focus-within, [data-hover]) .actions { opacity: 1; }
+.conn-row .where { color: var(--accent-ink); font-size: var(--text-xs); }
+
+/* ── W4 · Layouts ──────────────────────────────────────────────────────────────────────────────────────────── */
+.layout-diagram { display: grid; gap: 3px; width: 200px; height: 120px; padding: 3px; border-radius: var(--radius-sm); background: var(--inset); box-sizing: border-box; }
+.layout-diagram.small { width: 120px; height: 72px; gap: 2px; padding: 2px; }
+.layout-sheet {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  padding: 6px 5px;
+  border-radius: 2px;
+  background: var(--sheet);
+  box-shadow: var(--elev-1);
+  color: var(--muted);
+  font: var(--weight-serif) var(--text-xs) / 1.25 var(--serif);
+}
+.layout-diagram.small .layout-sheet { padding: 3px; }
+/* At 120 × 72 the sheets carry no titles: text never goes below 12px (style guide §5), and the row's .docs line
+   already names the documents. The diagram's aria-label (layouts.diagramAria) carries them too. */
+.layout-diagram.small .layout-sheet > span { display: none; }
+.layout-sheet[data-active] { box-shadow: var(--elev-1), inset 0 2px 0 var(--accent); color: var(--ink); }
+.layout-sheet[data-missing] { background: transparent; box-shadow: none; outline: 1px dashed var(--strong-line); outline-offset: -1px; color: var(--quiet); }
+.layout-sheet::after { content: ""; position: absolute; left: 5px; right: 5px; bottom: 6px; height: 14px; background: repeating-linear-gradient(var(--line) 0 1px, transparent 1px 4px); opacity: .8; }
+.layouts-list { display: grid; gap: var(--space-1); }
+.layout-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; padding: var(--space-2); border-radius: var(--radius-md); }
+.layout-item:hover, .layout-item[data-hover] { background: var(--hover); }
+.layout-item .name { font: var(--weight-serif) var(--text-md) / var(--leading-md) var(--serif); }
+.layout-item .docs { color: var(--muted); font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.layout-item .when { color: var(--quiet); font-size: var(--text-xs); }
+
+/* ── W6 · Calendar ─────────────────────────────────────────────────────────────────────────────────────────── */
+.calendar { width: 328px; }
+.cal-head { display: flex; align-items: center; gap: var(--space-1); }
+.cal-head h3 { flex: 1; margin: 0; font: var(--weight-serif) var(--text-xl) / 28px var(--serif); }
+.cal-rule { height: 4px; margin: var(--space-2) 0 var(--space-3); border-top: 2px solid var(--line); border-bottom: 1px solid var(--line); opacity: .8; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 40px); gap: 4px 6px; justify-content: space-between; overflow: hidden; }
+.cal-dow { height: 20px; color: var(--quiet); font-size: var(--text-xs); text-align: center; }
+.cal-cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  padding: 0;
+}
+.cal-cell .n { position: absolute; top: 2px; left: 4px; color: var(--quiet); font-size: var(--text-xs); font-variant-numeric: tabular-nums; line-height: 14px; }
+.cal-dot { width: calc(var(--step, 0) * 4px); height: calc(var(--step, 0) * 4px); margin-top: 6px; border-radius: 50%; background: var(--calendar-ink); }
+.cal-cell[data-today]::after { content: ""; position: absolute; left: 50%; top: calc(50% + 3px); width: 20px; height: 20px; translate: -50% -50%; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--accent); }
+.cal-cell[aria-selected="true"] { background: var(--sheet); box-shadow: var(--elev-1); }
+.cal-cell[aria-selected="true"] .n { color: var(--ink); }
+.cal-cell[data-future] { opacity: .4; }
+.cal-cell[data-outside] { visibility: hidden; }
+.cal-cell:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.cal-month-line { margin: var(--space-3) 0 var(--space-2); color: var(--muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.cal-detail { height: 132px; overflow: auto; border-top: var(--hairline) solid var(--line); padding-top: var(--space-2); }
+.cal-detail h4 { margin: 0 0 var(--space-1); color: var(--muted); font: var(--weight-sans-strong) var(--text-xs) var(--sans); }
+.cal-day-row { display: grid; gap: 0; padding: var(--space-1); border-radius: var(--radius-sm); }
+.cal-day-row:hover { background: var(--hover); }
+.cal-day-row .title { overflow: hidden; font: var(--weight-serif) var(--text-sm) / var(--leading-sm) var(--serif); white-space: nowrap; text-overflow: ellipsis; }
+.cal-day-row .meta { color: var(--quiet); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+
+/* ── Forced colours ─────────────────────────────────────────────────────────────────────────────────────────── */
+@media (forced-colors: active) {
+  .spine { outline: 1px solid CanvasText; }
+  .spine[data-ghost] { outline-style: dashed; }
+  .spine::before { display: none; }
+  .spine-plate { border-color: CanvasText; box-shadow: none; }
+  .spine-gauge { background: GrayText; }
+  .spine-gauge::after { background: CanvasText; }
+  .spine-flags i { background: CanvasText; border-color: CanvasText; }
+  .cal-dot { background: CanvasText; }
+  .cal-cell[data-today]::after { box-shadow: 0 0 0 1.5px Highlight; }
+}
+@media (prefers-contrast: more) {
+  .spine::before { display: none; }
+}

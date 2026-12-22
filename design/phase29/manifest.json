@@ -1,0 +1,246 @@
+{
+  "$comment": "Phase 29 asset manifest. Machine-readable twin of ASSETS.md and README.md §2. Paths are relative to design/phase29/. target is where the asset goes in src/; wo is the work order in work-orders.md that integrates or uses it. Brief §3.1 is the authority on file ownership.",
+  "phase": 29,
+  "version": "0.17.0",
+  "requires": "Phase 28 merged to main (brief R27)",
+  "icons": [
+    {
+      "name": "OnDesk",
+      "en": "On your desk",
+      "zh": "已在书桌上",
+      "file": "icons/svg/on-desk.svg",
+      "target": "src/components/icons/desk.tsx",
+      "integrate": "WP0",
+      "wo": [
+        "WP4"
+      ],
+      "placement": [
+        "peek desk row",
+        "bibliography desk marks (12px)",
+        "command palette"
+      ]
+    },
+    {
+      "name": "Cites",
+      "en": "Connections",
+      "zh": "文献关联",
+      "file": "icons/svg/cites.svg",
+      "target": "src/components/icons/desk.tsx",
+      "integrate": "WP0",
+      "wo": [
+        "WP5"
+      ],
+      "placement": [
+        "Connections float",
+        "command palette"
+      ]
+    },
+    {
+      "name": "DeskLayout",
+      "en": "Desk layout",
+      "zh": "书桌布局",
+      "file": "icons/svg/desk-layout.svg",
+      "target": "src/components/icons/desk.tsx",
+      "integrate": "WP0",
+      "wo": [
+        "WP1",
+        "WP6"
+      ],
+      "placement": [
+        "Library header Layouts",
+        "Windows menu",
+        "command palette"
+      ]
+    },
+    {
+      "name": "ShelfView",
+      "en": "Shelf",
+      "zh": "书脊",
+      "file": "icons/svg/shelf-view.svg",
+      "target": null,
+      "integrate": null,
+      "wo": [],
+      "placement": [
+        "not shipped: fallback for lucide LibraryBig"
+      ]
+    }
+  ],
+  "lucide": [
+    "LibraryBig",
+    "CalendarDays",
+    "ArrowLeftRight",
+    "Columns2",
+    "ChevronLeft",
+    "ChevronRight",
+    "Ellipsis"
+  ],
+  "artwork": [
+    {
+      "name": "spot-connections",
+      "file": "assets/artwork/spot-connections.svg",
+      "target": "src/components/ornaments/art/spot-connections.svg",
+      "integrate": "WP5",
+      "tool": "tools/export-art.mjs",
+      "size": "160 × 120 (120 × 90 in the float)",
+      "placement": [
+        "Connections float, empty list"
+      ],
+      "trigger": "still"
+    },
+    {
+      "name": "spot-layouts",
+      "file": "assets/artwork/spot-layouts.svg",
+      "target": "src/components/ornaments/art/spot-layouts.svg",
+      "integrate": "WP6",
+      "tool": "tools/export-art.mjs",
+      "size": "160 × 120 (120 × 90 in the float)",
+      "placement": [
+        "Layouts float before the first layout"
+      ],
+      "trigger": "still"
+    },
+    {
+      "name": "spot-almanac",
+      "file": "assets/artwork/spot-almanac.svg",
+      "target": "src/components/ornaments/art/spot-almanac.svg",
+      "integrate": "WP8",
+      "tool": "tools/export-art.mjs",
+      "size": "160 × 120 (120 × 90 in the float)",
+      "placement": [
+        "Reading calendar before any session"
+      ],
+      "trigger": "still"
+    }
+  ],
+  "glyphs": [
+    {
+      "name": "spine-anatomy",
+      "file": "assets/glyphs/spine-anatomy.svg",
+      "shipped": false,
+      "wo": "WP7"
+    },
+    {
+      "name": "desk-row-anatomy",
+      "file": "assets/glyphs/desk-row-anatomy.svg",
+      "shipped": false,
+      "wo": "WP4"
+    },
+    {
+      "name": "layout-diagram-anatomy",
+      "file": "assets/glyphs/layout-diagram-anatomy.svg",
+      "shipped": false,
+      "wo": "WP6"
+    },
+    {
+      "name": "calendar-anatomy",
+      "file": "assets/glyphs/calendar-anatomy.svg",
+      "shipped": false,
+      "wo": "WP8"
+    }
+  ],
+  "animated": [
+    {
+      "name": "anim-thread",
+      "file": "assets/animated/anim-thread.svg",
+      "shipped": false,
+      "wo": "WP5",
+      "spec": [
+        "N1",
+        "N2"
+      ]
+    }
+  ],
+  "motifs": [],
+  "reused": [
+    {
+      "name": "laid paper motif",
+      "source": "src/components/ornaments/motifs.css (--motif-laid-paper)",
+      "wo": "WP7",
+      "surface": "spines: the shelf view's one motif"
+    },
+    {
+      "name": "Library hero shelf",
+      "source": "src/components/ornaments/art/library-shelf.svg",
+      "wo": "WP7",
+      "surface": "shelf rows, drawn in CSS"
+    },
+    {
+      "name": "spine label",
+      "source": "src/components/ornaments/art/spine-label.svg",
+      "wo": "WP7",
+      "surface": "spine label, drawn in CSS"
+    },
+    {
+      "name": "Oxford rule",
+      "source": "Settings section heads",
+      "wo": "WP8",
+      "surface": "calendar header"
+    },
+    {
+      "name": "m-draw and m-pop keyframes",
+      "source": "src/components/ornaments/ornaments.css",
+      "wo": "WP5",
+      "surface": "thread drawing"
+    }
+  ],
+  "tokens": {
+    "new": 4,
+    "names": [
+      "--stock-cream",
+      "--stock-buff",
+      "--stock-stone",
+      "--calendar-ink"
+    ],
+    "rule": "Generated, lazy only: shelf.css and calendar.css, never tokens.css (brief R2)",
+    "contrast": {
+      "tool": "tools/contrast.py",
+      "report": "tokens/contrast.md",
+      "checks": 48
+    }
+  },
+  "components": {
+    "file": "components/phase29.next.css",
+    "rule": "README §2 maps each block to its src/ file",
+    "entryCss": "0 B (brief §4.3)"
+  },
+  "motion": {
+    "file": "motion/phase29.next.css",
+    "spec": "motion/spec.md",
+    "rows": 24,
+    "rule": "Copy each block into the file README §2 names, with its reduced-motion and Small-touches blocks"
+  },
+  "copy": {
+    "file": "copy/strings.md",
+    "target": [
+      "src/i18n/en.ts",
+      "src/i18n/zh-CN.ts"
+    ],
+    "integrate": "WP0",
+    "keys": 94,
+    "valuesChangedByWP10": [
+      "whatsNew.title",
+      "whatsNew.body"
+    ]
+  },
+  "board": {
+    "index": "mockups/index.html",
+    "query": "?theme=<light|sepia|dark>&locale=<en|zh-CN>",
+    "scenes": [
+      "shelf",
+      "anatomy",
+      "on-desk",
+      "connections",
+      "layouts",
+      "calendar",
+      "transition",
+      "contrast",
+      "icons-art"
+    ]
+  },
+  "tools": [
+    "tools/build-icons.mjs",
+    "tools/contrast.py",
+    "tools/export-art.mjs",
+    "tools/make-library.mjs (written by WP0)"
+  ]
+}

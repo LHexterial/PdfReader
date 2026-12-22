@@ -3,6 +3,7 @@ import {
 } from 'pdf-lib';
 import type { PDFPage } from 'pdf-lib';
 import type { AnnotationRecord } from '../../types';
+import type { ColorMeanings } from '../phase28Contracts';
 import { nativeAnnotSignature, normalizedRectToPdfBox } from './annotationCoords';
 import type { PdfBox } from './annotationCoords';
 import { annotationColors } from './annotationStyles';
@@ -87,7 +88,12 @@ function boxesToQuadPoints(boxes: readonly PdfBox[]): number[] {
   return quads;
 }
 
-function addMarkupAnnotation(page: PDFPage, boxes: readonly PdfBox[], note: AnnotationRecord) {
+/** R18 · the colour's meaning as the annotation's subject, which other readers list and filter by. */
+function subjectEntry(subject?: string) {
+  return subject ? { Subj: PDFHexString.fromText(subject) } : {};
+}
+
+function addMarkupAnnotation(page: PDFPage, boxes: readonly PdfBox[], note: AnnotationRecord, subject?: string) {
   const { context } = page.doc;
   const color = annotationColors[note.color].rgb;
   const bounds = unionBox(boxes);
@@ -149,11 +155,12 @@ function addMarkupAnnotation(page: PDFPage, boxes: readonly PdfBox[], note: Anno
     M: PDFString.of(pdfDate(note.updatedAt)),
     AP: { N: appearance },
     ...(note.comment.trim() ? { Contents: PDFHexString.fromText(note.comment) } : {}),
+    ...subjectEntry(subject),
   });
   page.node.addAnnot(context.register(annot));
 }
 
-function addAreaAnnotation(page: PDFPage, box: PdfBox, note: AnnotationRecord) {
+function addAreaAnnotation(page: PDFPage, box: PdfBox, note: AnnotationRecord, subject?: string) {
   const { context } = page.doc;
   const color = annotationColors[note.color].rgb;
   const border = 1.5;
@@ -203,11 +210,12 @@ function addAreaAnnotation(page: PDFPage, box: PdfBox, note: AnnotationRecord) {
     M: PDFString.of(pdfDate(note.updatedAt)),
     AP: { N: appearance },
     ...(note.comment.trim() ? { Contents: PDFHexString.fromText(note.comment) } : {}),
+    ...subjectEntry(subject),
   });
   page.node.addAnnot(context.register(annot));
 }
 
-function addStickyNoteAnnotation(page: PDFPage, box: PdfBox, note: AnnotationRecord, bounds: PdfBox) {
+function addStickyNoteAnnotation(page: PDFPage, box: PdfBox, note: AnnotationRecord, bounds: PdfBox, subject?: string) {
   const { context } = page.doc;
   const color = annotationColors[note.color].rgb;
   const size = Math.min(16, bounds.width, bounds.height);
@@ -230,12 +238,15 @@ function addStickyNoteAnnotation(page: PDFPage, box: PdfBox, note: AnnotationRec
     NM: PDFHexString.fromText(note.id),
     M: PDFString.of(pdfDate(note.updatedAt)),
     AP: { N: appearance },
+    ...subjectEntry(subject),
   });
   page.node.addAnnot(context.register(annotation));
 }
 
 export interface ExportPdfOptions {
   replaceNativeAnnotIds?: ReadonlySet<string>;
+  /** Colour meanings to write as `/Subj`. Import doesn't read them back. */
+  subjects?: ColorMeanings;
 }
 
 export async function exportAnnotatedPdf(
@@ -259,17 +270,18 @@ export async function exportAnnotatedPdf(
     const visible = bounds[note.pageNumber - 1];
     const boxes = note.rects.map((rect) =>
       normalizedRectToPdfBox(rect, visible.width, visible.height, page.getRotation().angle, visible));
+    const subject = options?.subjects?.[note.color];
     switch (note.kind) {
       case 'highlight':
       case 'underline':
       case 'strikethrough':
-        addMarkupAnnotation(page, boxes, note);
+        addMarkupAnnotation(page, boxes, note, subject);
         break;
       case 'area':
-        addAreaAnnotation(page, boxes[0], note);
+        addAreaAnnotation(page, boxes[0], note, subject);
         break;
       case 'note':
-        addStickyNoteAnnotation(page, boxes[0], note, visible);
+        addStickyNoteAnnotation(page, boxes[0], note, visible, subject);
         break;
     }
   }

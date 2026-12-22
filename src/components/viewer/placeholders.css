@@ -1,0 +1,83 @@
+.placeholder-slip {
+  position: absolute;
+  z-index: var(--z-desk-chrome);
+  left: 100%;
+  width: 20px;
+  height: 32px;
+  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+  background: var(--sheet);
+  box-shadow: var(--elev-1);
+  color: var(--ink);
+  --slip-from: -8px;
+}
+.placeholder-slip[data-side="left"] {
+  left: auto;
+  right: 100%;
+  border-radius: var(--radius-xs) 0 0 var(--radius-xs);
+  --slip-from: 8px;
+}
+.pdf-page-slot:has(.margin-item) .placeholder-slip[data-side="right"] { left: calc(100% + var(--slip-gutter)); }
+.pdf-page-slot:has(.margin-item) .placeholder-slip[data-side="left"] { right: calc(100% + var(--slip-gutter)); }
+.placeholder-slip::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+  background: var(--accent);
+}
+.placeholder-slip button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.placeholder-slip .slip-jump {
+  width: 100%;
+  height: 100%;
+  font: var(--weight-sans-strong) var(--text-xs) / 1 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.slip-jump::after { content: ""; position: absolute; inset: -8px -12px -8px 0; }
+[data-side="left"] > .slip-jump::after { inset: -8px 0 -8px -12px; }
+.placeholder-slip .slip-lift {
+  position: absolute;
+  bottom: 100%;
+  width: 20px;
+  height: 20px;
+  background: var(--sheet);
+  box-shadow: var(--elev-1);
+  opacity: 0;
+  pointer-events: none;
+}
+.placeholder-slip:is(:hover, :focus-within) .slip-lift { opacity: 1; pointer-events: auto; }
+.placeholder-slip[data-state="entering"] { animation: slip-drop var(--dur-3) var(--ease-enter) both; }
+.placeholder-slip[data-state="leaving"] { animation: slip-lift calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) both; }
+@keyframes slip-drop { from { opacity: 0; transform: translateX(var(--slip-from)); } }
+@keyframes slip-lift { to { opacity: 0; transform: translateX(var(--slip-from)); } }
+@keyframes slip-fade { from { opacity: 0; } }
+html[data-motion="reduced"] .placeholder-slip[data-state] { animation: slip-fade var(--dur-1) both; }
+html[data-motion="reduced"] .placeholder-slip[data-state="leaving"] { animation-direction: reverse; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .placeholder-slip[data-state] { animation: slip-fade var(--dur-1) both; }
+  html:not([data-motion="full"]) .placeholder-slip[data-state="leaving"] { animation-direction: reverse; }
+}
+@media (forced-colors: active) {
+  .placeholder-slip { outline: var(--hairline) solid ButtonText; }
+  .placeholder-slip::before { background: Highlight; }
+}
+.placeholder-slip[data-near-top] .slip-lift { top: 100%; bottom: auto; }
+.pdf-page-slot:has(.placeholder-slip) .page-folio { z-index: calc(var(--z-page-overlay) + 1); }
+.pdf-page-slot[data-slips-rtl]:not([data-spread-side]) .placeholder-slip {
+  left: auto;
+  right: 100%;
+  border-radius: var(--radius-xs) 0 0 var(--radius-xs);
+  --slip-from: 8px;
+}
+.pdf-page-slot[data-slips-rtl]:not([data-spread-side]) .slip-jump::after { inset: -8px 0 -8px -12px; }
+/* Keep successive drop and Undo notices the same height. */
+.history-toast-host[data-placeholder] > .icon-button { height: var(--control-md); }

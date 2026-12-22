@@ -120,7 +120,7 @@ describe('Phase 19 panel navigation and mode choice', () => {
     const tabs = within(await screen.findByRole('tablist', { name: 'Navigation' }));
     const search = tabs.getByRole('tab', { name: 'Search' });
     expect(search).toHaveAttribute('data-icon-fallback', 'true');
-    expect(search).toHaveAttribute('title', 'Search');
+    expect(search).toHaveAttribute('data-tip', 'Search');
     expect(search).toHaveAttribute('aria-label', 'Search');
     expect(search.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     expect(search.querySelector('.index-tab-label')).toHaveTextContent('Search');
@@ -131,7 +131,7 @@ describe('Phase 19 panel navigation and mode choice', () => {
 
     await switchLanguage('中文');
     expect(tabs.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['目录', '页面', '书签', '搜索']);
-    expect(tabs.getByRole('tab', { name: '搜索' })).toHaveAttribute('title', '搜索');
+    expect(tabs.getByRole('tab', { name: '搜索' })).toHaveAttribute('data-tip', '搜索');
   });
 
   it('switches Lookup and Page Bilingual with a text radiogroup inside Translate', async () => {
@@ -174,7 +174,7 @@ describe('Phase 19 Inspector content', () => {
     const panel = await screen.findByRole('tabpanel', { name: 'Translate' });
     const hint = within(panel).getByText('Select text on the page, or type a word.');
     const resting = hint.closest('.translate-resting');
-    expect(resting?.querySelector('[data-ornament="spot-parallel"]')).toHaveAttribute('data-still');
+    expect(resting?.querySelector('[data-ornament="spot-lookup-history"]')).toHaveAttribute('data-still');
     expect(panel).toHaveClass('scroll-area');
     expect(panel.previousElementSibling).toHaveClass('sidebar-head');
     expect(panel.nextElementSibling).toHaveClass('document-details');
@@ -194,7 +194,7 @@ describe('Phase 19 Inspector content', () => {
     expect(panel.querySelector('.translate-resting')).not.toBeInTheDocument();
     expect(panel.querySelector('.inspector-translation')).toBeInTheDocument();
     expect(panel.querySelector('.translate-panel')).not.toHaveAttribute('data-idle-lookup');
-    const history = await within(panel).findByRole('region', { name: 'Lookup history' });
+    const history = await within(panel).findByRole('region', { name: 'Passages this session' });
     expect(within(history).getByRole('list')).toHaveClass('scroll-area');
 
     act(() => translations.select({
@@ -246,8 +246,8 @@ describe('Phase 19 document facts', () => {
     const details = await screen.findByRole('region', { name: 'Document details' });
     const toggle = within(details).getByRole('button', { name: english });
     const body = document.getElementById('document-details-body')!;
-    expect(details).toHaveAttribute('title', name);
-    expect(toggle).toHaveAttribute('title', name);
+    expect(details).toHaveAttribute('data-tip', name);
+    expect(toggle).toHaveAttribute('data-tip', name);
     expect(toggle).toHaveAttribute('aria-controls', body.id);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(body).not.toBeVisible();

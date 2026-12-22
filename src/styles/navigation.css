@@ -12,7 +12,8 @@
   pointer-events: none;
 }
 
-/* Margin map: an 8px rail on the pane's right edge, left of the native scrollbar. Only the marks take pointers. */
+/* Margin map: an 8px rail on the pane's right edge, left of the native scrollbar. On touch screens only the marks take
+   pointers; elsewhere the whole rail does, so it can be pressed and dragged (Phase 28 W3). */
 .margin-map {
   position: absolute;
   top: 0;
@@ -21,6 +22,11 @@
   pointer-events: none;
   transition: opacity var(--dur-3) var(--ease-enter);
 }
+.margin-map:not([data-touch]) { pointer-events: auto; cursor: pointer; user-select: none; }
+/* Firefox floats its scrollbar over the page, with no gutter, and widens it on hover: the rail stands clear of it. */
+@supports not selector(::-webkit-scrollbar) { .margin-map:not([data-touch]) { right: var(--space-3); } }
+.margin-map:not([data-touch])::before { content: ""; position: absolute; inset: 0 0 0 calc(-1 * var(--space-1)); }
+.margin-map[data-scrubbing] { cursor: grabbing; }
 .margin-map[data-touch] { opacity: 0; }
 .margin-map[data-touch][data-visible] { opacity: 1; }
 .margin-map[data-touch]:not([data-visible]) .margin-mark { pointer-events: none; }
@@ -32,7 +38,8 @@
   background: color-mix(in srgb, var(--ink) 9%, transparent);
   will-change: transform;
 }
-.margin-mark {
+.margin-map[data-scrubbing] .margin-map-viewport { outline: 1.5px solid var(--accent); outline-offset: -1.5px; }
+.margin-mark, .margin-current {
   position: absolute;
   top: 0;
   left: 50%;
@@ -43,10 +50,12 @@
   background: var(--quiet);
   cursor: pointer;
   pointer-events: auto;
+  /* Scale from where the mark sits on the rail (--y), not from the rail's top, or a hovered mark would fly off. */
+  transform-origin: var(--from, 50%) calc(50% + var(--y, 0px));
 }
-.margin-mark::after { content: ""; position: absolute; inset: -3px calc(-1 * var(--space-1)); /* optical */ }
-.margin-mark:hover { scale: 1.6; }
-.margin-mark[data-kind="annotation"] {
+:is(.margin-mark, .margin-current)::after { content: ""; position: absolute; inset: -3px calc(-1 * var(--space-1)); /* optical */ }
+:is(.margin-mark, .margin-current):hover { scale: 1.6; }
+:is(.margin-mark, .margin-current)[data-kind="annotation"] {
   width: 4px;
   height: 4px;
   margin: -2px 0 0 -2px; /* optical */
@@ -61,7 +70,7 @@
   border-radius: var(--radius-xs);
   background: var(--ribbon-fill, var(--accent));
 }
-.margin-mark[data-kind="search"] {
+:is(.margin-mark, .margin-current)[data-kind="search"] {
   width: 8px;
   height: 1.5px;
   margin: -.75px 0 0 calc(-1 * var(--space-1)); /* optical */
@@ -77,6 +86,44 @@
   background: color-mix(in srgb, var(--ink) 16%, transparent);
 }
 .margin-mark[data-kind="section"]:hover { scale: 1 2; }
+.margin-mark.margin-placeholder {
+  left: auto;
+  right: 0;
+  width: 6px;
+  height: 2px;
+  margin: 0;
+  translate: 0 -1px;
+  border-radius: var(--radius-xs);
+  background: var(--accent);
+}
+
+/* Phase 28 W12 · search ticks settle in from the rail's outer edge; one current mark, told by its size, glides. */
+.margin-mark[data-settle] {
+  --from: 100%;
+  animation: tick-settle var(--dur-2) var(--ease-enter) both;
+  animation-delay: min(calc(var(--i, 0) * var(--stagger) * .4), var(--dur-4)); /* 16ms per tick, capped at 360ms */
+}
+.margin-mark[data-leaving] {
+  pointer-events: none;
+  animation: tick-leave calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) both;
+}
+@keyframes tick-settle { from { opacity: 0; scale: 0 1; } }
+@keyframes tick-leave { to { opacity: 0; } }
+.margin-current { outline: 1px solid var(--accent); }
+.margin-map > .margin-current[data-kind="search"] { height: 3px; translate: 0 -.75px; }
+
+/* Second pass: everything but the highlights steps back. */
+.margin-map > :is(.margin-mark, .margin-map-covered) { transition: opacity var(--dur-2) var(--ease-standard); }
+.margin-map > .margin-current { transition: transform var(--dur-2) var(--ease-standard), opacity var(--dur-2) var(--ease-standard); }
+.margin-map[data-pass] > :is(.margin-mark, .margin-current, .margin-map-covered):not([data-kind="annotation"]) { opacity: .3; }
+
+html[data-motion="reduced"] .margin-map > * { animation: none; transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .margin-map > * { animation: none; transition: none; }
+}
+@media (forced-colors: active) {
+  .margin-mark.margin-placeholder, .margin-current { background: Highlight; forced-color-adjust: none; }
+}
 
 /* Journey rail: the dot slides from departure to destination, then the rail fades. */
 .journey-rail {

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <title>Desk layouts: two sheets set side by side on a desk, ready to come back to</title>
+  <!-- Phase 29 · spot-layouts · 160 × 120 spot. The Layouts float before any layout is saved.
+       One clay touch: the active sheet's top edge (the same mark the arrangement diagram uses). -->
+  <ellipse cx="80" cy="106" rx="60" ry="5" style="fill: var(--ornament-shadow)" stroke="none"/>
+  <path d="M18 96h124"/>
+  <path d="M30 26h46v62H30z" style="fill: var(--ornament-paper)"/>
+  <path d="M30 26h46" stroke-width="3" style="stroke: var(--ornament-accent)"/>
+  <path d="M38 40h28M38 48h30M38 56h22M38 64h30" opacity=".45"/>
+  <path d="M84 26h46v62H84z" style="fill: var(--ornament-paper)"/>
+  <path d="M92 40h28M92 48h22M92 56h30" opacity=".45"/>
+  <path d="M92 66h18v12H92z" opacity=".45"/>
+  <path d="M80 22v70" stroke-dasharray="1 4" opacity=".5"/>
+</svg>

@@ -79,7 +79,7 @@ function size(value: string): number {
   return token ? size(declaration(tokens, ':root', token[1])) : parseFloat(value);
 }
 
-it.each([['single', 15], ['double', 16]] as const)('fits all %s-page menu rows in an 800px viewport', async (mode, count) => {
+it.each([['single', 16], ['double', 17]] as const)('fits all %s-page menu rows in an 800px viewport', async (mode, count) => {
   await readerStorage.writePreferences({ ...DEFAULT_PREFERENCES, locale: 'en', viewMode: mode });
   const rowHeight = size(declaration(css, '.popover-panel button', 'min-height'));
   const fitHeight = size(declaration(css, '.menu-fit-row .icon-button', 'height'));
@@ -99,6 +99,7 @@ it.each([['single', 15], ['double', 16]] as const)('fits all %s-page menu rows i
   await openReader();
   fireEvent.click(more());
   const panel = menu();
+  await within(panel).findByRole('button', { name: 'Placeholders' });
   expect(topRows(panel)).toHaveLength(count);
   expect(within(panel).queryByRole('button', { name: 'Separate cover page' }) !== null).toBe(mode === 'double');
   const measured = contentHeight(panel);
@@ -121,7 +122,7 @@ it('uses one row for the three icon fit modes and shows the active mode', async 
     const button = fitButtons()[index];
     expect(button).toHaveAccessibleName(label);
     expect(button).toHaveAttribute('aria-keyshortcuts', shortcut);
-    expect(button.title).toContain(label);
+    expect(button.dataset.tip).toContain(label);
     expect(button.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   }
   expect(fitButtons().map((button) => button.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);

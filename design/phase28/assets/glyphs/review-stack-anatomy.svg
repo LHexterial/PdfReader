@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 484 210" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" font-family="DM Sans, sans-serif" font-size="10">
+  <title>Review stack anatomy: the current card over two stack sheets offset 4 and 8px; Again sinks into the pile, other grades leave to the done side</title>
+  <!-- Phase 28 · reference only, not shipped. .review-stack and .review-card-sheet (kit), ReviewDeck (WP12). No 3D transforms. -->
+  <rect x="117" y="36" width="206" height="120" rx="12" style="fill: var(--ornament-paper)" opacity=".45"/>
+  <rect x="113" y="32" width="214" height="120" rx="12" style="fill: var(--ornament-paper)" opacity=".7"/>
+  <rect x="110" y="24" width="220" height="120" rx="12" style="fill: var(--ornament-paper)"/>
+  <text x="220" y="70" fill="currentColor" stroke="none" text-anchor="middle" font-family="Newsreader, serif" font-size="16">heteroscedastic</text>
+  <text x="220" y="92" fill="currentColor" stroke="none" text-anchor="middle" opacity=".6">having unequal variance</text>
+  <g opacity=".6"><rect x="122" y="170" width="44" height="22" rx="6"/><rect x="172" y="170" width="44" height="22" rx="6"/><rect x="222" y="170" width="44" height="22" rx="6"/><rect x="272" y="170" width="44" height="22" rx="6"/>
+    <text x="144" y="185" fill="currentColor" stroke="none" text-anchor="middle">Again</text><text x="194" y="185" fill="currentColor" stroke="none" text-anchor="middle">Hard</text><text x="244" y="185" fill="currentColor" stroke="none" text-anchor="middle">Good</text><text x="294" y="185" fill="currentColor" stroke="none" text-anchor="middle">Easy</text></g>
+  <!-- exits -->
+  <path d="M220 146v10l-3-3M220 156l3-3" opacity=".7"/>
+  <path d="M104 84H72l3-3M72 84l3 3" opacity=".7"/>
+  <rect x="24" y="44" width="40" height="80" rx="8" stroke-dasharray="2 2" opacity=".45"/>
+  <g opacity=".7">
+    <text x="44" y="36" fill="currentColor" stroke="none" text-anchor="middle">done side</text>
+    <text x="8" y="140" fill="currentColor" stroke="none">Hard · Good · Easy:</text><text x="8" y="152" fill="currentColor" stroke="none">24px left + fade</text>
+    <path d="M330 36h12"/><text x="346" y="39" fill="currentColor" stroke="none">card: --sheet · --elev-2</text>
+    <path d="M327 148h15"/><text x="346" y="142" fill="currentColor" stroke="none">sheet 2: +4 · scale .985 · 70%</text>
+    <path d="M323 156h19"/><text x="346" y="160" fill="currentColor" stroke="none">sheet 1: +8 · scale .97 · 45%</text>
+    <text x="214" y="166" fill="currentColor" stroke="none" text-anchor="end">Again: +8 · .97 into the pile</text>
+    <text x="220" y="206" fill="currentColor" stroke="none" text-anchor="middle">grade buttons never move · stack reserved in the min height</text>
+  </g>
+</svg>

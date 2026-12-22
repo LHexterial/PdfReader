@@ -2,13 +2,13 @@ import { createContext, useContext, useEffect, useState, useSyncExternalStore } 
 import type { ReactNode } from 'react';
 import { annotationStorage, readerStorage } from '../core/storage/db';
 import type { AnchorRect, AnnotationColor, AnnotationRecord, AnnotationTool, PdfDocumentMeta } from '../types';
-import { pdfStem, shareOrDownloadFile } from '../utils/download';
 import type { LocalizedMessage, MessageKey } from '../i18n';
 import { createExternalState } from './externalState';
 import type { OpenDocument } from './readerState';
 import { useOptionalHistoryActions } from './useHistoryStore';
 import type { HistoryActions, HistoryCommand } from './useHistoryStore';
 import { createId } from '../utils/id';
+import type { GhostState } from './annotationGhosts';
 
 export interface AnnotationPopoverState {
   id: string;
@@ -19,7 +19,7 @@ export interface AnnotationPopoverState {
 
 type HistoryLabel = NonNullable<ReturnType<HistoryActions['getSnapshot']>['undoLabel']>;
 
-interface AnnotationState {
+interface AnnotationState extends GhostState {
   documentId?: string;
   annotations: AnnotationRecord[];
   activeTool: AnnotationTool;
@@ -53,7 +53,7 @@ export function createAnnotationStore(history?: HistoryActions) {
   const external = createExternalState<AnnotationState>({
     annotations: [], activeTool: 'select', toolLocked: false, activeColor: 'amber', focusSequence: 0, ready: false, exporting: false,
     nativeAnnotCount: 0, nativeAnnotIds: [], nativeBannerDismissed: false, importingNative: false,
-    freshAnnotationIds: [],
+    freshAnnotationIds: [], leavingAnnotations: [], recolouredAnnotations: [],
   });
   const { getSnapshot, patch, enqueue } = external;
   let revision = 0;
@@ -92,6 +92,19 @@ export function createAnnotationStore(history?: HistoryActions) {
       if (!disposed) patch({ freshAnnotationIds: getSnapshot().freshAnnotationIds.filter((fresh) => fresh !== id) });
     }, FRESH_ANNOTATION_MS));
   }
+  // Phase 28 W10 · leaving and recoloured marks. The rules load with the reader (annotationGhosts.ts). Once they have,
+  // a change and its ghosts reach the page in one render, so a mark's element lives on.
+  let trackGhosts: typeof import('./annotationGhosts').trackGhosts | undefined;
+  function patchAnnotations(annotations: AnnotationRecord[], change?: Partial<AnnotationState>) {
+    const { documentId, annotations: before } = getSnapshot();
+    patch({ ...change, annotations });
+    const track = () => trackGhosts!(external, before, annotations, Date.now(), () => !disposed);
+    if (trackGhosts) track();
+    else void loadGhosts().then(() => { if (getSnapshot().documentId === documentId) track(); });
+  }
+  async function loadGhosts() {
+    ({ trackGhosts } = await import('./annotationGhosts'));
+  }
   function closePopover() {
     const { documentId, activePopover } = getSnapshot();
     if (!activePopover) return;
@@ -118,23 +131,28 @@ export function createAnnotationStore(history?: HistoryActions) {
   function upsertRecord(record: AnnotationRecord) {
     const { annotations, documentId } = getSnapshot();
     if (documentId !== record.documentId) return;
-    patch({ annotations: annotations.some(({ id }) => id === record.id)
+    const next = annotations.some(({ id }) => id === record.id)
       ? annotations.map((item) => item.id === record.id ? record : item)
-      : [...annotations, record] });
+      : [...annotations, record];
+    patchAnnotations(next);
   }
 
   async function restoreRecord(record: AnnotationRecord) {
     const restored = await annotationStorage.save({ ...record, updatedAt: Math.max(Date.now(), record.updatedAt + 1) });
-    if (restored) upsertRecord(restored);
+    if (!restored) return;
+    const { annotations, leavingAnnotations, documentId } = getSnapshot();
+    const known = [...annotations, ...leavingAnnotations.map(({ record: leaving }) => leaving)].some(({ id }) => id === restored.id);
+    upsertRecord(restored);
+    // Inks back in. A mark still lifting off turns round where it is instead.
+    if (!known && documentId === restored.documentId) markFresh(restored.id);
   }
 
   async function removeById(id: string, documentId: string) {
-    clearFresh(id);
     await annotationStorage.removeMany([id]);
+    clearFresh(id);
     const { annotations, editingId, activePopover, documentId: current } = getSnapshot();
     if (current === documentId) {
-      patch({
-        annotations: annotations.filter((item) => item.id !== id),
+      patchAnnotations(annotations.filter((item) => item.id !== id), {
         editingId: editingId === id ? undefined : editingId,
         activePopover: activePopover?.id === id ? undefined : activePopover,
       });
@@ -200,12 +218,13 @@ export function createAnnotationStore(history?: HistoryActions) {
       clearTimeout(importTimer);
       clearFresh();
       patch({
-        documentId, annotations: [], activeTool: 'select', toolLocked: false, editingId: undefined,
+        documentId, annotations: [], leavingAnnotations: [], recolouredAnnotations: [], activeTool: 'select', toolLocked: false, editingId: undefined,
         focusedAnnotationId: undefined, ready: false, error: undefined, exporting: false, exportFeedback: undefined,
         nativeAnnotCount: 0, nativeAnnotIds: [], nativeBannerDismissed: false, importingNative: false,
         importFeedback: undefined, freshAnnotationIds: [],
       });
       if (!documentId) return;
+      void loadGhosts();
       try {
         const annotations = await listRecords(documentId);
         if (request === revision) patch({ annotations, ready: true });
@@ -241,8 +260,9 @@ export function createAnnotationStore(history?: HistoryActions) {
           if (request === revision) {
             clearFresh();
             const { activePopover } = getSnapshot();
-            patch({
-              annotations, ready: true, error: undefined, ...pendingNativeAnnotations(meta?.importedPdfAnnotIds),
+            // A sync tombstone or a recolour from another device animates like a local change.
+            patchAnnotations(annotations, {
+              ready: true, error: undefined, ...pendingNativeAnnotations(meta?.importedPdfAnnotIds),
               activePopover: activePopover && annotations.some(({ id }) => id === activePopover.id)
                 ? activePopover : undefined,
             });
@@ -299,8 +319,7 @@ export function createAnnotationStore(history?: HistoryActions) {
             const { documentId: current, annotations, editingId, activePopover } = getSnapshot();
             if (current !== documentId) return;
             clearTimeout(importTimer);
-            patch({
-              annotations: [...annotations.filter(({ id }) => !ids.has(id)), ...saved],
+            patchAnnotations([...annotations.filter(({ id }) => !ids.has(id)), ...saved], {
               ...pendingNativeAnnotations(metadata.importedPdfAnnotIds),
               nativeBannerDismissed: imported || wasDismissed,
               importFeedback: undefined,
@@ -457,12 +476,16 @@ export function createAnnotationStore(history?: HistoryActions) {
       try {
         // Snapshot after pending edits and keep the original source bytes intact.
         const annotations = await listSaved(opened.docMeta.id);
-        const { pdfInteropClient } = await import('../core/pdf/pdfInteropClient');
+        const [{ pdfInteropClient }, { pdfStem, shareOrDownloadFile }] = await Promise.all([
+          import('../core/pdf/pdfInteropClient'), import('../utils/download'),
+        ]);
+        const subjects = (await readerStorage.readPreferences())?.ambience?.paper?.meaningsInPdf === false ? undefined
+          : (await (await import('../core/storage/colorMeanings')).colorMeaningsStorage.read())?.meanings;
         const replaceIds = opened.docMeta.importedPdfAnnotIds?.length
           ? new Set(opened.docMeta.importedPdfAnnotIds)
           : undefined;
         const bytes = await pdfInteropClient.export(opened.rawBytes, annotations, {
-          replaceNativeAnnotIds: replaceIds,
+          replaceNativeAnnotIds: replaceIds, ...subjects && { subjects },
         });
         if (request !== revision) return;
         const result = await shareOrDownloadFile(`${pdfStem(opened.docMeta.name)}-annotated.pdf`, bytes, 'application/pdf');

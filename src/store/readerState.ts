@@ -111,7 +111,7 @@ export const DEFAULT_AMBIENCE: ResolvedAmbience = {
   edgeDimmer: true,
   haptics: true,
   volumeKeys: 'off',
-  paper: { marginNotes: 'auto', inferOutline: true, cleanCopy: true, quoteFormat: 'plain', columnPaging: true },
+  paper: { marginNotes: 'auto', inferOutline: true, cleanCopy: true, quoteFormat: 'plain', meaningsInPdf: true, columnPaging: true },
 };
 
 function isRecord(raw: unknown): raw is Record<string, unknown> {
@@ -197,6 +197,7 @@ export function sanitizeAmbience(raw: unknown): ResolvedAmbience | undefined {
       inferOutline: booleanOr(paper.inferOutline, defaults.paper.inferOutline),
       cleanCopy: booleanOr(paper.cleanCopy, defaults.paper.cleanCopy),
       quoteFormat: oneOf(paper.quoteFormat, ['plain', 'markdown'] as const, defaults.paper.quoteFormat),
+      meaningsInPdf: booleanOr(paper.meaningsInPdf, true),
       columnPaging: booleanOr(paper.columnPaging, defaults.paper.columnPaging),
     },
   };
@@ -341,7 +342,7 @@ type Action =
   | { type: 'cancel' }
   | { type: 'closed'; all?: boolean }
   | { type: 'error'; message: LocalizedMessage | null }
-  | { type: 'go'; page: number; rect?: NormalizedRect; pulse?: boolean; instant?: boolean; fromAnchor?: { page: number; y: number }; windowId?: string }
+  | { type: 'go'; page: number; rect?: NormalizedRect; pulse?: boolean; instant?: boolean; skipHistory?: boolean; anchorY?: number; fromAnchor?: { page: number; y: number }; windowId?: string }
   | { type: 'history-step'; delta: -1 | 1; currentAnchor?: { page: number; y: number }; windowId?: string }
   | { type: 'visible'; page: number }
   | { type: 'scale'; scale: number }
@@ -768,10 +769,11 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
       const nextPage = clampPage(action.page, tab?.docMeta.numPages ?? state.opened?.docMeta.numPages ?? 1);
       const { currentPage, history, navigation } = leaf ?? state;
       const fromAnchor = departureAnchor(action.fromAnchor, currentPage);
-      return navigate(state, windowId, nextPage, pushHistory(history, currentPage, nextPage, action.rect, fromAnchor), {
+      return navigate(state, windowId, nextPage, action.skipHistory ? history : pushHistory(history, currentPage, nextPage, action.rect, fromAnchor), {
         sequence: navigation.sequence + 1,
         matchId: null,
         ...(action.rect && { rect: action.rect }),
+        ...(action.anchorY !== undefined && { anchorY: action.anchorY }),
         ...(action.pulse && { pulsePage: nextPage }),
         ...(action.instant && { instant: action.instant }),
       });

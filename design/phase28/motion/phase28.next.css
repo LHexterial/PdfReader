@@ -1,0 +1,125 @@
+/*
+ * Phase 28 · motion (reference). Opacity, transform and clip-path only; ≤ 360ms per element; exits at
+ * --exit-factor; every rule has a reduced-motion fallback (system setting AND html[data-motion="reduced"]), and the
+ * optional flourishes (ink lift, recolour, review stack travel) also stop with html[data-delights="off"].
+ * The board (../mockups) runs these exact rules; html[data-slow] multiplies the duration tokens by 4 there only.
+ */
+
+/* ── W1 · Tooltip ──────────────────────────────────────────────────────────────────────────────────────────────── */
+.tip[data-state="entering"] { animation: tip-in var(--dur-2) var(--ease-enter) both; }
+.tip[data-state="entering"][data-warm] { animation: tip-warm var(--dur-1) var(--ease-standard) both; }
+.tip[data-state="leaving"] { animation: tip-out calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) both; }
+@keyframes tip-in { from { opacity: 0; transform: translateY(var(--tip-from, -4px)); } }
+@keyframes tip-warm { from { opacity: 0; } }
+@keyframes tip-out { to { opacity: 0; } }
+.tip[data-side="top"] { --tip-from: 4px; }
+.tip[data-side="left"] { --tip-from: 0; }
+
+/* ── W2 · Selection unit label: shown 1.2s, then fades ─────────────────────────────────────────────────────────── */
+.selection-unit[data-fresh] { animation: unit-hold calc(var(--dur-folio-hold) + var(--dur-2)) var(--ease-standard) both; }
+@keyframes unit-hold { 0% { opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ── W3 · Scrub card ───────────────────────────────────────────────────────────────────────────────────────────── */
+.scrub-card[data-state="entering"] { animation: scrub-in var(--dur-2) var(--ease-enter) both; }
+.scrub-card[data-state="leaving"] { animation: scrub-out calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) both; }
+@keyframes scrub-in { from { opacity: 0; transform: translateX(6px); } }
+@keyframes scrub-out { to { opacity: 0; transform: translateX(6px); } }
+.scrub-band canvas, .scrub-band .bitmap { animation: fade-in var(--dur-2) var(--ease-standard) both; }
+@keyframes fade-in { from { opacity: 0; } }
+
+/* ── W4 · Second pass: the mask reuses skim's fade (--dur-3 in and out); the current ring moves by transform ─── */
+.pass-current-ring { transition: transform var(--dur-2) var(--ease-standard); }
+.pass-chip .note { animation: fade-in var(--dur-2) var(--ease-standard) both; }
+
+/* ── W7 · Placeholder slip ─────────────────────────────────────────────────────────────────────────────────────── */
+.placeholder-slip[data-state="entering"] { animation: slip-drop var(--dur-3) var(--ease-enter) both; }
+.placeholder-slip[data-state="leaving"] { animation: slip-lift calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) both; }
+@keyframes slip-drop { from { opacity: 0; transform: translateX(var(--slip-from, -8px)); } }
+@keyframes slip-lift { to { opacity: 0; transform: translateX(var(--slip-from, -8px)); } }
+/* A slip on a left outer edge (the left page of a spread, or mirrored for right-to-left) slides out the other way. */
+.placeholder-slip[data-side="left"] { --slip-from: 8px; }
+
+/* ── W8 · Page finder ──────────────────────────────────────────────────────────────────────────────────────────── */
+.page-finder[data-state="entering"] { animation: finder-in var(--dur-2) var(--ease-enter) both; }
+.page-finder[data-state="leaving"] { animation: tip-out calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) both; }
+@keyframes finder-in { from { opacity: 0; transform: translateY(-4px); } }
+
+/* ── W10 · Ink removal (mirror of Phase 11 ink-stroke) and recolour cross-fade ─────────────────────────────────── */
+.annotation-mark[data-leaving]::before {
+  animation: ink-lift var(--dur-3) var(--ease-exit) calc(var(--stroke-index, 0) * var(--stagger)) both;
+}
+.annotation-mark:is(.mark-underline, .mark-strikethrough)[data-leaving]::before {
+  transform-origin: right center;
+  animation-name: ink-line-lift;
+}
+.annotation-mark.mark-area[data-leaving] { animation: ink-area-unfill var(--dur-3) var(--ease-exit) both; }
+@keyframes ink-lift {
+  from { clip-path: inset(0 0 0 0); }
+  to { clip-path: inset(0 0 0 100%); opacity: .4; }
+}
+[dir="rtl"] .annotation-mark[data-leaving]::before { animation-name: ink-lift-rtl; }
+@keyframes ink-lift-rtl { to { clip-path: inset(0 100% 0 0); opacity: .4; } }
+@keyframes ink-line-lift { to { transform: scaleX(0); } }
+@keyframes ink-area-unfill { to { opacity: 0; } }
+/* Recolour: the new colour sits underneath; ::after paints the previous colour and fades away. */
+.annotation-mark[data-prev-color]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgb(var(--prev-rgb) / var(--highlight-opacity, .38));
+  animation: recolour-out var(--dur-3) var(--ease-standard) both;
+}
+@keyframes recolour-out { to { opacity: 0; } }
+
+/* ── W11 · Review stack: grade exits and the next card rising from the pile ────────────────────────────────────── */
+.review-card-sheet[data-exit="again"] { animation: card-to-pile var(--dur-3) var(--ease-exit) both; }
+.review-card-sheet[data-exit="done"] { animation: card-to-done calc(var(--dur-3) * var(--exit-factor)) var(--ease-exit) both; }
+.review-card-sheet[data-enter="pile"] { animation: card-from-pile var(--dur-3) var(--ease-enter) both; }
+.review-card-sheet[data-enter="undo"] { animation: card-from-done var(--dur-3) var(--ease-enter) both; }
+@keyframes card-to-pile { to { opacity: 0; transform: translateY(8px) scale(.97); } }
+@keyframes card-to-done { to { opacity: 0; transform: translateX(-24px); } }
+@keyframes card-from-pile { from { opacity: .7; transform: translateY(4px) scale(.985); } }
+@keyframes card-from-done { from { opacity: 0; transform: translateX(-24px); } }
+.review-interval { transition: opacity var(--dur-1) var(--ease-standard); }
+
+/* ── W12 · Search ticks settle; the current tick glides ────────────────────────────────────────────────────────── */
+.margin-mark[data-kind="search"][data-settle] {
+  transform-origin: right center;
+  animation: tick-settle var(--dur-2) var(--ease-enter) both;
+  animation-delay: min(calc(var(--i, 0) * var(--stagger) * .4), var(--dur-4));   /* 16ms per tick, capped at 360ms */
+}
+.margin-mark[data-kind="search"][data-leaving] { animation: tip-out calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) both; }
+@keyframes tick-settle { from { opacity: 0; scale: 0 1; } }
+.margin-current { transition: transform var(--dur-2) var(--ease-standard); }
+
+/* ── Reduced motion: system setting unless the app says Full, or the app says Reduced ─────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) :is(.tip, .scrub-card, .page-finder, .placeholder-slip)[data-state] { animation-name: tip-warm; animation-duration: var(--dur-1); }
+  html:not([data-motion="full"]) :is(.tip, .scrub-card, .page-finder, .placeholder-slip)[data-state="leaving"] { animation-name: tip-out; }
+  html:not([data-motion="full"]) .annotation-mark[data-leaving]::before,
+  html:not([data-motion="full"]) .annotation-mark[data-leaving],
+  html:not([data-motion="full"]) .annotation-mark[data-prev-color]::after,
+  html:not([data-motion="full"]) .margin-mark[data-settle],
+  html:not([data-motion="full"]) .selection-unit[data-fresh] { animation: none; }
+  html:not([data-motion="full"]) .review-card-sheet:is([data-exit], [data-enter]) { animation: fade-in var(--dur-2) var(--ease-standard) both; }
+  html:not([data-motion="full"]) .review-card-sheet[data-exit] { animation-name: tip-out; }
+  html:not([data-motion="full"]) :is(.pass-current-ring, .margin-current, .review-interval) { transition: none; }
+}
+html[data-motion="reduced"] :is(.tip, .scrub-card, .page-finder, .placeholder-slip)[data-state] { animation-name: tip-warm; animation-duration: var(--dur-1); }
+html[data-motion="reduced"] :is(.tip, .scrub-card, .page-finder, .placeholder-slip)[data-state="leaving"] { animation-name: tip-out; }
+html[data-motion="reduced"] .annotation-mark[data-leaving]::before,
+html[data-motion="reduced"] .annotation-mark[data-leaving],
+html[data-motion="reduced"] .annotation-mark[data-prev-color]::after,
+html[data-motion="reduced"] .margin-mark[data-settle],
+html[data-motion="reduced"] .selection-unit[data-fresh] { animation: none; }
+html[data-motion="reduced"] .review-card-sheet:is([data-exit], [data-enter]) { animation: fade-in var(--dur-2) var(--ease-standard) both; }
+html[data-motion="reduced"] .review-card-sheet[data-exit] { animation-name: tip-out; }
+html[data-motion="reduced"] :is(.pass-current-ring, .margin-current, .review-interval) { transition: none; }
+
+/* Small touches off: no ink lift, no recolour fade, no card travel (the stack itself stays). */
+html[data-delights="off"] .annotation-mark[data-leaving]::before,
+html[data-delights="off"] .annotation-mark[data-leaving],
+html[data-delights="off"] .annotation-mark[data-prev-color]::after { animation: none; }
+html[data-delights="off"] .review-card-sheet:is([data-exit], [data-enter]) { animation: fade-in var(--dur-2) var(--ease-standard) both; }
+html[data-delights="off"] .review-card-sheet[data-exit] { animation-name: tip-out; }

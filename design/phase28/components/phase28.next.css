@@ -1,0 +1,260 @@
+/*
+ * Phase 28 · component styles (reference). Every value comes from tokens.css / motion.css. On integration each block
+ * moves to the file named in its header (brief §3.1). No block goes to entry CSS (brief R1, R30, §4.3). Motion lives
+ * in ../motion/phase28.next.css and is specified in ../motion/spec.md. Class names are the ones the plan's modules use.
+ */
+
+/* ── W1 · Tooltip → src/components/layout/tooltip.css (lazy, with TooltipView: brief R1) ──────────────────────────── */
+.tip {
+  position: fixed;
+  z-index: var(--z-float, 40);
+  display: flex;
+  flex-direction: column;
+  gap: 2px; /* optical */
+  max-width: 280px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  box-shadow: var(--elev-3);
+  color: var(--ink);
+  font: var(--weight-sans) var(--text-xs) / var(--leading-xs) var(--sans);
+  text-wrap: balance;
+  pointer-events: none;
+}
+.tip-row { display: flex; align-items: center; gap: var(--space-2); }
+.tip-keys { display: inline-flex; gap: 2px; /* optical */ margin-inline-start: auto; }
+.tip kbd {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-xs);
+  background: var(--keycap);
+  box-shadow: var(--keycap-edge);
+  color: var(--muted);
+  font: inherit;
+  line-height: 16px;
+  text-align: center;
+  white-space: nowrap;
+}
+.tip-detail { color: var(--muted); }
+.tip-note { font-family: var(--serif); font-size: var(--text-sm); line-height: var(--leading-sm); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* 6px tail; the host sets --tail-x and data-side. */
+.tip::after {
+  content: "";
+  position: absolute;
+  left: var(--tail-x, 50%);
+  width: 10px;
+  height: 10px;
+  background: inherit;
+  border-radius: 2px; /* optical: the tail is a 45° square, its corner softened */
+  transform: translate(-50%, 0) rotate(45deg);
+  box-shadow: var(--elev-1);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+.tip[data-side="bottom"]::after { top: -5px; }
+.tip[data-side="top"]::after { bottom: -5px; transform: translate(-50%, 0) rotate(225deg); }
+.tip[data-side="left"]::after { left: auto; right: -5px; top: var(--tail-y, 50%); transform: translate(0, -50%) rotate(135deg); }
+@media (forced-colors: active) { .tip { border: 1px solid CanvasText; } .tip::after { display: none; } }
+
+/* ── W2 · Selection unit label → src/components/translation/selectionUnitLabel.css (brief R30) ────────────────────── */
+.selection-unit { color: var(--quiet); font-size: var(--text-xs); letter-spacing: var(--tracking-label); }
+
+/* ── W3 · Scrub card → src/components/viewer/scrub.css (lazy) ───────────────────────────────────────────────── */
+.scrub-card {
+  position: absolute;
+  z-index: var(--z-float, 40);
+  width: 176px;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--float-solid);
+  box-shadow: var(--elev-3);
+  color: var(--ink);
+  font: var(--weight-sans) var(--text-xs) / var(--leading-xs) var(--sans);
+}
+.scrub-band {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: var(--radius-xs);
+  background: var(--paper, #fff);
+  box-shadow: 0 0 0 var(--hairline) var(--line);
+}
+/* Before the bitmap: lines of type, the motif Pages shows before a thumbnail (ASSETS.md §5). scrub.css starts with
+   @import '../ornaments/motifs/type-lines.css'. */
+.scrub-type-lines {
+  position: absolute;
+  inset: 12%;
+  background: var(--motif-ink-strong);
+  mask-image: var(--motif-type-lines);
+  mask-size: 100% auto;
+  mask-repeat: repeat-y;
+}
+@media (prefers-contrast: more), (forced-colors: active) { .scrub-type-lines { display: none; } }
+.scrub-meta { display: flex; justify-content: space-between; margin-top: var(--space-2); color: var(--muted); font-variant-numeric: tabular-nums lining-nums; }
+.scrub-meta b { color: var(--ink); font-weight: var(--weight-sans-strong); }
+.scrub-section { margin-top: 2px; /* optical */ font: var(--weight-serif) var(--text-sm) / var(--leading-sm) var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scrub-marks { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; padding: var(--space-2) 0 0; border-top: var(--hairline) solid var(--line); list-style: none; }
+.scrub-marks li { display: flex; gap: var(--space-2); align-items: baseline; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scrub-marks i { flex: none; width: 2px; height: 12px; border-radius: 1px; background: rgb(var(--annotation-rgb) / .96); box-shadow: 0 0 0 1px rgb(0 0 0 / .18); align-self: center; }
+.scrub-marks em { font-style: normal; color: var(--ink); }
+
+/* ── W4 · Second pass chip → src/components/viewer/pass/pass.css (lazy); shares .tool-mode-chip geometry ──────── */
+.pass-chip {
+  display: inline-grid;
+  grid-template-columns: auto auto auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-md);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--float);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--elev-3);
+  color: var(--ink);
+  font: var(--weight-sans) var(--text-sm) / var(--leading-sm) var(--sans);
+}
+.pass-chip .count { font-variant-numeric: tabular-nums lining-nums; }
+.pass-chip .count b { font-weight: var(--weight-sans-strong); }
+.pass-chip .note { grid-column: 1 / -1; max-width: 360px; padding: 0 0 var(--space-1); color: var(--muted); font: var(--weight-serif) var(--text-sm) / var(--leading-sm) var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip-menu-button, .chip-text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--control-sm);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+}
+.chip-menu-button:hover, .chip-text-button:hover { background: var(--hover); color: var(--ink); }
+.chip-menu-button .dot { width: 8px; height: 8px; border-radius: 50%; background: rgb(var(--annotation-rgb)); box-shadow: 0 0 0 1px rgb(0 0 0 / .15); }
+.pass-current-ring { position: absolute; border-radius: 3px; box-shadow: 0 0 0 2px rgb(var(--annotation-rgb) / .6); pointer-events: none; }
+
+/* ── W5 · Colour meanings → annotations/meanings.css (lazy editor); .meaning-tag → annotations/meaningTag.css ─────── */
+.meanings-list { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.meaning-row { display: grid; grid-template-columns: 16px 1fr auto; align-items: center; gap: var(--space-3); min-height: var(--control-md); }
+.meaning-row .swatch { width: 14px; height: 14px; border-radius: 50%; background: rgb(var(--annotation-rgb)); box-shadow: 0 0 0 1px rgb(0 0 0 / .14); }
+.meaning-row input {
+  height: var(--control-md);
+  padding: 0 var(--space-3);
+  border: var(--hairline) solid var(--strong-line);
+  border-radius: var(--radius-sm);
+  background: var(--inset);
+  color: var(--ink);
+  font: var(--weight-sans) var(--text-md) var(--sans);
+}
+.meaning-row input::placeholder { color: var(--muted); }   /* --quiet is 4.36:1 on --inset in Paper (tools/contrast.py) */
+.meanings-suggest { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-3); }
+.meanings-suggest button { height: var(--control-sm); padding: 0 var(--space-3); border: var(--hairline) dashed var(--strong-line); border-radius: var(--radius-full); background: transparent; color: var(--muted); font: var(--weight-sans) var(--text-xs) var(--sans); }
+.meaning-tag { color: var(--muted); font-size: var(--text-xs); }
+
+/* ── W6 · Lookup history → translation/lookups.css (lazy); .popover-times → translation/lookupTimesLine.css ───────── */
+.lookups-group > h4 { margin: var(--space-3) 0 var(--space-1); color: var(--frame-ink-soft); font: var(--weight-sans) var(--text-xs) var(--sans); letter-spacing: var(--tracking-label); }
+.lookup-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0 var(--space-2);
+  min-height: 52px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+}
+.lookup-row:hover, .lookup-row:focus-within { background: var(--hover); }
+.lookup-term { font: var(--weight-serif) var(--text-md) / var(--leading-md) var(--serif); }
+.lookup-term .times { margin-inline-start: var(--space-2); color: var(--muted); font: var(--weight-sans) var(--text-xs) var(--sans); font-variant-numeric: tabular-nums; }
+.lookup-gloss { color: var(--muted); font: var(--weight-sans) var(--text-sm) / var(--leading-sm) var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lookup-source { color: var(--muted); font-size: var(--text-xs); }   /* --quiet misses 4.5:1 under the row's hover tint */
+.lookup-actions { grid-row: 1 / span 3; grid-column: 2; display: flex; gap: 2px; /* optical */ opacity: 0; }
+.lookup-row:hover .lookup-actions, .lookup-row:focus-within .lookup-actions { opacity: 1; }
+.popover-times { color: var(--quiet); font-size: var(--text-xs); }
+
+/* ── W7 · Placeholder slips → src/components/viewer/placeholders.css (reader chunk) ─────────────────────────── */
+.placeholder-slip {
+  position: absolute;
+  left: 100%;               /* the page's outer edge; mirrored for a spread's left page */
+  width: 20px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+  background: var(--sheet);
+  box-shadow: var(--elev-1);
+  color: var(--ink);
+  font: var(--weight-sans-strong) var(--text-xs) / 1 var(--sans);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.placeholder-slip::before { content: ""; position: absolute; inset: 0 0 auto; height: 2px; border-radius: 0 var(--radius-xs) 0 0; background: var(--accent); }
+.placeholder-slip::after { content: ""; position: absolute; inset: -6px -6px -6px 0; } /* hit area: 26 × 44 → with the page edge ≥ 32 */
+.placeholder-slip[data-side="left"] { left: auto; right: 100%; border-radius: var(--radius-xs) 0 0 var(--radius-xs); }
+.placeholder-slip[data-side="left"]::before { border-radius: var(--radius-xs) 0 0 0; }
+.placeholder-slip[data-side="left"]::after { inset: -6px 0 -6px -6px; }
+.margin-placeholder { position: absolute; right: 0; width: 6px; height: 2px; border-radius: 1px; background: var(--accent); }
+
+/* ── W8 · Page finder → src/components/layout/pageFinder.css (lazy) ───────────────────────────────────────────────── */
+.page-finder {
+  position: absolute;
+  z-index: var(--z-float, 40);
+  width: 320px;
+  padding: var(--space-1);
+  border-radius: var(--radius-md);
+  background: var(--float-solid);
+  box-shadow: var(--elev-3);
+  color: var(--ink);
+  font: var(--weight-sans) var(--text-sm) / var(--leading-sm) var(--sans);
+}
+.page-finder-input {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-md);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--inset);
+  box-shadow: inset 0 1px 0 rgb(0 0 0 / .04);
+}
+.page-finder-input span { color: var(--ink); font-size: var(--text-md); }
+.page-finder-input .caret { width: 1px; height: 16px; background: var(--ink); }
+.page-finder ol { margin: var(--space-1) 0 0; padding: 0; list-style: none; }
+.finder-option { display: grid; grid-template-columns: 16px 1fr auto; align-items: center; gap: var(--space-2); height: var(--control-md); padding: 0 var(--space-2); border-radius: var(--radius-sm); }
+.finder-option svg { width: var(--icon-sm); height: var(--icon-sm); color: var(--muted); }
+.finder-option .page { color: var(--quiet); font-size: var(--text-xs); font-variant-numeric: tabular-nums lining-nums; }
+.finder-option .detail { color: var(--quiet); }
+.finder-option[aria-selected="true"] { background: var(--hover); box-shadow: inset 2px 0 0 var(--accent); }
+/* Contents rows (sections, figures, tables, equations) set the Outline's dot leaders between title and page. */
+.finder-label { display: flex; align-items: flex-start; gap: var(--space-1); min-width: 0; }
+.finder-label > span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.finder-option mark { background: none; color: var(--accent-ink); font-weight: var(--weight-sans-strong); text-decoration: underline 1px; text-underline-offset: 2px; }
+.page-field-wheel { cursor: ns-resize; }
+
+/* ── W9 · Drag image → src/components/viewer/dragQuote.css, imported by useDragQuote.ts (reader chunk) ────────────── */
+.drag-quote {
+  width: max-content;
+  max-width: 280px;
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--float-solid);
+  box-shadow: var(--elev-4), inset 2px 0 0 rgb(var(--annotation-rgb, 192 96 60) / .9);
+  color: var(--ink);
+}
+.drag-quote q { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font: var(--weight-serif) var(--text-sm) / var(--leading-sm) var(--serif); }
+.drag-quote cite { display: block; margin-top: var(--space-1); color: var(--quiet); font: normal var(--weight-sans) var(--text-xs) var(--sans); }
+
+/* ── W11 · Review stack → src/components/vocab/ReviewDeck.css (lazy) ──────────────────────────────────────────────── */
+.review-stack { position: relative; }
+.review-stack > i {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-md);
+  background: var(--sheet);
+  box-shadow: var(--elev-2);
+  pointer-events: none;
+}
+.review-stack > i:nth-child(1) { transform: translateY(8px) scale(.97); opacity: .45; }
+.review-stack > i:nth-child(2) { transform: translateY(4px) scale(.985); opacity: .7; }
+.review-card-sheet { position: relative; border-radius: var(--radius-md); background: var(--sheet); box-shadow: var(--elev-2); }
+
+/* ── W12 · Search ticks → src/styles/navigation.css (PdfViewer chunk) ─────────────────────────────────────────────── */
+.margin-mark[data-kind="search"][data-current] { height: 3px; box-shadow: 0 0 0 1px var(--accent); }

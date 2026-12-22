@@ -243,7 +243,7 @@ function BookmarksPanel({ opened, goToPage }: { opened: OpenDocument; goToPage: 
                         type="button"
                         className="outline-link"
                         aria-current={current ? 'page' : undefined}
-                        title={item.title}
+                        data-tip={item.title}
                         onClick={() => goToPage(item.pageNumber)}
                         onDoubleClick={() => startEdit(item)}
                       >
@@ -397,9 +397,9 @@ function OutlineTree({ items, currentId, ancestors, goToPage, collapsed, toggle,
                 <IconButton label={t('app.save')} type="submit"><Check /></IconButton>
               </form>
             : item.pageNumber === null
-            ? <span className="outline-label muted" title={item.title}>{item.title}</span>
+            ? <span className="outline-label muted" data-tip={item.title}>{item.title}</span>
             : <button type="button" className="outline-link" aria-current={emphasized ? 'page' : undefined}
-                title={item.title} onClick={() => goToPage(item.pageNumber!, item.top)}>
+                data-tip={item.title} onClick={() => goToPage(item.pageNumber!, item.top)}>
                 <span className="outline-label">{item.title}</span>
                 <span className="outline-leader" aria-hidden="true" /><span className="outline-page">{item.pageNumber}</span>
               </button>}

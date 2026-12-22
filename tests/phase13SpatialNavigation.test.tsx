@@ -541,7 +541,7 @@ describe('Phase 13 margin map rail', () => {
     expect(rail).toHaveAttribute('aria-hidden', 'true');
     const hits = rail.querySelectorAll<HTMLElement>('.margin-mark[data-kind="search"]');
     expect(hits).toHaveLength(2);
-    expect(hits[1]).toHaveAttribute('title', 'Match on page 11: second hit');
+    expect(hits[1]).toHaveAttribute('data-tip', 'Match on page 11: second hit');
     expect(rail.querySelectorAll('.margin-mark[data-kind="section"]')).toHaveLength(1);
     fireEvent.click(hits[1]);
     expect(viewer.store.selectMatch).toHaveBeenCalledWith(1, 'pane-a');
