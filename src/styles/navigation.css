@@ -23,6 +23,8 @@
   transition: opacity var(--dur-3) var(--ease-enter);
 }
 .margin-map:not([data-touch]) { pointer-events: auto; cursor: pointer; user-select: none; }
+/* Firefox floats its scrollbar over the page, with no gutter, and widens it on hover: the rail stands clear of it. */
+@supports not selector(::-webkit-scrollbar) { .margin-map:not([data-touch]) { right: var(--space-3); } }
 .margin-map:not([data-touch])::before { content: ""; position: absolute; inset: 0 0 0 calc(-1 * var(--space-1)); }
 .margin-map[data-scrubbing] { cursor: grabbing; }
 .margin-map[data-touch] { opacity: 0; }

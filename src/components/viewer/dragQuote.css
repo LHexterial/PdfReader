@@ -10,7 +10,11 @@
   border-inline-start: 2px solid rgb(var(--annotation-rgb, 192 96 60) / .9);
   border-radius: var(--radius-md);
   background: var(--float-solid);
-  box-shadow: var(--elev-4);
+  /* Firefox counts the shadow as part of the picture and holds that by its corner, so a large one would carry the
+     card away from the pointer. Chromium cuts the shadow off. */
+  box-shadow: var(--elev-1);
+  outline: var(--hairline) solid var(--line);
+  outline-offset: calc(-1 * var(--hairline));
   color: var(--ink);
   pointer-events: none;
 }

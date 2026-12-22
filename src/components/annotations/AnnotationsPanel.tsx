@@ -169,7 +169,7 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
             searchInput.current?.focus();
           }}><X /></IconButton>}
         </div>
-        {annotations.length > 0 && <IconButton label={t('pass.start')} shortcutHint="Shift + H" aria-pressed={Boolean(paneId) && passing}
+        {annotations.length > 0 && <IconButton className="hit" label={t('pass.start')} shortcutHint="Shift + H" aria-pressed={Boolean(paneId) && passing}
           onClick={() => void walk()}><SecondPass /></IconButton>}
         <Popover className={`note-filter-menu${color || kind ? ' is-filtered' : ''}`}
           label={color || kind ? t('notes.filterMenuActive', { count: Number(Boolean(color)) + Number(Boolean(kind)) }) : t('notes.filterMenu')}

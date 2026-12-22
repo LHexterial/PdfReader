@@ -1365,8 +1365,8 @@ export const zhCNMessages: Record<MessageKey, string> = {
   'cmd.readingLamp': '阅读灯',
   'cmd.readingRuler': '阅读标尺',
   'cmd.theme': '主题：{theme}',
-  'whatsNew.title': '在页面上思考',
-  'whatsNew.body': '批注现在显示在对应段落旁的页边；可在“页面 › 图表”中浏览所有图表，逐处查看一篇参考文献在文中的引用，一步生成引用，按 Shift + S 速读全文',
+  'whatsNew.title': '阅读手艺',
+  'whatsNew.body': '三击即可选中整句；按 Shift + H 回看你的批注，按 M 夹住当前位置，在页码框中输入章节或图表即可跳转；划线颜色现在也可以有含义了',
   'whatsNew.dismiss': '知道了',
   'shortcuts.commandPalette': '打开命令面板',
 

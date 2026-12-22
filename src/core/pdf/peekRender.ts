@@ -171,8 +171,16 @@ function draw(target: HTMLCanvasElement, source: CanvasImageSource, sx: number, 
   try {
     const context = target.getContext('2d', { alpha: false });
     if (!context) return;
-    // Page bitmaps are several times larger than a preview; the default filter would leave broken letters.
+    // Page bitmaps are several times larger than a preview, and one big step leaves broken letters: Firefox has no better
+    // filter to ask for, and WebKit's isn't enough. So the bitmap is halved until one last step remains.
     context.imageSmoothingQuality = 'high';
+    while (sw > target.width * 2 && sh > target.height * 2) {
+      const half = document.createElement('canvas');
+      half.width = Math.ceil(sw / 2);
+      half.height = Math.ceil(sh / 2);
+      half.getContext('2d', { alpha: false })?.drawImage(source, sx, sy, sw, sh, 0, 0, half.width, half.height);
+      [source, sx, sy, sw, sh] = [half, 0, 0, half.width, half.height];
+    }
     context.fillStyle = '#ffffff';
     context.fillRect(0, 0, target.width, target.height);
     context.drawImage(source, sx, sy, sw, sh, 0, 0, target.width, target.height);

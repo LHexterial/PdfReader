@@ -129,7 +129,7 @@ function Slip({ documentId, side, item, leaving }: Props & { item: Placeholder; 
     <button type="button" className="slip-jump" aria-label={label} data-tip={label} data-tip-placement={side}
       data-tip-keys="' + M" data-tip-detail={t('placeholder.liftShort')} aria-keyshortcuts="' Shift+'"
       onClick={() => void goToPlaceholder.run(item.slot, context())}>{item.slot}</button>
-    <button type="button" className="slip-lift" aria-label={`${t('placeholder.lift')} ${item.slot}`} aria-keyshortcuts="M"
+    <button type="button" className="slip-lift hit" aria-label={`${t('placeholder.lift')} ${item.slot}`} aria-keyshortcuts="M"
       data-tip={t('placeholder.lift')} data-tip-keys="M" onClick={() => void liftPlaceholder.run(item.slot, context())}>
       <X size={12} aria-hidden="true" />
     </button>

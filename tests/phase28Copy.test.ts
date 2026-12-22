@@ -23,8 +23,6 @@ function readCopyTable(): CopyRow[] {
 }
 
 const rows = readCopyTable();
-// whatsNew.* values belong to WP13 (brief §4.8), so they are checked only from the release on.
-const checked = rows.filter(row => !row.key.startsWith('whatsNew.'));
 
 describe('Phase 28 copy', () => {
   it('reads the whole strings table: 119 new keys, one changed value and two release values', () => {
@@ -34,7 +32,7 @@ describe('Phase 28 copy', () => {
       .toEqual(['backup.includeReadingStats', 'whatsNew.body', 'whatsNew.title']);
   });
 
-  for (const row of checked) {
+  for (const row of rows) {
     it(`has ${row.key} in both locales with the exact text`, () => {
       expect(enMessages).toHaveProperty([row.key], row.en);
       expect(zhCNMessages).toHaveProperty([row.key], row.zh);

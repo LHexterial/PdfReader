@@ -290,7 +290,9 @@ describe('Phase 13 peek rendering', () => {
     const band = await renderPeek(doc, { pageNumber: 2, top: 0.25, height: 0.5 }, 360, new AbortController().signal,
       { docInstance: 3, dpr: 2, cache, scheduler });
     expect(render).toHaveBeenCalledTimes(12);
-    expect(context.drawImage).toHaveBeenCalledWith(visible[1], 0, 0, 1800, 2400, 0, 0, 720, 960);
+    // Halved on the way down: one step from 1,800 to 720 px leaves broken letters in Firefox and WebKit.
+    expect(context.drawImage).toHaveBeenCalledWith(visible[1], 0, 0, 1800, 2400, 0, 0, 900, 1200);
+    expect(context.drawImage).toHaveBeenCalledWith(expect.any(HTMLCanvasElement), 0, 0, 900, 1200, 0, 0, 720, 960);
     expect([band.width, band.height]).toEqual([720, 480]);
     expect(cache.size).toBe(8);
   });

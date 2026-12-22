@@ -6,7 +6,8 @@ import { platformShortcut } from '../../utils/platformKeys';
 const sections: readonly {
   id: 'nav' | 'library' | 'peek' | 'windows' | 'translate' | 'annot';
   titleKey: MessageKey;
-  rows: readonly { labelKey: MessageKey; keys: readonly string[]; alternative?: string }[];
+  /** No `keys` for a mouse gesture: its label says it. */
+  rows: readonly { labelKey: MessageKey; keys?: readonly string[]; alternative?: string }[];
 }[] = [
   {
     id: 'nav',
@@ -37,6 +38,9 @@ const sections: readonly {
       { labelKey: 'shortcuts.toggleRuler', keys: ['Shift', 'L'] },
       { labelKey: 'shortcuts.skim', keys: ['Shift', 'S'] },
       { labelKey: 'shortcuts.skimStep', keys: ['Space'], alternative: 'Page Down' },
+      { labelKey: 'shortcuts.secondPass', keys: ['Shift', 'H'] },
+      { labelKey: 'shortcuts.placeholderDrop', keys: ['M'] },
+      { labelKey: 'shortcuts.placeholderGo', keys: ['\''], alternative: 'Shift + \'' },
       { labelKey: 'shortcuts.autoScroll', keys: ['Shift', 'A'] },
       { labelKey: 'shortcuts.autoScrollPause', keys: ['Space'] },
       { labelKey: 'shortcuts.switchTab', keys: ['Alt', '1–9'] },
@@ -97,6 +101,8 @@ const sections: readonly {
     rows: [
       { labelKey: 'history.undo', keys: ['Ctrl / ⌘', 'Z'] },
       { labelKey: 'history.redo', keys: ['Ctrl / ⌘', 'Shift', 'Z'] },
+      { labelKey: 'shortcuts.selectUnits' },
+      { labelKey: 'shortcuts.growSelection', keys: ['Alt', 'Shift', '→ / ←'] },
       { labelKey: 'shortcuts.highlightText', keys: ['1–5'] },
       { labelKey: 'shortcuts.marginNotes', keys: ['N'] },
       { labelKey: 'shortcuts.marginNote', keys: ['N'] },
@@ -118,7 +124,7 @@ export function ShortcutsContent() {
       <dl>
         {rows.map(({ labelKey, keys, alternative }) => <div className="shortcut-row" key={labelKey}>
           <dt>{t(labelKey)}</dt>
-          <dd>{keys.map((key, index) => <kbd key={`${key}-${index}`}>{platformShortcut(key)}</kbd>)}
+          <dd>{keys?.map((key, index) => <kbd key={`${key}-${index}`}>{platformShortcut(key)}</kbd>)}
             {alternative && <><span>{t('shortcuts.or')}</span><kbd>{platformShortcut(alternative)}</kbd></>}
           </dd>
         </div>)}
