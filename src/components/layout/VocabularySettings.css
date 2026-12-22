@@ -93,5 +93,5 @@
 }
 
 @media (pointer: coarse) {
-  .vocab-fading-link { min-height: var(--control-touch); }
+  .vocab-fading-link { min-height: var(--hit-min); }
 }

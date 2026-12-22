@@ -172,7 +172,7 @@ html[data-motion="reduced"] .level-marker[data-animate] {
 @media (pointer: coarse) {
   .level-preview-btn,
   .level-word-btn {
-    min-width: var(--control-touch);
-    min-height: var(--control-touch);
+    min-width: var(--hit-min);
+    min-height: var(--hit-min);
   }
 }
