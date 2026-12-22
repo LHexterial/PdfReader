@@ -12,7 +12,8 @@ export const MIN_SAVED_ACTIVE_SECONDS = 60;
 export const END_CARD_MIN_SECONDS = 300;
 /** A document this short fits on a screen or two, so reaching its end isn't "finishing" it (no seal). */
 export const FINISH_MIN_PAGES = 4;
-export const MAX_STORED_SESSIONS = 200;
+/** Years of reading: the calendar looks back through all of it (Phase 29 brief §4.4). */
+export const MAX_STORED_SESSIONS = 5000;
 export const MAX_SESSION_WORDS = 50;
 export const MAX_HIGHLIGHT_CHARS = 240;
 export const GOAL_LIMITS = { minutes: { min: 5, max: 180 }, pages: { min: 1, max: 200 } } as const;
@@ -309,13 +310,13 @@ export function createSessionTracker(options: SessionTrackerOptions) {
 
 export type SessionTracker = ReturnType<typeof createSessionTracker>;
 
-/** Adds a finished session, keeping the newest 200. */
+/** Adds a finished session, keeping the newest `MAX_STORED_SESSIONS`. */
 export function appendSession(sessions: readonly ReadingSession[], session: ReadingSession): ReadingSession[] {
   const next = [...sessions.filter(({ id }) => id !== session.id), session].sort((a, b) => a.endedAt - b.endedAt);
   return next.length > MAX_STORED_SESSIONS ? next.slice(next.length - MAX_STORED_SESSIONS) : next;
 }
 
-/** Merges two session lists by id (the later `endedAt` wins), keeping the newest 200. */
+/** Merges two session lists by id (the later `endedAt` wins), keeping the newest `MAX_STORED_SESSIONS`. */
 export function mergeSessions(local: readonly ReadingSession[], incoming: readonly ReadingSession[]): ReadingSession[] {
   const byId = new Map(local.map((session) => [session.id, session]));
   for (const session of incoming) {
