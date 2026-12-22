@@ -3,7 +3,7 @@ import { register, runCommand } from './registry';
 import type { CommandContext, CommandDescriptor, CommandName } from './types';
 
 /**
- * Phase 28 R11 · every Phase 28 command as a static descriptor. The palette, the key dispatcher and the menus read
+ * Phase 28 R11 · every reader command as a static descriptor. The palette, the key dispatcher and the menus read
  * these, so their entries exist before any feature code loads; `load` imports the module the owning work order
  * fills in. Nothing here may import translation or AI code (guard test).
  */
@@ -54,22 +54,50 @@ export const catalogue: readonly Descriptor[] = [
     load: () => import('./lookups').then((module) => module.recentLookups) },
   { name: 'open_lookup_history', labelKey: 'palette.lookupHistory', icon: 'History', effect: 'session', palette: true,
     load: () => import('./lookups').then((module) => module.openLookupHistory) },
+  // Research desk
+  { name: 'identify_paper', labelKey: 'links.onDesk', effect: 'read', palette: false,
+    load: () => import('./links').then((module) => module.identifyPaper) },
+  { name: 'related_on_desk', labelKey: 'links.floatTitle', effect: 'read', palette: false,
+    load: () => import('./links').then((module) => module.relatedOnDesk) },
+  { name: 'open_beside', labelKey: 'links.openBeside', effect: 'navigate', palette: false,
+    load: () => import('./openBeside').then((module) => module.openBeside) },
+  { name: 'list_layouts', labelKey: 'layouts.title', icon: 'DeskLayout', effect: 'read', palette: false,
+    load: () => import('./layouts').then((module) => module.listLayouts) },
+  { name: 'open_layout', labelKey: 'palette.openLayout', icon: 'DeskLayout', effect: 'navigate', palette: false,
+    load: () => import('./layouts').then((module) => module.openLayout) },
+  { name: 'save_layout', labelKey: 'palette.saveLayout', icon: 'DeskLayout', shortcut: 'Ctrl / ⌘ + Alt + S', effect: 'write', palette: true,
+    load: () => import('./layouts').then((module) => module.saveLayout) },
+  { name: 'list_collections', labelKey: 'library.collections.label', effect: 'read', palette: false,
+    load: () => import('./library').then((module) => module.listCollections) },
+  { name: 'assign_collection', labelKey: 'library.menu.collections', effect: 'write', palette: false,
+    load: () => import('./library').then((module) => module.assignCollection) },
+  { name: 'reading_activity', labelKey: 'calendar.title', effect: 'read', palette: false,
+    load: () => import('./activity').then((module) => module.readingActivity) },
+  { name: 'open_reading_calendar', labelKey: 'palette.readingCalendar', icon: 'CalendarDays', effect: 'session', palette: true,
+    load: () => import('./activity').then((module) => module.openReadingCalendar) },
+  { name: 'show_shelf', labelKey: 'palette.showShelf', icon: 'LibraryBig', effect: 'session', palette: true,
+    load: () => import('./library').then((module) => module.showShelf) },
+  { name: 'show_connections', labelKey: 'palette.connections', icon: 'Cites', effect: 'session', palette: true,
+    load: () => import('./links').then((module) => module.showConnections) },
 ];
 
 /**
- * Commands whose rows show in the More menu (the Second pass row in Reading aids, the Placeholders submenu).
+ * Commands in the Reading aids, Placeholders and Windows submenus.
  */
 export const menuCommands: ReadonlySet<CommandName> = new Set<CommandName>([
+  'save_layout', 'open_layout', 'list_layouts',
   'drop_placeholder', 'go_to_placeholder', 'lift_placeholder', 'clear_placeholders', 'start_second_pass',
 ]);
 
 /** Commands that work without an open document; every other palette row is disabled on the desk. */
 export const commandsWithoutDocument: ReadonlySet<CommandName> = new Set<CommandName>([
+  'list_layouts', 'open_layout', 'list_collections', 'assign_collection', 'reading_activity', 'open_reading_calendar', 'show_shelf',
   'edit_meanings', 'get_color_meanings', 'recent_lookups', 'open_lookup_history',
 ]);
 
 /** Phase 28 R10 · what each reader key runs: [command, args]. */
 export const keyCommands: Readonly<Record<CommandKey, readonly [CommandName, unknown]>> = {
+  'save-layout': ['save_layout', undefined],
   'select-grow': ['grow_selection', undefined],
   'select-shrink': ['shrink_selection', undefined],
   'toggle-second-pass': ['start_second_pass', { toggle: true }],

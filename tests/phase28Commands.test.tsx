@@ -38,8 +38,14 @@ const planned = [
   'go_to_placeholder', 'clear_placeholders', 'get_color_meanings', 'plan_annotation_pass', 'start_second_pass',
   'recent_lookups', 'format_quote', 'page_preview', 'open_lookup_history', 'edit_meanings',
   'grow_selection', 'shrink_selection',
+  'identify_paper', 'related_on_desk', 'open_beside', 'list_layouts', 'open_layout', 'save_layout',
+  'list_collections', 'assign_collection', 'reading_activity', 'open_reading_calendar', 'show_shelf', 'show_connections',
 ];
 const paletteLabels = {
+  save_layout: 'Save desk layout…',
+  open_reading_calendar: 'Reading log for all documents',
+  show_shelf: 'Show the Library as a shelf',
+  show_connections: 'Connections of this paper',
   resolve_location: 'Go to page, section or figure…',
   drop_placeholder: 'Drop placeholder here',
   go_to_placeholder: 'Go to placeholder {n}',
@@ -73,7 +79,9 @@ describe('registry', () => {
     expect(get('go_to_placeholder')?.shortcut).toBe("'");
     expect([...commandsWithoutDocument].every((name) => get(name))).toBe(true);
     const icons = new Set(catalogue.flatMap(({ icon }) => icon ?? []));
-    expect([...icons].sort()).toEqual(['ColorMeanings', 'DragQuote', 'Hash', 'History', 'Placeholder', 'SecondPass']);
+    expect([...icons].sort()).toEqual([
+      'CalendarDays', 'Cites', 'ColorMeanings', 'DeskLayout', 'DragQuote', 'Hash', 'History', 'LibraryBig', 'Placeholder', 'SecondPass',
+    ]);
   });
 
   it('loads each command lazily, and does nothing quietly without a document', async () => {
@@ -83,7 +91,7 @@ describe('registry', () => {
       const command = await descriptor.load();
       expect(command.run).toBeTypeOf('function');
       if (/second_pass|annotation_pass/.test(descriptor.name)) await expect(command.run(undefined, ctx)).rejects.toMatchObject({ code: 'no-document' });
-      if (!['get_color_meanings', 'recent_lookups'].includes(descriptor.name)) await expect(runCommand(descriptor.name, undefined, ctx)).resolves.toBeUndefined();
+      if (!['get_color_meanings', 'recent_lookups', 'list_layouts', 'list_collections'].includes(descriptor.name)) await expect(runCommand(descriptor.name, undefined, ctx)).resolves.toBeUndefined();
     }
     await expect(runCommand('missing', undefined, ctx)).rejects.toThrow(/Unknown command/);
     expect(errors).not.toHaveBeenCalled();
