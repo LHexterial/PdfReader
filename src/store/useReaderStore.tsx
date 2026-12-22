@@ -16,7 +16,7 @@ import pageRenderCache from '../core/pdf/pageRenderCache';
 import { nextMatchIndex } from '../core/pdf/nextMatchIndex';
 import type { LocalizedMessage } from '../i18n';
 import { getRenderBudget, isMobileViewport, isNarrowReaderViewport, subscribeRuntimeViewport } from '../platform/runtime';
-import type { DocumentMetaPatch } from './readerState';
+import type { DocumentMetaPatch, RestoredWindows } from './readerState';
 import type { InferredOutline, NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences, ReadingAnchor } from '../types';
 import { synchronizeDarkPaperPreferences } from '../utils/darkPaperMode';
 import { canGoBack, canGoForward } from './navigationHistory';
@@ -62,10 +62,14 @@ function readStoredTabs(): TabSession | undefined {
   } catch { /* Unavailable or invalid session storage does not prevent reading. */ }
 }
 
+// Phase 29 R15 · loaded with the first open window, so the page can write the tree on its way out.
+let serializer: typeof import('../core/layouts/serialize') | undefined;
+const loadSerializer = async () => (serializer ??= await import('../core/layouts/serialize'));
+
 async function readTabSession() {
   const saved = readStoredTabs();
   if (saved?.windows) {
-    saved.windows = await import('../core/layouts/serialize')
+    saved.windows = await loadSerializer()
       .then(module => module.sanitizeSessionWindows(saved.windows)).catch(() => undefined);
   }
   return saved;
@@ -409,7 +413,11 @@ function useReaderController() {
           });
           if (documents.length) {
             const deskOpen = saved.deskOpen === true;
-            dispatch({ type: 'restore-session', documents, activeDocumentId: saved.activeDocumentId, deskOpen });
+            const windows = saved.windows && serializer?.buildWindows(saved.windows, {
+              document: (id) => documents.find((entry) => entry.id === id), cached: () => true,
+              nextWindowSeq: 1, sequence: 1, defaults: preferenceBaseline.current,
+            });
+            dispatch({ type: 'restore-session', documents, activeDocumentId: saved.activeDocumentId, deskOpen, windows });
             restoreActiveTab.current = !deskOpen;
           }
         }
@@ -432,6 +440,35 @@ function useReaderController() {
     };
   }, [queueWrite]);
 
+  const [serializerReady, setSerializerReady] = useState(false);
+  const windowsOpen = Boolean(state.windowTree);
+  useEffect(() => {
+    if (windowsOpen) void loadSerializer().then(() => setSerializerReady(true), () => undefined);
+  }, [windowsOpen]);
+  /** The open windows with each pane's reading line: the last one it reported, or the one on screen now. */
+  const readWindows = useCallback((live: boolean) => serializer?.captureWindows(stateRef.current, (windowId, tabId) => {
+    const key = viewportKey(windowId, tabId);
+    const anchor = (live ? getWindowProgress(windowId, tabId) : liveProgressRef.current.get(key))?.anchor;
+    return anchor && { ...anchor, x: liveViewportsRef.current.get(key)?.x };
+  }), [getWindowProgress]);
+  useEffect(() => {
+    // Scrolling a pane that isn't active changes no state, so its position is read as the page goes away.
+    const save = () => {
+      const saved = readStoredTabs();
+      const windows = saved && readWindows(true);
+      try {
+        if (windows) window.localStorage.setItem(tabSessionKey, JSON.stringify({ ...saved, windows }));
+      } catch { /* Session persistence is optional when localStorage is unavailable. */ }
+    };
+    const onVisibilityChange = () => { if (document.visibilityState === 'hidden') save(); };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', save);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', save);
+    };
+  }, [readWindows]);
+
   useEffect(() => {
     if (!sessionReady && !startedOpening.current) return;
     const { tabs, activeTabId, deskOpen } = state;
@@ -450,12 +487,14 @@ function useReaderController() {
         const placeholders = readStoredTabs()?.placeholders;
         if (placeholders) session.placeholders = Object.fromEntries(Object.entries(placeholders)
           .filter(([id]) => session.documentIds.includes(id)));
+        const windows = readWindows(false);
+        if (windows) session.windows = windows;
         const json = JSON.stringify(session);
         if (window.localStorage.getItem(tabSessionKey) !== json) window.localStorage.setItem(tabSessionKey, json);
       } else window.localStorage.removeItem(tabSessionKey);
     } catch { /* Session persistence is optional when localStorage is unavailable. */ }
     window.dispatchEvent(new CustomEvent('lexipdf:tabs-changed', { detail: tabs.map(({ documentId }) => documentId) }));
-  }, [sessionReady, state.tabs, state.activeTabId, state.deskOpen, recents, cachedRecentIds, pendingCacheIds]);
+  }, [sessionReady, serializerReady, readWindows, state.windowTree, state.tabs, state.activeTabId, state.deskOpen, recents, cachedRecentIds, pendingCacheIds]);
 
   useEffect(() => {
     if (!state.preferencesReady) return;
@@ -953,6 +992,12 @@ function useReaderController() {
   }, [dispatchWithViewports, flushProgress]);
   const resizeSplit = useCallback((splitId: string, ratio: number) => dispatch({ type: 'resize-split', splitId, ratio }), []);
   const equalizeSplits = useCallback(() => dispatch({ type: 'equalize-splits' }), []);
+  /** Replaces the whole arrangement at once: a desk layout, or the Undo of one. Tabs stay open. */
+  const showWindows = useCallback((windows: RestoredWindows, documents: PdfDocumentMeta[], deskOpen = false) => {
+    startedOpening.current = true;
+    dispatchWithViewports({ type: 'show-windows', windows, documents, deskOpen }, 'all');
+  }, [dispatchWithViewports]);
+  const releaseWindows = useCallback(() => dispatch({ type: 'release-windows' }), []);
   const setWindowVisiblePage = useCallback((windowId: string, page: number) =>
     dispatch({ type: 'window-visible', windowId, page }), []);
   const setWindowEffectiveScale = useCallback((windowId: string, scale: number) =>
@@ -1110,7 +1155,7 @@ function useReaderController() {
   const actions = useMemo(() => ({
     openBeside, openFiles, openRecent, removeRecent, cancel, setPreferences, goToPage, goBack, goForward,
     switchTab, hydrateTab, closeTab, reorderTab, closeAllDocuments, openDesk, closeDesk,
-    splitWindow, closeWindow, onlyWindow, focusWindow, focusWindowDirection, cycleWindow, resizeSplit, equalizeSplits,
+    splitWindow, closeWindow, onlyWindow, focusWindow, focusWindowDirection, cycleWindow, resizeSplit, equalizeSplits, showWindows, releaseWindows,
     setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
     reportViewport, getWindowViewport, getWindowProgress, registerViewportReader, registerProgressReader, saveViewportSnapshot,
     setVisiblePage, setEffectiveScale, setLeftTab, setRightTab,
@@ -1145,7 +1190,7 @@ function useReaderController() {
   }), [
     openBeside, openFiles, openRecent, removeRecent, cancel, setPreferences, goToPage, goBack, goForward,
     switchTab, hydrateTab, closeTab, reorderTab, closeAllDocuments, openDesk, closeDesk,
-    splitWindow, closeWindow, onlyWindow, focusWindow, focusWindowDirection, cycleWindow, resizeSplit, equalizeSplits,
+    splitWindow, closeWindow, onlyWindow, focusWindow, focusWindowDirection, cycleWindow, resizeSplit, equalizeSplits, showWindows, releaseWindows,
     setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
     reportViewport, getWindowViewport, getWindowProgress, registerViewportReader, registerProgressReader, saveViewportSnapshot,
     setVisiblePage, setEffectiveScale, setLeftTab, setRightTab,

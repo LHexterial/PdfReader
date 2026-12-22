@@ -1,4 +1,5 @@
 import { CiteHost } from './components/layout/CiteHost';
+import { LayoutsHost } from './components/layout/LayoutsHost';
 import { registerPreferenceWriter } from './store/marginNotesView';
 import { registerSidebarWriter } from './store/pagesView';
 import { endPass, usePassEmpty, usePassing } from './store/passView';
@@ -180,12 +181,14 @@ function Workspace() {
     updateOpenedDocMeta, reloadFromStorage, flushProgress,
   } = readerActions;
   const {
-    opened, preferences, preferencesReady, loading, error, activeTabId, activeWindowId, deskOpen, windowCount,
+    opened, preferences, preferencesReady, loading, error, activeTabId, activeWindowId, deskOpen, windowCount, paneMissing,
     effectiveScale, inspectorOverlay, canGoBack, passwordPrompt, storageStatus,
   } = useReaderSelector(({ state, canGoBack, passwordPrompt, storageStatus }) => ({
     opened: state.opened, preferences: state.preferences, preferencesReady: state.preferencesReady,
     loading: state.loading, error: state.error, activeTabId: state.activeTabId, activeWindowId: state.activeWindowId,
-    deskOpen: state.deskOpen, windowCount: countLeaves(state.windowTree), effectiveScale: state.effectiveScale,
+    deskOpen: state.deskOpen, windowCount: countLeaves(state.windowTree),
+    // A layout of one document whose file isn't here still shows its pane.
+    paneMissing: state.windowTree?.kind === 'leaf' && !!state.windowTree.missing, effectiveScale: state.effectiveScale,
     inspectorOverlay: state.inspectorOverlay, canGoBack, passwordPrompt, storageStatus,
   }), shallowEqual);
   const tabs = useReaderSelector(({ state }) => state.tabs, (a, b) => a === b || (
@@ -194,7 +197,7 @@ function Workspace() {
     ))
   ));
   const { locale, t } = useI18n();
-  const hasWorkspace = Boolean(opened) || windowCount > 1;
+  const hasWorkspace = Boolean(opened) || windowCount > 1 || paneMissing;
   // Overlap the first viewer import with file reading and PDF.js setup.
   useEffect(() => {
     if (loading && !loadedWorkspace) void loadWorkspace().catch(() => undefined);
@@ -824,6 +827,7 @@ function Workspace() {
         {readerOpen && opened && (!showTabs || focused) && <ChromeProgressBar />}
       </div>
       <CiteHost />
+      <LayoutsHost />
       {hasWorkspace && <div className="workspace" hidden={deskOpen}
         data-left={!focused && panels.leftSidebarOpen} data-right={!focused && panels.rightInspectorOpen}
         data-inspector-overlay={inspectorOverlay || undefined} data-rail={showRail || undefined}>

@@ -33,6 +33,12 @@ export interface WindowLeaf {
   viewport?: ViewportAnchor;
   navigation: NavigationState;
   history: NavigationHistory;
+  /** Phase 29 R17 · restored, and held until the active pane has painted its first page. */
+  waiting?: boolean;
+  /** Restored from a desk layout or its Undo: the pane fades in, and no split art plays. */
+  entering?: boolean;
+  /** Restored for a file that wasn't on this device. */
+  missing?: boolean;
 }
 
 export interface WindowSplit {
@@ -109,6 +115,8 @@ export function splitWindow(
     second: {
       ...leaf,
       id: newWindowId,
+      waiting: undefined,
+      entering: undefined,
       navigation: { sequence: nextSequence, matchId: null, instant: true, restoreViewport: true },
     },
   } : leaf);

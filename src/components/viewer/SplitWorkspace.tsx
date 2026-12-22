@@ -6,7 +6,7 @@ import { useReaderActions, useReaderSelector } from '../../store/useReaderStore'
 import type { OpenDocument, WindowPreferencesPatch } from '../../store/readerState';
 import { countLeaves, findLeaf, listLeaves, MAX_SPLIT_RATIO, MAX_WINDOWS, MIN_SPLIT_RATIO } from '../../store/windowTree';
 import type { ViewportAnchor, WindowLeaf, WindowNode, WindowSplit } from '../../store/windowTree';
-import type { ReadingAnchor } from '../../types';
+import type { PdfDocumentMeta, ReadingAnchor } from '../../types';
 import { useReducedMotion } from '../../utils/motion';
 import { useWaitingArt } from '../useWaitingArt';
 import { IconButton } from '../layout/controls';
@@ -18,6 +18,10 @@ export async function preloadPdfViewer() {
   loadedViewer ??= (await import('./PdfViewer')).PdfViewer;
   return loadedViewer;
 }
+
+const MissingPane = lazy(() => import('./MissingPane'));
+/** Restored panes start anyway if the active one hasn't painted by then: a page may fail to draw. */
+export const PANE_HOLD_MS = 4000;
 
 const LazyPdfViewer = lazy(async () => ({ default: await preloadPdfViewer() }));
 
@@ -36,7 +40,7 @@ function sameLayout(a: WindowNode | null, b: WindowNode | null): boolean {
 }
 
 export const SplitWorkspace = memo(function SplitWorkspace({ immersive, onImmersiveTap, pillShown }: ViewerChrome) {
-  const { resizeSplit } = useReaderActions();
+  const { resizeSplit, releaseWindows } = useReaderActions();
   const { compactTouchUi } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
   const windowTree = useReaderSelector(({ state }) => state.windowTree, sameLayout);
   const activeWindowId = useReaderSelector(({ state }) => state.activeWindowId);
@@ -59,12 +63,42 @@ export const SplitWorkspace = memo(function SplitWorkspace({ immersive, onImmers
       root.querySelectorAll('[data-split-enter]').forEach((pane) => pane.removeAttribute('data-split-enter'));
       return;
     }
-    if (!activeWindowId || previous.has(activeWindowId)) return;
+    if (!activeWindowId || previous.has(activeWindowId) || findLeaf(windowTree, activeWindowId)?.entering) return;
     const pane = Array.from(root.querySelectorAll<HTMLElement>('.window-pane'))
       .find((node) => node.dataset.windowId === activeWindowId);
     const direction = pane?.closest<HTMLElement>('.split-node')?.dataset.direction;
     if (pane && direction) pane.dataset.splitEnter = direction;
   }, [activeWindowId, reduced, windowTree]);
+
+  // Phase 29 R17 · the active pane of a restored arrangement loads first, and the others follow its first page.
+  const holding = useReaderSelector(({ state }) => !state.deskOpen && listLeaves(state.windowTree).some(({ waiting }) => waiting));
+  const activeLoad = useReaderSelector(({ state }) => {
+    const leaf = findLeaf(state.windowTree, state.activeWindowId ?? '');
+    return state.opened || (leaf && !leaf.waiting) ? 'started' : state.loading === null ? 'idle' : 'loading';
+  });
+  const wasLoading = useRef(false);
+  useEffect(() => {
+    if (!holding || !activeWindowId) {
+      wasLoading.current = false;
+      return;
+    }
+    if (activeLoad === 'loading') wasLoading.current = true;
+    // It was cancelled or it failed: nothing is going to paint.
+    if (activeLoad === 'idle' && wasLoading.current) return releaseWindows();
+    if (activeLoad !== 'started') return;
+    const pane = Array.from(workspace.current?.querySelectorAll<HTMLElement>('.window-pane') ?? [])
+      .find((node) => node.dataset.windowId === activeWindowId);
+    if (pane?.querySelector('.pdf-canvas-stage[data-painted]')) return releaseWindows();
+    const painted = (event: Event) => {
+      if ((event as CustomEvent<{ paneId: string }>).detail.paneId === activeWindowId) releaseWindows();
+    };
+    window.addEventListener('lexipdf:first-paint', painted);
+    const timer = window.setTimeout(releaseWindows, PANE_HOLD_MS);
+    return () => {
+      window.removeEventListener('lexipdf:first-paint', painted);
+      window.clearTimeout(timer);
+    };
+  }, [holding, activeWindowId, activeLoad, releaseWindows]);
   if (!windowTree) return null;
   const leafCount = countLeaves(windowTree);
 
@@ -81,8 +115,8 @@ export const SplitWorkspace = memo(function SplitWorkspace({ immersive, onImmers
       </div>;
     }
     const tab = tabs.find(({ tabId }) => tabId === node.tabId);
-    return tab && <Pane key={node.id} leaf={node} runtime={tab.runtime} docName={tab.docMeta.name}
-      created={showWinbar && paneIds.current !== null && !paneIds.current.has(node.id)}
+    return tab && <Pane key={node.id} leaf={node} runtime={tab.runtime} meta={tab.docMeta}
+      created={showWinbar && !node.entering && paneIds.current !== null && !paneIds.current.has(node.id)}
       numPages={tab.docMeta.numPages} isActive={node.id === activeWindowId}
       showWinbar={showWinbar} splitDisabled={leafCount >= MAX_WINDOWS} windowCount={leafCount} immersive={immersive}
       onImmersiveTap={onImmersiveTap} pillShown={pillShown} />;
@@ -96,12 +130,12 @@ export const SplitWorkspace = memo(function SplitWorkspace({ immersive, onImmers
 });
 
 const Pane = memo(function Pane({
-  leaf, runtime, created, docName, numPages, isActive, showWinbar, splitDisabled, windowCount, immersive, onImmersiveTap, pillShown,
+  leaf, runtime, created, meta, numPages, isActive, showWinbar, splitDisabled, windowCount, immersive, onImmersiveTap, pillShown,
 }: ViewerChrome & {
   leaf: WindowLeaf;
   created: boolean;
   runtime: OpenDocument | null;
-  docName: string;
+  meta: PdfDocumentMeta;
   numPages: number;
   isActive: boolean;
   showWinbar: boolean;
@@ -109,8 +143,9 @@ const Pane = memo(function Pane({
   windowCount: number;
 }) {
   const { t } = useI18n();
+  const docName = meta.name;
   const {
-    hydrateTab, focusWindow, splitWindow, closeWindow,
+    hydrateTab, switchTab, focusWindow, splitWindow, closeWindow,
     setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences, reportViewport,
   } = useReaderActions();
   const openTabCount = useReaderSelector(({ state }) => state.tabs.length);
@@ -118,7 +153,7 @@ const Pane = memo(function Pane({
     const current = findLeaf(state.windowTree, leaf.id);
     return current?.tabId === leaf.tabId ? current : leaf;
   });
-  const { id, tabId, effectiveScale, fitMode, rotation, viewMode, doublePageCover, currentPage, navigation, viewport } = liveLeaf;
+  const { id, tabId, effectiveScale, fitMode, rotation, viewMode, doublePageCover, currentPage, navigation, viewport, waiting } = liveLeaf;
   const windowState = useMemo(() => ({
     preferences: { scale: effectiveScale, fitMode, rotation, viewMode, doublePageCover },
     currentPage, navigation, viewport,
@@ -126,6 +161,13 @@ const Pane = memo(function Pane({
   const focus = useCallback(() => {
     if (!isActive) focusWindow(id);
   }, [isActive, focusWindow, id]);
+  const [failed, setFailed] = useState(false);
+  const missing = useReaderSelector(({ cachedRecentIds }) => !runtime && (failed || !!leaf.missing) && !cachedRecentIds.has(meta.id));
+  /** Opens the pane's document as a tab would, with a password prompt or an error where the background load has none. */
+  const openHere = () => {
+    focusWindow(id);
+    void switchTab(tabId);
+  };
   const visiblePage = useCallback((page: number) => setWindowVisiblePage(id, page), [setWindowVisiblePage, id]);
   const effectiveScaleChanged = useCallback((scale: number) => setWindowEffectiveScale(id, scale),
     [setWindowEffectiveScale, id]);
@@ -137,8 +179,17 @@ const Pane = memo(function Pane({
   );
 
   useEffect(() => {
-    if (!runtime) void hydrateTab(tabId);
-  }, [hydrateTab, runtime, tabId]);
+    if (runtime) return setFailed(false);
+    if (waiting || leaf.missing) return;
+    let live = true;
+    void (async () => {
+      const loaded = await hydrateTab(tabId);
+      if (live && loaded === false) setFailed(true);
+    })();
+    return () => { live = false; };
+  }, [hydrateTab, runtime, tabId, waiting, leaf.missing]);
+  // Y1 · once per pane, when it is this pane's turn. The stylesheet comes with the layout.
+  const [entered, setEntered] = useState(false);
 
   // Snapshot this pane's first wait. A restored tree has no prior pane IDs, and later
   // document switches in a previously opened pane must not replay the split drawing.
@@ -166,8 +217,10 @@ const Pane = memo(function Pane({
   if (runtime && !opening) viewerType.current ??= loadedViewer ?? LazyPdfViewer;
   const PdfViewer = viewerType.current ?? LazyPdfViewer;
   const wait = <div className="viewer-wait" aria-busy="true">{showDrawing && Drawing && <Drawing />}</div>;
+  const ready = runtime && (!waiting || isActive);
   const viewer = <Suspense fallback={wait}>
-    {runtime && !opening && !showDrawing ? <PdfViewer key={`${id}:${runtime.instance}`} opened={runtime}
+    {missing || (failed && !runtime) ? <MissingPane meta={meta} missing={missing} onOpen={openHere} />
+      : ready && !opening && !showDrawing ? <PdfViewer key={`${id}:${runtime.instance}`} opened={runtime}
       windowId={id} tabId={tabId} openTabCount={openTabCount} windowCount={windowCount} isActiveWindow={isActive}
       windowState={windowState}
       onFocusWindow={focus} onVisiblePage={visiblePage} onEffectiveScale={effectiveScaleChanged}
@@ -177,12 +230,14 @@ const Pane = memo(function Pane({
 
   if (!showWinbar) return viewer;
   return <section className="window-pane" data-window-id={id} data-active={isActive || undefined}
+    data-layout-enter={(leaf.entering && !entered && (ready || missing)) || undefined}
     aria-label={t('windows.paneAria', { name: docName })}
     onPointerDownCapture={focus} onClickCapture={focus} onFocus={focus}
     onAnimationEnd={(event) => {
       if (event.target === event.currentTarget && event.animationName === 'split-unfold') {
         delete event.currentTarget.dataset.splitEnter;
       }
+      if (event.target === event.currentTarget && event.animationName === 'pane-in') setEntered(true);
     }}>
     <div className="window-winbar">
       <span className="window-document" data-tip={docName}><FileText aria-hidden="true" /><span>{docName}</span></span>

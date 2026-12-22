@@ -148,6 +148,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
   const view: 'list' | 'grid' = mode === 'grid' ? 'grid' : 'list';
   const [panel, setPanel] = useState<{ kind: 'calendar' | 'layouts'; anchor: HTMLElement; day?: string }>();
   const calendarButton = useRef<HTMLButtonElement>(null);
+  const layoutsButton = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -200,10 +201,12 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
     root.focus({ preventScroll: true });
   }, []);
   useEffect(() => {
-    if (library.route.panel !== 'calendar') return;
+    const kind = library.route.panel;
+    if (!kind) return;
     // The palette returns the focus first; a float closes when the focus leaves it.
     const frame = requestAnimationFrame(() => {
-      if (calendarButton.current) setPanel({ kind: 'calendar', anchor: calendarButton.current });
+      const anchor = (kind === 'calendar' ? calendarButton : layoutsButton).current;
+      if (anchor) setPanel({ kind, anchor });
     });
     return () => cancelAnimationFrame(frame);
   }, [library.route]);
@@ -439,7 +442,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
       <div className="library-desk-tools">
         <button ref={calendarButton} type="button" className="icon-button hit" aria-label={t('calendar.title')} data-tip={t('calendar.title')}
           onClick={e => togglePanel('calendar', e.currentTarget)}><CalendarDays aria-hidden="true" /></button>
-        <button type="button" className="icon-button hit" aria-label={t('layouts.libraryButton')} data-tip={t('layouts.title')}
+        <button ref={layoutsButton} type="button" className="icon-button hit" aria-label={t('layouts.libraryButton')} data-tip={t('layouts.title')}
           onClick={e => togglePanel('layouts', e.currentTarget)}><DeskLayout aria-hidden="true" /></button>
       </div>
       <div className="library-view-toggle" role="radiogroup" aria-label={t('library.viewLabel')}

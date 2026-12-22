@@ -7,7 +7,7 @@ import { usePassing } from '../../store/passView';
 import { usePlaceholders } from '../../store/placeholdersView';
 import { shallowEqual, useReaderSelector } from '../../store/useReaderStore';
 import { Placeholder } from '../icons/craft';
-import { useLayoutsMenu } from './layoutsMenu';
+import { openLayoutsFloat, useLayoutsMenu } from './layoutsMenu';
 import { commandIcons } from './commandIcons';
 import type { ShellAction } from './shellActions';
 
@@ -61,8 +61,8 @@ function Rows({ kind, Row, describedBy, focus, run, onKeyDown, onPreview }: {
     ...layouts.slice(0, 6).map(layout => row('open_layout', layout.name, layout.id, {
       group: 'windows', id: 'open_layout:' + layout.id,
     })),
-    ...(layouts.length > 6 ? [row('list_layouts', t('layouts.all'), undefined, { id: 'all-layouts', group: 'windows' })] : []),
-    row('list_layouts', t('layouts.manage'), undefined, { group: 'windows', id: 'manage-layouts' }),
+    ...(layouts.length > 6 ? [row('list_layouts', t('layouts.all'), undefined, { id: 'all-layouts', group: 'windows', run: openLayoutsFloat })] : []),
+    row('list_layouts', t('layouts.manage'), undefined, { group: 'windows', id: 'manage-layouts', run: openLayoutsFloat }),
   ] : kind === 'second-pass'
     ? [row('start_second_pass', t('pass.start'), { toggle: true },
       { id: 'second-pass', keys: 'Shift+H', stateKind: 'toggle', pressed: passing })]

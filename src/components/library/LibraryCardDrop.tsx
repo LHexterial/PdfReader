@@ -138,7 +138,8 @@ export function LibraryCardDrop(props: { meta: PdfDocumentMeta; onReattached(met
 
   async function attach(file: File) {
     const card = picker.current?.closest<HTMLElement>('.library-card');
-    const result = await reattachFile(meta, file);
+    // A layout can hold a document that has left the Library, and then only the file knows its name.
+    const result = await reattachFile(meta.size ? meta : { ...meta, name: file.name, size: file.size }, file);
     if (result === 'different') {
       setDifferent(file);
     } else if (result === 'error') {
@@ -157,7 +158,7 @@ export function LibraryCardDrop(props: { meta: PdfDocumentMeta; onReattached(met
   const onFile = useEffectEvent(attach);
   useEffect(() => {
     const input = picker.current!;
-    const card = input.closest<HTMLElement>('.library-card');
+    const card = input.closest<HTMLElement>('.library-card, .missing-pane');
     let depth = 0;
     function open(event: Event) {
       if ((event as CustomEvent<{ documentId: string }>).detail?.documentId === meta.id) input.click();
