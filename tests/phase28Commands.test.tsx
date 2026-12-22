@@ -84,10 +84,10 @@ describe('registry', () => {
     for (const descriptor of catalogue) {
       const command = await descriptor.load();
       expect(command.run).toBeTypeOf('function');
-      if (!menuCommands.has(descriptor.name as CommandName) && !['sentence_at', 'paragraph_at', 'span_for_quote', 'grow_selection', 'shrink_selection', 'resolve_location', 'page_preview', 'format_quote'].includes(descriptor.name)) {
+      if (!menuCommands.has(descriptor.name as CommandName) && !['sentence_at', 'paragraph_at', 'span_for_quote', 'grow_selection', 'shrink_selection', 'resolve_location', 'page_preview', 'format_quote', 'edit_meanings', 'get_color_meanings'].includes(descriptor.name)) {
         await expect(command.run(undefined, ctx)).rejects.toEqual(new CommandError('invalid', 'not implemented'));
       }
-      await expect(runCommand(descriptor.name, undefined, ctx)).resolves.toBeUndefined();
+      if (descriptor.name !== 'get_color_meanings') await expect(runCommand(descriptor.name, undefined, ctx)).resolves.toBeUndefined();
     }
     await expect(runCommand('missing', undefined, ctx)).rejects.toThrow(/Unknown command/);
     expect(errors).not.toHaveBeenCalled();
@@ -273,7 +273,7 @@ describe('stubs', () => {
     const { PassChip } = await import('../src/components/viewer/pass/PassChip');
     const { container } = render(<>
       <SelectionUnitLabel selection={{} as never} />
-      <ColorHintLine hint />
+      <ColorHintLine hint={false} />
       <LookupTimesLine query="term" />
       <PlaceholderSlips documentId="doc" pageNumber={1} side="right" />
       <PassChip documentId="doc" paneId="pane" />
@@ -289,8 +289,8 @@ describe('stubs', () => {
         expect(readFileSync(join(folder, sheet), 'utf8')).toContain('.placeholder-slip');
         continue;
       }
-      if (sheet === 'selectionUnitLabel.css') {
-        expect(readFileSync(join(folder, sheet), 'utf8')).toContain('.selection-unit');
+      if (sheet === 'selectionUnitLabel.css' || sheet === 'colorHintLine.css') {
+        expect(readFileSync(join(folder, sheet), 'utf8')).toContain(sheet === 'colorHintLine.css' ? '.color-legend' : '.selection-unit');
         continue;
       }
       expect(readFileSync(join(folder, sheet), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').trim()).toBe('');

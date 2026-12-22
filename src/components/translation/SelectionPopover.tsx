@@ -272,9 +272,6 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
         streamPreview={streamPreview} streamStopped={streamStopped} compact />
       <LookupTimesLine query={activeSelection.cleanedText} result={result} />
     </div>
-    {hint && <p className="selection-hint" role="note">
-      <kbd>1</kbd>–<kbd>5</kbd> <span>{t('hint.selectionHighlight')}</span>
-    </p>}
     <ColorHintLine hint={hint} />
   </section>}</Presence>;
 }

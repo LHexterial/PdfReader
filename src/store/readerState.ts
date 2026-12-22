@@ -111,7 +111,7 @@ export const DEFAULT_AMBIENCE: ResolvedAmbience = {
   edgeDimmer: true,
   haptics: true,
   volumeKeys: 'off',
-  paper: { marginNotes: 'auto', inferOutline: true, cleanCopy: true, quoteFormat: 'plain', columnPaging: true },
+  paper: { marginNotes: 'auto', inferOutline: true, cleanCopy: true, quoteFormat: 'plain', meaningsInPdf: true, columnPaging: true },
 };
 
 function isRecord(raw: unknown): raw is Record<string, unknown> {
@@ -197,6 +197,7 @@ export function sanitizeAmbience(raw: unknown): ResolvedAmbience | undefined {
       inferOutline: booleanOr(paper.inferOutline, defaults.paper.inferOutline),
       cleanCopy: booleanOr(paper.cleanCopy, defaults.paper.cleanCopy),
       quoteFormat: oneOf(paper.quoteFormat, ['plain', 'markdown'] as const, defaults.paper.quoteFormat),
+      meaningsInPdf: booleanOr(paper.meaningsInPdf, true),
       columnPaging: booleanOr(paper.columnPaging, defaults.paper.columnPaging),
     },
   };

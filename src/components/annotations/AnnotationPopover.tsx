@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
-import { ArrowUpRight, Trash2, X } from 'lucide-react';
+import { ArrowUpRight, TextQuote, Trash2, X } from 'lucide-react';
+import { runCommand } from '../../core/commands/catalogue';
 import { RegionRecognize } from '../icons';
+import { ColorMeanings } from '../icons/craft';
 import { annotationColorOptions } from '../../core/pdf/annotationStyles';
 import { annotationKindLabel, useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
@@ -9,6 +11,9 @@ import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotat
 import type { AnnotationPopoverState } from '../../store/useAnnotationStore';
 import { useAnnotationEditor } from '../../store/useAnnotationEditor';
 import { useAreaRecognition } from '../../store/useAreaRecognition';
+import { useColorMeanings } from '../../store/meaningsView';
+import { resolveAmbience } from '../../store/readerState';
+import { useOptionalReaderSelector } from '../../store/useReaderStore';
 import type { AnnotationRecord } from '../../types';
 import { copyToClipboard } from '../../utils/clipboard';
 import { panelSize, positionPopover } from '../../utils/positioning';
@@ -18,7 +23,9 @@ import { useTransientState } from '../../utils/useTransientState';
 import { CopyStateIcon, IconButton, useCopyConfirmation } from '../layout/controls';
 import { Presence, usePresenceClosing } from '../../utils/presence';
 import { ColorDot } from './ColorDot';
+import { useMeaningsEditor } from './MeaningsSwitch';
 import { NoteCommentField } from './NoteCommentField';
+import './meaningTag.css';
 
 export function AnnotationPopover({ documentId, layout, focusMode }: {
   documentId?: string;
@@ -56,9 +63,20 @@ function AnnotationCard({ note, popover, focusMode }: {
   const comment = useRef<HTMLTextAreaElement>(null);
   const [copyStatus, setCopyStatus] = useTransientState<MessageKey>();
   const [copyConfirmed, confirmCopy] = useCopyConfirmation();
+  const [quoteConfirmed, confirmQuote] = useCopyConfirmation();
+  const quoteFormat = useOptionalReaderSelector((store) => store && resolveAmbience(store.state.preferences).paper.quoteFormat);
+  const meaning = useColorMeanings()[note.color];
+  const editor = useMeaningsEditor();
   const kind = annotationKindLabel(locale, note.kind);
   const labels = { kind: locale === 'en' ? kind.toLowerCase() : kind };
   const hasQuote = Boolean(note.quote.trim());
+
+  async function copy(text: string, confirm: () => void) {
+    setCopyStatus();
+    const copied = await copyToClipboard(text);
+    if (copied) confirm();
+    setCopyStatus(copied ? 'app.copied' : 'app.clipboardUnavailable', copied);
+  }
 
   useSheetDragDismiss(root, compactTouchUi && !closing, actions.closePopover);
 
@@ -135,14 +153,17 @@ function AnnotationCard({ note, popover, focusMode }: {
         <div className="annotation-popover-colors" role="group" aria-label={t('notes.colorSelectAria', labels)}>
           {annotationColorOptions.map((color) => <ColorDot key={color} color={color} aria-pressed={note.color === color}
             onClick={() => void actions.update(note, { color })} />)}
+          <IconButton label={t('meanings.edit')} aria-expanded={Boolean(editor.Editor)}
+            onClick={() => editor.Editor ? editor.close() : void editor.open()}><ColorMeanings /></IconButton>
         </div>
         <div className="annotation-popover-actions">
-          {hasQuote && <IconButton label={t('annot.copyQuote')} onClick={async () => {
-            setCopyStatus();
-            const copied = await copyToClipboard(note.quote);
-            if (copied) confirmCopy();
-            setCopyStatus(copied ? 'app.copied' : 'app.clipboardUnavailable', copied);
-          }}><CopyStateIcon copied={copyConfirmed} /></IconButton>}
+          {hasQuote && <IconButton label={t('annot.copyQuote')} onClick={() => void copy(note.quote, confirmCopy)}>
+            <CopyStateIcon copied={copyConfirmed} /></IconButton>}
+          {hasQuote && <IconButton label={t('annot.copyAsQuote')} onClick={async () => {
+            const quote = await runCommand('format_quote', { annotationId: note.id, format: quoteFormat },
+              { documentId: note.documentId, locale });
+            if (typeof quote === 'string') await copy(quote, confirmQuote);
+          }}><CopyStateIcon copied={quoteConfirmed} icon={<TextQuote />} /></IconButton>}
           {!focusMode && note.kind === 'area' && note.rects.length > 0 &&
             <IconButton label={t('phase7.recognizeArea')} onClick={() => {
               actions.closePopover();
@@ -159,9 +180,12 @@ function AnnotationCard({ note, popover, focusMode }: {
           <IconButton label={t('annot.closePopover')} onClick={actions.closePopover}><X /></IconButton>
         </div>
       </div>
-      {hasQuote && <blockquote>{note.quote}</blockquote>}
-      <NoteCommentField note={note} inputRef={comment} label={t('notes.commentAria', labels)}
-        placeholder={t('notes.commentPlaceholder')} />
+      {editor.Editor ? <editor.Editor /> : <>
+        {meaning && <span className="meaning-tag">{meaning}</span>}
+        {hasQuote && <blockquote>{note.quote}</blockquote>}
+        <NoteCommentField note={note} inputRef={comment} label={t('notes.commentAria', labels)}
+          placeholder={t('notes.commentPlaceholder')} />
+      </>}
       {hasQuote && <span className="annotation-popover-status" role="status">{copyStatus && t(copyStatus)}</span>}
     </div>
   </section>;

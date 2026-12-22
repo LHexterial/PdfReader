@@ -10,7 +10,7 @@ import { cleanCopiedText, linesFromText } from '../../core/text/cleanCopy';
 import { formatQuote, loadQuoteSource } from '../../core/text/quote';
 import { useTransientState } from '../../utils/useTransientState';
 import { copyToClipboard } from '../../utils/clipboard';
-import { annotationColorLabel, formatLocalizedMessage, useI18n } from '../../i18n';
+import { formatLocalizedMessage, useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
 import { useAnnotationEditor } from '../../store/useAnnotationEditor';
@@ -22,6 +22,7 @@ import { useOptionalReaderActions, useOptionalReaderSelector } from '../../store
 import type { ReaderStoreValue } from '../../store/useReaderStore';
 import { flyToVocab, isDelightsEnabled } from '../../utils/flyTo';
 import type { AnnotationColor, AnnotationKind, PdfDocumentMeta, SelectionPayload, TranslationResult } from '../../types';
+import { useColorName } from '../../store/meaningsView';
 import { ColorDot } from '../annotations/ColorDot';
 import { Glossary } from '../icons';
 import { CopyStateIcon, IconButton, useCopyConfirmation } from '../layout/controls';
@@ -60,6 +61,7 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
   const quoteFormat = useOptionalReaderSelector(selectQuoteFormat);
   const [quoteCopied, confirmQuote] = useCopyConfirmation();
   const [originalCopied, confirmOriginal] = useCopyConfirmation();
+  const colorName = useColorName();
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -168,7 +170,7 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
   return <div className="selection-note-tools" role="group" aria-label={t('annot.selectionGroup')}>
     <div className="selection-colors">
       {annotationColorOptions.map((color) => <ColorDot key={color} color={color}
-        label={t('annot.highlightColor', { color: annotationColorLabel(locale, color) })}
+        label={t('annot.highlightColor', { color: colorName(color) })}
         disabled={!canAnnotate} onClick={() => void mark('highlight', color)} />)}
     </div>
     <IconButton label={t('annot.underlineSelection')} disabled={!canAnnotate} onClick={() => void mark('underline', activeColor)}>

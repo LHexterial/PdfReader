@@ -9,6 +9,8 @@ import { annotationColorLabel, annotationKindLabel, formatLocalizedMessage, useI
 import type { MessageKey } from '../../i18n';
 import { isNarrowReaderViewport } from '../../platform/runtime';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
+import { ColorMeanings } from '../icons/craft';
+import { useColorMeanings } from '../../store/meaningsView';
 import { useReaderActions } from '../../store/useReaderStore';
 import { useAreaRecognition } from '../../store/useAreaRecognition';
 import type { OpenDocument } from '../../store/readerState';
@@ -23,9 +25,12 @@ import '../ornaments/ornaments.css';
 import { QuoteGrip } from '../viewer/QuoteGrip';
 import { useNoteDrag } from '../viewer/useDragQuote';
 import { ColorDot } from './ColorDot';
+import { MeaningsSwitch } from './MeaningsSwitch';
 import { NoteCommentField } from './NoteCommentField';
+import './meaningTag.css';
 
 const MD_PRESET_KEY = 'lexipdf:md-preset';
+const MD_GROUP_KEY = 'lexipdf:md-group-by-meaning';
 const kinds = Object.keys(annotationLabels) as AnnotationKind[];
 
 const presets: readonly { id: MarkdownExportPreset; key: MessageKey }[] = [
@@ -40,6 +45,10 @@ function readSavedPreset(): MarkdownExportPreset {
     if (saved === 'standard' || saved === 'obsidian' || saved === 'outline') return saved;
   } catch { /* ignore */ }
   return 'standard';
+}
+
+function readSavedGrouping() {
+  try { return window.localStorage.getItem(MD_GROUP_KEY) === 'true'; } catch { return false; }
 }
 
 export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
@@ -57,6 +66,9 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
   const [query, setQuery] = useState('');
   const [feedback, setFeedback] = useTransientState<MessageKey>();
   const [preset, setPreset] = useState<MarkdownExportPreset>(readSavedPreset);
+  const [grouped, setGrouped] = useState(readSavedGrouping);
+  const meanings = useColorMeanings();
+  const anyMeaning = annotationColorOptions.some((option) => meanings[option]);
   const editor = useRef<HTMLTextAreaElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const focusedCard = useRef<HTMLLIElement>(null);
@@ -65,7 +77,7 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
   const matches = (note: AnnotationRecord) =>
     (!color || note.color === color) &&
     (!kind || note.kind === kind) &&
-    `${note.quote}\n${note.comment}\n${annotationLabels[note.kind]}\n${annotationKindLabel(locale, note.kind)}`.toLowerCase().includes(needle);
+    `${note.quote}\n${note.comment}\n${meanings[note.color] ?? ''}\n${annotationLabels[note.kind]}\n${annotationKindLabel(locale, note.kind)}`.toLowerCase().includes(needle);
   const filtered = annotations.filter((note) => note.id === editingId || matches(note)).sort((a, b) => a.createdAt - b.createdAt);
   const pages = new Map<number, AnnotationRecord[]>();
   for (const note of filtered) {
@@ -94,9 +106,17 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
     } catch { /* ignore */ }
   }
 
+  function toggleGrouping() {
+    setGrouped(!grouped);
+    try {
+      window.localStorage.setItem(MD_GROUP_KEY, String(!grouped));
+    } catch { /* ignore */ }
+  }
+
   async function buildMarkdown(selectedPreset: MarkdownExportPreset, filteredOnly = false) {
     const saved = await actions.listSaved(opened.docMeta.id);
-    return exportAnnotationsMarkdown(opened.docMeta.name, filteredOnly ? saved.filter(matches) : saved, selectedPreset);
+    return exportAnnotationsMarkdown(opened.docMeta.name, filteredOnly ? saved.filter(matches) : saved, selectedPreset,
+      { meanings, groupByMeaning: grouped, otherLabel: t('meanings.other') });
   }
 
   async function exportMarkdown(selectedPreset: MarkdownExportPreset, filteredOnly = false) {
@@ -143,13 +163,22 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
         <Popover className={`note-filter-menu${color || kind ? ' is-filtered' : ''}`}
           label={color || kind ? t('notes.filterMenuActive', { count: Number(Boolean(color)) + Number(Boolean(kind)) }) : t('notes.filterMenu')}
           trigger={<ListFilter />}>
-          {() => <>
+          {() => <MeaningsSwitch icon={<ColorMeanings />}>{(edit) => <>
             <div className="popover-heading">{t('notes.filterColorHeading')}</div>
-            <div className="note-colors" role="group" aria-label={t('notes.filterColorAria')}>
+            {anyMeaning ? <div className="note-types" role="group" aria-label={t('notes.filterColorAria')}>
+              {[undefined, ...annotationColorOptions].map((option) => <button key={option ?? 'all'} type="button"
+                className={option && 'note-color-row'} data-meaning={option && meanings[option] ? '' : undefined}
+                aria-pressed={color === option} onClick={() => setColor(option)}>
+                <span className="menu-check-slot">{color === option && <Check className="menu-check" />}</span>
+                {option && <ColorDot color={option} decorative />}
+                {option ? meanings[option] ?? annotationColorLabel(locale, option) : t('notes.filterAll')}
+              </button>)}
+              {edit}
+            </div> : <div className="note-colors" role="group" aria-label={t('notes.filterColorAria')}>
               <button className="study-filter" type="button" aria-pressed={!color} onClick={() => setColor(undefined)}>{t('notes.filterAll')}</button>
               {annotationColorOptions.map((option) => <ColorDot key={option} color={option} aria-pressed={color === option}
                 onClick={() => setColor(option)} />)}
-            </div>
+            </div>}
             <div className="popover-heading">{t('notes.filterTypeHeading')}</div>
             <div className="note-types" role="group" aria-label={t('notes.filterTypeAria')}>
               {[undefined, ...kinds].map((option) => <button key={option ?? 'all'} type="button" aria-pressed={kind === option}
@@ -158,7 +187,7 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
                 {option ? annotationKindLabel(locale, option) : t('notes.filterAll')}
               </button>)}
             </div>
-          </>}
+          </>}</MeaningsSwitch>}
         </Popover>
         <Popover className="vocab-export md-export-popover" label={t('notes.exportGroup')} trigger={<Download />}>
           {(dismiss) => <>
@@ -187,6 +216,10 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
                 {t(key)}
               </button>
             ))}
+            {anyMeaning && <button type="button" aria-pressed={grouped} onClick={toggleGrouping}>
+              <span className="menu-check-slot">{grouped && <Check className="menu-check" />}</span>
+              {t('meanings.groupExport')}
+            </button>}
           </>}
         </Popover>
       </div>
@@ -232,6 +265,7 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
                 aria-label={t('notes.jumpAria', { kind: kindLower, page: pageNumber })}>
                 {kindText} <ArrowUpRight />
               </button>
+              {meanings[note.color] && <span className="meaning-tag">{meanings[note.color]}</span>}
               {drag && <QuoteGrip />}
               <select aria-label={t('notes.colorSelectAria', { kind: kindLower })} value={note.color}
                 onChange={(event) => void actions.update(note, { color: event.target.value as AnnotationColor })}>

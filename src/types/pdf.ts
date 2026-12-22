@@ -86,6 +86,8 @@ export interface PaperReadingPreferences {
   cleanCopy: boolean;
   /** Format of "Copy as quote". */
   quoteFormat: QuoteFormat;
+  /** Write each colour's meaning into exported PDFs as the annotation's /Subj. */
+  meaningsInPdf?: boolean;
   /** While zoomed to a column, paging follows the reading order from column to column. */
   columnPaging: boolean;
 }
