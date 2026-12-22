@@ -25,7 +25,7 @@ export interface PaperLinksRecord {
   refs: ReferenceEntry29[];     // ≤ 400 entries; ≤ 48 KB serialized
   builtAt: number;
 }
-export const LINKS_ALGORITHM = 1;
+export const LINKS_ALGORITHM = 2;
 
 export type Confidence = 'exact' | 'title';
 export interface Connection { from: string; to: string; refIndex: number; label?: string; page: number; top: number; confidence: Confidence }
