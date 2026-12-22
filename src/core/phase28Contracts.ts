@@ -108,7 +108,8 @@ export interface Placeholder { id: string; documentId: string; slot: 1 | 2 | 3; 
 export const MAX_PLACEHOLDERS = 3;
 export interface TabSessionV2 {                    // lexipdf:session-tabs
   documentIds: string[]; activeDocumentId: string | null; deskOpen: boolean;
-  placeholders?: Record<string, Placeholder[]>;    // by documentId; Phase 29 adds `windows`
+  placeholders?: Record<string, Placeholder[]>;    // by documentId
+  windows?: import('./phase29Contracts').TabSessionWindows;
 }
 
 // ── Lookup history (R19, R20; plan §3.2) ─────────────────────────────────────────────────

@@ -1,3 +1,4 @@
+import { deskLayoutsStorage, sanitizeDeskLayouts } from './deskLayoutsStorage';
 import { mergeCollections } from '../library/mergeLibrary';
 import type { DocumentGlossary, KnownWordRecord, PdfDocumentMeta, VocabContext, VocabEntry } from '../../types';
 import { withContexts } from '../vocab/contextsRead';
@@ -90,7 +91,7 @@ function importedWords(raw: unknown): KnownWordRecord[] {
 async function readWorkspace(now: number, sync: boolean) {
   const tx = (await getDatabase()).transaction(workspaceStores, 'readwrite');
   const settings = tx.objectStore('settings');
-  const [documents, annotations, vocab, bookmarks, reader, translation, tombstones, config, known, collections, meanings] = await Promise.all([
+  const [documents, annotations, vocab, bookmarks, reader, translation, tombstones, config, known, collections, meanings, layouts] = await Promise.all([
     tx.objectStore('documents').getAll(),
     tx.objectStore('annotations').getAll(),
     tx.objectStore('vocab').getAll(),
@@ -102,6 +103,7 @@ async function readWorkspace(now: number, sync: boolean) {
     settings.get('knownWords'),
     settings.get('libraryCollections'),
     settings.get('colorMeanings'),
+    settings.get('deskLayouts'),
   ]);
   const colorMeanings = sanitizeColorMeanings(meanings);
   const cleanReader = reader ? sanitizeReaderPreferences(reader) : undefined;
@@ -113,6 +115,7 @@ async function readWorkspace(now: number, sync: boolean) {
     includesApiKey: Boolean(translation?.ai.apiKey),
     data: {
       documents: documents.filter(isDocumentMeta).map(snapshotDocument),
+      ...(layouts ? { deskLayouts: sanitizeDeskLayouts(layouts) } : {}),
       ...(collections ? { collections: Object.values(sanitizeCollections(collections)) } : {}),
       ...(known ? { knownWords: mergeKnownWords(Object.values(sanitizeKnownWords(known)), []) } : {}),
       annotations: annotations.filter(isAnnotationRecord),
@@ -311,6 +314,7 @@ export function parseWorkspaceBackup(rawText: string): WorkspaceBackupV1 {
       documents,
       annotations,
       vocab,
+      ...(isObject(data.deskLayouts) ? { deskLayouts: sanitizeDeskLayouts(data.deskLayouts) } : {}),
       ...(Array.isArray(data.collections) ? { collections: Object.values(collectionMap(data.collections)) } : {}),
       ...(Array.isArray(data.knownWords) ? { knownWords: importedWords(data.knownWords) } : {}),
       bookmarks,
@@ -352,6 +356,9 @@ export async function applyWorkspaceSync(remote: WorkspaceBackupV1 | null, now: 
     }
     if (stableJson(sortedById(before.bookmarks ?? [])) !== stableJson(sortedById(after.bookmarks ?? []))) {
       writes.push(bookmarks.clear(), ...(after.bookmarks ?? []).map((mark) => bookmarks.put(mark, mark.id)));
+    }
+    if (after.deskLayouts && stableJson(before.deskLayouts) !== stableJson(after.deskLayouts)) {
+      writes.push(settings.put(after.deskLayouts, 'deskLayouts'));
     }
     if (after.collections) {
       const map = collectionMap(after.collections);
@@ -440,6 +447,10 @@ export async function restoreWorkspaceBackup(
     const items = mergeCollections(Object.values(await collectionsStorage.get()), imported, Date.now());
     await collectionsStorage.put(collectionMap(items));
   }
+  if (mode === 'merge' && backup.data.deskLayouts) {
+    await deskLayoutsStorage.merge(backup.data.deskLayouts, Date.now());
+    settingsApplied = true;
+  }
   if (backup.data.tombstones) {
     await applyWorkspaceSync({
       ...backup,
@@ -449,7 +460,13 @@ export async function restoreWorkspaceBackup(
   }
 
   // Replace preserves the imported tombstones as stored, including those due to expire on the next merge.
-  if (mode === 'replace') await collectionsStorage.put(collectionMap(imported));
+  if (mode === 'replace') {
+    await collectionsStorage.put(collectionMap(imported));
+    if (backup.data.deskLayouts) {
+      await deskLayoutsStorage.write(backup.data.deskLayouts);
+      settingsApplied = true;
+    }
+  }
 
   let readingSessions: number | undefined;
   if (backup.data.readingStats) {

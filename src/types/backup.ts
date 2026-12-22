@@ -1,3 +1,4 @@
+import type { DeskLayoutsSync } from '../core/phase29Contracts';
 import type { LibraryCollection } from './library';
 import type { SyncTombstones } from './sync';
 import type { AnnotationRecord } from './annotation';
@@ -19,6 +20,7 @@ export interface WorkspaceBackupV1 {
   includesApiKey: boolean;
   data: {
     collections?: LibraryCollection[];
+    deskLayouts?: DeskLayoutsSync;
     documents: PdfDocumentMeta[];
     annotations: AnnotationRecord[];
     vocab: VocabEntry[];
