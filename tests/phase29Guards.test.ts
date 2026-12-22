@@ -32,7 +32,8 @@ function literalColors(css: string) {
   const offenders: string[] = [];
   const style = document.createElement('span').style;
   parse(css.replace(/\/\* stocks:begin \*\/[\s\S]*?\/\* stocks:end \*\//g, '')).walkDecls(decl => {
-    const value = decl.value.replace(/\/\*[\s\S]*?\*\//g, '');
+    // R3: page flags take the document's own colours from annotationColors, through this token.
+    const value = decl.value.replace(/\/\*[\s\S]*?\*\//g, '').replaceAll('rgb(var(--annotation-rgb))', '');
     if (/#(?:[a-f\d]{3,8})\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb|color)\(/i.test(value)) {
       offenders.push(value);
       return;

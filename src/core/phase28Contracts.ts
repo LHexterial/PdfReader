@@ -18,6 +18,8 @@ export interface TipSpec {
   preview?: string;
   /** What to say when more than one line of `preview` stays hidden. */
   previewMore?: (hiddenLines: number) => string;
+  /** Phase 29 W5 · the label is a document's title, set in serif. The anchor's own name already says the rest. */
+  title?: boolean;
 }
 /** data-tip, data-tip-keys, data-tip-detail, data-tip-placement on any element. */
 export type ReadTipSpec = (element: Element) => TipSpec | undefined;

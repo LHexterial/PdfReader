@@ -30,7 +30,8 @@
   text-align: center;
   white-space: nowrap;
 }
-.tip-detail { color: var(--muted); }
+.tip-detail { color: var(--muted); white-space: pre-line; }
+.tip[data-title] .tip-label { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font: var(--weight-serif) var(--text-md) / var(--leading-sm) var(--serif); }
 .tip-note { white-space: pre-line; text-wrap: wrap; font-family: var(--serif); font-size: var(--text-sm); line-height: var(--leading-sm); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* 6px tail; the host sets --tail-x and data-side. */
 .tip::after {

@@ -27,12 +27,29 @@ import { LibraryCard, LibraryCiteItem } from './LibraryCard';
 import { LibraryFloat, ReadingLog } from './ReadingLog';
 import { DeskLayout } from '../icons/desk';
 import { ConnectedFilterChip } from './ConnectedFilterChip';
+import type { ShelfHandle } from './ShelfView';
 import './library.css';
 
-const ShelfView = lazy(() => import('./ShelfView'));
 const ReadingCalendar = lazy(() => import('./ReadingCalendar'));
 const LayoutsFloat = lazy(() => import('../layout/LayoutsFloat'));
 const modes = ['list', 'grid', 'shelf'] as const;
+
+// Not lazy(): React holds a Suspense reveal back for 300 ms, and the shelf is the whole view. Without its file (offline,
+// or just updated) the list stands in.
+let ShelfView: typeof import('./ShelfView').default | undefined;
+function useShelfView(wanted: boolean) {
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>(ShelfView ? 'ready' : 'loading');
+  useEffect(() => {
+    if (!wanted || ShelfView) return;
+    let live = true;
+    void import('./ShelfView').then(module => {
+      ShelfView = module.default;
+      if (live) setState('ready');
+    }, () => { if (live) setState('failed'); });
+    return () => { live = false; };
+  }, [wanted]);
+  return state;
+}
 
 const sorts = ['recent', 'progress', 'time', 'name', 'due', 'added'] as const;
 const filterKeys = { 'in-progress': 'inProgress', finished: 'finished', 'not-here': 'notHere' } as const;
@@ -94,7 +111,8 @@ function useCardWindow(list: RefObject<HTMLDivElement | null>, grid: boolean, na
   const stride = grid ? 208 : snippets ? 100 : 80;
   const [bounds, setBounds] = useState({ first: 0, end: 12, columns: 1 });
   useLayoutEffect(() => {
-    const node = list.current!;
+    if (!list.current) return;   // The shelf keeps its own rows.
+    const node = list.current;
     const parent = node.closest<HTMLElement>('.welcome-scroll') ?? node.parentElement!;
     let top: number, height: number, columns: number;
     function scroll() {
@@ -160,6 +178,10 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
   const [leaving, setLeaving] = useState<{ card: LibraryCardModel; index: number }[]>([]);
   const [activeId, setActiveId] = useState<string | undefined>(visibleCards[0]?.meta.id);
   const ids = useMemo(() => visibleCards.map(c => c.meta.id), [visibleCards]);
+  // An empty shelf has nothing to focus, so the empty list stands in for it.
+  const shelfState = useShelfView(mode === 'shelf');
+  const onShelf = mode === 'shelf' && ids.length > 0 && shelfState !== 'failed';
+  const shelfRef = useRef<ShelfHandle>(null);
   const previous = useRef(ids);
   const focusRequested = useRef(false);
   const [heroSlot] = useState(() => !narrow && tab === 'all' && cards.length > 0);
@@ -173,7 +195,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
   useLayoutEffect(() => { if (showHint) setReserveHint(true); }, [showHint]);
   const grid = view === 'grid';
   const { start, end, columns, style } = useCardWindow(listRef, grid, narrow, !!matches.size, ids.length,
-    [showHero, reserveHint, tab].join('/'));
+    [showHero, reserveHint, tab, onShelf].join('/'));
   const active = activeId ?? ids[0];
   const activeIndex = ids.indexOf(active);
   const selected = useMemo(() => visibleCards.filter(c => selection.has(c.meta.id)), [selection, visibleCards]);
@@ -209,6 +231,9 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
       if (anchor) setPanel({ kind, anchor });
     });
     return () => cancelAnimationFrame(frame);
+  }, [library.route]);
+  useLayoutEffect(() => {
+    if (library.route.shelf) setView('shelf');
   }, [library.route]);
   const reader = useRef(getReaderState);
   useLayoutEffect(() => { reader.current = getReaderState; }, [getReaderState]);
@@ -313,7 +338,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
     hint.spend();
   }
   function remove(items: LibraryCardModel[]) {
-    if (!reduced && typeof Element.prototype.getAnimations === 'function') {
+    if (!onShelf && !reduced && typeof Element.prototype.getAnimations === 'function') {
       const removed = new Set(items.map(c => c.meta.id));
       setLeaving(indices.filter(i => removed.has(ids[i])).map(index => ({ index, card: visibleCards[index] })));
     }
@@ -374,6 +399,13 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
       return;
     }
     if (menu || popover || target.closest('[role="dialog"],[role="menu"]')) return;
+    const book = onShelf && !e.altKey ? shelfRef.current?.move(active, e.key, e.ctrlKey || e.metaKey) : undefined;
+    if (book) {
+      e.preventDefault();
+      if (e.shiftKey) extend(book);
+      focusCard(book);
+      return;
+    }
     if (e.ctrlKey || e.metaKey) {
       if (key === 'a') { e.preventDefault(); library.selectAll(ids); }
       return;
@@ -503,8 +535,10 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
         inert={!showHint} role="note">{t(collections.length ? 'library.hint' : 'library.hintStart')}
         <button type="button" className="icon-button hit" aria-label={t('app.dismissMessage')} onClick={hint.spend}>
           <X aria-hidden="true" /></button></div>}
-      {mode === 'shelf' && <Suspense fallback={null}><ShelfView cards={visibleCards} /></Suspense>}
-      <div ref={listRef} className="library-list" role="listbox" aria-multiselectable="true"
+      {onShelf ? ShelfView && <ShelfView {...events} ref={shelfRef} cards={visibleCards} sort={sort}
+        collections={collections} matches={matches} active={active} selection={selection} dragging={dragging}
+        menuFor={card?.meta.id} onFocus={setActiveId} onLayout={() => { if (focusRequested.current) focusCard(active); }} />
+      : <div ref={listRef} className="library-list" role="listbox" aria-multiselectable="true"
         aria-label={t('library.listLabel')} tabIndex={ids.length ? -1 : 0} data-snippets={!!matches.size || undefined} style={style}>
         {indices.map(index => {
           const id = ids[index];
@@ -514,7 +548,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
         {!reduced && leaving.map(({ card, index }) => !ids.includes(card.meta.id) &&
           <LibraryCard {...cardProps} key={'leaving-' + card.meta.id} card={card} index={index} leaving
             active={false} selected={false} dragging={false} menuOpen={false} />)}
-      </div>
+      </div>}
       {!ids.length && <div className="library-empty">
         {emptyCollection ? <>{!showHero && <EmptyCollectionIllustration />}{t('library.empty.collection')}</>
           : filters.size ? <>{t('library.empty.filtered')}
