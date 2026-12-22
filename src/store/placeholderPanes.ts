@@ -1,10 +1,13 @@
 import type { CommandContext, Placeholder } from '../core/phase28Contracts';
+import type { ScrubSource } from '../core/pdf/scrubPreview';
 import type { ReadingAnchor } from '../types';
 import type { HistoryActions } from './useHistoryStore';
 
 interface PlaceholderPane {
   documentId: string;
   count: number;
+  /** The open PDF as this pane shows it, for `page_preview`. */
+  source?: ScrubSource;
   read(): ReadingAnchor | undefined;
   height(page: number): number;
   jump(item: Placeholder): void;

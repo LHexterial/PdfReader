@@ -5,6 +5,9 @@ import type { HistoryActions } from '../../store/useHistoryStore';
 import type { ReadingAnchor } from '../../types';
 import type { Command } from './types';
 
+// `preview.ts` takes the pane from here: a shared chunk of its own would add its name to the startup script.
+export { placeholderPane };
+
 function compare(a: ReadingAnchor, b: ReadingAnchor) {
   return a.page - b.page || a.y - b.y;
 }

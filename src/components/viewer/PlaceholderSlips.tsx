@@ -36,6 +36,11 @@ function PaneBinding({ documentId }: { documentId: string }) {
       const bounds = (page: number) => node.querySelector<HTMLElement>(`.pdf-page[data-page-number="${page}"]`)?.getBoundingClientRect();
       return {
         documentId, count: opened.docMeta.numPages, history,
+        source: {
+          doc: opened.pdfDoc, docInstance: opened.instance,
+          rotation: leaf?.rotation ?? actions.getReaderState().preferences.rotation,
+          suppressMarkupAnnotations: Boolean(opened.docMeta.pdfAnnotationsSuppressed),
+        },
         read() {
           const anchor = actions.getWindowProgress(windowId, tabId)?.anchor;
           // Resume treats the start of the file as y=0. Slips use the physical reading line there too.
