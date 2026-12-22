@@ -1,6 +1,7 @@
 import { forwardPages, projectedPages, RapidScroll, ScrollDirection } from './forwardPreload';
 import '../../styles/navigation.css';
 import { useMarginEditorRequest } from '../../store/marginNotesView';
+import { usePassing, usePassStop } from '../../store/passView';
 import { useSkimming } from '../../store/skimView';
 import { lazy, Suspense, memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
@@ -134,6 +135,8 @@ function focusAmbience(preferences: ReaderPreferences) {
 const loadMargin = () => import('./MarginNotesLayer');
 const MarginNotesLayer = lazy(loadMargin);
 const SkimLayer = lazy(() => import('./SkimLayer'));
+const PassLayer = lazy(() => import('./pass/PassLayer'));
+const PassControls = lazy(() => import('./pass/PassLayer').then(({ PassControls }) => ({ default: PassControls })));
 
 interface PdfViewerProps {
   opened: OpenDocument;
@@ -1483,6 +1486,8 @@ export const PdfViewer = memo(function PdfViewer({
   const finishJourney = useCallback(() => setJourney(null), []);
 
   const skimming = useSkimming(paneScrollKey);
+  const passing = usePassing(paneScrollKey);
+  const passStop = usePassStop(paneScrollKey);
   const hasComments = useSyncExternalStore(annotations.subscribe, () => {
     const snapshot = annotations.getSnapshot();
     return snapshot.documentId === opened.docMeta.id &&
@@ -1564,11 +1569,14 @@ export const PdfViewer = memo(function PdfViewer({
             {skimming && <Suspense fallback={null}>
               <SkimLayer opened={opened} pageNumber={number} paneId={paneScrollKey} active={active} rotation={pageRotation} />
             </Suspense>}
+            {passing && active && <Suspense fallback={null}>
+              <PassLayer pageNumber={number} paneId={paneScrollKey} rotation={pageRotation} />
+            </Suspense>}
           </div>
         );
       })}
     </div>
-  ), [metrics, view.width, margins, showMargin, marginReady, skimming, opened, scale, rotation, dpr,
+  ), [metrics, view.width, margins, showMargin, marginReady, skimming, passing, opened, scale, rotation, dpr,
     hasViewport, t, paneScrollKey, getRenderPriority, direction, matches, activeMatch,
     onMatchReady, navigation, pageGap, resumeMarker, fadingGloss, textReferences, paper, keepFigureColors]);
 
@@ -1622,7 +1630,7 @@ export const PdfViewer = memo(function PdfViewer({
       </div>
       {hasViewport && !deskOpen && (marginMapEnabled || journey || (!compactTouchUi && jumpOrigin)) && <div className="pane-rail-anchor">
         {marginMapEnabled && <MarginMap opened={opened} offsets={offsets} railHeight={view.height} topInset={view.topInset}
-          root={root} matches={visibleMatches} currentMatch={activeMatch ? activeMatchIndex : undefined} rotation={rotation} touch={compactTouchUi} paneScrollKey={paneScrollKey} peekEnabled={peekEnabled} onNavigate={jumpToMark} />}
+          root={root} matches={visibleMatches} currentMatch={activeMatch ? activeMatchIndex : undefined} passStop={passStop} rotation={rotation} touch={compactTouchUi} paneScrollKey={paneScrollKey} peekEnabled={peekEnabled} onNavigate={jumpToMark} />}
         {journey && <JourneyRail key={`journey-${journey.key}`} journey={journey} height={view.height} onDone={finishJourney} />}
         {!compactTouchUi && jumpOrigin && <button type="button" className="jump-origin-marker hit" key={`origin-${jumpOrigin.key}`}
           style={{ bottom: 12 + view.topInset - view.height }} onClick={returnToOrigin}
@@ -1632,16 +1640,17 @@ export const PdfViewer = memo(function PdfViewer({
       </div>}
       {peekEnabled && <PeekHost opened={opened} windowId={paneScrollKey} paper={paper} compact={compactTouchUi}
         onJump={jumpToPeek} />}
+      {passing && <Suspense fallback={null}><PassControls opened={opened} rotation={rotation} paneId={paneScrollKey} /></Suspense>}
       {focusLayers && ruler.enabled && <ReadingRuler root={root} locator={pageLocator} doc={opened.pdfDoc}
         docInstance={opened.instance} pages={opened.pages} scale={scale} rotation={rotation} ruler={ruler} touch={compactTouchUi}
-        withLamp={lampMode !== 'off' && !skimming} layoutKey={ambienceLayoutKey} />}
+        withLamp={lampMode !== 'off' && !skimming && !passing} layoutKey={ambienceLayoutKey} />}
       <div
         className="page-stack"
         ref={stack}
         style={{ '--stage-inset': `${stageInset}px`, gap: pageGap, visibility: view.width ? undefined : 'hidden' } as CSSProperties}
       >
         {pageRows}
-        <Presence show={focusLayers && lampMode !== 'off' && !skimming}>
+        <Presence show={focusLayers && lampMode !== 'off' && !skimming && !passing}>
           <ReadingLampLayer root={root} stack={stack} locator={pageLocator}
             doc={opened.pdfDoc} docInstance={opened.instance} pages={opened.pages} rotation={rotation}
             mode={lampMode === 'off' ? 'follow-scroll' : lampMode} dim={lampDim} layoutKey={ambienceLayoutKey} />

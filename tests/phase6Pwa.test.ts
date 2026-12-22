@@ -195,7 +195,9 @@ it('limits the complete first-load JavaScript set against v0.13 (R38)', async ()
     // add some, so the owner approved a measured raise of 1,024 B (design/phase28/evidence/WP7/notes.md, "Sizes").
     // WP8 measured 761,943 B (+3,029 B): the toolbar's colour dots carry the reader's names from the start, so the store
     // and the menu row load with them (design/phase28/evidence/WP8/notes.md, "Sizes"). Raised by 3,072 B.
+    // WP9 measured 764,504 B (+1,649 B): App ends the pass with skim and shows its chip, so the small pass store moves to the
+    // startup, and six lazy files add their names (design/phase28/evidence/WP9/notes.md, "Sizes"). Raised by 2,048 B.
     // WP13 ratchets this down to the measured result rounded up to the next 256 B.
-    expect(sizes.reduce((sum, bytes) => sum + bytes, 0)).toBeLessThanOrEqual(762880);
+    expect(sizes.reduce((sum, bytes) => sum + bytes, 0)).toBeLessThanOrEqual(764928);
   }
 }, 40_000);
