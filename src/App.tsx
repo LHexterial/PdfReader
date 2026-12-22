@@ -510,6 +510,13 @@ function Workspace() {
     window.addEventListener('lexipdf:open-lookups', open);
     return () => window.removeEventListener('lexipdf:open-lookups', open);
   }, []);
+  // Commands that show something in the Library come here from the reader.
+  const showDesk = useEffectEvent(() => { if (readerOpen) readerActions.openDesk(); });
+  useEffect(() => {
+    const open = () => showDesk();
+    window.addEventListener('lexipdf:open-desk', open);
+    return () => window.removeEventListener('lexipdf:open-desk', open);
+  }, []);
   const openShortcuts = useCallback(() => openSettings('shortcuts'), [openSettings]);
   const openBackup = useCallback(() => openSettings('backup'), [openSettings]);
   const openCommandPalette = useCallback(() => {

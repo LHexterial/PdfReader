@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
-type Route = { open: boolean; collection?: string; query?: string; nonce: number };
+type Options = { collection?: string; query?: string; panel?: 'calendar' };
+type Route = Options & { open: boolean; nonce: number };
 let route: Route = { open: false, nonce: 0 };
 const listeners = new Set<() => void>();
 
@@ -14,7 +15,7 @@ function publish(next: Route) {
   for (const listener of listeners) listener();
 }
 
-export function openLibrary(options?: { collection?: string; query?: string }): void {
+export function openLibrary(options?: Options): void {
   publish({ ...options, open: true, nonce: route.nonce + 1 });
 }
 
@@ -22,6 +23,6 @@ export function closeLibrary(): void {
   publish({ open: false, nonce: route.nonce });
 }
 
-export function useLibraryRoute(): { open: boolean; collection?: string; query?: string; nonce: number } {
+export function useLibraryRoute(): Route {
   return useSyncExternalStore(subscribe, () => route, () => route);
 }
