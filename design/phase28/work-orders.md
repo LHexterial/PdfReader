@@ -616,7 +616,7 @@ labels' cross-fade, and both fallbacks.
      an input method; the legend and the named tooltips; Markdown and PDF export.
    - **WP8 on touch and at ≤ 760 px:** the editor inside the annotation sheet, the colour menu, the Notes filter.
    - **WP10 in Firefox and Safari (or WebKit):** delete, undo halfway, recolour twice quickly. `ink.css` relies on
-     `@starting-style` and on transitions that start from a running animation. Without them a mark must still end up
+     `@starting-style`, also for drawing new ink. Without it a mark must still end up
      right, only without the motion.
    - **WP10 on touch:** no comment preview.
 
