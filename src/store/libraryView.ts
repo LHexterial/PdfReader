@@ -17,6 +17,8 @@ export interface LibraryPlace extends LibraryState {
 type Route = Options & { open: boolean; nonce: number; place?: LibraryPlace };
 let route: Route = { open: false, nonce: 0 };
 let left: LibraryPlace | undefined;
+/** Documents last opened from the Library, not from the desk. */
+const fromLibrary = new Set<string>();
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void) {
@@ -45,6 +47,17 @@ export function closeLibrary(place?: LibraryPlace): void {
 }
 
 export const isLibraryOpen = () => route.open;
+
+/** A document was chosen on the desk or in the Library. Closing it as the last one leads back there. */
+export function noteOpened(documentId: string): void {
+  if (route.open) fromLibrary.add(documentId);
+  else fromLibrary.delete(documentId);
+}
+
+/** Before the last document closes: the Library as it was left, if the document came from there. */
+export function returnToLibrary(documentId: string): void {
+  if (fromLibrary.delete(documentId) && left) openLibrary();
+}
 
 export function useLibraryRoute(): Route {
   return useSyncExternalStore(subscribe, () => route, () => route);

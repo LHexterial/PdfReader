@@ -225,8 +225,9 @@
 .spine .library-card-crops .drop-crop { width: 10px; }
 
 /* ── Motion (kit motion/phase29.next.css, spec H1, H2, V1, V5) ──────────────────────────────────────────────── */
-/* First visit: books settle once, 24ms apart. WP9 sets data-pulling and data-landing. */
+/* Books settle as the shelf opens: 24ms apart on the first visit, then 8ms apart and done within 320ms. */
 .shelf[data-settle] .spine { animation: spine-settle var(--dur-3) var(--ease-enter) both; animation-delay: min(calc(var(--i, 0) * var(--stagger) * .6), calc(var(--dur-4) + var(--dur-3))); }
+.shelf[data-settle="again"] .spine { animation-duration: var(--dur-2); animation-delay: min(calc(var(--i, 0) * var(--stagger) * .2), var(--dur-2)); }
 @keyframes spine-settle { from { opacity: 0; transform: translateY(-8px); } }
 .spine[data-landing] { animation: spine-land var(--dur-2) var(--ease-enter) both; }
 @keyframes spine-land { from { transform: translateY(-4px); } }

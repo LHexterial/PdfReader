@@ -8,7 +8,7 @@ import { isMobileViewport, subscribeRuntimeViewport } from '../../platform/runti
 import { translate, useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
 import type { PdfDocumentMeta, ResolvedLocale } from '../../types';
-import { openLibrary, useLibraryRoute } from '../../store/libraryView';
+import { noteOpened, openLibrary, useLibraryRoute } from '../../store/libraryView';
 import { dropPendingRemoval, requestRemoval, useHiddenIds } from '../../store/pendingRemoval';
 import { useOptionalHistoryActions } from '../../store/useHistoryStore';
 import { useReaderStore } from '../../store/useReaderStore';
@@ -134,6 +134,7 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
     openPicker();
   };
   const open = (meta: (typeof recents)[number]) => {
+    noteOpened(meta.id);
     if (meta.size > MAX_CACHED_PDF_SIZE) {
       // Commit the notice before opening the native picker from this click.
       flushSync(() => setOriginalFileId(meta.id));
