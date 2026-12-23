@@ -88,8 +88,16 @@ function toggle<T>(items: Set<T>, item: T) {
   return next;
 }
 
-function transient(tab = 'all', query = '') {
-  return { tab, query, filters: new Set<LibraryFilter>(), selection: new Set<string>(), anchor: undefined as string | undefined };
+type Data = { loaded: boolean; sessions: ReadingSession[]; annotations: AnnotationRecord[]; vocab: VocabEntry[] };
+export interface LibraryState {
+  tab: string; query: string; filters: ReadonlySet<LibraryFilter>; data: Data;
+  /** When each document was last read, as the Library showed it. A paper just opened keeps its place until the sort is chosen again. */
+  readAt?: ReadonlyMap<string, number>;
+}
+
+function transient({ collection: tab = 'all', query = '', place }: Partial<ReturnType<typeof useLibraryRoute>> = {}) {
+  return { tab: place?.tab ?? tab, query: place?.query ?? query, filters: new Set(place?.filters), readAt: place?.readAt,
+    selection: new Set<string>(), anchor: undefined as string | undefined };
 }
 
 export function useLibrary(contentMatches?: ReadonlyMap<string, unknown>) {
@@ -103,14 +111,15 @@ export function useLibrary(contentMatches?: ReadonlyMap<string, unknown>) {
   const { sort = 'recent', view = 'list', shelf = false } = preferences.library ?? {};
   const locale = resolveLocale(preferences.locale);
   const hidden = useHiddenIds();
-  const [state, setState] = useState(() => transient(route.collection, route.query));
-  const { tab, query, filters } = state;
+  const [state, setState] = useState(() => transient(route));
+  const { query, filters, readAt } = state;
   const { collections, map } = useCollectionSnapshot();
-  const [data, setData] = useState<{ loaded: boolean; sessions: ReadingSession[]; annotations: AnnotationRecord[]; vocab: VocabEntry[] }>(
-    { loaded: false, sessions: [], annotations: [], vocab: [] });
+  const [data, setData] = useState<Data>(() => route.place?.data ?? { loaded: false, sessions: [], annotations: [], vocab: [] });
+  // A collection can be deleted, here or by a sync, while its tab is remembered.
+  const tab = !data.loaded || ['all', 'pinned'].includes(state.tab) || collections.some(({ id }) => id === state.tab) ? state.tab : 'all';
 
   useEffect(() => {
-    setState(transient(route.collection, route.query));
+    setState(transient(route));
     if (!route.open) return;
     let active = true;
     const load = loadCollections();
@@ -126,7 +135,8 @@ export function useLibrary(contentMatches?: ReadonlyMap<string, unknown>) {
   }, [route, history]);
 
   const cards = useMemo(() => buildCards({ ...data, documents: documents.filter(doc => !hidden.has(doc.id)),
-    cachedIds, collections }), [data, documents, hidden, cachedIds, collections]);
+    cachedIds, collections }).map(card => ({ ...card, lastReadAt: readAt?.get(card.meta.id) ?? card.lastReadAt })),
+  [data, documents, hidden, cachedIds, collections, readAt]);
   const visibleCards = useMemo(() => {
     const text = query.trim().toLocaleLowerCase(locale);
     const matches = (name: string) => name.toLocaleLowerCase(locale).includes(text);
@@ -159,10 +169,13 @@ export function useLibrary(contentMatches?: ReadonlyMap<string, unknown>) {
   }
 
   return {
-    ...state, sort, view, shelf, connection, cards, visibleCards, collections, sessions: data.sessions, loaded: data.loaded, route,
+    ...state, tab, data, sort, view, shelf, connection, cards, visibleCards, collections, sessions: data.sessions, loaded: data.loaded, route,
     clearConnection: libraryConnectionFilter.clear,
     resetTransient: () => setState(transient()),
-    setSort: (sort: LibrarySort) => setPreferences({ library: { sort, view, ...(shelf && { shelf }) } }),
+    setSort(sort: LibrarySort) {
+      setState(s => ({ ...s, readAt: undefined }));
+      setPreferences({ library: { sort, view, ...(shelf && { shelf }) } });
+    },
     setView: (mode: 'list' | 'grid' | 'shelf') => setPreferences({
       library: mode === 'shelf' ? { sort, view, shelf: true } : { sort, view: mode },
     }),

@@ -5,7 +5,7 @@ import { MAX_TOTAL_CACHED_PDF_BYTES } from '../../core/storage/db';
 import { resolveVocabulary } from '../../core/vocab/vocabularyPreferences';
 import { useI18n } from '../../i18n';
 import { isMobileViewport, subscribeRuntimeViewport } from '../../platform/runtime';
-import { closeLibrary } from '../../store/libraryView';
+import { closeLibrary, useLibraryRoute, type LibraryPlace } from '../../store/libraryView';
 import { useOnceHint } from '../../store/onceHints';
 import { useOptionalHistoryActions } from '../../store/useHistoryStore';
 import { useLibrary } from '../../store/useLibrary';
@@ -55,6 +55,13 @@ const sorts = ['recent', 'progress', 'time', 'name', 'due', 'added'] as const;
 const filterKeys = { 'in-progress': 'inProgress', finished: 'finished', 'not-here': 'notHere' } as const;
 const emptyMatches = new Map<string, DeskResult>();
 const cardNode = (id: string) => document.getElementById('lib-' + id);
+/** Where a card begins, below the top of the scroll area. A lifted book is measured by its shelf. */
+function cardTop(id: string | undefined, scroller?: Element | null) {
+  const node = id === undefined ? null : cardNode(id);
+  return node && scroller ? (node.closest('.shelf-row') ?? node).getBoundingClientRect().top - scroller.getBoundingClientRect().top : undefined;
+}
+/** How long the Library keeps its place on a return while the shelf and the list settle. Any input ends it sooner. */
+const RETURN_MS = 1000;
 
 function Shelf({ eligible, empty }: { eligible: boolean; empty: boolean }) {
   const [play] = useState(() => eligible && !hasSeen('library-shelf'));
@@ -81,12 +88,17 @@ function useCardEvents(events: CardEvents) {
 }
 
 function useSearchableLibrary() {
-  const [matches, setMatches] = useState(emptyMatches);
+  const { place } = useLibraryRoute();
+  const [matches, setMatches] = useState(place?.matches ?? emptyMatches);
   const library = useLibrary(matches);
   const text = library.query.trim();
+  const matched = useRef(place?.query.trim());
   const engine = useRef<CatalogueEngine>(undefined);
   useEffect(() => () => engine.current?.release(), []);
-  useLayoutEffect(() => setMatches(emptyMatches), [text]);
+  useLayoutEffect(() => {
+    if (matched.current !== text) setMatches(emptyMatches);
+    matched.current = text;
+  }, [text]);
   useEffect(() => {
     if (!text) return;
     const controller = new AbortController();
@@ -176,13 +188,15 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
   const [dragging, setDragging] = useState<string[]>([]);
   const dragSource = useRef<string>(undefined);
   const [leaving, setLeaving] = useState<{ card: LibraryCardModel; index: number }[]>([]);
-  const [activeId, setActiveId] = useState<string | undefined>(visibleCards[0]?.meta.id);
+  const [place] = useState(library.route.place);
+  const [activeId, setActiveId] = useState<string | undefined>(place?.active ?? visibleCards[0]?.meta.id);
   const ids = useMemo(() => visibleCards.map(c => c.meta.id), [visibleCards]);
   // An empty shelf has nothing to focus, so the empty list stands in for it.
   const shelfState = useShelfView(mode === 'shelf');
   const onShelf = mode === 'shelf' && ids.length > 0 && shelfState !== 'failed';
   const shelfRef = useRef<ShelfHandle>(null);
-  const previous = useRef(ids);
+  // A card that is gone since hands over to its old neighbour.
+  const previous = useRef(place?.ids ?? ids);
   const focusRequested = useRef(false);
   const [heroSlot] = useState(() => !narrow && tab === 'all' && cards.length > 0);
   const showHero = heroSlot && !narrow;
@@ -236,6 +250,18 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
   useLayoutEffect(() => {
     if (library.route.shelf) setView('shelf');
   }, [library.route]);
+  const here = useRef<() => LibraryPlace>(undefined);
+  const left = useRef<LibraryPlace>(undefined);
+  // A paper that opens at once takes the Library away before the click has made its card the active one.
+  const chosen = useRef(active);
+  useLayoutEffect(() => {
+    chosen.current = active;
+    here.current = () => ({ tab, query, filters, data: library.data, matches, ids, active: chosen.current,
+      readAt: new Map(cards.map(card => [card.meta.id, card.lastReadAt])),
+      top: cardTop(chosen.current, rootRef.current?.closest('.welcome-scroll')) });
+  });
+  // The cards can only be measured before they are taken off the page.
+  useLayoutEffect(() => () => { left.current = here.current?.(); }, []);
   const reader = useRef(getReaderState);
   useLayoutEffect(() => { reader.current = getReaderState; }, [getReaderState]);
   useEffect(() => {
@@ -243,7 +269,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
     // App.deskCommit needs the original thumbnail until its async activation.
     return () => {
       const state = reader.current();
-      if (!state.deskOpen && state.activeTabId) closeLibrary();
+      if (!state.deskOpen && state.activeTabId) closeLibrary(left.current);
       else if (scroller?.isConnected) {
         const link = scroller.querySelector<HTMLElement>('.library-link');
         (link ?? scroller.querySelector<HTMLInputElement>('.welcome-composer input'))?.focus({ preventScroll: true });
@@ -287,6 +313,32 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
     revealed.current = nonce;
     focusCard(reveal);
   }, [library.route, ids]);
+  const returning = useRef(place);
+  function settleReturn() {
+    const scroller = rootRef.current?.closest('.welcome-scroll');
+    const node = active && cardNode(active);
+    if (!returning.current || !scroller || !node) return;
+    // Only while nothing else has it: a menu or dialog keeps the focus.
+    if ([null, document.body, rootRef.current].includes(document.activeElement as HTMLElement | null)) node.focus({ preventScroll: true });
+    const { top } = returning.current;
+    const drift = top === undefined ? 0 : cardTop(active, scroller)! - top;
+    if (Math.abs(drift) < 1) return;
+    scroller.scrollTop += drift;
+    // The list draws the cards around the new position now, not one frame later.
+    scroller.dispatchEvent(new Event('scroll'));
+  }
+  useLayoutEffect(settleReturn);
+  useEffect(() => {
+    if (!returning.current) return;
+    const stop = () => { returning.current = undefined; };
+    const timer = setTimeout(stop, RETURN_MS);
+    const inputs = ['pointerdown', 'wheel', 'touchstart', 'keydown'];
+    for (const type of inputs) window.addEventListener(type, stop, { capture: true, passive: true });
+    return () => {
+      clearTimeout(timer);
+      for (const type of inputs) window.removeEventListener(type, stop, true);
+    };
+  }, []);
   useLayoutEffect(() => {
     if (!leaving.length) return;
     const timer = setTimeout(() => setLeaving([]), reduced ? 0 : exitDuration(2));
@@ -363,6 +415,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
       window.dispatchEvent(new CustomEvent('lexipdf:open-ghost-file', { detail: { documentId: card.meta.id } }));
       return;
     }
+    chosen.current = card.meta.id;
     if (split && canSplit) splitWindow('vertical');
     onOpenRecent(card.meta);
   }
@@ -472,7 +525,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
       {selection.size ? selectedLabel : hasSelected ? t('library.selection.cleared') : null}
     </span>
     <header className="library-head">
-      <button type="button" className="chip-button library-back" aria-label={t('library.backAria')} onClick={closeLibrary}>
+      <button type="button" className="chip-button library-back" aria-label={t('library.backAria')} onClick={() => closeLibrary()}>
         <ArrowLeft aria-hidden="true" />{t('library.back')}</button>
       <h1 id="library-title" className="library-title">{t('library.title')}</h1>
       <form role="search" className="library-search" onSubmit={e => e.preventDefault()}>
@@ -549,7 +602,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
           <X aria-hidden="true" /></button></div>}
       {onShelf ? ShelfView && <ShelfView {...events} ref={shelfRef} cards={visibleCards} sort={sort}
         collections={collections} matches={matches} active={active} selection={selection} dragging={dragging}
-        menuFor={card?.meta.id} onFocus={setActiveId} onLayout={() => { if (focusRequested.current) focusCard(active); }} />
+        menuFor={card?.meta.id} onFocus={setActiveId} onLayout={() => { if (focusRequested.current) focusCard(active); settleReturn(); }} />
       : <div ref={listRef} className="library-list" role="listbox" aria-multiselectable="true"
         aria-label={t('library.listLabel')} tabIndex={ids.length ? -1 : 0} data-snippets={!!matches.size || undefined} style={style}>
         {indices.map(index => {

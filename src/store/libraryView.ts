@@ -1,10 +1,21 @@
 import { useSyncExternalStore } from 'react';
+import type { LibraryState } from './useLibrary';
+import type { DeskResult } from '../types';
 
 type Options = { collection?: string; query?: string; panel?: 'calendar' | 'layouts'; shelf?: boolean;
   /** A document to scroll to and focus. */
   reveal?: string };
-type Route = Options & { open: boolean; nonce: number };
+/** The Library as it was when the reader left it for a document. */
+export interface LibraryPlace extends LibraryState {
+  matches: ReadonlyMap<string, DeskResult>;
+  ids: readonly string[];
+  active?: string;
+  /** How far below the top of the scroll area the active card's row began. */
+  top?: number;
+}
+type Route = Options & { open: boolean; nonce: number; place?: LibraryPlace };
 let route: Route = { open: false, nonce: 0 };
+let left: LibraryPlace | undefined;
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void) {
@@ -17,11 +28,16 @@ function publish(next: Route) {
   for (const listener of listeners) listener();
 }
 
+/** Without options, the Library comes back as the reader left it for a document. */
 export function openLibrary(options?: Options): void {
-  publish({ ...options, open: true, nonce: route.nonce + 1 });
+  const place = options ? undefined : left;
+  left = undefined;
+  publish({ ...options, ...(place && { place }), open: true, nonce: route.nonce + 1 });
 }
 
-export function closeLibrary(): void {
+/** Leaving for a document passes the place to come back to. Leaving for the desk forgets it. */
+export function closeLibrary(place?: LibraryPlace): void {
+  left = place;
   publish({ open: false, nonce: route.nonce });
 }
 

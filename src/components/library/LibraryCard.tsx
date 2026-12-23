@@ -75,7 +75,7 @@ export const LibraryCard = memo(function LibraryCard({ card, hit, active, select
     const timer = setTimeout(finish, DURATION[3]);
     return () => clearTimeout(timer);
   }, [attached, reduced, onReattached]);
-  const when = cached && lastOpenedLabel(card.lastReadAt, Date.now(), locale);
+  const when = cached && lastOpenedLabel(card.meta.lastOpenedAt, Date.now(), locale);
   const level = resolved.showReadingLevel && meta.level && meta.level.recognised >= 300
     && meta.level.tier === (resolved.glossTier ?? 'cet4') ? meta.level : undefined;
   const counts = [
