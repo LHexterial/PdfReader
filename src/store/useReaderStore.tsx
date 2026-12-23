@@ -37,6 +37,8 @@ type PdfTask = ReturnType<typeof loadPdf>;
 
 /** Wraps the final activation of a loaded document, after PDF I/O has finished. */
 type CommitOpen = (activate: () => void, signal?: AbortSignal) => Promise<void>;
+/** The app shell's motion for closing the last document, which leads back to the desk. */
+export const lastDocument: { commit?: (documentId: string) => CommitOpen | undefined } = {};
 
 interface PdfRequest {
   controller: AbortController;
@@ -851,8 +853,7 @@ function useReaderController() {
     if (!startedOpening.current && !state.deskOpen && state.activeTabId) void switchTab(state.activeTabId);
   }, [sessionReady, state.activeTabId, state.deskOpen, switchTab]);
 
-  const closeTab = useCallback((tabId: string) => {
-    void flushProgress();
+  const finishClose = useCallback((tabId: string) => {
     if (pending.current?.tabId === tabId) cancel();
     const hydration = backgroundLoads.current.get(tabId);
     backgroundLoads.current.delete(tabId);
@@ -869,7 +870,21 @@ function useReaderController() {
     dispatchWithViewports({ type: 'close-tab', tabId }, 'all');
     const neighbor = tabs[index + 1] ?? tabs[index - 1];
     if (!deskOpen && tabId === activeTabId && neighbor && !neighbor.runtime) void switchTab(neighbor.tabId);
-  }, [cancel, dispatchWithViewports, flushProgress, switchTab]);
+  }, [cancel, dispatchWithViewports, switchTab]);
+
+  const closeTab = useCallback((tabId: string) => {
+    void flushProgress();
+    const { tabs: [tab, ...others], deskOpen, opened } = stateRef.current;
+    const commit = opened && !deskOpen && !others.length && tab.tabId === tabId ? lastDocument.commit?.(tab.documentId) : undefined;
+    let closed = false;
+    const close = () => {
+      if (!closed) finishClose(tabId);
+      closed = true;
+    };
+    // The document closes even when something newer takes the motion's place.
+    if (commit) void commit(close).then(close);
+    else close();
+  }, [finishClose, flushProgress]);
 
   const reorderTab = useCallback((tabId: string, targetId: string) => {
     dispatch({ type: 'reorder-tab', tabId, targetId });

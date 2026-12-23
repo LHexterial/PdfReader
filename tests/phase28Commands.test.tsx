@@ -175,7 +175,8 @@ describe('palette rows', () => {
     expect(option(palette, /^Drop placeholder here/)).not.toHaveAttribute('aria-disabled');
     await closePalette(palette);
 
-    const documentId = (await readerStorage.listDocuments())[0].id;
+    // The app saves the document on its own time.
+    const documentId = await vi.waitFor(async () => (await readerStorage.listDocuments())[0].id);
     act(() => {
       placeholdersView.drop(documentId, 4, 0.5, 20);
       placeholdersView.drop(documentId, 12, 0.5, 20);

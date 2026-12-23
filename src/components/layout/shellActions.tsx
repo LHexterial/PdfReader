@@ -160,7 +160,7 @@ export function useShellActions(forToolbar = false, paletteIcons?: Pick<typeof i
       add({ id: 'search-everything', group: 'file', label: t('palette.searchEverything'), Icon: paletteIcons.DeskSearch,
         shortcut: 'Ctrl / ⌘ + Shift + F', dialog: true, run: () => openDeskSearch({ scope: 'everything' }) });
       add({ id: 'open-library', group: 'file', label: t('palette.openLibrary'), Icon: paletteIcons.Collections,
-        run: () => { openLibrary(); if (opened) reader.openDesk(); } });
+        run: () => { openLibrary(); if (opened) window.dispatchEvent(new CustomEvent('lexipdf:open-desk')); } });
     }
 
     add({ id: 'history-back', group: 'history', label: t('topbar.historyBack'), Icon: ArrowLeft, shortcut: 'Alt + ←',

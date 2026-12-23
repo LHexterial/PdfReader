@@ -1,0 +1,52 @@
+/* Phase 29 W7 · Library ⇄ reader. Loaded with deskTransition.ts, so the entry CSS doesn't grow (brief R21).
+   ambience.css times the hero's group. The rest of motion/spec.md V2 to V4 and V6 is here. */
+
+/* The overlay covers the window. Clicks and scrolling belong to the page under it. */
+html[data-view-transition="desk"]::view-transition { pointer-events: none; }
+
+/* A spine or a thumbnail and a page have different shapes. The page fills the moving box and is cropped, never
+   stretched. The smaller drawing keeps its real size, so it is never blurred. The two overlap in time, so the box is
+   never see-through. */
+html[data-view-transition="desk"]::view-transition-old(lexipdf-doc-hero),
+html[data-view-transition="desk"]::view-transition-new(lexipdf-doc-hero) {
+  height: 100%;
+  object-position: top;
+  mix-blend-mode: normal;
+}
+html[data-desk-way="open"]::view-transition-old(lexipdf-doc-hero) {
+  object-fit: scale-down;
+  object-position: center;
+  animation: hero-out calc(var(--dur-4) * .35) linear calc(var(--dur-4) * .1) both;
+}
+html[data-desk-way="open"]::view-transition-new(lexipdf-doc-hero) {
+  object-fit: cover;
+  animation: hero-in calc(var(--dur-4) * .2) linear both;
+}
+html[data-desk-way="back"]::view-transition-old(lexipdf-doc-hero) {
+  object-fit: cover;
+  animation: hero-out calc(var(--dur-4) * .35) linear calc(var(--dur-4) * .4) both;
+}
+html[data-desk-way="back"]::view-transition-new(lexipdf-doc-hero) {
+  object-fit: scale-down;
+  object-position: center;
+  animation: hero-in calc(var(--dur-4) * .3) linear calc(var(--dur-4) * .25) both;
+}
+/* A page with no card in sight just fades. */
+html[data-desk-way="back"]::view-transition-old(lexipdf-doc-hero):only-child {
+  animation: hero-out var(--dur-3) var(--ease-standard) both;
+}
+@keyframes hero-out { to { opacity: 0; } }
+@keyframes hero-in { from { opacity: 0; } }
+
+/* The toolbar over the page keeps its place and only fades. */
+html[data-view-transition="desk"]::view-transition-old(lexipdf-doc-tools),
+html[data-view-transition="desk"]::view-transition-new(lexipdf-doc-tools) { animation-duration: var(--dur-3); }
+
+/* The card's title and the top bar's travel with the hero. A title with no partner doesn't float over the page. */
+html[data-view-transition="desk"]::view-transition-group(lexipdf-doc-title) {
+  animation-duration: var(--dur-4);
+  animation-timing-function: var(--ease-standard);
+}
+html[data-view-transition="desk"]::view-transition-old(lexipdf-doc-title),
+html[data-view-transition="desk"]::view-transition-new(lexipdf-doc-title) { height: 100%; object-fit: none; object-position: left center; }
+html[data-view-transition="desk"]::view-transition-old(lexipdf-doc-title):only-child { display: none; }
