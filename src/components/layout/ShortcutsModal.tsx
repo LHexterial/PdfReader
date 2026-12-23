@@ -67,6 +67,8 @@ const sections: readonly {
     rows: [
       { labelKey: 'shortcuts.peekJump', keys: ['Enter'] },
       { labelKey: 'shortcuts.peekPin', keys: ['P'] },
+      { labelKey: 'shortcuts.peekOpen', keys: ['Shift', 'Enter'] },
+      { labelKey: 'shortcuts.peekOpenBeside', keys: ['Alt', 'Enter'] },
       { labelKey: 'shortcuts.peekClose', keys: ['Esc'] },
     ],
   },
@@ -81,6 +83,7 @@ const sections: readonly {
       { labelKey: 'windows.closeWindow', keys: ['Alt + W', 'C'] },
       { labelKey: 'windows.onlyWindow', keys: ['Alt + W', 'O'] },
       { labelKey: 'windows.equalize', keys: ['Alt + W', '='] },
+      { labelKey: 'shortcuts.saveLayout', keys: ['Ctrl / ⌘', 'Alt', 'S'] },
     ],
   },
   {

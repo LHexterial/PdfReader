@@ -1363,8 +1363,8 @@ export const enMessages = {
   'cmd.readingLamp': 'Reading lamp',
   'cmd.readingRuler': 'Reading ruler',
   'cmd.theme': 'Theme: {theme}',
-  'whatsNew.title': 'Reading craft',
-  'whatsNew.body': 'Triple-click selects a sentence. Press Shift + H for a second pass through your highlights, M to keep your place, and type a section or a figure into the page field. Your colours can mean something now.',
+  'whatsNew.title': 'Research desk',
+  'whatsNew.body': 'Your papers know each other now: a reference you already have shows On your desk, with Open beside. Save your windows as a desk layout, see your Library as a shelf, and look back over a month of reading.',
   'whatsNew.dismiss': 'Got it',
   'shortcuts.commandPalette': 'Open the command palette',
 
