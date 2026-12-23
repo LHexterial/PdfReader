@@ -19,7 +19,7 @@ import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/u
 import type { LiveProgressSnapshot } from '../../store/useReaderStore';
 import { useOptionalTranslationActions } from '../../store/useTranslationStore';
 import { clampPage, resolveAmbience } from '../../store/readerState';
-import { RESUME_MARKER_MIN_Y, sampleReadingLineAnchor } from '../../core/reading/anchor';
+import { anchorsClose, RESUME_MARKER_MIN_Y, sampleReadingLineAnchor } from '../../core/reading/anchor';
 import type { NavigationState, OpenDocument, WindowPreferencesPatch } from '../../store/readerState';
 import { findLeaf } from '../../store/windowTree';
 import type { ViewportAnchor } from '../../store/windowTree';
@@ -41,6 +41,8 @@ import { linkTargetRect } from '../../core/pdf/links';
 import type { DestinationTarget } from '../../core/pdf/outline';
 import type { DocumentOffsets } from '../../core/pdf/marginMarks';
 import { documentRatio } from '../../core/pdf/marginMarks';
+import { warmDeskReferences } from '../../core/links/deskReference';
+import { DeskRefMarks } from './DeskRefMarks';
 import { markPointerActivatedDoc, PdfPage } from './PdfPage';
 import { ReadingLampLayer } from './ReadingLampLayer';
 import { openOverlay, Presence } from '../../utils/presence';
@@ -134,6 +136,7 @@ function focusAmbience(preferences: ReaderPreferences) {
 
 const loadMargin = () => import('./MarginNotesLayer');
 const MarginNotesLayer = lazy(loadMargin);
+const DESK_REFERENCES_DELAY_MS = 1000;
 const SkimLayer = lazy(() => import('./SkimLayer'));
 const PassLayer = lazy(() => import('./pass/PassLayer'));
 const PassControls = lazy(() => import('./pass/PassLayer').then(({ PassControls }) => ({ default: PassControls })));
@@ -244,6 +247,8 @@ export const PdfViewer = memo(function PdfViewer({
   const pendingJumpAnchor = useRef<ReadingAnchor>(undefined);
   const [resumeMarker, setResumeMarker] = useState<{ page: number; y: number; key: number } | null>(null);
   const resumeShownFor = useRef<number | undefined>(undefined);
+  /** Phase 29 R16 · the line the reader came back to. It holds through layout changes until they scroll away from it. */
+  const resumed = useRef<ViewportAnchor>(undefined);
   const [jumpOrigin, setJumpOrigin] = useState<{ page: number; key: number } | null>(null);
   const jumpOriginRef = useRef(jumpOrigin);
   jumpOriginRef.current = jumpOrigin;
@@ -288,6 +293,23 @@ export const PdfViewer = memo(function PdfViewer({
   const pageGap = compactTouchUi ? PAGE_GAP_COMPACT : PAGE_GAP;
   const coverPage = viewMode === 'double' && Boolean(doublePageCover);
   const root = useRef<HTMLDivElement>(null);
+  const paintedInstance = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const node = root.current;
+    if (!node || paintedInstance.current === opened.instance) return;
+    const report = () => {
+      if (!node.querySelector('.pdf-canvas-stage[data-painted]')) return;
+      observer.disconnect();
+      paintedInstance.current = opened.instance;
+      node.dispatchEvent(new CustomEvent('lexipdf:first-paint', {
+        bubbles: true, detail: { paneId: paneScrollKey, documentId: opened.docMeta.id, instance: opened.instance },
+      }));
+    };
+    const observer = new MutationObserver(report);
+    observer.observe(node, { subtree: true, childList: true, attributeFilter: ['data-painted'] });
+    report();
+    return () => observer.disconnect();
+  }, [opened.instance, opened.docMeta.id, paneScrollKey]);
   const folioTimer = useRef<number>(undefined);
   const stack = useRef<HTMLDivElement>(null);
   useCleanCopy({ root, doc: opened.pdfDoc, docInstance: opened.instance, enabled: cleanCopy });
@@ -862,9 +884,12 @@ export const PdfViewer = memo(function PdfViewer({
       if (canReportViewport) reportCurrentViewport();
       return;
     }
-    const point = restoredViewport
+    // A fit is measured after the first layout. The top of the viewport can lie on an earlier page than the reading
+    // line, so its anchor alone would move a short page.
+    const held = !jumped && anchorsClose(resumed.current, lastReadingAnchor.current) ? resumed.current : undefined;
+    const point = held ?? (restoredViewport
       ? { page: clampPage(restoredViewport.page, opened.pages.length), y: restoredViewport.y, x: restoredViewport.x }
-      : jumped ? { page: currentPage, y: 0, x: 0.5 } : anchor.current;
+      : jumped ? { page: currentPage, y: 0, x: 0.5 } : anchor.current);
     const target = slots.current[point.page - 1];
     if (!target) return;
     const stage = viewportBounds(node);
@@ -900,7 +925,8 @@ export const PdfViewer = memo(function PdfViewer({
     const rect = jumped && !restoredViewport && navigation.rect
       ? denormalizeRect(navigation.rect, opened.pages[point.page - 1].rotation + rotation)
       : undefined;
-    const isResume = Boolean(restoredViewport?.resume);
+    const isResume = Boolean(restoredViewport?.resume || held);
+    resumed.current = isResume ? point : undefined;
     // A history step back to a recorded anchor restores the reading line exactly, as resuming does.
     const anchorY = jumped && !restoredViewport && navigation.anchorY !== undefined ? navigation.anchorY : undefined;
     const readingY = isResume ? point.y : anchorY;
@@ -1524,6 +1550,15 @@ export const PdfViewer = memo(function PdfViewer({
     if (showMargin && !marginReady) void loadMargin().then(() => setMarginReady(true));
   }, [showMargin, marginReady]);
 
+  // Phase 29 W2 · matching reads the whole Library, so it waits until the reader has the page.
+  const [deskReady, setDeskReady] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void warmDeskReferences(opened.docMeta.id).catch(() => undefined).then(() => setDeskReady(true));
+    }, DESK_REFERENCES_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [opened.docMeta.id]);
+
   // Give the folio a place on the sheet when the desk has no room beside it.
   const renderRow = useCallback((
     row: typeof rows[number], index: number, canvasPages: ReadonlySet<number>, visiblePages: ReadonlySet<number>,
@@ -1559,6 +1594,9 @@ export const PdfViewer = memo(function PdfViewer({
               textReferences={textReferences}
               figureColors={paper === 'night' ? keepFigureColors : 'off'}
             />
+            {deskReady && active && mode !== 'none' && <DeskRefMarks
+              documentId={opened.docMeta.id} docInstance={opened.instance} pageNumber={number} paneId={paneScrollKey}
+              rotation={pageRotation} side={row.length === 2 && !col ? 'left' : 'right'} pageHeight={dimensions.height * scale} />}
             <PlaceholderSlips documentId={opened.docMeta.id} pageNumber={number} side={row.length === 2 && !col ? 'left' : 'right'} />
             <span className="page-folio" aria-hidden="true">{number}</span>
             {showMargin && mode !== 'none' && <Suspense fallback={null}>
@@ -1576,7 +1614,7 @@ export const PdfViewer = memo(function PdfViewer({
         );
       })}
     </div>
-  ), [metrics, view.width, margins, showMargin, marginReady, skimming, passing, opened, scale, rotation, dpr,
+  ), [metrics, view.width, margins, showMargin, marginReady, deskReady, skimming, passing, opened, scale, rotation, dpr,
     hasViewport, t, paneScrollKey, getRenderPriority, direction, matches, activeMatch,
     onMatchReady, navigation, pageGap, resumeMarker, fadingGloss, textReferences, paper, keepFigureColors]);
 

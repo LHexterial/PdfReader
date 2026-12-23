@@ -16,6 +16,7 @@ import {
 import type { HoverPeek, PeekSubject, PinnedPeek } from '../../store/usePeekStore';
 import type { AnchorRect } from '../../types';
 import { usePresenceClosing, PresenceList } from '../../utils/presence';
+import { DeskRow } from './DeskRow';
 import { TornPage } from './TornPage';
 import '../layout/PopoverTail.css';
 import './peek.css';
@@ -52,6 +53,18 @@ function hoverPosition(anchor: AnchorRect, place: ReturnType<typeof placeHoverCa
     left: place.left, top: place.top, width: place.width,
     '--popover-tail-x': `${anchor.left + anchor.width / 2 - place.left}px`,
   } as CSSProperties;
+}
+
+/** R10 · Shift + Enter opens the paper on the desk row, Alt + Enter opens it beside. Without the row they do nothing here. */
+function pressDeskKey(card: Element | null, event: Pick<globalThis.KeyboardEvent, 'key' | 'altKey' | 'shiftKey' | 'ctrlKey' | 'metaKey'
+  | 'preventDefault' | 'stopPropagation'>) {
+  if (event.key !== 'Enter' || event.ctrlKey || event.metaKey || event.altKey === event.shiftKey) return false;
+  const button = card?.querySelector<HTMLButtonElement>(`.desk-row [aria-keyshortcuts="${event.altKey ? 'Alt' : 'Shift'}+Enter"]`);
+  if (!button) return false;
+  event.preventDefault();
+  event.stopPropagation();
+  button.click();
+  return true;
 }
 
 function viewportSize() {
@@ -300,9 +313,10 @@ function InternalHoverCard({ hover, subject, opened, windowId, paper, narrow, wi
   useLayoutEffect(() => {
     if (closing) return;
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || getPeekState().hover?.id !== hover.id) return;
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || getPeekState().hover?.id !== hover.id) return;
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest('input, textarea, select, [contenteditable]')) return;
+      if (pressDeskKey(cardRef.current, event) || event.altKey) return;
       const shouldPin = event.key === 'p' || event.key === 'P';
       const control = target?.closest('button, a[href], [role="button"]');
       const shouldJump = event.key === 'Enter' && !event.shiftKey
@@ -341,6 +355,7 @@ function InternalHoverCard({ hover, subject, opened, windowId, paper, narrow, wi
         <LedgerRow opened={opened} subject={subject} windowId={windowId} onPin={pin} />
       </Suspense>
     </div>}
+    {!subject.referenceKey && <DeskRow alone documentId={opened.docMeta.id} subject={subject} paneId={windowId} />}
     {!narrow && <p className="peek-hint">{t('peek.keyHint')}</p>}
   </div>;
 }
@@ -440,7 +455,8 @@ function PinnedInternalCard({ pinned, subject, opened, paper, onJump }: {
     if (event.key === 'Escape') {
       event.stopPropagation();
       unpinPeek(pinned.id);
-    } else if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) {
+    } else if (pressDeskKey(event.currentTarget, event)) return;
+    else if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) {
       event.preventDefault();
       onJump(subject.target);
     }
@@ -469,6 +485,7 @@ function PinnedInternalCard({ pinned, subject, opened, paper, onJump }: {
         <LedgerRow opened={opened} subject={subject} windowId={pinned.windowId} pinnedId={pinned.id} onPin={() => {}} />
       </Suspense>
     </div>}
+    {!subject.referenceKey && <DeskRow alone documentId={opened.docMeta.id} subject={subject} paneId={pinned.windowId} />}
     <span className="peek-resize" role="presentation" data-tip={t('peek.resize')}
       onPointerDown={begin('resize')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
   </section>;

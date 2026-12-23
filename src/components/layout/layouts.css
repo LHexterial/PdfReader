@@ -1,0 +1,81 @@
+/* Phase 29 W4 · desk layouts: the diagram, the dialog, the float and the pane of a missing file. Lazy. */
+
+.layout-diagram { width: 200px; height: 120px; padding: var(--diagram-gap); border-radius: var(--radius-sm); background: var(--inset); --diagram-gap: var(--space-1); }
+.layout-diagram.small { width: 120px; height: 72px; --diagram-gap: calc(var(--space-1) / 2); }
+.layout-split { display: flex; gap: var(--diagram-gap); width: 100%; height: 100%; }
+.layout-split[data-direction="horizontal"] { flex-direction: column; }
+.layout-split > div { flex: 1 1 0; min-width: 0; min-height: 0; }
+.layout-sheet { position: relative; overflow: hidden; width: 100%; height: 100%; padding: var(--space-1); border-radius: calc(var(--radius-xs) / 2); background: var(--sheet); box-shadow: var(--elev-1); color: var(--muted); font: var(--weight-serif) var(--text-xs)/1.25 var(--serif); }
+.layout-sheet > span { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.layout-sheet[data-active] { color: var(--ink); }
+.layout-sheet[data-active]::before { content: ""; position: absolute; inset: 0 0 auto; height: 2px; background: var(--accent); }
+.layout-sheet[data-missing] { background: none; box-shadow: none; outline: 1px dashed var(--strong-line); outline-offset: -1px; color: var(--quiet); }
+/* The type lines at the foot of a sheet. */
+.layout-sheet:not([data-missing])::after { content: ""; position: absolute; inset: auto var(--space-1) var(--space-1); height: 14px; background: repeating-linear-gradient(var(--line) 0 1px, transparent 1px 4px); opacity: .8; }
+
+.layout-dialog .layout-diagram { margin: var(--space-1) auto var(--space-4); }
+.password-dialog .layout-hint { min-height: var(--leading-sm); margin: var(--space-1) 0 var(--space-2); color: var(--accent-ink); font-size: var(--text-sm); line-height: var(--leading-sm); }
+.password-dialog .layout-positions { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--space-2); align-items: center; margin: 0; font-weight: 400; }
+.layout-positions input[type="checkbox"] { width: var(--icon-md); height: var(--icon-md); margin: 0; padding: 0; accent-color: var(--primary); }
+.layout-positions small { grid-column: 2; color: var(--quiet); font-size: var(--text-xs); }
+.layout-dialog .dialog-actions { flex-wrap: wrap; margin-top: var(--space-4); }
+.layout-update { min-width: 0; max-width: 100%; }
+.layout-update > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+.layouts-float { width: 440px; padding: var(--space-3); border-radius: var(--radius-md); background: var(--raised); box-shadow: var(--elev-3), var(--edge-light); }
+.layouts-float.library-float:not([data-sheet]) { display: grid; grid-template-rows: auto minmax(0, 1fr); max-height: min(560px, calc(100dvh - 16px)); max-width: calc(100vw - 16px); }
+.layouts-head { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2) var(--space-2); }
+.layouts-head h3 { flex: 1; margin: 0; font: var(--weight-serif) var(--text-lg)/var(--leading-lg) var(--serif); }
+.layouts-list { display: grid; align-content: start; gap: var(--space-1); margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.layouts-float[data-sheet] .layouts-list { max-height: 60dvh; }
+.layout-item { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-3); align-items: center; padding: var(--space-2); border-radius: var(--radius-md); }
+.layout-item:is(:hover, :focus-within) { background: var(--hover); }
+.layout-item[data-dragging] { opacity: .5; }
+.layout-item[data-drop]::after { content: ""; position: absolute; inset: calc(var(--space-1) / -2) var(--space-2) auto; height: 2px; border-radius: var(--radius-full); background: var(--accent); }
+.layout-item[data-drop="after"]::after { inset: auto var(--space-2) calc(var(--space-1) / -2); }
+/* The row opens the layout. Its tools lie above that button. */
+.library-float .layout-open { position: absolute; inset: 0; min-height: 0; padding: 0; border: 0; border-radius: inherit; background: none; }
+.layout-open:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.layout-item > :is(.layout-diagram, .layout-text) { pointer-events: none; }
+.layout-text { position: relative; display: grid; min-width: 0; }
+.layout-text .name { overflow: hidden; color: var(--ink); font: var(--weight-serif) var(--text-md)/var(--control-xs) var(--serif); white-space: nowrap; text-overflow: ellipsis; }
+.layout-text input.name { width: 100%; height: var(--control-xs); min-height: 0; padding: 0 var(--space-1); margin-left: calc(-1 * var(--space-1)); border: 0; border-radius: var(--radius-sm); outline: 1px solid var(--strong-line); background: var(--inset); pointer-events: auto; }
+.layout-text input.name:focus { outline: 2px solid var(--focus-ring); }
+.layout-text .docs { overflow: hidden; color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-xs); white-space: nowrap; text-overflow: ellipsis; }
+.layout-text .docs[data-error] { color: var(--accent-ink); }
+.layout-foot { display: flex; align-items: center; min-width: 0; height: var(--control-sm); }
+.layout-foot .when { flex: 1; overflow: hidden; color: var(--quiet); font-size: var(--text-xs); white-space: nowrap; text-overflow: ellipsis; }
+.layout-tools { display: flex; flex: none; pointer-events: auto; }
+.library-float .layout-tools .icon-button { width: var(--control-sm); height: var(--control-sm); min-height: 0; }
+@media (hover: hover) {
+  .layout-item:not(:hover, :focus-within) .layout-tools { opacity: 0; }
+}
+@media (pointer: coarse) {
+  .layout-foot { flex-wrap: wrap; height: auto; }
+  .layout-foot .when { flex-basis: 100%; }
+}
+
+.layouts-empty { display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-4) 0; text-align: center; }
+.layouts-empty .ornament { width: 120px; }
+.layouts-empty h3 { margin: 0; font: var(--weight-serif) var(--text-md)/var(--leading-md) var(--serif); }
+.layouts-empty p { max-width: 280px; margin: 0; color: var(--muted); font-size: var(--text-sm); }
+
+.missing-pane { position: relative; display: grid; place-items: center; padding: var(--space-4); }
+.missing-pane-card { display: grid; justify-items: center; gap: var(--space-2); max-width: 320px; padding: var(--space-5); border: 1px dashed var(--strong-line); border-radius: var(--radius-md); text-align: center; }
+.missing-pane-card > svg { width: var(--icon-lg); height: var(--icon-lg); color: var(--quiet); }
+.missing-pane-card h3 { margin: 0; overflow-wrap: anywhere; font: var(--weight-serif) var(--text-md)/var(--leading-md) var(--serif); }
+.missing-pane-card p { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+
+/* Y1 · the panes of a layout fade in where they stand. */
+.window-pane[data-layout-enter] { animation: pane-in var(--dur-3) var(--ease-enter) both; }
+@keyframes pane-in { from { opacity: 0; } }
+html[data-motion="reduced"] .window-pane[data-layout-enter] { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .window-pane[data-layout-enter] { animation: none; }
+}
+
+@media (forced-colors: active) {
+  .layouts-float { outline: 1px solid CanvasText; }
+  .layout-sheet:not([data-missing]) { outline: 1px solid CanvasText; outline-offset: -1px; }
+  .layout-sheet[data-active]::before, .layout-item[data-drop]::after { background: Highlight; }
+}

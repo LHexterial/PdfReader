@@ -1,0 +1,260 @@
+/* stocks:begin */
+/* The kit's values (design/phase29/tokens/phase29.next.css), written as rgb(): no stylesheet but tokens.css may hold a
+   hex colour. Warm neutrals, hue 40–50°. */
+.app-shell { --stock-cream: rgb(250 244 230); --stock-buff: rgb(243 233 213); --stock-stone: rgb(236 232 223); }
+.app-shell[data-theme="sepia"] { --stock-cream: rgb(245 233 207); --stock-buff: rgb(236 223 196); --stock-stone: rgb(233 227 212); }
+.app-shell[data-theme="dark"] { --stock-cream: rgb(50 47 39); --stock-buff: rgb(57 53 42); --stock-stone: rgb(51 50 47); }
+@media (prefers-contrast: more) {
+  .app-shell, .app-shell[data-theme] { --stock-cream: var(--library-card-bg); --stock-buff: var(--library-card-bg); --stock-stone: var(--library-card-bg); }
+}
+/* stocks:end */
+
+/* ── W5 · Shelf ─────────────────────────────────────────────────────────────────────────────────────────────── */
+/*
+ * Revised twice on 2026-12-19 (plan D7–D10). The shelf renders the app's own drawings instead of inventing a look:
+ *   · library-shelf.svg (the Library hero): paper spines with head and tail bands, a label near the end, a
+ *     double-rule shelf on two brackets;
+ *   · spine-label.svg (Settings › About): a double-ruled label with a clay lozenge set into its top rule;
+ *   · the Settings category list: laid paper at --motif-ink under labels.
+ * Paper, ink and shadow are the Library card's. Laid paper is the shelf view's one motif. No collection colours.
+ * Third pass (same day), two quiet colour accents, both from rules the app already keeps:
+ *   · paper stocks: each spine is one of four warm papers (ivory, cream, buff, stone; hue 40–50°, checked by
+ *     tools/contrast.py), so a shelf isn't one flat tone. Labels stay ivory, so they read as pasted on;
+ *   · page flags: the reader's own highlight colours, as small flags at the head, the way margin marks and desk
+ *     search rows already show annotations. They are the document's colours (style guide §2.4), never UI accents.
+ */
+.shelf {
+  --spine-round: none;
+  --spine-shadow: var(--elev-1);
+  --spine-laid: var(--motif-ink);
+  --shelf-lip: none;
+  display: grid;
+  padding: var(--space-2) var(--space-4) var(--space-6);
+}
+.shelf-row {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-1);
+  height: 200px;                 /* 176px tallest spine + 16px headroom for the hover lift + the 8px shelf */
+  padding: 0 var(--space-4) 8px;
+  content-visibility: auto;      /* paint containment: the shelf is drawn inside the row, never below it */
+  contain-intrinsic-size: auto 200px;
+}
+/* The shelf, library-shelf.svg in CSS: a top rule the books stand on, and a second rule 6px below and 8px in,
+   resting on two short brackets. */
+.shelf-row::before, .shelf-row::after { content: ""; position: absolute; pointer-events: none; }
+.shelf-row::before { left: 0; right: 0; bottom: 7px; border-top: var(--hairline) solid var(--strong-line); box-shadow: var(--shelf-lip); }
+.shelf-row::after { left: var(--space-2); right: var(--space-2); bottom: 0; height: 2px; border: var(--hairline) solid var(--line); border-bottom: 0; }
+/* Shelf mark: where this shelf sits in the current sort (A – D, This week, 2025), like a library's shelf label. */
+.shelf-mark {
+  height: var(--space-7);
+  padding: var(--space-2) var(--space-4) 0;
+  color: var(--frame-ink-soft);
+  font: var(--weight-sans-strong) var(--text-xs) / var(--leading-xs) var(--sans);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+.spine {
+  --stock: var(--library-card-bg);   /* ivory, the card's paper */
+  --focus-gap: var(--stock);
+  position: relative;
+  z-index: 1;
+  flex: none;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: var(--w, 28px);          /* 28–44px from the page count, on the 4px grid */
+  height: var(--h, 152px);        /* 152px for papers, 176px past 40 pages (the thumbnail's three-sheet rule) */
+  padding: var(--space-3) 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--spine-round), var(--stock);
+  color: var(--library-title-ink);
+  /* A drawn edge, as on the hero's books: the shelf stands on the Library sheet, which is the ivory paper's own colour. */
+  --spine-edge: 0 0 0 var(--hairline) var(--line);
+  box-shadow: var(--spine-edge), var(--spine-shadow), var(--edge-light);   /* one light from above: a lit head, a soft contact shadow */
+  box-sizing: border-box;
+  cursor: default;
+  transition: transform var(--dur-2) var(--ease-enter);
+}
+/* Laid paper: the shelf view's one motif, the same tile and ink as under the Settings categories. */
+.spine::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--spine-laid);
+  mask-image: var(--motif-laid-paper);
+  mask-size: 96px 24px;
+  mask-position: calc(50% - 48px) 0;   /* centre a chain line on the spine */
+  pointer-events: none;
+}
+/* Dark has less room between the sheet and the papers, so depth comes from light: each spine is a little rounded, lit
+   from the left and turning away on the right, its laid lines are a shade clearer, the books cast a deeper shadow, and
+   the shelf has a lip. */
+.app-shell[data-theme="dark"] .shelf {
+  --spine-turn: color-mix(in srgb, var(--engrave-dark) 45%, transparent);
+  --spine-round: linear-gradient(90deg, transparent, var(--engrave-light) 22%, transparent 55%, var(--spine-turn));
+  --spine-shadow: var(--elev-2);
+  --spine-laid: color-mix(in srgb, var(--motif-ink-strong) 70%, transparent);
+  --shelf-lip: 0 1px 0 var(--engrave-dark);
+}
+/* Head and tail bands, 6px from each end, as in the hero drawing. */
+.spine::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--space-3) / 2) 0;
+  border-block: var(--hairline) solid var(--line);
+  pointer-events: none;
+}
+/* Paper stocks: chosen by a hash of the document id (stable across sorts and devices), decoration only, never a
+   signal. Warm neutrals from the frame's own family. */
+.spine[data-stock="cream"] { --stock: var(--stock-cream); }
+.spine[data-stock="buff"]  { --stock: var(--stock-buff); }
+.spine[data-stock="stone"] { --stock: var(--stock-stone); }
+.spine:hover { transform: translateY(-4px); }
+.spine[aria-selected="true"] { background: linear-gradient(var(--library-selected), var(--library-selected)), var(--spine-round), var(--stock); }
+.spine[data-dragging] { opacity: .5; }
+
+/* Body: the title, with the progress gauge alongside it. */
+.spine-body { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; padding: var(--space-1) 0; }
+.spine-title {
+  max-height: 100%;
+  overflow: hidden;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  font: var(--weight-serif) var(--text-sm) / var(--leading-sm) var(--serif);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* Up to two lines with an ellipsis; a title that needs one stays centred. The gauge keeps its own 4px.
+   WebKit's clamping box ignores vertical writing and prints the title across the book, so there a wide book keeps one
+   line. It also lets a long title run past max-height, so there the title fills the book and centres its own line.
+   It is the only engine with hanging-punctuation. */
+@supports (hanging-punctuation: first) {
+  .spine-title { position: absolute; inset: var(--space-1) 0; max-height: none; line-height: var(--w); text-align: center; }
+}
+@supports not (hanging-punctuation: first) {
+  .spine[data-two-line] .spine-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+}
+.spine[data-two-line]:not([data-ghost], [data-finished]) .spine-title { margin-right: var(--space-1); }
+/* Progress: a 2px gauge inside the fore edge, from the head band down, in quiet ink (the pin is the one clay mark). */
+.spine-gauge { position: absolute; top: 0; bottom: var(--space-1); right: 3px; width: 2px; border-radius: var(--radius-full); background: var(--line); }
+.spine-gauge::after { content: ""; position: absolute; inset: 0 0 auto; height: calc(var(--progress, 0) * 100%); border-radius: inherit; background: var(--quiet); }
+
+/* Label: spine-label.svg at spine scale. A pasted paper label (no laid lines under the type), double-ruled, holding
+   the year like a volume number (tabular figures), or the page count when no year was found. The author is in the
+   tooltip and the accessible name. The pin lozenge is set into the label's top rule. */
+.spine-plate {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  margin: var(--space-1) var(--space-1) 0;
+  padding: var(--space-2) 0 var(--space-1);
+  border: var(--hairline) solid var(--strong-line);
+  border-radius: calc(var(--radius-xs) / 2);
+  background: var(--library-card-bg);
+  --plate-rule: inset 0 0 0 2px var(--library-card-bg), inset 0 0 0 calc(2px + var(--hairline)) var(--line);
+  box-shadow: var(--plate-rule);
+}
+.spine-year {
+  max-height: 40px;
+  overflow: hidden;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  color: var(--library-meta-ink);
+  font: var(--weight-sans) var(--text-xs) / var(--leading-xs) var(--sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* The tail of the "p" in 42 p clears the label's inner rule. */
+.spine-year[data-pages]:lang(en) { translate: 1px; }
+.spine-pin {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  translate: -50% -50%;
+  rotate: 45deg;
+  border-radius: calc(var(--radius-xs) / 4);
+  background: var(--pin-ink);
+  --pin-ring: 0 0 0 2px var(--library-card-bg);
+  box-shadow: var(--pin-ring);   /* breaks the rule, as in spine-label.svg */
+}
+/* Page flags: up to three, one per highlight colour the reader used in this document, most-used first from the fore
+   edge. Height steps with that colour's count (1–4: 3px, 5–19: 5px, 20+: 7px), so a well-worked paper bristles a
+   little. The edge ring is the margin mark's (45% of the colour, 25% ink), which keeps pale Amber visible on paper.
+   Counts are in the tooltip and the accessible name; colour is never the only signal. */
+.spine-flags { position: absolute; z-index: -1; bottom: calc(100% - 1px); right: var(--space-2); display: flex; flex-direction: row-reverse; align-items: flex-end; gap: calc(var(--space-1) / 2); pointer-events: none; }
+.spine-flags i {
+  width: 5px;
+  height: var(--flag-h, 3px);
+  border: var(--hairline) solid color-mix(in srgb, rgb(var(--annotation-rgb)) 45%, var(--ink) 25%);
+  border-bottom: 0;
+  border-radius: calc(var(--radius-xs) / 4) calc(var(--radius-xs) / 4) 0 0;
+  background: rgb(var(--annotation-rgb));
+  box-sizing: content-box;
+}
+/* Three flags are 25px wide: on the narrowest spines they move toward the fore edge instead of hanging off the back. */
+.spine-flags:has(i:nth-child(3)) { right: clamp(2px, calc(var(--w, 28px) - 26px), var(--space-2)); }
+.spine-flags i[data-step="2"] { --flag-h: 5px; }
+.spine-flags i[data-step="3"] { --flag-h: 7px; }
+.spine[data-ghost] .spine-flags { bottom: 100%; opacity: .55; }   /* the notes are still on this device; the paper isn't */
+.spine-finished { width: var(--icon-xs); height: var(--icon-xs); color: var(--library-meta-ink); }
+
+/* Not on this device: the paper isn't here, so neither is its texture. Dashed edge and label, no shadow, quiet type.
+   (No crosshatch on the shelf: laid paper is this view's one motif, and the missing texture says it.)
+   The edge is the label's --strong-line: --ghost-sheet-edge has no Dark value, and there it can't be seen. */
+.spine[data-ghost] { background: var(--ghost-card-bg); box-shadow: none; outline: var(--hairline) dashed var(--strong-line); outline-offset: calc(-1 * var(--hairline)); color: var(--quiet); }
+.spine[data-ghost]::before, .spine[data-ghost]::after { display: none; }
+.spine[data-ghost] .spine-plate { background: transparent; border-style: dashed; box-shadow: none; }
+/* Selection mode: the card's selected tint and an ink edge. The tint alone turns ivory into stone, within a shade.
+   No check: it would be a second clay mark. The edge comes after the focus rule, so a focused book keeps it. */
+.spine[data-ghost][aria-selected="true"] { background: linear-gradient(var(--library-selected), var(--library-selected)), var(--ghost-card-bg); }
+.spine:focus-visible { outline: none; box-shadow: var(--elev-1), var(--focus-ring-shadow); z-index: 2; }
+.spine[aria-selected="true"] { outline: var(--hairline) solid var(--ink); outline-offset: 0; }
+.spine .library-card-crops { --crop-inset: 2px; }
+.spine .library-card-crops .drop-crop { width: 10px; }
+
+/* ── Motion (kit motion/phase29.next.css, spec H1, H2, V1, V5) ──────────────────────────────────────────────── */
+/* First visit: books settle once, 24ms apart. WP9 sets data-pulling and data-landing. */
+.shelf[data-settle] .spine { animation: spine-settle var(--dur-3) var(--ease-enter) both; animation-delay: min(calc(var(--i, 0) * var(--stagger) * .6), calc(var(--dur-4) + var(--dur-3))); }
+@keyframes spine-settle { from { opacity: 0; transform: translateY(-8px); } }
+.spine[data-landing] { animation: spine-land var(--dur-2) var(--ease-enter) both; }
+@keyframes spine-land { from { transform: translateY(-4px); } }
+.spine[data-pulling] { animation: spine-pull calc(var(--dur-1) * 1.2) var(--ease-enter) both; }
+@keyframes spine-pull { to { transform: translate(2px, -8px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .spine { transition: none; }
+  html:not([data-motion="full"]) .spine:hover { transform: none; }
+  html:not([data-motion="full"]) .spine:hover:not([aria-selected="true"]) { background-image: var(--library-card-hover), var(--spine-round); }   /* no lift: the card's wash */
+  html:not([data-motion="full"]) :is(.shelf[data-settle] .spine, .spine[data-landing], .spine[data-pulling]) { animation: none; }
+}
+html[data-motion="reduced"] .spine { transition: none; }
+html[data-motion="reduced"] .spine:hover { transform: none; }
+html[data-motion="reduced"] .spine:hover:not([aria-selected="true"]) { background-image: var(--library-card-hover), var(--spine-round); }
+html:is([data-motion="reduced"], [data-delights="off"]) :is(.shelf[data-settle] .spine, .spine[data-landing], .spine[data-pulling]) { animation: none; }
+
+/* ── High contrast and forced colours ───────────────────────────────────────────────────────────────────────── */
+@media (prefers-contrast: more), (forced-colors: active) {
+  .spine::before { display: none; }
+  .app-shell[data-theme] .shelf { --spine-round: none; }
+}
+@media (forced-colors: active) {
+  .spine { outline: 1px solid CanvasText; outline-offset: -1px; }
+  .spine[data-ghost] { outline: 1px dashed CanvasText; }
+  .spine[aria-selected="true"] { outline-width: 3px; }
+  .spine:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 1px; }
+  .spine-gauge, .spine-gauge::after, .spine-pin, .spine-flags i { forced-color-adjust: none; background: CanvasText; }
+  .spine-gauge { background: none; }
+  .spine-finished { color: CanvasText; }
+}

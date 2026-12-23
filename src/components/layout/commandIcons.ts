@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
-import { Hash, History } from 'lucide-react';
+import { Cites, DeskLayout } from '../icons/desk';
+import { CalendarDays, Hash, History, LibraryBig } from 'lucide-react';
 import { ColorMeanings, DragQuote, Placeholder, SecondPass } from '../icons/craft';
 
 /**
@@ -7,5 +8,5 @@ import { ColorMeanings, DragQuote, Placeholder, SecondPass } from '../icons/craf
  * (the palette and the menu rows), so no icon joins the first-load set.
  */
 export const commandIcons: Record<string, ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' }>> = {
-  ColorMeanings, DragQuote, Hash, History, Placeholder, SecondPass,
+  CalendarDays, Cites, DeskLayout, LibraryBig, ColorMeanings, DragQuote, Hash, History, Placeholder, SecondPass,
 };

@@ -1,5 +1,7 @@
+import { ConnectionsLine } from './ConnectionsLine';
 import { lazy, Suspense, useEffect, useId, useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { warmConnections } from '../../core/links/useConnections';
 import { extractAbstract } from '../../core/pdf/abstract';
 import { detectCitation, loadFirstPages } from '../../core/pdf/citationMeta';
 import { detectedCitations } from '../../core/pdf/detectedCitations';
@@ -63,7 +65,8 @@ async function readHead(opened: OpenDocument, signal: AbortSignal): Promise<Head
   };
   // Each part fails alone: a paper without metadata still gets its counts and file line.
   const quietly = <T,>(part: Promise<T>) => part.catch(() => undefined);
-  const [cite, text, pdfVersion] = await Promise.all([quietly(citation()), quietly(abstract()), quietly(version())]);
+  // The connections are waited for with the rest, so that their line comes in with the head.
+  const [cite, text, pdfVersion] = await Promise.all([quietly(citation()), quietly(abstract()), quietly(version()), quietly(warmConnections())]);
   signal.throwIfAborted();
   return { citation: cite, abstract: text, version: pdfVersion };
 }
@@ -182,6 +185,7 @@ export default function PaperOverview({ opened }: { opened: OpenDocument }) {
     <div className="overview-counts" role="group" aria-label={t('overview.countsLabel')} aria-busy={!countItems || undefined}>
       {countItems?.map((item, i) => <span key={i}>{i > 0 && <span aria-hidden="true"> · </span>}{item}</span>)}
     </div>
+    <ConnectionsLine documentId={docMeta.id} />
     {time && <p className="overview-time">{time}</p>}
     <Suspense fallback={<div className="level-row-placeholder" aria-hidden="true" style={{ minHeight: 'var(--control-lg)' }} />}>
       <ReadingLevelRow opened={opened} open />

@@ -7,6 +7,7 @@ import { usePassing } from '../../store/passView';
 import { usePlaceholders } from '../../store/placeholdersView';
 import { shallowEqual, useReaderSelector } from '../../store/useReaderStore';
 import { Placeholder } from '../icons/craft';
+import { openLayoutsFloat, useLayoutsMenu } from './layoutsMenu';
 import { commandIcons } from './commandIcons';
 import type { ShellAction } from './shellActions';
 
@@ -24,7 +25,7 @@ export default function CommandMenuRows(props: Parameters<typeof Rows>[0]
 }
 
 function Rows({ kind, Row, describedBy, focus, run, onKeyDown, onPreview }: {
-  kind: 'second-pass' | 'placeholders';
+  kind: 'second-pass' | 'placeholders' | 'windows';
   /** TopBar's `ActionRow`, passed in: importing TopBar here would split the entry. */
   Row: ComponentType<{ action: ShellAction }>;
   /** The Reading aids submenu id: each aid row is described by its preview caption. */
@@ -54,7 +55,15 @@ function Rows({ kind, Row, describedBy, focus, run, onKeyDown, onPreview }: {
       needsDocument: true, run: () => void runCommand(name, args, { documentId, paneId, locale }), ...extra,
     };
   };
-  const actions = kind === 'second-pass'
+  const layouts = useLayoutsMenu(kind === 'windows');
+  const actions = kind === 'windows' ? [
+    row('save_layout', t('layouts.save'), undefined, { group: 'windows', keys: 'Control+Alt+S Meta+Alt+S' }),
+    ...layouts.slice(0, 6).map(layout => row('open_layout', layout.name, layout.id, {
+      group: 'windows', id: 'open_layout:' + layout.id,
+    })),
+    ...(layouts.length > 6 ? [row('list_layouts', t('layouts.all'), undefined, { id: 'all-layouts', group: 'windows', run: openLayoutsFloat })] : []),
+    row('list_layouts', t('layouts.manage'), undefined, { group: 'windows', id: 'manage-layouts', run: openLayoutsFloat }),
+  ] : kind === 'second-pass'
     ? [row('start_second_pass', t('pass.start'), { toggle: true },
       { id: 'second-pass', keys: 'Shift+H', stateKind: 'toggle', pressed: passing })]
     : [

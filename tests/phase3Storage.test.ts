@@ -1,7 +1,8 @@
+// @vitest-environment jsdom
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { openDB } from 'idb';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { annotationStorage, DB_NAME, DB_VERSION, getDatabase, readerStorage, vocabStorage } from '../src/core/storage/db';
 import { exportAnnotationsMarkdown, exportVocabAnkiTsv, exportVocabCsv, exportVocabMarkdown } from '../src/core/storage/exporters';
 import { createAnnotationStore } from '../src/store/useAnnotationStore';
@@ -98,6 +99,7 @@ describe('external study stores', () => {
   it('ignores stale document loads and persists rapid edits without dropping fields or reviving deleted notes', async () => {
     await annotationStorage.save(highlight);
     const store = createAnnotationStore();
+    onTestFinished(() => store.dispose());
     const listener = vi.fn();
     const unsubscribe = store.subscribe(listener);
     await Promise.all([store.openDocument('paper'), store.openDocument('different')]);

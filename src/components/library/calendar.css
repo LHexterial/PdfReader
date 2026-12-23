@@ -1,0 +1,61 @@
+/* Phase 29 W6 · the reading calendar. Lazy, with ReadingCalendar.tsx. */
+
+/* The kit's --calendar-ink (CALENDAR_ALPHA in design/phase29/tools/contrast.py) mixed from tokens, not copied as hex. */
+.calendar { --calendar-ink: color-mix(in srgb, var(--ink) 55%, var(--raised)); }
+[data-theme="dark"] .calendar { --calendar-ink: color-mix(in srgb, var(--ink) 62%, var(--raised)); }
+@media (prefers-contrast: more) { [data-theme] .calendar { --calendar-ink: var(--ink); } }
+
+.calendar-float { width: 360px; padding: var(--space-4); overflow-y: auto; border-radius: var(--radius-md); background: var(--raised); box-shadow: var(--elev-3), var(--edge-light); }
+.calendar { width: 328px; max-width: 100%; margin-inline: auto; }
+.cal-head { display: flex; align-items: center; gap: var(--space-1); }
+.cal-head h3 { flex: 1; margin: 0; font: var(--weight-serif) var(--text-xl)/var(--leading-xl) var(--serif); }
+.cal-rule { height: 4px; margin: var(--space-2) 0 var(--space-3); border-top: 2px solid var(--line); border-bottom: 1px solid var(--line); opacity: .8; }
+
+.cal-week { display: grid; grid-template-columns: repeat(7, 40px); justify-content: space-between; }
+.cal-dow { height: 20px; color: var(--quiet); font-size: var(--text-xs); text-align: center; }
+/* Always six weeks tall, so paging through months moves nothing below. */
+.cal-grid { display: grid; align-content: start; gap: var(--space-1); min-height: calc(6 * 40px + 5 * var(--space-1)); }
+.cal-grid .cal-cell { position: relative; display: grid; place-items: center; width: 40px; height: 40px; min-height: 0; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; }
+.cal-cell:hover { background: var(--hover); }
+.cal-cell .n { position: absolute; top: 2px; left: 4px; color: var(--quiet); font-size: var(--text-xs); font-variant-numeric: tabular-nums; line-height: 14px; }
+.cal-dot { width: calc(var(--step) * 4px); height: calc(var(--step) * 4px); translate: 0 3px; border-radius: 50%; background: var(--calendar-ink); }
+.cal-cell[data-today]::after { content: ""; position: absolute; left: 50%; top: calc(50% + 3px); width: 20px; height: 20px; translate: -50% -50%; border-radius: 50%; outline: 1.5px solid var(--accent); }
+.cal-cell[aria-selected="true"] { background: var(--sheet); box-shadow: var(--elev-1); }
+.cal-cell[aria-selected="true"] .n { color: var(--ink); }
+/* In Dark the sheet is hardly darker than the float and the shadow is lost, so the day gets a line. */
+[data-theme="dark"] .cal-cell[aria-selected="true"]:not(:focus-visible) { outline: 1px solid var(--strong-line); outline-offset: -1px; }
+.cal-cell[data-future] { opacity: .4; }
+.cal-cell:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+
+.cal-month-line { min-height: var(--leading-xs); margin: var(--space-3) 0 var(--space-2); color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-xs); font-variant-numeric: tabular-nums; }
+.cal-detail { height: 132px; overflow-y: auto; border-top: var(--hairline) solid var(--line); padding-top: var(--space-2); }
+.cal-detail h4 { margin: 0 0 var(--space-1); color: var(--muted); font: var(--weight-sans-strong) var(--text-xs)/var(--leading-xs) var(--sans); }
+.cal-detail p { margin: 0; color: var(--quiet); font-size: var(--text-sm); }
+.cal-detail ul { margin: 0; padding: 0; list-style: none; }
+.cal-day-row { display: grid; width: 100%; padding: var(--space-1); border: 0; border-radius: var(--radius-sm); background: none; text-align: start; }
+.cal-day-row:hover:not(:disabled) { background: var(--hover); }
+.cal-day-row .title { min-width: 0; color: var(--ink); font: var(--weight-serif) var(--text-sm)/var(--leading-sm) var(--serif); }
+.cal-day-row .meta { color: var(--quiet); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+
+.calendar-empty { display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-4) 0; text-align: center; }
+.calendar-empty .ornament { width: 160px; }
+.calendar-empty h3 { margin: 0; font: var(--weight-serif) var(--text-md)/var(--leading-md) var(--serif); }
+.calendar-empty p { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+
+/* M1 · the month comes in from the direction of travel. */
+.cal-grid[data-enter="next"] { animation: cal-from-right var(--dur-3) var(--ease-standard) both; }
+.cal-grid[data-enter="prev"] { animation: cal-from-left var(--dur-3) var(--ease-standard) both; }
+@keyframes cal-from-right { from { opacity: 0; transform: translateX(12px); } }
+@keyframes cal-from-left { from { opacity: 0; transform: translateX(-12px); } }
+html[data-motion="reduced"] .cal-grid[data-enter] { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .cal-grid[data-enter] { animation: none; }
+}
+
+/* Forced colours drop shadows and backgrounds, so the selected day needs a line and the dots a system colour. */
+@media (forced-colors: active) {
+  .calendar-float { outline: 1px solid CanvasText; }
+  .cal-dot { background: CanvasText; }
+  .cal-cell[data-today]::after { outline-color: Highlight; }
+  .cal-cell[aria-selected="true"]:not(:focus-visible) { outline: 1px solid CanvasText; }
+}

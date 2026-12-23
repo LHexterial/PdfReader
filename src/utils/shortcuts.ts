@@ -6,7 +6,7 @@ export const documentSearchSelector = '#reader-search-query, #focus-search-query
 
 /** Phase 28 R9, R10 · keys that run a registry command; `core/commands/catalogue.ts` maps them. */
 export const commandKeys = [
-  'select-grow', 'select-shrink', 'toggle-second-pass', 'placeholder-toggle', 'placeholder-next', 'placeholder-previous',
+  'save-layout', 'select-grow', 'select-shrink', 'toggle-second-pass', 'placeholder-toggle', 'placeholder-next', 'placeholder-previous',
 ] as const;
 export type CommandKey = typeof commandKeys[number];
 
@@ -75,6 +75,10 @@ export function getReaderShortcut(event: KeyboardEvent, windowPrefix = false, lo
   }
 
   if (event.altKey) {
+    // Option changes the typed letter on macOS. AltGr must still be able to type ś.
+    if (!dialog && !windowPrefix && !shiftKey && !repeat && (event.metaKey ? code === 'KeyS' : event.ctrlKey && key === 's')) {
+      return { command: 'save-layout' };
+    }
     if (dialog || modifier || repeat) return;
     // R9 · Alt + Shift + → / ← grow and shrink a selection in the page text; anywhere else Shift ends here.
     if (shiftKey) {

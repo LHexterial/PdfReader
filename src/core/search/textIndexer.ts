@@ -3,6 +3,7 @@ import { isAnyPaneScrolling } from '../../components/viewer/scrollActivity';
 import { TEXT_INDEX_ALGORITHM } from '../../types/search';
 import { readerStorage } from '../storage/db';
 import { textIndexStorage } from '../storage/textIndexStorage';
+import { hasBibliographyHeading } from '../pdf/referencePatterns';
 import { loadPageText } from '../pdf/pageText';
 import { readerIdle } from '../pdf/paragraphCache';
 import type { Encoded } from './textIndex';
@@ -19,6 +20,7 @@ type View = { opened?: Open; deskOpen: boolean; libraryOpen: boolean };
 type Dependencies = {
   openDelay?: number; backgroundDelay?: number; quietDelay?: number;
   idle?: typeof readerIdle;
+  linksWorkerFactory?: () => Worker;
   workerFactory?: () => Worker | undefined;
 };
 
@@ -109,12 +111,13 @@ async function withPdf(id: string, signal: AbortSignal, run: (doc: PDFDocumentPr
 
 export function createTextIndexer({
   openDelay = OPEN_DOC_DELAY_MS, backgroundDelay = BG_IDLE_DELAY_MS, quietDelay = INPUT_QUIET_MS,
-  idle = readerIdle,
+  idle = readerIdle, linksWorkerFactory,
   workerFactory = () => typeof Worker === 'function'
     ? new Worker(new URL('./textIndexWorker.ts', import.meta.url), { type: 'module' }) : undefined,
 }: Dependencies = {}) {
   let view: View = { deskOpen: true, libraryOpen: false };
-  let enabled = false;
+  let enabled = false, openedOnly = false;
+  const canExtract = !!linksWorkerFactory || typeof Worker === 'function';
   let readingSince = 0, lastInput = 0;
   let controller: AbortController | undefined;
   let tail = Promise.resolve();
@@ -140,6 +143,7 @@ export function createTextIndexer({
     // would import the DOM-dependent app entry containing getLemmaCandidates.
     const [codec] = await Promise.all([import('./textIndex'), import('../text/lemmatizer')]);
     signal.throwIfAborted();
+    let heading: number | undefined;
     const processor = pageProcessor(workerFactory(), signal, codec);
     try {
       for (let page = 1; page <= doc.numPages; page++) {
@@ -150,6 +154,7 @@ export function createTextIndexer({
           ? (await loadPageText(doc, open.instance, page, signal)).paragraphs.map(p => p.text).join('\n')
           : await backgroundText(doc, page, signal);
         await gate(!open, signal);
+        if (canExtract && hasBibliographyHeading(text)) heading = page;
         await processor.add(page, text);
       }
       const record = await codec.saveIndexWithCap({
@@ -168,25 +173,65 @@ export function createTextIndexer({
       const status = await refreshFullTextProgress();
       if (!record || record.partial) capped.set(id, status.bytes);
       else capped.delete(id);
+      return heading;
     } finally {
       processor.dispose();
     }
   }
 
+  async function backfill(id: string, signal: AbortSignal, active?: Open) {
+    const meta = await readerStorage.getDocument(id);
+    if (!meta) return;
+    const stage = await import('../links/linksStage');
+    if (!await stage.needsLinks(meta)) return;
+    await gate(!active, signal, true);
+    const checkpoint = checkpoints(!active, signal);
+    await checkpoint();
+    const record = await textIndexStorage.get(id);
+    let heading: number | undefined;
+    if (record && !record.partial && record.pdfHash === id) {
+      const { decompressTexts } = await import('./textIndex');
+      const pages = await decompressTexts(record.texts).catch(() => []);
+      await checkpoint();
+      heading = await stage.indexedHeading(pages, checkpoint);
+    }
+    await checkpoint();
+    const process = (doc: PDFDocumentProxy) =>
+      stage.runLinksStage(meta, doc, signal, checkpoint, heading, linksWorkerFactory);
+    if (active) await process(active.pdfDoc);
+    else await withPdf(id, signal, process);
+  }
+
+  function checkpoints(background: boolean, signal: AbortSignal) {
+    return async () => {
+      await gate(background, signal);
+      await idle(signal);
+      await gate(background, signal);
+    };
+  }
+
   async function run(signal: AbortSignal) {
     const { opened, deskOpen } = view;
     const open = deskOpen ? undefined : opened;
+    if (!enabled) {
+      if (open && canExtract) await backfill(open.id, signal, open);
+      return;
+    }
     const status = await refreshFullTextProgress();
     const cached = new Set(await readerStorage.listCachedDocumentIds());
     const docs = (await readerStorage.listDocuments()).filter(d => cached.has(d.id) && d.id !== open?.id)
       .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
+    const pending: string[] = [];
     for (const { id } of open ? [open, ...docs] : docs) {
       signal.throwIfAborted();
       const active = id === open?.id ? open : undefined;
-      if ((capped.get(id) ?? Infinity) <= status.bytes) continue;
-      const record = await textIndexStorage.get(id);
-      if (record?.algorithm === TEXT_INDEX_ALGORITHM && record.pdfHash === id &&
-        !(active && record.partial && status.bytes < 64 * 1024 * 1024)) continue;
+      const cappedOut = (capped.get(id) ?? Infinity) <= status.bytes;
+      const record = cappedOut ? undefined : await textIndexStorage.get(id);
+      if (cappedOut || (record?.algorithm === TEXT_INDEX_ALGORITHM && record.pdfHash === id &&
+        !(active && record.partial && status.bytes < 64 * 1024 * 1024))) {
+        if (canExtract) pending.push(id);
+        continue;
+      }
       await gate(!active, signal, true);
       if (!active) {
         await idle(signal);
@@ -195,8 +240,16 @@ export function createTextIndexer({
       signal.throwIfAborted();
       reportIndexerState({ running: true });
       try {
-        if (active) await index(id, active.pdfDoc, signal, active);
-        else await withPdf(id, signal, doc => index(id, doc, signal));
+        const process = async (doc: PDFDocumentProxy) => {
+          const heading = await index(id, doc, signal, active);
+          if (!canExtract) return;
+          const meta = await readerStorage.getDocument(id);
+          if (!meta) return;
+          const { runLinksStage } = await import('../links/linksStage');
+          await runLinksStage(meta, doc, signal, checkpoints(!active, signal), heading, linksWorkerFactory);
+        };
+        if (active) await process(active.pdfDoc);
+        else await withPdf(id, signal, process);
       } catch (error) {
         if (signal.aborted) throw error;
         // A password-protected or damaged PDF must not prevent indexing the rest.
@@ -204,11 +257,19 @@ export function createTextIndexer({
         reportIndexerState({ running: false });
       }
     }
+    for (const id of pending) {
+      signal.throwIfAborted();
+      try {
+        await backfill(id, signal, id === open?.id ? open : undefined);
+      } catch (error) {
+        if (signal.aborted) throw error;
+      }
+    }
   }
 
   function restart() {
     controller?.abort();
-    if (!enabled) return;
+    if (!enabled && !openedOnly) return;
     controller = new AbortController();
     const { signal } = controller;
     tail = tail.then(() => {
@@ -216,8 +277,9 @@ export function createTextIndexer({
     }).catch(() => { /* Storage may be unavailable. Retry on the next library change. */ });
   }
 
-  function setEnabled(value: boolean) {
-    if (enabled === value) return;
+  function setEnabled(value: boolean, onlyOpened = false) {
+    if (enabled === value && openedOnly === onlyOpened) return;
+    openedOnly = onlyOpened;
     enabled = value;
     if (enabled) {
       readingSince = Date.now();

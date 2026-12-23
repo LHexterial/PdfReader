@@ -1,0 +1,61 @@
+/* Phase 29 W3 · the Connections float. Lazy, with ConnectionsFloat.tsx. */
+.connections-float { width: 400px; max-width: calc(100vw - 16px); padding: var(--space-3) var(--space-4); overflow-y: auto; border-radius: var(--radius-md); background: var(--raised); box-shadow: var(--elev-3), var(--edge-light); }
+.connections-float h3 { margin: 0; font: var(--weight-serif) var(--text-lg)/var(--leading-lg) var(--serif); }
+
+/* The drawing. Each half stands over its own tab, and the chosen half is the darker one. */
+.thread { display: block; width: 100%; height: auto; margin: var(--space-1) 0; color: var(--strong-line); }
+.thread path { fill: none; stroke: currentColor; stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; }
+.thread .ground { fill: transparent; }
+.thread .half { cursor: pointer; }
+.thread .half[data-on] { color: var(--quiet); }
+.thread [data-active] { color: var(--ink); }
+.thread rect.dot { fill: var(--library-card-bg); stroke: var(--muted); stroke-width: 1; }
+.thread [data-on] rect.dot { stroke: var(--ink); }
+.thread rect.dot[data-confidence="title"] { stroke-dasharray: 1.5 1.5; }
+.thread [data-active] rect.dot { stroke-width: 1.5; }
+.thread .more { fill: var(--quiet); font: var(--text-xs) var(--sans); font-variant-numeric: tabular-nums; }
+.thread .here { color: var(--ink); pointer-events: none; }
+.thread .here rect { fill: var(--library-card-bg); stroke: currentColor; stroke-width: 1.5; }
+.thread .here .lines { stroke-width: 1.5; opacity: .35; }
+/* The drawing's one accent. */
+.thread .here .edge { stroke: var(--accent); stroke-width: 2.5; }
+
+/* N1 and N2 · the curves leave this paper, then the papers appear at their ends. */
+.thread[data-drawing] .curve { animation: m-draw var(--dur-3) var(--ease-standard) min(calc(var(--i) * var(--stagger)), var(--dur-3)) backwards; }
+.thread[data-drawing] .dot { animation: m-pop var(--dur-2) var(--ease-spring) min(calc(var(--i, 0) * var(--stagger) + var(--dur-2)), var(--dur-4)) backwards; transform-box: fill-box; transform-origin: center; }
+html[data-motion="reduced"] .thread[data-drawing] :is(.curve, .dot) { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .thread[data-drawing] :is(.curve, .dot) { animation: none; }
+}
+
+.connections-float .index-tab { flex: 1 1 0; }
+/* As tall as the longer list, so choosing the other side moves nothing. */
+.conn-panel { --row: 54px; box-sizing: content-box; height: max(calc(var(--rows) * var(--row)), 144px); padding: var(--space-1); overflow-y: auto; border: var(--hairline) solid var(--line); border-radius: 0 0 var(--radius-sm) var(--radius-sm); background: var(--sheet); }
+.conn-list { margin: 0; padding: 0; list-style: none; }
+.conn-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; column-gap: var(--space-2); height: var(--row); padding: 0 var(--space-2); border-radius: var(--radius-sm); }
+.conn-row:is(:hover, :focus-within) { background: var(--hover); }
+/* The row opens the paper. Its other controls lie above that button. */
+.library-float .conn-open { position: absolute; inset: 0; min-height: 0; padding: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }
+.conn-open:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.conn-row > :is(.title, .meta, .bar) { position: relative; grid-column: 1; pointer-events: none; }
+.conn-row .title { overflow: hidden; color: var(--ink); font: var(--weight-serif) var(--text-sm)/var(--leading-sm) var(--serif); white-space: nowrap; text-overflow: ellipsis; }
+.conn-row .meta { overflow: clip; overflow-clip-margin: var(--space-2); color: var(--quiet); font-size: var(--text-xs); line-height: var(--leading-xs); font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
+.library-float .conn-row .where { position: relative; min-height: 0; padding: 0; border: 0; border-radius: var(--radius-xs); background: none; color: var(--accent-ink); font: inherit; pointer-events: auto; cursor: pointer; }
+/* A line of text is a small thing to press. */
+.conn-row .where::after { content: ""; position: absolute; inset: calc(-1 * var(--space-2)); }
+.conn-row .where:hover { text-decoration: underline; text-underline-offset: 3px; }
+.conn-row .bar { height: 1px; margin-top: var(--space-1); background: linear-gradient(90deg, var(--accent) calc(var(--progress, 0) * 100%), var(--line) 0); }
+.library-float .conn-beside { position: relative; grid-row: 1 / span 3; grid-column: 2; align-self: center; width: var(--control-md); height: var(--control-md); }
+@media (hover: hover) {
+  .conn-row:not(:hover, :focus-within) .conn-beside { opacity: 0; }
+}
+
+.conn-empty { display: grid; justify-items: center; align-content: center; gap: var(--space-1); min-height: 100%; padding: var(--space-2) 0; text-align: center; }
+.conn-empty .ornament { width: 110px; }
+.conn-empty p { max-width: 280px; margin: 0; color: var(--muted); font-size: var(--text-sm); }
+.connections-float .conn-library { margin-top: var(--space-2); }
+
+@media (forced-colors: active) {
+  .connections-float { outline: 1px solid CanvasText; }
+  .conn-row .bar { background: linear-gradient(90deg, Highlight calc(var(--progress, 0) * 100%), GrayText 0); forced-color-adjust: none; }
+}

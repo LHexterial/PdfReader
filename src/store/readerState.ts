@@ -5,7 +5,7 @@ import type { IndexedMatch } from '../core/pdf/search';
 import type { PageGeometry } from '../core/pdf/document';
 import { sanitizeToolbarPreferences } from '../components/annotations/toolbarRegistry';
 import { clampZoomStepPercent, DEFAULT_ZOOM_STEP_PERCENT } from '../core/pdf/zoom';
-import { storedInferredOutline } from '../core/pdf/inferOutline';
+import { storedInferredOutline } from '../core/pdf/storedOutline';
 import { isReadingAnchor } from '../core/reading/anchor';
 import type {
   BufferBarMode, FitMode, NormalizedRect, OutlineItem, PdfDocumentMeta, ReaderPreferences, ResolvedAmbience, Rotation, ViewMode,
@@ -265,6 +265,13 @@ export interface ViewportSnapshot {
 
 type WindowPreferences = Required<WindowPreferencesPatch>;
 
+/** Phase 29 · a window tree rebuilt from a layout, a session or an Undo (`core/layouts/serialize.ts`). */
+export interface RestoredWindows {
+  tree: WindowNode;
+  activeWindowId: string;
+  nextWindowSeq: number;
+}
+
 export interface ReaderState extends SearchState {
   opened: OpenDocument | null;
   tabs: ReaderTab[];
@@ -316,7 +323,9 @@ type Action =
   | { type: 'preferences'; patch: Partial<ReaderPreferences> }
   | { type: 'opening'; name: string }
   | { type: 'opened'; document: OpenDocument; target?: PageTarget }
-  | { type: 'restore-session'; documents: PdfDocumentMeta[]; activeDocumentId: string | null; deskOpen: boolean }
+  | { type: 'restore-session'; documents: PdfDocumentMeta[]; activeDocumentId: string | null; deskOpen: boolean; windows?: RestoredWindows }
+  | { type: 'show-windows'; documents: PdfDocumentMeta[]; windows: RestoredWindows; deskOpen: boolean }
+  | { type: 'release-windows' }
   | { type: 'open-desk' }
   | { type: 'close-desk' }
   | { type: 'switch-tab'; tabId: string; runtime?: OpenDocument; target?: PageTarget }
@@ -451,13 +460,15 @@ function updateWindow(state: ReaderState, windowId: string | null, update: (leaf
   return mirrorActiveWindow({ ...state, tabs, windowTree });
 }
 
-function focusLeaf(state: ReaderState, leaf: WindowLeaf): ReaderState {
+function focusLeaf(state: ReaderState, restored: WindowLeaf, hold = false): ReaderState {
+  // The reader chose this pane, so it no longer waits for another one.
+  const leaf = restored.waiting && !hold ? { ...restored, waiting: undefined } : restored;
   // A newly mounted viewer needs the reading position. An already mounted pane keeps its scroll.
   const next = leaf.viewport && !leaf.navigation.restoreViewport ? {
     ...leaf,
     navigation: { sequence: leaf.navigation.sequence, matchId: null, instant: true, restoreViewport: true },
   } : leaf;
-  const windowTree = next !== leaf && state.windowTree
+  const windowTree = next !== restored && state.windowTree
     ? updateLeaf(state.windowTree, leaf.id, () => next) : state.windowTree;
   const tabs = replaceTab(state.tabs, leaf.tabId, (tab) => ({
     ...saveWindowView(tab, next), lastActiveAt: Date.now(),
@@ -485,6 +496,11 @@ function activateTab(
   }
   const windowTree = state.windowTree ? updateLeaf(state.windowTree, id, () => leaf) : leaf;
   return focusLeaf({ ...next, windowTree, nextWindowSeq: active ? state.nextWindowSeq : state.nextWindowSeq + 1 }, leaf);
+}
+
+function showWindows(state: ReaderState, tabs: ReaderTab[], { tree, activeWindowId, nextWindowSeq }: RestoredWindows) {
+  return focusLeaf({ ...state, tabs, windowTree: tree, nextWindowSeq, loading: null, error: null },
+    findLeaf(tree, activeWindowId)!, true);
 }
 
 function resetDocuments(state: ReaderState): ReaderState {
@@ -593,8 +609,22 @@ export function readerReducer(state: ReaderState, action: Action & { snapshots?:
       const tabs = action.documents.map((docMeta) => createReaderTab(
         docMeta, state.preferences, clampPage(docMeta.lastPage, docMeta.numPages), null, true,
       ));
+      if (action.windows) return showWindows({ ...state, deskOpen: action.deskOpen }, tabs, action.windows);
       const active = tabs.find((tab) => tab.documentId === action.activeDocumentId) ?? tabs[0];
       return active ? activateTab({ ...state, deskOpen: action.deskOpen }, tabs, active) : state;
+    }
+    case 'show-windows': {
+      const open = new Set(state.tabs.map(({ documentId }) => documentId));
+      const added = action.documents.filter(({ id }) => !open.has(id)).map((docMeta) => createReaderTab(
+        docMeta, state.preferences, clampPage(docMeta.lastPage, docMeta.numPages), null, true,
+      ));
+      return showWindows({ ...state, deskOpen: action.deskOpen }, [...state.tabs, ...added], action.windows);
+    }
+    case 'release-windows': {
+      if (!state.windowTree) return state;
+      const held = listLeaves(state.windowTree).filter(({ waiting }) => waiting);
+      return held.length ? { ...state, windowTree: held.reduce(
+        (tree, { id }) => updateLeaf(tree, id, (leaf) => ({ ...leaf, waiting: undefined })), state.windowTree) } : state;
     }
     case 'opened': {
       const { docMeta } = action.document;

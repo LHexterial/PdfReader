@@ -8,7 +8,7 @@ import { useReaderActions, useReaderSelector } from '../../store/useReaderStore'
 const historyHook = import('../../store/useHistoryStore').then(module => module.useOptionalHistoryActions);
 
 // The palette unmounts before its picker returns. Keep the hand-off on the idle desk host.
-interface DeskHost extends Pick<ReturnType<typeof useReaderActions>, 'openRecent' | 'openFiles'> {
+interface DeskHost extends Pick<ReturnType<typeof useReaderActions>, 'openRecent' | 'openFiles' | 'patchDocumentMeta'> {
   history: HistoryActions | undefined;
   showMismatch(mismatch: JSX.Element | null): void;
 }
@@ -31,17 +31,17 @@ export function waitForDeskHost() {
 }
 
 export function CacheNotices(): JSX.Element | null {
-  const { openRecent, openFiles } = useReaderActions();
+  const { openRecent, openFiles, patchDocumentMeta } = useReaderActions();
   const recents = useReaderSelector(reader => reader.recents);
   const useOptionalHistoryActions = use(historyHook);
   const history = useOptionalHistoryActions();
   const [mismatch, showMismatch] = useState<JSX.Element | null>(null);
 
   useLayoutEffect(() => {
-    deskHost = { openRecent, openFiles, history, showMismatch };
+    deskHost = { openRecent, openFiles, patchDocumentMeta, history, showMismatch };
     for (const finish of waiting) finish(deskHost);
     return () => { deskHost = undefined; };
-  }, [openRecent, openFiles, history]);
+  }, [openRecent, openFiles, patchDocumentMeta, history]);
 
   const notify = useEffectEvent(async (id: string, key: 'library.keptEvicted' | 'library.notCached') => {
     const meta = recents.find(doc => doc.id === id) ?? await readerStorage.getDocument(id).catch(() => undefined);

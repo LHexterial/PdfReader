@@ -1,4 +1,5 @@
 import { CiteHost } from './components/layout/CiteHost';
+import { LayoutsHost } from './components/layout/LayoutsHost';
 import { registerPreferenceWriter } from './store/marginNotesView';
 import { registerSidebarWriter } from './store/pagesView';
 import { endPass, usePassEmpty, usePassing } from './store/passView';
@@ -45,7 +46,7 @@ import { BookmarkProvider, useBookmarkActions } from './store/useBookmarkStore';
 import { HistoryProvider, useHistoryActions } from './store/useHistoryStore';
 import { useReaderShortcuts } from './store/useReaderShortcuts';
 import { registerPaletteOpener } from './store/deskSearchView';
-import { ReaderProvider, shallowEqual, useReaderActions, useReaderSelector } from './store/useReaderStore';
+import { lastDocument, ReaderProvider, shallowEqual, useReaderActions, useReaderSelector } from './store/useReaderStore';
 import { TranslationProvider, useTranslationActions, useTranslationState } from './store/useTranslationStore';
 import { VocabProvider, useVocabActions } from './store/useVocabStore';
 import { countLeaves } from './store/windowTree';
@@ -180,12 +181,14 @@ function Workspace() {
     updateOpenedDocMeta, reloadFromStorage, flushProgress,
   } = readerActions;
   const {
-    opened, preferences, preferencesReady, loading, error, activeTabId, activeWindowId, deskOpen, windowCount,
+    opened, preferences, preferencesReady, loading, error, activeTabId, activeWindowId, deskOpen, windowCount, paneMissing,
     effectiveScale, inspectorOverlay, canGoBack, passwordPrompt, storageStatus,
   } = useReaderSelector(({ state, canGoBack, passwordPrompt, storageStatus }) => ({
     opened: state.opened, preferences: state.preferences, preferencesReady: state.preferencesReady,
     loading: state.loading, error: state.error, activeTabId: state.activeTabId, activeWindowId: state.activeWindowId,
-    deskOpen: state.deskOpen, windowCount: countLeaves(state.windowTree), effectiveScale: state.effectiveScale,
+    deskOpen: state.deskOpen, windowCount: countLeaves(state.windowTree),
+    // A layout of one document whose file isn't here still shows its pane.
+    paneMissing: state.windowTree?.kind === 'leaf' && !!state.windowTree.missing, effectiveScale: state.effectiveScale,
     inspectorOverlay: state.inspectorOverlay, canGoBack, passwordPrompt, storageStatus,
   }), shallowEqual);
   const tabs = useReaderSelector(({ state }) => state.tabs, (a, b) => a === b || (
@@ -194,7 +197,7 @@ function Workspace() {
     ))
   ));
   const { locale, t } = useI18n();
-  const hasWorkspace = Boolean(opened) || windowCount > 1;
+  const hasWorkspace = Boolean(opened) || windowCount > 1 || paneMissing;
   // Overlap the first viewer import with file reading and PDF.js setup.
   useEffect(() => {
     if (loading && !loadedWorkspace) void loadWorkspace().catch(() => undefined);
@@ -341,7 +344,14 @@ function Workspace() {
   }, [skimming, passing, annotationActions]);
   useEffect(() => {
     if (import.meta.env.DEV) {
-      const hook: Record<string, unknown> = { annotations: annotationActions };
+      const hook: Record<string, unknown> = {
+        annotations: annotationActions,
+        async seedLibrary(count: number) {
+          const { seedLibrary } = await import('./core/library/seedLibrary');
+          await seedLibrary(count);
+          await readerActions.reloadFromStorage();
+        },
+      };
       Object.assign(window, { __lexipdf: hook });
       // Phase 28 · the placeholder and pass stores for the evidence toolkit, loaded on demand (dev builds only).
       void Promise.all([import('./store/placeholdersView'), import('./store/passView')]).then(([placeholders, pass]) => {
@@ -349,7 +359,7 @@ function Workspace() {
       });
       return () => { Reflect.deleteProperty(window, '__lexipdf'); };
     }
-  }, [annotationActions]);
+  }, [annotationActions, readerActions]);
   const currentPage = useReaderSelector(({ state }) => state.currentPage);
   const openDocumentIds = useMemo(() => [...new Set(tabs.map(({ documentId }) => documentId))], [tabs]);
   const finishPage = useReaderSelector(({ recents, state }) => firstFinishPage(openedId
@@ -503,6 +513,13 @@ function Workspace() {
     window.addEventListener('lexipdf:open-lookups', open);
     return () => window.removeEventListener('lexipdf:open-lookups', open);
   }, []);
+  // Commands that show something in the Library come here from the reader.
+  const showDesk = useEffectEvent(() => { if (readerOpen) toggleDesk(); });
+  useEffect(() => {
+    const open = () => showDesk();
+    window.addEventListener('lexipdf:open-desk', open);
+    return () => window.removeEventListener('lexipdf:open-desk', open);
+  }, []);
   const openShortcuts = useCallback(() => openSettings('shortcuts'), [openSettings]);
   const openBackup = useCallback(() => openSettings('backup'), [openSettings]);
   const openCommandPalette = useCallback(() => {
@@ -577,54 +594,22 @@ function Workspace() {
       ? { origin: { x: box.left + box.width / 2, y: box.top + box.height / 2 } }
       : undefined);
   }, [preferences.theme, setPreferences]);
-  const deskIntent = useRef(0);
+  const handoff = useRef<AbortController>(undefined);
   const deskCommit = useCallback((documentId: string, toDesk: boolean) => {
-    const intent = ++deskIntent.current;
-    if (!canRunViewTransition()) return undefined;
-    const viewer = toDesk ? undefined : loadWorkspace().catch(() => undefined);
-    return async (activate: () => void, signal?: AbortSignal) => {
-      if (viewer) await viewer;
-      if (intent !== deskIntent.current || signal?.aborted) return;
-      const root = shell.current;
-      if (!root) return;
-      const thumb = () => [...root.querySelectorAll<HTMLElement>('.recent-thumb[data-document-id]')]
-        .find((node) => node.dataset.documentId === documentId);
-      const page = () => {
-        const { currentPage } = readerActions.getReaderState();
-        return getActiveReader(root)?.querySelector<HTMLElement>(`.pdf-page[data-page-number="${currentPage}"]`);
-      };
-      const source = toDesk ? page() : thumb();
-      if (!source || !canRunViewTransition()) {
-        activate();
-        return;
-      }
-      await new Promise<void>((resolve) => {
-        let target: HTMLElement | undefined | null;
-        let applied = false;
-        const name = (node: HTMLElement) => node.style.setProperty('view-transition-name', 'lexipdf-doc-hero');
-        const clear = (node?: HTMLElement | null) => node?.style.removeProperty('view-transition-name');
-        runViewTransition((inTransition) => {
-          if (intent !== deskIntent.current || signal?.aborted) return;
-          applied = true;
-          clear(source);
-          if (inTransition) {
-            flushSync(activate);
-            target = toDesk ? thumb() : page();
-            if (target) name(target);
-          } else {
-            activate();
-          }
-        }, {
-          kind: 'desk',
-          onStart: () => name(source),
-          onFinished: () => {
-            clear(source);
-            clear(target);
-            if (!applied && root.isConnected && intent === deskIntent.current && !signal?.aborted) activate();
-            resolve();
-          },
-        });
-      });
+    handoff.current?.abort();
+    const { signal } = handoff.current = new AbortController();
+    const root = shell.current;
+    if (!root || !canRunViewTransition()) return undefined;
+    // Plan W7 · the motion never holds a document up: what isn't ready 200 ms after the click is left out.
+    const ready = import('./components/library/deskTransition').then(({ prepareHandoff }) => prepareHandoff({
+      documentId, toDesk, root, signal, loadViewer: loadWorkspace, currentPage: () => readerActions.getReaderState().currentPage,
+    })).catch(() => undefined);
+    const late = new Promise<undefined>((resolve) => setTimeout(resolve, 200));
+    return async (activate: () => void, opening?: AbortSignal) => {
+      const commit = await Promise.race([ready, late]);
+      if (signal.aborted || opening?.aborted) return;
+      if (commit) await commit(activate, opening);
+      else activate();
     };
   }, [readerActions]);
   const toggleDesk = useCallback(() => {
@@ -640,8 +625,18 @@ function Workspace() {
     if (commit) void commit(activate);
     else activate();
   }, [deskCommit, readerActions]);
+  useEffect(() => {
+    lastDocument.commit = (documentId) => deskCommit(documentId, true);
+    return () => { lastDocument.commit = undefined; };
+  }, [deskCommit]);
+  const openingId = useRef<string>(undefined);
   const openDeskRecent = useCallback((meta: PdfDocumentMeta) => {
-    void readerActions.openRecent(meta, undefined, deskCommit(meta.id, false));
+    // A second click on a document that is still loading would start it over.
+    if (openingId.current === meta.id && readerActions.getReaderState().loading) return;
+    openingId.current = meta.id;
+    const commit = deskCommit(meta.id, false);
+    const mine = handoff.current;
+    void readerActions.openRecent(meta, undefined, commit).then((shown) => { if (!shown) mine?.abort(); });
   }, [deskCommit, readerActions]);
   const switchDeskTab = useCallback((tabId: string, documentId: string) => {
     void readerActions.switchTab(tabId, deskCommit(documentId, false));
@@ -810,6 +805,7 @@ function Workspace() {
         {readerOpen && opened && (!showTabs || focused) && <ChromeProgressBar />}
       </div>
       <CiteHost />
+      <LayoutsHost />
       {hasWorkspace && <div className="workspace" hidden={deskOpen}
         data-left={!focused && panels.leftSidebarOpen} data-right={!focused && panels.rightInspectorOpen}
         data-inspector-overlay={inspectorOverlay || undefined} data-rail={showRail || undefined}>

@@ -295,11 +295,11 @@ function MoreSubmenu({ id, owner, label, trigger, focus, close, actions, run }: 
           {description && <span id={description} className="visually-hidden">{caption(aid)}</span>}
         </button>;
       })}
-      {(aids || id === `${owner}-placeholders`) && <Suspense fallback={null}>
-        <CommandMenuRows kind={aids ? 'second-pass' : 'placeholders'} Row={ActionRow} describedBy={aids ? id : undefined}
-          focus={focus && !aids} run={run} onKeyDown={navigateMoreMenu}
+      <Suspense fallback={null}>
+        <CommandMenuRows kind={aids ? 'second-pass' : id === `${owner}-windows` ? 'windows' : 'placeholders'} Row={ActionRow} describedBy={aids ? id : undefined}
+          focus={focus && !actions.length} run={run} onKeyDown={navigateMoreMenu}
           onPreview={showPreview ? () => setSelected('second-pass') : undefined} />
-      </Suspense>}</div>
+      </Suspense></div>
     </div>
     <span className="popover-bottom-shade" aria-hidden="true" />
     {showPreview && <div className="aid-preview" aria-hidden="true">

@@ -18,6 +18,8 @@ export interface TipSpec {
   preview?: string;
   /** What to say when more than one line of `preview` stays hidden. */
   previewMore?: (hiddenLines: number) => string;
+  /** Phase 29 W5 · the label is a document's title, set in serif. The anchor's own name already says the rest. */
+  title?: boolean;
 }
 /** data-tip, data-tip-keys, data-tip-detail, data-tip-placement on any element. */
 export type ReadTipSpec = (element: Element) => TipSpec | undefined;
@@ -108,7 +110,8 @@ export interface Placeholder { id: string; documentId: string; slot: 1 | 2 | 3; 
 export const MAX_PLACEHOLDERS = 3;
 export interface TabSessionV2 {                    // lexipdf:session-tabs
   documentIds: string[]; activeDocumentId: string | null; deskOpen: boolean;
-  placeholders?: Record<string, Placeholder[]>;    // by documentId; Phase 29 adds `windows`
+  placeholders?: Record<string, Placeholder[]>;    // by documentId
+  windows?: import('./phase29Contracts').TabSessionWindows;
 }
 
 // ── Lookup history (R19, R20; plan §3.2) ─────────────────────────────────────────────────

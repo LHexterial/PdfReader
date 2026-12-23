@@ -1,3 +1,4 @@
+import { REFERENCES_HEADING, END_REFERENCES_HEADING, BRACKET_ENTRY, DOTTED_ENTRY } from './referencePatterns';
 import type { SubscribeReferenceProgress } from '../phase24Contracts';
 import { cleanPdfText } from '../text/cleanPdfText';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
@@ -45,6 +46,8 @@ export interface IndexLine {
   top: number;
   /** Font height as a fraction of the page height. */
   fontSize: number;
+  /** Left edge on the unrotated page, when read from text items. */
+  left?: number;
 }
 
 export interface IndexPage {
@@ -80,11 +83,6 @@ export function referenceKey(kind: ReferenceKind, label: string) {
 // punctuation / whitespace (Chinese). Roman numerals are accepted for IEEE-style "TABLE IV" lines.
 const EN_CAPTION = /^\s*(Figure|Fig\.|Table|Algorithm|Equation)\s*(S?\d+(?:\.\d+)*[a-z]?|\(\d+\)|[IVXL]+)\s*(?:[:.：．|]|$)/i;
 const ZH_CAPTION = /^\s*(图|表|算法|公式)\s*(S?\d+(?:[.．-]\d+)*[a-z]?|\(\d+\))(?:\s|[:.：．、]|$)/;
-const REFERENCES_HEADING = /^\s*(?:[\dIVX]+\.?\s+)?(References|Bibliography|Works Cited|参考文献)\s*$/i;
-const END_REFERENCES_HEADING = /^\s*(?:(?:\d+(?:\.\d+)*|[IVXL]+)\.?\s+)?(?:(?:Appendix|Appendices|Supplementary|Acknowledg(?:e)?ments?)\b|附录|致谢)/i;
-const BRACKET_ENTRY = /^\s*\[(\d{1,4})\]/;
-const DOTTED_ENTRY = /^\s*(\d{1,4})\.\s+\S/;
-
 export function parseCaption(text: string): { kind: ReferenceKind; label: string } | undefined {
   const match = EN_CAPTION.exec(text) ?? ZH_CAPTION.exec(text);
   if (!match) return undefined;
@@ -267,7 +265,7 @@ export function linesFromTextItems(items: readonly unknown[], view: readonly num
   const pageHeight = Math.abs(y2 - y1) || 1;
   const pageWidth = Math.abs(x2 - x1) || 1;
   const lines: IndexLine[] = [];
-  let current: { text: string; baseline: number; size: number; right: number } | undefined;
+  let current: { text: string; baseline: number; size: number; left: number; right: number } | undefined;
   let pendingSpace = false;
   const flush = () => {
     if (current && current.text.trim()) {
@@ -275,6 +273,7 @@ export function linesFromTextItems(items: readonly unknown[], view: readonly num
         text: current.text.trim(),
         top: Math.max(0, Math.min(1, 1 - (current.baseline + current.size - originY) / pageHeight)),
         fontSize: current.size / pageHeight,
+        left: current.left,
       });
     }
     current = undefined;
@@ -298,7 +297,7 @@ export function linesFromTextItems(items: readonly unknown[], view: readonly num
       const gap = x - current.right > Math.max(current.size * 3, pageWidth * 0.06);
       if (!sameLine || backwards || gap) flush();
     }
-    if (!current) current = { text: item.str, baseline: y, size, right: x + (item.width ?? 0) };
+    if (!current) current = { text: item.str, baseline: y, size, left: (x - Math.min(x1, x2)) / pageWidth, right: x + (item.width ?? 0) };
     else {
       const spaced = (pendingSpace || x - current.right > current.size * 0.15)
         && !current.text.endsWith(' ') && !item.str.startsWith(' ');

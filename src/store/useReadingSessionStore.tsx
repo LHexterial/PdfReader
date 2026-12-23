@@ -177,7 +177,7 @@ export function recordFinishedSession(
         ?? (state.opened?.docMeta.id === session.documentId ? state.opened.docMeta : undefined);
       if (meta && meta.finishedAt === undefined) reader.patchDocumentMeta(session.documentId, { finishedAt: session.endedAt });
     }
-    void readingStatsStorage.addSessions([session]).catch(() => undefined);
+    void readingStatsStorage.addEnded(session).catch(() => undefined);
   }
   if (showCard && session.activeSeconds >= END_CARD_MIN_SECONDS) {
     // A session that ended while the reader was away waits for them; the eye-rest card makes way.

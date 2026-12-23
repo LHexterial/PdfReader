@@ -199,6 +199,13 @@ it('limits the complete first-load JavaScript set against v0.13 (R38)', async ()
     // startup, and six lazy files add their names (design/phase28/evidence/WP9/notes.md, "Sizes"). Raised by 2,048 B.
     // WP13 measured the release at 764,504 B (+7,878 B over the phase's start) and locked the next 256 B step
     // (design/phase28/evidence/WP13/notes.md, "Sizes").
-    expect(sizes.reduce((sum, bytes) => sum + bytes, 0)).toBeLessThanOrEqual(764672);
+    // Phase 29 brief §4.3 reserves 512 B for store seams, descriptors and the save-layout shortcut. WP10 ratchets it.
+    // WP4 measured 765,271 B: the store tells which pane Open beside replaces, and four shared chunks add their names
+    // (design/phase29/evidence/WP4/notes.md, "Sizes"). Raised by one 256 B step.
+    // WP5 measured 765,677 B: the Connections view loads when it is asked for, and the startup only learns the names of the files
+    // it shares (design/phase29/evidence/WP5/notes.md, "Sizes"). Raised by two 256 B steps.
+    // WP10 measured the release at 765,677 B (+1,173 B over Phase 28's release) and locked the next 256 B step
+    // (design/phase29/evidence/WP10/notes.md, "Sizes").
+    expect(sizes.reduce((sum, bytes) => sum + bytes, 0)).toBeLessThanOrEqual(765696);
   }
 }, 40_000);

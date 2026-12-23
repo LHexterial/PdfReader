@@ -25,13 +25,13 @@ type ViewTransitionHandle = {
 };
 
 type ViewTransitionDocument = Document & {
-  startViewTransition?: (update: () => void) => ViewTransitionHandle;
+  startViewTransition?: (update: () => void | Promise<void>) => ViewTransitionHandle;
 };
 
 let activeTransition: ViewTransitionHandle | undefined;
 let activeTransitionId = 0;
 let activeCleanup: (() => void) | undefined;
-let activePendingUpdate: ((inTransition: boolean) => void) | undefined;
+let activePendingUpdate: ((inTransition: boolean) => void | Promise<void>) | undefined;
 
 /**
  * Stops an in-flight view transition and invalidates any older queued update callbacks.
@@ -54,7 +54,7 @@ export function abortActiveViewTransition(commitPending = false) {
   const cleanup = activeCleanup;
   activeCleanup = undefined;
   try {
-    if (commitPending && pending) pending(false);
+    if (commitPending && pending) void pending(false);
   } finally {
     cleanup?.();
   }
@@ -98,9 +98,10 @@ export function canRunViewTransition() {
  * Runs `update` inside a View Transition when the browser supports one and motion is allowed;
  * otherwise runs it immediately. `inTransition` is true only when called from `startViewTransition`
  * (where synchronous DOM commit such as `flushSync` is needed), and false on fallback/degraded commit.
+ * A promise it returns holds the first frame until the new state is ready.
  */
 export function runViewTransition(
-  update: (inTransition: boolean) => void,
+  update: (inTransition: boolean) => void | Promise<void>,
   options: {
     origin?: { x: number; y: number };
     kind?: 'theme' | 'desk';
@@ -111,7 +112,7 @@ export function runViewTransition(
   const doc = typeof document === 'undefined' ? undefined : document as ViewTransitionDocument;
   abortActiveViewTransition(false);
   if (!doc?.startViewTransition || prefersReducedMotion()) {
-    try { update(false); } finally { options.onFinished?.(); }
+    try { void update(false); } finally { options.onFinished?.(); }
     return;
   }
   const root = doc.documentElement;
@@ -144,13 +145,13 @@ export function runViewTransition(
     if (ran) return;
     ran = true;
     if (activePendingUpdate === runOnce) activePendingUpdate = undefined;
-    update(inTransition);
+    return update(inTransition);
   };
   activePendingUpdate = runOnce;
   const invoke = () => {
     // Guard against stale async callbacks from an earlier skipped or superseded view transition.
     if (ran || activeTransitionId !== id) return;
-    runOnce(true);
+    return runOnce(true);
   };
   try {
     options.onStart?.();
@@ -176,7 +177,7 @@ export function runViewTransition(
     }
   } catch {
     try {
-      if (!ran && activeTransitionId === id) runOnce(false);
+      if (!ran && activeTransitionId === id) void runOnce(false);
     } finally {
       finish();
     }

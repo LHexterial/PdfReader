@@ -1,8 +1,8 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import {
-  applyOutlineEdits, INFER_OUTLINE_ALGORITHM, INFER_OUTLINE_PAGE_LIMIT, inferOutline, storedInferredOutline,
-} from '../core/pdf/inferOutline';
+  applyOutlineEdits, INFER_OUTLINE_ALGORITHM, INFER_OUTLINE_PAGE_LIMIT, storedInferredOutline,
+} from '../core/pdf/storedOutline';
 import type { InferPage } from '../core/pdf/inferOutline';
 import { readerIdle, scanPageLayout } from '../core/pdf/paragraphCache';
 import type { InferredOutline, OutlineItem } from '../types';
@@ -46,6 +46,9 @@ export async function scanOutline(doc: PDFDocumentProxy, docInstance: number, { 
   onPartial?: (items: OutlineItem[]) => void;
   onProgress?: (done: number, total: number) => void;
 }): Promise<OutlineItem[] | undefined> {
+  const engine = await import('../core/pdf/inferOutline').catch(() => undefined);
+  if (signal.aborted || !engine) return;
+  const { inferOutline } = engine;
   const total = Math.min(doc.numPages, INFER_OUTLINE_PAGE_LIMIT);
   const pages: InferPage[] = [];
   let shown = 0;
@@ -107,8 +110,9 @@ export function useInferredOutline({ opened, enabled, showOutline, saveRecord }:
       onPartial: (items) => showOutline(instance, applyOutlineEdits(items, record?.edits)),
       onProgress: (done, total) => setProgress({ documentId, done, total }),
     }).then((items) => {
-      if (controller.signal.aborted || !items) return;
+      if (controller.signal.aborted) return;
       if (progress?.documentId === documentId) setProgress(null);
+      if (!items) return;
       // Edits made to an older result stay attached to the headings that still exist.
       saveRecord(documentId, { ...record, algorithm: INFER_OUTLINE_ALGORITHM, items }, record);
     });

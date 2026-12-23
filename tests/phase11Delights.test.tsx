@@ -555,6 +555,26 @@ describe('reading desk integration', () => {
     });
   }
 
+  it('holds the resumed line when the page is laid out again, until the reader scrolls (Phase 29 R16)', async () => {
+    viewportHeight = 900;
+    const { unmount } = render(<App />);
+    await openPdf('Alpha.pdf', 111);
+    // The line is a tenth down page 3, so the top of the viewport is still on page 2.
+    const top = (height: number) => STAGE_INSET + 2 * (height + PAGE_GAP) + .1 * height - viewportHeight * READING_LINE_RATIO;
+    activeReader().scrollTop = top(800);
+    fireEvent.scroll(activeReader());
+    await waitFor(async () => expect((await readerStorage.listDocuments())[0].lastAnchor).toMatchObject({ page: 3, y: .1 }), { timeout: 2000 });
+    unmount();
+    localStorage.clear();
+
+    render(<App />);
+    await openPdf('Alpha.pdf', 111);
+    await waitFor(() => expect(Math.abs(activeReader().scrollTop - top(800))).toBeLessThan(2));
+    fireEvent.keyDown(document, { key: 'r' });
+    await waitFor(() => expect(activeReader().querySelector<HTMLElement>('[data-page-number="3"]')!.style.height).toBe('600px'));
+    expect(Math.abs(activeReader().scrollTop - top(600))).toBeLessThan(2);
+  });
+
   it('saves the 38% reading line, restores it accurately on a different viewport height, announces once, and does not repeat on tab switch', async () => {
     const { unmount } = render(<App />);
     await openPdf('Alpha.pdf', 111);

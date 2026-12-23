@@ -103,7 +103,9 @@ function renderReader() {
 }
 
 function savedSession() {
-  return JSON.parse(localStorage.getItem(sessionKey) ?? 'null');
+  // Phase 29 adds the window tree, which phase29ReloadRestore.test.tsx covers.
+  const { windows: _windows, ...session } = JSON.parse(localStorage.getItem(sessionKey) ?? '{}');
+  return Object.keys(session).length ? session : null;
 }
 
 function deferred<T>() {

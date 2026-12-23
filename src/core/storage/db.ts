@@ -7,6 +7,7 @@ import type {
   KnownWordRecord, VocabEntry, TextIndexRecord, LibraryCollection, LibrarySort,
 } from '../../types';
 import type { StorageAdapter } from '../../platform/storage';
+import type { DeskLayoutsSync, PaperLinksRecord } from '../phase29Contracts';
 import type { ColorMeaningsRecord, LookupRecord } from '../phase28Contracts';
 import { sanitizeToolbarPreferences } from '../../components/annotations/toolbarRegistry';
 import { annotationColors, annotationLabels } from '../pdf/annotationStyles';
@@ -32,6 +33,7 @@ export interface LexiDatabase extends DBSchema {
     value: PdfDocumentMeta;
     indexes: { byLastOpened: number };
   };
+  paperLinks: { key: string; value: PaperLinksRecord };
   textIndex: { key: string; value: TextIndexRecord };
   documentBlobs: { key: string; value: Uint8Array<ArrayBuffer> };
   annotations: { key: string; value: AnnotationRecord; indexes: { byDocumentId: string } };
@@ -41,15 +43,15 @@ export interface LexiDatabase extends DBSchema {
   customDict: { key: string; value: DictEntry };
   settings: {
     key: 'reader' | 'translation' | 'sync' | 'tombstones' | 'readingPace' | 'glossExposure' | 'readingSessions' | 'readingGoal' | 'knownWords' | 'clozeRotation' | 'libraryCollections'
-      | 'colorMeanings' | 'lookupHistory';
+      | 'colorMeanings' | 'lookupHistory' | 'deskLayouts';
     value: ReaderPreferences | TranslationSettings | LocalSyncSettings | SyncTombstones | ReadingPace | GlossExposureMap
       | ReadingSession[] | ReadingGoal | Record<string, KnownWordRecord> | Record<string, string> | Record<string, LibraryCollection>
-      | ColorMeaningsRecord | LookupRecord[];
+      | ColorMeaningsRecord | LookupRecord[] | DeskLayoutsSync;
   };
 }
 
 export const DB_NAME = 'lexipdf-db';
-export const DB_VERSION = 5;
+export const DB_VERSION = 6;
 export const MAX_CACHED_PDF_SIZE = 40 * 1024 * 1024;
 export const MAX_TOTAL_CACHED_PDF_BYTES = 250 * 1024 * 1024;
 let connection: Promise<IDBPDatabase<LexiDatabase>> | undefined;
@@ -84,6 +86,7 @@ export function getDatabase() {
         if (!vocab.indexNames.contains('byNormalized')) vocab.createIndex('byNormalized', 'normalized');
       }
       if (oldVersion < 5) db.createObjectStore('textIndex', { keyPath: 'documentId' });
+      if (oldVersion < 6) db.createObjectStore('paperLinks', { keyPath: 'documentId' });
     },
     blocking() {
       void connection?.then((db) => db.close());
@@ -100,6 +103,17 @@ export function getDatabase() {
 }
 
 /** Device-local reading statistics. Never part of backups or sync snapshots. */
+const endedKey = 'lexipdf:ended-sessions';
+const readEnded = (): ReadingSession[] => {
+  try { return sanitizeSessions(JSON.parse(localStorage.getItem(endedKey) ?? '[]')); } catch { return []; }
+};
+const writeEnded = (sessions: readonly ReadingSession[]) => {
+  try {
+    if (sessions.length) localStorage.setItem(endedKey, JSON.stringify(sessions));
+    else localStorage.removeItem(endedKey);
+  } catch { /* The session is still written below, if the page stays. */ }
+};
+
 export const readingStatsStorage = {
   async readPace(): Promise<ReadingPace | undefined> {
     const pace = await (await getDatabase()).get('settings', 'readingPace');
@@ -116,11 +130,13 @@ export const readingStatsStorage = {
   async writeGlossExposure(map: GlossExposureMap) {
     await (await getDatabase()).put('settings', sanitizeExposureMap(map), 'glossExposure');
   },
-  /** Phase 14 reading sessions: the newest 200, oldest first. */
+  /** Phase 14 reading sessions: the newest `MAX_STORED_SESSIONS`, oldest first. */
   async readSessions(): Promise<ReadingSession[]> {
+    if (readEnded().length) return this.addEnded();
     return sanitizeSessions(await (await getDatabase()).get('settings', 'readingSessions'));
   },
   async writeSessions(sessions: readonly ReadingSession[]) {
+    writeEnded([]);
     await (await getDatabase()).put('settings', sanitizeSessions(sessions), 'readingSessions');
   },
   /** Adds sessions to what is stored in one transaction, so two tabs never overwrite each other's sessions. */
@@ -129,6 +145,15 @@ export const readingStatsStorage = {
     const store = tx.objectStore('settings');
     const merged = mergeSessions(sanitizeSessions(await store.get('readingSessions')), sanitizeSessions(sessions));
     await Promise.all([store.put(merged, 'readingSessions'), tx.done]);
+    return merged;
+  },
+  /** Adds sessions that just ended. A page that closes or reloads can't finish the write above, so they wait in
+      localStorage until it is done, and the next read picks up what was left. */
+  async addEnded(...sessions: ReadingSession[]) {
+    const ended = [...readEnded(), ...sessions];
+    writeEnded(ended);
+    const merged = await this.addSessions(ended);
+    writeEnded(readEnded().filter(({ id }) => !ended.some(done => done.id === id)));
     return merged;
   },
   async readGoal(): Promise<ReadingGoal> {
@@ -392,6 +417,7 @@ export function libraryPreferences(library: unknown, indexFullText: unknown): Pi
     const { sort, view } = library;
     if ((view === 'list' || view === 'grid') && ['recent', 'progress', 'time', 'name', 'due', 'added'].includes(sort as string)) {
       prefs.library = { sort: sort as LibrarySort, view };
+      if (typeof library.shelf === 'boolean') prefs.library.shelf = library.shelf;
     }
   }
   return prefs;
@@ -705,7 +731,7 @@ export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
 
   async removeDocument(id) {
     const db = await getDatabase();
-    const tx = db.transaction(['documents', 'documentBlobs', 'textIndex', 'vocab'], 'readwrite');
+    const tx = db.transaction(['documents', 'documentBlobs', 'textIndex', 'paperLinks', 'vocab'], 'readwrite');
     const unlink = async () => {
       for (let cursor = await tx.objectStore('vocab').openCursor(); cursor; cursor = await cursor.continue()) {
         const entry = cursor.value;
@@ -718,6 +744,7 @@ export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
       tx.objectStore('documents').delete(id),
       tx.objectStore('documentBlobs').delete(id),
       tx.objectStore('textIndex').delete(id),
+      tx.objectStore('paperLinks').delete(id),
       tx.done,
     ]);
     forgetGeometry(id);
