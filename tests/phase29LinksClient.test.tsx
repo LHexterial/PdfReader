@@ -24,12 +24,14 @@ async function store(entry: PaperLinksRecord, lastOpenedAt = 1) {
 }
 const requests = vi.fn();
 const terminate = vi.fn();
+const waiting: PaperLinksRecord[] = [];
 let fail = false;
 function worker() {
-  return { terminate, postMessage(this: Worker, request: Extract<LinksRequest, { kind: 'match' }>) {
+  return { terminate, postMessage(this: Worker, request: Exclude<LinksRequest, { kind: 'extract' }>) {
     requests(request.records.map(item => item.documentId));
+    if (request.kind === 'records') { waiting.push(...request.records); return; }
     if (fail) { this.onerror?.(new ErrorEvent('error')); return; }
-    const { cites, citedBy, builtAt } = matchConnections(request.records);
+    const { cites, citedBy, builtAt } = matchConnections(waiting.splice(0).concat(request.records));
     const data = { kind: 'matched', graph: { cites: [...cites], citedBy: [...citedBy], builtAt } };
     queueMicrotask(() => this.onmessage?.(new MessageEvent('message', { data })));
   } } as unknown as Worker;
@@ -86,6 +88,16 @@ it('rebuilds two seconds after the last change, for a stored record and for a re
   await vi.waitFor(() => expect(seen).toHaveBeenCalledTimes(2));
   expect(client.graph()!.citedBy.get('a')!.map(c => c.from)).toEqual(['c']);
   stop();
+});
+
+it('hands a large Library to the worker in parts, so that no single copy holds a frame', async () => {
+  for (let i = 0; i < 120; i++) await store(record('n' + i, ['a']), -i);
+  const client = createLinksClient(worker);
+  const graph = await client.current();
+  expect(requests.mock.calls.map(([ids]) => ids.length)).toEqual([50, 50, 22]);
+  expect(requests.mock.calls[0][0].slice(0, 3)).toEqual(['a', 'b', 'n0']);
+  expect(graph.citedBy.get('a')).toHaveLength(120);
+  expect(terminate).toHaveBeenCalledTimes(1);
 });
 
 it('waits with a rebuild until something shows connections again', async () => {

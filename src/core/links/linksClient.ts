@@ -3,27 +3,32 @@ import { readerStorage } from '../storage/db';
 import { paperLinksStorage } from '../storage/paperLinksStorage';
 
 export const REBUILD_DELAY_MS = 2000;
-/** Records read at a time, so a large Library never holds a frame. */
+/** Records read and handed to the worker at a time. Copying them all at once would hold a frame in a large Library. */
 const BATCH = 50;
 
 /** The most recently opened first: among several files of one paper, the matcher points at the first. */
-async function readRecords() {
+async function match(factory: () => Worker) {
   const ids = (await readerStorage.listDocuments()).map(({ id }) => id);
-  const records: PaperLinksRecord[] = [];
-  for (let i = 0; i < ids.length; i += BATCH) {
-    for (const record of await paperLinksStorage.getMany(ids.slice(i, i + BATCH))) if (record) records.push(record);
+  let next = 0;
+  async function read(): Promise<PaperLinksRecord[]> {
+    const records = await paperLinksStorage.getMany(ids.slice(next, next += BATCH));
+    return records.filter(record => !!record);
   }
-  return records;
-}
-
-function match(worker: Worker, records: PaperLinksRecord[]) {
+  let records = await read();
+  const worker = factory();
   return new Promise<ConnectionGraph>((resolve, reject) => {
     worker.onerror = worker.onmessageerror = reject;
     worker.onmessage = ({ data }: MessageEvent<LinksResponse>) => {
       if (data.kind !== 'matched') reject(new Error('Unexpected links response'));
       else resolve({ cites: new Map(data.graph.cites), citedBy: new Map(data.graph.citedBy), builtAt: data.graph.builtAt });
     };
-    worker.postMessage({ kind: 'match', records } satisfies LinksRequest);
+    void (async () => {
+      while (next < ids.length) {
+        worker.postMessage({ kind: 'records', records } satisfies LinksRequest);
+        records = await read();
+      }
+      worker.postMessage({ kind: 'match', records } satisfies LinksRequest);
+    })().catch(reject);
   }).finally(() => worker.terminate());
 }
 
@@ -53,7 +58,7 @@ export function createLinksClient(
       });
     }
     stale = false;
-    building = readRecords().then(records => match(factory(), records)).then(next => {
+    building = match(factory).then(next => {
       graph = next;
       for (const listener of listeners) listener();
       return next;

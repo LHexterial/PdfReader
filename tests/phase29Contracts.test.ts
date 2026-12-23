@@ -13,7 +13,7 @@ it('shares the same contracts across reader, worker, storage and backup', () => 
   expectTypeOf<LibraryCardModel['colors']>().toEqualTypeOf<CardColors>();
   expectTypeOf<TabSessionV2['windows']>().toEqualTypeOf<TabSessionWindows | undefined>();
   expectTypeOf<WorkspaceBackupV1['data']['deskLayouts']>().toEqualTypeOf<DeskLayoutsSync | undefined>();
-  expectTypeOf<LinksRequest['kind']>().toEqualTypeOf<'extract' | 'match'>();
+  expectTypeOf<LinksRequest['kind']>().toEqualTypeOf<'extract' | 'records' | 'match'>();
   expectTypeOf(mergeDeskLayouts).toEqualTypeOf<MergeDeskLayouts>();
   expectTypeOf(validateLayoutNode).toEqualTypeOf<ValidateLayoutNode>();
 });
