@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { LibraryState } from './useLibrary';
 import type { DeskResult } from '../types';
+import { libraryConnectionFilter } from './libraryConnectionFilter';
 
 type Options = { collection?: string; query?: string; panel?: 'calendar' | 'layouts'; shelf?: boolean;
   /** A document to scroll to and focus. */
@@ -31,6 +32,8 @@ function publish(next: Route) {
 /** Without options, the Library comes back as the reader left it for a document. */
 export function openLibrary(options?: Options): void {
   const place = options ? undefined : left;
+  // The filter belongs to the place: going anywhere else in the Library starts without it.
+  if (!place) libraryConnectionFilter.clear();
   left = undefined;
   publish({ ...options, ...(place && { place }), open: true, nonce: route.nonce + 1 });
 }

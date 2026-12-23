@@ -1,3 +1,6 @@
+import { openConnections } from '../../store/connectionsView';
+import { libraryConnectionFilter } from '../../store/libraryConnectionFilter';
+import { openLibrary } from '../../store/libraryView';
 import type { Connection } from '../phase29Contracts';
 import { readerStorage } from '../storage/db';
 import { paperLinksStorage } from '../storage/paperLinksStorage';
@@ -41,5 +44,22 @@ export const relatedOnDesk: Command = {
     return { cites, citedBy };
   },
 };
-// WP5 attaches the float.
-export const showConnections: Command = { async run() {} };
+/** `show_connections` · the Connections float of the open document. With a document's id, the Library shows that paper and
+    its direct connections, in the view the reader uses. */
+export const showConnections: Command = {
+  async run(id, { documentId }) {
+    if (id === undefined) {
+      if (!documentId) throw new CommandError('no-document');
+      return openConnections({ documentId });
+    }
+    const name = await documentName(id);
+    const [{ linksClient }, record] = await Promise.all([import('../links/linksClient'), paperLinksStorage.get(id as string)]);
+    const graph = await linksClient.current().catch(() => { throw new CommandError('aborted', 'connections'); });
+    openLibrary({ reveal: id as string });
+    libraryConnectionFilter.set({
+      documentId: id as string, title: record?.identity.title ?? name.replace(/\.pdf$/i, ''),
+      related: new Set([...graph.cites.get(id as string)?.map(({ to }) => to) ?? [], ...graph.citedBy.get(id as string)?.map(({ from }) => from) ?? []]),
+    });
+    window.dispatchEvent(new CustomEvent('lexipdf:open-desk'));
+  },
+};

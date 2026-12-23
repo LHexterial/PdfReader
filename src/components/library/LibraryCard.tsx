@@ -10,6 +10,8 @@ import { useI18n } from '../../i18n';
 import type { DeskResult, LibraryCardModel, PdfDocumentMeta } from '../../types';
 import { useReducedMotion } from '../../utils/motion';
 import { DURATION, exitDuration } from '../../utils/motionTokens';
+import { useConnections } from '../../core/links/useConnections';
+import { Cites } from '../icons/desk';
 import { KeepOnDevice } from '../icons/library';
 import { MiddleEllipsisText } from '../layout/MiddleEllipsisText';
 import { lastOpenedLabel } from '../layout/WelcomeScreen';
@@ -112,8 +114,9 @@ export const LibraryCard = memo(function LibraryCard({ card, hit, active, select
             : t('library.progress', { percent: Math.round(card.progress * 100) + '%' })}
           {' · '}{secondsOnDevice ? t('library.timeOnDevice', { time: durationLabel(secondsOnDevice, t) }) : t('library.timeNone')}
           {when && ' · ' + when}</>}</span>
-        <span className="library-card-counts" id={id + '-counts'}>{counts}<ConnectedCount documentId={meta.id} />
+        <span className="library-card-counts" id={id + '-counts'}>{counts}
           {meta.keepCached && <span className="library-kept">{counts && ' · '}<KeepOnDevice aria-hidden="true" /> {t('library.kept')}</span>}
+          <ConnectedCount documentId={meta.id} separated={!!counts || !!meta.keepCached} />
         </span>
         {hit && <Snippet hit={hit} grid={view === 'grid'} />}
       </span>
@@ -125,6 +128,16 @@ export const LibraryCard = memo(function LibraryCard({ card, hit, active, select
     {!cached && !leaving && <LibraryCardDrop meta={meta} onReattached={setAttached} />}
   </div>;
 });
+
+/** Only a paper with connections offers them. */
+export function LibraryConnectionsItem({ documentId }: { documentId: string }) {
+  const { t, locale } = useI18n();
+  const { cites, citedBy } = useConnections(documentId);
+  if (!cites.length && !citedBy.length) return null;
+  return <button type="button" role="menuitem" onClick={() => {
+    void import('../../core/commands/catalogue').then(({ runCommand }) => runCommand('show_connections', documentId, { locale, documentId }));
+  }}><Cites aria-hidden="true" />{t('links.showConnections')}</button>;
+}
 
 export function LibraryCiteItem({ cached, meta }: {
   cached: boolean; meta: Pick<PdfDocumentMeta, 'id' | 'citation'>;

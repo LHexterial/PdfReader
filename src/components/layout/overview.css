@@ -99,3 +99,6 @@ html[data-motion="reduced"] .overview-disclosure svg { transition: none; }
 @media (forced-colors: active) {
   .overview-link { text-decoration-color: currentColor; }
 }
+/* Phase 29 W3 · the reader's papers around this one. */
+.connections-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-1); margin: 0; color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-xs); font-variant-numeric: tabular-nums; }
+.connections-line svg { width: var(--icon-xs); height: var(--icon-xs); color: var(--accent-ink); }

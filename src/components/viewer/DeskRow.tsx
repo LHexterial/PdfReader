@@ -2,11 +2,10 @@ import { useDeskReference, usePaperTitles, type ReferencePlace } from '../../cor
 import { readingProgress } from '../../core/library/progress';
 import type { Connection } from '../../core/phase29Contracts';
 import { useI18n } from '../../i18n';
-import { replacementPane } from '../../store/openBeside';
-import { useReaderActions, useReaderSelector } from '../../store/useReaderStore';
+import { useReaderSelector } from '../../store/useReaderStore';
 import { OnDesk } from '../icons/desk';
 import { MiddleEllipsisText } from '../layout/MiddleEllipsisText';
-import { paperName, useDeskPaper } from './deskPaper';
+import { paperName, useDeskPaper, useReplacedPane } from './deskPaper';
 import '../layout/cite.css';
 
 // Lucide's check and columns. Imported here, each would become a chunk of its own that every start loads.
@@ -33,11 +32,7 @@ function Row({ connection: { to, confidence }, paneId }: { connection: Connectio
   const { t, locale } = useI18n();
   const meta = useReaderSelector(store => store.recents.find(({ id }) => id === to));
   const here = useReaderSelector(store => store.cachedRecentIds.has(to));
-  const { getFocusOrder } = useReaderActions();
-  const replaced = useReaderSelector(({ state }) => {
-    const pane = replacementPane({ ...state, activeWindowId: paneId }, getFocusOrder());
-    return pane && state.tabs.find(({ tabId }) => tabId === pane.tabId)?.docMeta.name;
-  });
+  const replaced = useReplacedPane(paneId);
   const paper = useDeskPaper(paneId);
   const titleOf = usePaperTitles([to]);
   if (!meta) return null;

@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useMem
 import type { ComponentProps, Ref } from 'react';
 import { shelfMarks } from '../../core/library/shelfMarks';
 import { shelfMove, shelfRows } from '../../core/library/spine';
+import { connectionCounts, useConnectionGraph } from '../../core/links/useConnections';
 import { rowSnippet } from '../../core/search/query';
 import { paperLinksStorage } from '../../core/storage/paperLinksStorage';
 import { useI18n } from '../../i18n';
@@ -71,6 +72,12 @@ export default function ShelfView({ ref, cards, sort, collections, matches, acti
   const marks = useMemo(() => shelfMarks(cards, sort, starts, locale, Date.now()), [cards, sort, starts, locale]);
   const names = useMemo(() => new Map(collections.map(({ id, name }) => [id, name])), [collections]);
   const collectionsOf = (card: LibraryCardModel) => card.collections.map(id => names.get(id)).filter(Boolean).join(', ');
+  const graph = useConnectionGraph();
+  const connectionsOf = (id: string) => {
+    if (!graph?.cites.has(id) && !graph?.citedBy.has(id)) return;
+    return t('links.countTip', connectionCounts(graph, id));
+  };
+  const factsOf = (card: LibraryCardModel) => ({ year: yearOf(card), collections: collectionsOf(card), connections: connectionsOf(card.meta.id) });
 
   useLayoutEffect(() => {
     const node = root.current!;
@@ -112,10 +119,10 @@ export default function ShelfView({ ref, cards, sort, collections, matches, acti
   }), [cards, pages, starts]);
 
   function showTip(anchor: HTMLElement, card: LibraryCardModel) {
-    const { title, byline, progress, highlights } = spineFacts(card, yearOf(card), collectionsOf(card), locale, t);
+    const { title, byline, progress, highlights, connections } = spineFacts(card, factsOf(card), locale, t);
     const hit = matches.get(card.meta.id);
     tooltipHost.show(anchor, { title: true, label: title, placement: 'top',
-      detail: [byline, progress, highlights].filter(Boolean).join('\n'),
+      detail: [byline, progress, highlights, connections].filter(Boolean).join('\n'),
       preview: hit && rowSnippet(hit.snippet, hit.marks).snippet });
   }
   // Stable for the memoized spines; the tip itself is worked out only when a book asks for it.
@@ -137,8 +144,8 @@ export default function ShelfView({ ref, cards, sort, collections, matches, acti
           aria-label={[t('shelf.rowLabel', { n: (row + 1).toLocaleString(locale) }), label].filter(Boolean).join(' · ')}>
           {cards.slice(start, starts[row + 1]).map((card, i) => {
             const { id } = card.meta;
-            return <Spine {...events} {...tip} key={id} card={card} index={start + i} year={yearOf(card)}
-              collections={collectionsOf(card)} active={active === id} selected={selection.has(id)}
+            return <Spine {...events} {...tip} key={id} card={card} index={start + i} {...factsOf(card)}
+              active={active === id} selected={selection.has(id)}
               dragging={dragging.includes(id)} menuOpen={menuFor === id} />;
           })}
         </div>
