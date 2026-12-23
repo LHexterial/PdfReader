@@ -42,7 +42,7 @@ html[data-motion="reduced"] .thread[data-drawing] :is(.curve, .dot) { animation:
 .conn-row .meta { overflow: clip; overflow-clip-margin: var(--space-2); color: var(--quiet); font-size: var(--text-xs); line-height: var(--leading-xs); font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
 .library-float .conn-row .where { position: relative; min-height: 0; padding: 0; border: 0; border-radius: var(--radius-xs); background: none; color: var(--accent-ink); font: inherit; pointer-events: auto; cursor: pointer; }
 /* A line of text is a small thing to press. */
-.conn-row .where::after { content: ""; position: absolute; inset: calc(-1 * var(--space-2)) calc(-1 * var(--space-1)); }
+.conn-row .where::after { content: ""; position: absolute; inset: calc(-1 * var(--space-2)); }
 .conn-row .where:hover { text-decoration: underline; text-underline-offset: 3px; }
 .conn-row .bar { height: 1px; margin-top: var(--space-1); background: linear-gradient(90deg, var(--accent) calc(var(--progress, 0) * 100%), var(--line) 0); }
 .library-float .conn-beside { position: relative; grid-row: 1 / span 3; grid-column: 2; align-self: center; width: var(--control-md); height: var(--control-md); }

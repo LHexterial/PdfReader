@@ -22,6 +22,8 @@
 .cal-cell[data-today]::after { content: ""; position: absolute; left: 50%; top: calc(50% + 3px); width: 20px; height: 20px; translate: -50% -50%; border-radius: 50%; outline: 1.5px solid var(--accent); }
 .cal-cell[aria-selected="true"] { background: var(--sheet); box-shadow: var(--elev-1); }
 .cal-cell[aria-selected="true"] .n { color: var(--ink); }
+/* In Dark the sheet is hardly darker than the float and the shadow is lost, so the day gets a line. */
+[data-theme="dark"] .cal-cell[aria-selected="true"]:not(:focus-visible) { outline: 1px solid var(--strong-line); outline-offset: -1px; }
 .cal-cell[data-future] { opacity: .4; }
 .cal-cell:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 
@@ -52,6 +54,7 @@ html[data-motion="reduced"] .cal-grid[data-enter] { animation: none; }
 
 /* Forced colours drop shadows and backgrounds, so the selected day needs a line and the dots a system colour. */
 @media (forced-colors: active) {
+  .calendar-float { outline: 1px solid CanvasText; }
   .cal-dot { background: CanvasText; }
   .cal-cell[data-today]::after { outline-color: Highlight; }
   .cal-cell[aria-selected="true"]:not(:focus-visible) { outline: 1px solid CanvasText; }
