@@ -45,6 +45,11 @@ const submenus = {
   windows: { label: 'menu.windows', Icon: Columns2, items: ['split-vertical', 'split-horizontal'] },
 } as const;
 type SubmenuId = keyof typeof submenus;
+/** Ways of reading take over the page and its keys, and auto-scroll waits while a menu is open: they close the menu. */
+const readingModes = new Set(['focus', 'auto-scroll', 'skim', 'second-pass']);
+/** A setting keeps the menu open, so several can be changed in one go. */
+const keepsMenuOpen = ({ id, stateKind }: ShellAction) =>
+  (Boolean(stateKind) || id === 'fit-column' || id === 'rotate') && !readingModes.has(id);
 const menuLayout = {
   document: ['open', 'buffers', 'export'],
   find: ['find', 'palette'],
@@ -116,7 +121,7 @@ function MoreMenuRows({ actions, owner, open, reader, compactTouchUi, dismiss, g
   const closeSubmenu = () => setSubmenu(null);
   function run(action: ShellAction, event: MouseEvent<HTMLButtonElement>) {
     const origin = action.id === 'buffers' ? getTrigger() : event.currentTarget;
-    dismiss();
+    if (!keepsMenuOpen(action)) dismiss();
     action.run(origin);
   }
   function rows(ids: readonly string[]) {
