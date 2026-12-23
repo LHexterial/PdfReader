@@ -206,6 +206,7 @@ it('limits the complete first-load JavaScript set against v0.13 (R38)', async ()
     // it shares (design/phase29/evidence/WP5/notes.md, "Sizes"). Raised by two 256 B steps.
     // WP10 measured the release at 765,677 B (+1,173 B over Phase 28's release) and locked the next 256 B step
     // (design/phase29/evidence/WP10/notes.md, "Sizes").
-    expect(sizes.reduce((sum, bytes) => sum + bytes, 0)).toBeLessThanOrEqual(765696);
+    // Closing into the Library measured 765,789 B (design/phase29/evidence/shelf-return/notes.md). Raised by one 256 B step.
+    expect(sizes.reduce((sum, bytes) => sum + bytes, 0)).toBeLessThanOrEqual(765952);
   }
 }, 40_000);

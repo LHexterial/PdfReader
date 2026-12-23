@@ -101,13 +101,15 @@ export default function ShelfView({ ref, cards, sort, collections, matches, acti
   useLayoutEffect(() => laidOut(), [starts]);
   useEffect(() => tooltipHost.hide, []);
 
-  // Motion H2 · the first visit with three or more books, once per profile.
-  const [settle, setSettle] = useState(() => cards.length >= 3 && !hasSeen(SHELF_VIEW));
+  // Motion H2 · three or more books settle as the shelf opens: at leisure on the first visit, briefly after that. A page
+  // on its way back to its book is the motion then, and the shelf stands still for it.
+  const [settle, setSettle] = useState<'' | 'again' | undefined>(() => cards.length < 3 ? undefined
+    : !hasSeen(SHELF_VIEW) ? '' : document.documentElement.dataset.viewTransition === 'desk' ? undefined : 'again');
   const shown = starts.length > 0;
   useEffect(() => {
-    if (!settle || !shown) return;
+    if (settle === undefined || !shown) return;
     markSeen(SHELF_VIEW);
-    const timer = setTimeout(() => setSettle(false), 1000);
+    const timer = setTimeout(() => setSettle(undefined), settle ? 400 : 1000);
     return () => clearTimeout(timer);
   }, [settle, shown]);
 
@@ -134,7 +136,9 @@ export default function ShelfView({ ref, cards, sort, collections, matches, acti
   }), []);
 
   return <div ref={root} className="shelf" role="grid" aria-label={t('shelf.gridLabel')} aria-multiselectable="true"
-    data-settle={settle && shown ? '' : undefined}
+    data-settle={shown ? settle : undefined}
+    // The reader's first press puts every book in its place, so the one they press can travel at once.
+    onPointerDownCapture={() => setSettle(undefined)} onKeyDownCapture={() => setSettle(undefined)}
     onFocus={() => { focused.current = true; }} onBlur={() => { focused.current = false; }}>
     {starts.map((start, row) => {
       const mark = marks[row];

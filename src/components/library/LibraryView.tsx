@@ -320,6 +320,8 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
     // Only while nothing else has it: a menu or dialog keeps the focus.
     if ([null, document.body, rootRef.current].includes(document.activeElement as HTMLElement | null)) node.focus({ preventScroll: true });
     const { top } = returning.current;
+    // A card that grows in as the columns are found is not in its place yet.
+    node.getAnimations?.().forEach(animation => animation.finish());
     const drift = top === undefined ? 0 : cardTop(active, scroller)! - top;
     if (Math.abs(drift) < 1) return;
     scroller.scrollTop += drift;

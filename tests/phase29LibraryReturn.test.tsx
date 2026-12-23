@@ -88,6 +88,16 @@ it('comes back to the same card at the same height, in the order it was left', a
   await waitFor(() => expect(positions().d8).toBe(1));
 });
 
+it('measures the card where it stands, not while it grows in', async () => {
+  scroller().scrollTop = 500;
+  await read(8);
+  const finish = vi.fn();
+  Object.defineProperty(Element.prototype, 'getAnimations', { configurable: true, value(this: Element) { return this.id === 'lib-d8' ? [{ finish }] : []; } });
+  try { await show(); } finally { Reflect.deleteProperty(Element.prototype, 'getAnimations'); }
+  expect(finish).toHaveBeenCalled();
+  expect(scroller().scrollTop).toBe(500);
+});
+
 it('keeps the tab, the search and the filters', async () => {
   fireEvent.click(await screen.findByRole('tab', { name: /Tides/ }));
   fireEvent.change(search(), { target: { value: 'paper 1' } });

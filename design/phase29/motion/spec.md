@@ -32,10 +32,11 @@ Phase 29's additions:
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | H1 | Spine lifts on hover | `.spine:hover`, `.spine[data-hover]` (keyboard focus shows the ring and doesn't lift) | transition | translateY 0 → −4px, inside the 16px headroom | `--dur-2` | enter | — | none (no lift) | unchanged | `shelf.css` |
 | H2 | ⟶ First visit: the books settle | `.shelf[data-settle] .spine` with `--i` | `spine-settle` | opacity; translateY −8px → 0 | `--dur-3` | enter | `min(calc(var(--i) * var(--stagger) * .6), calc(var(--dur-4) + var(--dur-3)))`: 24ms each, ≤ 600ms | none | **flourish:** none | `shelf.css` |
-| H3 | Switching to or from Shelf | none: the view swaps at once | — | — | — | — | — | — | — | — |
+| H3 | Opening the shelf again (amended 2026-12-23) | `.shelf[data-settle="again"] .spine` with `--i` | `spine-settle` | as H2 | `--dur-2` | enter | `min(calc(var(--i) * var(--stagger) * .2), var(--dur-2))`: 8ms each, done within 320ms | none | **flourish:** none | `shelf.css` |
 | H4 | Selection, pin, drop target | none: state styles apply at once | — | — | — | — | — | — | — | — |
 
 - H2 runs once per profile: `shelf-view` in `ornamentMemory`, and only when the shelf holds three or more books.
+- H3 was *none* until 2026-12-23. The reader asked for motion each time the shelf opens. The first pointer or key press on the shelf ends H2 and H3 at once, and neither runs while a page is landing in its book. Leaving the shelf for List or Grid is still a plain swap.
   `--i` counts visible spines in reading order, row by row. Spines below the first screen get no `data-settle`.
 - H1 under forced colours and high contrast: unchanged (a transform needs no colour).
 

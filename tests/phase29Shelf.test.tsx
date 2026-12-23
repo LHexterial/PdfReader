@@ -184,8 +184,11 @@ it('takes the original file on a ghost spine only', async () => {
   await mountShelf();
   const file = new File(['pdf'], 'Paper 7.pdf', { type: 'application/pdf' });
   const drop = { dataTransfer: { types: ['Files'], files: [file] } };
-  fireEvent.dragEnter(spine(7), drop);
-  expect(spine(7).querySelector('.library-card-crops')).toBeTruthy();
+  // The spine listens for files a moment after it is drawn.
+  await waitFor(() => {
+    fireEvent.dragEnter(spine(7), drop);
+    expect(spine(7).querySelector('.library-card-crops')).toBeTruthy();
+  });
   fireEvent.drop(spine(7), drop);
   await waitFor(() => expect(opened).toHaveBeenCalledWith(expect.objectContaining({ id: 'book-7' })));
   expect(reattachFile).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'book-7' }), file);
@@ -193,14 +196,15 @@ it('takes the original file on a ghost spine only', async () => {
   expect(spine(0).querySelector('.library-card-crops')).toBeNull();
 });
 
-it('settles on the first visit only, and not for one or two books', async () => {
+it('settles at leisure on the first visit, briefly after that, and not for one or two books', async () => {
   await mountShelf();
-  expect(screen.getByRole('grid')).toHaveAttribute('data-settle');
-  expect(hasSeen('shelf-view')).toBe(true);
+  expect(screen.getByRole('grid')).toHaveAttribute('data-settle', '');
+  await waitFor(() => expect(hasSeen('shelf-view')).toBe(true));
   expect(spine(5).style.getPropertyValue('--i')).toBe('5');
   cleanup();
   await mountShelf();
-  expect(screen.getByRole('grid')).not.toHaveAttribute('data-settle');
+  expect(screen.getByRole('grid')).toHaveAttribute('data-settle', 'again');
+  await waitFor(() => expect(screen.getByRole('grid')).not.toHaveAttribute('data-settle'));
   cleanup();
   localStorage.clear();
   const all = docs.splice(2);
@@ -210,6 +214,24 @@ it('settles on the first visit only, and not for one or two books', async () => 
     expect(screen.getByRole('grid')).not.toHaveAttribute('data-settle');
     expect(hasSeen('shelf-view')).toBe(false);
   } finally { docs.push(...all); }
+});
+
+it('stops settling at the first press, and stands still for a page on its way back', async () => {
+  await mountShelf();
+  fireEvent.pointerDown(spine(2));
+  expect(screen.getByRole('grid')).not.toHaveAttribute('data-settle');
+  cleanup();
+  await mountShelf();
+  expect(screen.getByRole('grid')).toHaveAttribute('data-settle', 'again');
+  act(() => spine(0).focus());
+  key('ArrowRight');
+  expect(screen.getByRole('grid')).not.toHaveAttribute('data-settle');
+  cleanup();
+  document.documentElement.dataset.viewTransition = 'desk';
+  try {
+    await mountShelf();
+    expect(screen.getByRole('grid')).not.toHaveAttribute('data-settle');
+  } finally { delete document.documentElement.dataset.viewTransition; }
 });
 
 it('keeps the focus on the same book when the shelves are laid out again', async () => {

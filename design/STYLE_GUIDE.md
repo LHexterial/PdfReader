@@ -842,6 +842,7 @@ The **reading lamp** glides between targets over `--dur-2` with `--ease-enter`, 
 | Book back on the shelf † | Settles 4px down | `--dur-2` enter |
 | Book under the pointer | Lifts 4px | `--dur-2` enter |
 | First visit to the shelf † | Books settle one after another, once per profile | `--dur-3`, .6 × `--stagger` each, at most 600ms |
+| Opening the shelf again † | The same settle, brief. The first press ends it, and a page landing in its book replaces it | `--dur-2`, .2 × `--stagger` each, done within 320ms |
 | Connections drawing † | Threads draw from this paper, then the papers appear | `--dur-3`, one `--stagger` each; done within 600ms |
 | Calendar month | 12px from the direction of travel | `--dur-3` standard |
 | Panes of a layout | Fade in where they stand | `--dur-3` enter |

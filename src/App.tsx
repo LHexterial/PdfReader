@@ -46,6 +46,7 @@ import { BookmarkProvider, useBookmarkActions } from './store/useBookmarkStore';
 import { HistoryProvider, useHistoryActions } from './store/useHistoryStore';
 import { useReaderShortcuts } from './store/useReaderShortcuts';
 import { registerPaletteOpener } from './store/deskSearchView';
+import { returnToLibrary } from './store/libraryView';
 import { lastDocument, ReaderProvider, shallowEqual, useReaderActions, useReaderSelector } from './store/useReaderStore';
 import { TranslationProvider, useTranslationActions, useTranslationState } from './store/useTranslationStore';
 import { VocabProvider, useVocabActions } from './store/useVocabStore';
@@ -626,7 +627,11 @@ function Workspace() {
     else activate();
   }, [deskCommit, readerActions]);
   useEffect(() => {
-    lastDocument.commit = (documentId) => deskCommit(documentId, true);
+    lastDocument.commit = (documentId) => {
+      // First, so the motion knows where the page lands.
+      returnToLibrary(documentId);
+      return deskCommit(documentId, true);
+    };
     return () => { lastDocument.commit = undefined; };
   }, [deskCommit]);
   const openingId = useRef<string>(undefined);
