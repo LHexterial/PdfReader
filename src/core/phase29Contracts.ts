@@ -16,6 +16,7 @@ export interface ReferenceEntry29 {
   page: number;                 // one-based
   top: number;                  // normalized, unrotated
   norm: string;                 // normalize.entry(text), ≤ 400 chars
+  breaks?: number[];            // normalize.breaks(text): where in `norm`, counted in words, a title can start or end
   doi?: string; arxiv?: string; year?: number;
 }
 export interface PaperLinksRecord {
@@ -25,7 +26,7 @@ export interface PaperLinksRecord {
   refs: ReferenceEntry29[];     // ≤ 400 entries; ≤ 48 KB serialized
   builtAt: number;
 }
-export const LINKS_ALGORITHM = 2;
+export const LINKS_ALGORITHM = 3;
 
 export type Confidence = 'exact' | 'title';
 export interface Connection { from: string; to: string; refIndex: number; label?: string; page: number; top: number; confidence: Confidence }

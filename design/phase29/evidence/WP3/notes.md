@@ -64,7 +64,27 @@ Four parallel shards of four workers. Three runs in a row, 239 files, 3,410 pass
 
 ## Known limits
 
-- A cited title that only begins like a paper here (*Attention Is All You Need for …*) matches by title when the years agree. The normalized
-  entry doesn't keep where a title ends.
 - With two files of one paper, opening the older one doesn't move the connection until the next rebuild.
 - Another window of the app sees a change at its own next rebuild.
+
+## Stricter title matching (after review)
+
+The owner asked for accuracy over coverage: rather no link than a wrong one. A cited title that only began like a paper here could link.
+An entry without a shared identifier now gives a connection only when all of this holds:
+
+- The whole title stands between punctuation. A colon or a dash after it doesn't count, because a subtitle may name another paper.
+- The first author's family name stands in the entry, outside the title. A paper here with no known author is never matched by title.
+- The years, when both are known, differ by one at most (as before).
+- No identifier disagrees. A preprint's own DOI (arXiv, bioRxiv, SSRN and the like) doesn't count as disagreeing.
+- It isn't a comment, correction, reply or review of the title, nor its *Part II* or *Revisited*.
+
+An entry holding two different DOIs, or a DOI cut by a line break, no longer counts as naming one by identifier.
+
+`ReferenceEntry29` gained the optional `breaks`: where in `norm`, counted in words, a title can start or end. `LINKS_ALGORITHM` is 3, so
+the indexer reads each bibliography once more. Until then an old record links by identifier only.
+
+Checked: ten citation styles match, fourteen look-alikes don't, and the twelve PDFs in the app still give exactly the 16 connections.
+Matching 500 documents takes 55 to 56 ms, as before.
+
+**The price:** styles with no punctuation around the title (some physics journals) and papers here without a detected author link only by
+DOI or arXiv id.

@@ -13,6 +13,27 @@ export function entry(text: string) {
   return title(text).slice(0, 400).trimEnd();
 }
 
+// Punctuation that closes a title in every common style. A colon or a dash may only lead to its subtitle.
+const boundary = /[.,;?!()[\]"“”«»。、〈〉《》「」『』【】]/;
+const authorColon = /(?:[.)]|\b\p{L}{1,2}|\bal)\s*:/u;   // "Chen, B.: Title" and "Chen B: Title"
+
+/** The word positions in `entry(text)` where a title can start or end. The end of a shortened entry isn't one. */
+export function breaks(text: string) {
+  const folded = fold(text).replace(/\p{M}/gu, '');
+  const count = entry(text).split(' ').length;
+  const result: number[] = [0];
+  let index = 0, end = 0, year = false;
+  for (const match of folded.matchAll(/[\p{L}\p{N}]+/gu)) {
+    const gap = folded.slice(end, match.index);
+    if (index && (year || boundary.test(gap) || authorColon.test(folded.slice(Math.max(0, end - 3), match.index)))) result.push(index);
+    if (++index > count) return result.filter(at => at < count);
+    end = match.index + match[0].length;
+    year = /^(?:19|20)\d{2}[a-z]?$/.test(match[0]);
+  }
+  result.push(index);
+  return result;
+}
+
 const stop = new Set('a an and as at by for from in of on or the to with'.split(' '));
 export const contentWords = (norm: string) => norm.split(' ').filter(word => word && !stop.has(word));
 
