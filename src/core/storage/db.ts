@@ -103,6 +103,17 @@ export function getDatabase() {
 }
 
 /** Device-local reading statistics. Never part of backups or sync snapshots. */
+const endedKey = 'lexipdf:ended-sessions';
+const readEnded = (): ReadingSession[] => {
+  try { return sanitizeSessions(JSON.parse(localStorage.getItem(endedKey) ?? '[]')); } catch { return []; }
+};
+const writeEnded = (sessions: readonly ReadingSession[]) => {
+  try {
+    if (sessions.length) localStorage.setItem(endedKey, JSON.stringify(sessions));
+    else localStorage.removeItem(endedKey);
+  } catch { /* The session is still written below, if the page stays. */ }
+};
+
 export const readingStatsStorage = {
   async readPace(): Promise<ReadingPace | undefined> {
     const pace = await (await getDatabase()).get('settings', 'readingPace');
@@ -119,11 +130,13 @@ export const readingStatsStorage = {
   async writeGlossExposure(map: GlossExposureMap) {
     await (await getDatabase()).put('settings', sanitizeExposureMap(map), 'glossExposure');
   },
-  /** Phase 14 reading sessions: the newest 200, oldest first. */
+  /** Phase 14 reading sessions: the newest `MAX_STORED_SESSIONS`, oldest first. */
   async readSessions(): Promise<ReadingSession[]> {
+    if (readEnded().length) return this.addEnded();
     return sanitizeSessions(await (await getDatabase()).get('settings', 'readingSessions'));
   },
   async writeSessions(sessions: readonly ReadingSession[]) {
+    writeEnded([]);
     await (await getDatabase()).put('settings', sanitizeSessions(sessions), 'readingSessions');
   },
   /** Adds sessions to what is stored in one transaction, so two tabs never overwrite each other's sessions. */
@@ -132,6 +145,15 @@ export const readingStatsStorage = {
     const store = tx.objectStore('settings');
     const merged = mergeSessions(sanitizeSessions(await store.get('readingSessions')), sanitizeSessions(sessions));
     await Promise.all([store.put(merged, 'readingSessions'), tx.done]);
+    return merged;
+  },
+  /** Adds sessions that just ended. A page that closes or reloads can't finish the write above, so they wait in
+      localStorage until it is done, and the next read picks up what was left. */
+  async addEnded(...sessions: ReadingSession[]) {
+    const ended = [...readEnded(), ...sessions];
+    writeEnded(ended);
+    const merged = await this.addSessions(ended);
+    writeEnded(readEnded().filter(({ id }) => !ended.some(done => done.id === id)));
     return merged;
   },
   async readGoal(): Promise<ReadingGoal> {

@@ -192,6 +192,24 @@ describe('Phase 14 reading session state machine', () => {
     expect(stored.at(-1)!.id).toBe('one-more');
   });
 
+  it('keeps a session that ended while the page was closing', async () => {
+    const waiting = () => localStorage.getItem('lexipdf:ended-sessions');
+    await readingStatsStorage.writeSessions([session({ id: 'before' })]);
+    // The page goes away before the write: only the synchronous part of the call runs.
+    const write = vi.spyOn(readingStatsStorage, 'addSessions').mockReturnValue(new Promise(() => undefined));
+    void readingStatsStorage.addEnded(session({ id: 'first', endedAt: T0 + 1e6 }));
+    void readingStatsStorage.addEnded(session({ id: 'second', endedAt: T0 + 2e6 }));
+    expect(waiting()).toContain('second');
+    write.mockRestore();
+    expect((await readingStatsStorage.readSessions()).map(({ id }) => id)).toEqual(['before', 'first', 'second']);
+    expect(waiting()).toBeNull();
+    expect((await readingStatsStorage.readSessions()).map(({ id }) => id)).toEqual(['before', 'first', 'second']);
+    // Replacing the statistics from a backup leaves nothing behind to add back.
+    localStorage.setItem('lexipdf:ended-sessions', JSON.stringify([session({ id: 'old' })]));
+    await readingStatsStorage.writeSessions([]);
+    expect(await readingStatsStorage.readSessions()).toEqual([]);
+  });
+
   it('sanitizes stored sessions and goals', () => {
     expect(sanitizeGoal({ kind: 'minutes', target: 999 })).toEqual({ kind: 'minutes', target: 180 });
     expect(sanitizeGoal({ kind: 'pages', target: 0 })).toEqual({ kind: 'pages', target: 1 });
