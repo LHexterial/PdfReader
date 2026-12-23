@@ -333,9 +333,9 @@ it('keeps split panes and their 26px winbars in Focus mode and still handles cho
 
 it.each([
   ['en', 'Keyboard shortcuts', 'Keyboard shortcuts', 'Windows & Splits', ['Split vertically', 'Split horizontally', 'Move window focus',
-    'Cycle windows', 'Close window', 'Keep only this window', 'Equalize splits']],
+    'Cycle windows', 'Close window', 'Keep only this window', 'Equalize splits', 'Save desk layout']],
   ['zh-CN', '快捷键', '键盘快捷键', '分屏窗口', ['垂直拆分', '水平拆分', '移动窗口焦点',
-    '循环切换窗口', '关闭窗口', '仅保留此窗口', '均分窗口']],
+    '循环切换窗口', '关闭窗口', '仅保留此窗口', '均分窗口', '保存书桌布局']],
 ] as const)('shows the window shortcut section in %s', async (locale, trigger, title, section, labels) => {
   Object.defineProperties(HTMLDialogElement.prototype, {
     showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
@@ -352,6 +352,6 @@ it.each([
   expect(within(windows).getAllByRole('definition').map((definition) =>
     Array.from(definition.querySelectorAll('kbd'), (key) => key.textContent))).toEqual([
     ['Alt + W', 'V'], ['Alt + W', 'S'], ['Alt + W', 'H / J / K / L'], ['Alt + W', 'W', 'Shift + W'],
-    ['Alt + W', 'C'], ['Alt + W', 'O'], ['Alt + W', '='],
+    ['Alt + W', 'C'], ['Alt + W', 'O'], ['Alt + W', '='], ['Ctrl', 'Alt', 'S'],
   ]);
 });
