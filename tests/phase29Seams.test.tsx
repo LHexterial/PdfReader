@@ -112,6 +112,10 @@ it('mounts the Library controls, retains the old view and limits the current lis
     expect(document.getElementById('lib-beta')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Connected to: Alpha' }));
     expect(document.getElementById('lib-gamma')).toBeTruthy();
+    // Show in Library: whatever hides the paper gives way, and its card takes the focus.
+    act(() => libraryConnectionFilter.set({ documentId: 'alpha', title: 'Alpha', related: new Set(['beta']) }));
+    act(() => openLibrary({ reveal: 'gamma' }));
+    await waitFor(() => expect(document.activeElement?.id).toBe('lib-gamma'));
   } finally {
     cleanup();
     libraryConnectionFilter.clear();

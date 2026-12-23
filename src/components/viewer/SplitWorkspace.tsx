@@ -3,6 +3,7 @@ import { Columns2, FileText, Rows2, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
 import { useReaderActions, useReaderSelector } from '../../store/useReaderStore';
+import { connectOpenBeside } from '../../core/commands/openBeside';
 import type { OpenDocument, WindowPreferencesPatch } from '../../store/readerState';
 import { countLeaves, findLeaf, listLeaves, MAX_SPLIT_RATIO, MAX_WINDOWS, MIN_SPLIT_RATIO } from '../../store/windowTree';
 import type { ViewportAnchor, WindowLeaf, WindowNode, WindowSplit } from '../../store/windowTree';
@@ -40,7 +41,7 @@ function sameLayout(a: WindowNode | null, b: WindowNode | null): boolean {
 }
 
 export const SplitWorkspace = memo(function SplitWorkspace({ immersive, onImmersiveTap, pillShown }: ViewerChrome) {
-  const { resizeSplit, releaseWindows } = useReaderActions();
+  const { resizeSplit, releaseWindows, openBeside } = useReaderActions();
   const { compactTouchUi } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
   const windowTree = useReaderSelector(({ state }) => state.windowTree, sameLayout);
   const activeWindowId = useReaderSelector(({ state }) => state.activeWindowId);
@@ -52,6 +53,7 @@ export const SplitWorkspace = memo(function SplitWorkspace({ immersive, onImmers
     })
   ));
   const paneIds = useRef<Set<string>>(null);
+  useEffect(() => connectOpenBeside(openBeside), [openBeside]);
   const workspace = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
   useLayoutEffect(() => {

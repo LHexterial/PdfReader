@@ -10,6 +10,18 @@
 .ledger button svg { width: var(--icon-sm); height: var(--icon-sm); }
 .ledger a svg { width: var(--icon-xs); height: var(--icon-xs); }
 .ledger a + a::before { content: '·'; color: var(--quiet); margin-inline: 4px; }
+/* Phase 29 W2 · the reference is a paper you have. */
+.desk-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--space-2); align-items: center; margin-top: var(--space-1); padding-block: var(--space-2) var(--space-1); border-top: 1px solid var(--line); }
+.desk-row:first-child { margin-top: 0; border-top: 0; }
+.desk-row > .ic { width: 14px; height: 14px; color: var(--accent-ink); }
+.desk-row .label { grid-column: 2 / 4; }
+.desk-row .title { grid-column: 2 / 4; color: var(--ink); font: var(--weight-serif) var(--text-sm)/var(--leading-sm) var(--serif); min-height: 1lh; }
+.desk-row .meta { grid-column: 2; color: var(--quiet); font-variant-numeric: tabular-nums; }
+.desk-row :is(.meta, .actions) svg { display: inline; width: var(--icon-xs); height: var(--icon-xs); margin-right: 4px; vertical-align: -2px; }
+.desk-row .meta i { font-style: normal; }
+.desk-row .actions { display: flex; gap: var(--space-1); }
+.desk-row .actions button { padding-inline: var(--space-1); color: var(--accent-ink); font-size: var(--text-xs); }
+.desk-row .actions button:hover { color: var(--ink); }
 
 .password-dialog.cite-dialog { --dialog-width: 520px; border-radius: var(--radius-lg); }
 .cite-dialog h2 { margin: 0 0 16px; }

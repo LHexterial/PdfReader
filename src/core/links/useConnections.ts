@@ -22,6 +22,12 @@ function subscribe(listener: () => void) {
 const idle = () => () => undefined;
 const read = (): ConnectionGraph | undefined => client?.graph();
 
+/** Loads the client and a current graph ahead of the first component that shows it. */
+export async function warmConnections() {
+  client = (await import('./linksClient')).linksClient;
+  return client.current();
+}
+
 /** The papers here that a document cites, and those that cite it. */
 export const useConnections: UseConnections = documentId => {
   const graph = useSyncExternalStore(documentId === undefined ? idle : subscribe, read, read);

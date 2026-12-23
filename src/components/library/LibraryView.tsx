@@ -220,7 +220,8 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
     const root = rootRef.current!;
     const scroll = root.closest('.welcome-scroll');
     if (scroll) scroll.scrollTop = 0;
-    root.focus({ preventScroll: true });
+    // A document to reveal takes the focus itself.
+    if (!library.route.reveal) root.focus({ preventScroll: true });
   }, []);
   useEffect(() => {
     const kind = library.route.panel;
@@ -276,6 +277,16 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
       focusCard(active);
     }
   }, [ids, activeId, activeIndex, active, selection, view]);
+  const revealed = useRef<number>(undefined);
+  useLayoutEffect(() => {
+    const { reveal, nonce } = library.route;
+    if (!reveal || revealed.current === nonce) return;
+    // The route also resets the tab and search, so the card may be a render away.
+    if (library.connection) library.clearConnection();
+    if (!ids.includes(reveal)) return;
+    revealed.current = nonce;
+    focusCard(reveal);
+  }, [library.route, ids]);
   useLayoutEffect(() => {
     if (!leaving.length) return;
     const timer = setTimeout(() => setLeaving([]), reduced ? 0 : exitDuration(2));

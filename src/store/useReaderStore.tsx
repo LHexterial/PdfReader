@@ -1168,7 +1168,7 @@ function useReaderController() {
   }, [openRecent, switchTab, focusWindow, splitWindow, goToPage]);
 
   const actions = useMemo(() => ({
-    openBeside, openFiles, openRecent, removeRecent, cancel, setPreferences, goToPage, goBack, goForward,
+    getFocusOrder: () => focusOrder.current, openBeside, openFiles, openRecent, removeRecent, cancel, setPreferences, goToPage, goBack, goForward,
     switchTab, hydrateTab, closeTab, reorderTab, closeAllDocuments, openDesk, closeDesk,
     splitWindow, closeWindow, onlyWindow, focusWindow, focusWindowDirection, cycleWindow, resizeSplit, equalizeSplits, showWindows, releaseWindows,
     setWindowVisiblePage, setWindowEffectiveScale, setWindowPreferences,
