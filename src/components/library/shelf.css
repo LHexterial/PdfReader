@@ -132,8 +132,16 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-/* Up to two lines with an ellipsis; a title that needs one stays centred. The gauge keeps its own 4px. */
-.spine[data-two-line] .spine-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+/* Up to two lines with an ellipsis; a title that needs one stays centred. The gauge keeps its own 4px.
+   WebKit's clamping box ignores vertical writing and prints the title across the book, so there a wide book keeps one
+   line. It also lets a long title run past max-height, so there the title fills the book and centres its own line.
+   It is the only engine with hanging-punctuation. */
+@supports (hanging-punctuation: first) {
+  .spine-title { position: absolute; inset: var(--space-1) 0; max-height: none; line-height: var(--w); text-align: center; }
+}
+@supports not (hanging-punctuation: first) {
+  .spine[data-two-line] .spine-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+}
 .spine[data-two-line]:not([data-ghost], [data-finished]) .spine-title { margin-right: var(--space-1); }
 /* Progress: a 2px gauge inside the fore edge, from the head band down, in quiet ink (the pin is the one clay mark). */
 .spine-gauge { position: absolute; top: 0; bottom: var(--space-1); right: 3px; width: 2px; border-radius: var(--radius-full); background: var(--line); }
