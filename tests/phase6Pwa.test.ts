@@ -204,6 +204,8 @@ it('limits the complete first-load JavaScript set against v0.13 (R38)', async ()
     // (design/phase29/evidence/WP4/notes.md, "Sizes"). Raised by one 256 B step.
     // WP5 measured 765,677 B: the Connections view loads when it is asked for, and the startup only learns the names of the files
     // it shares (design/phase29/evidence/WP5/notes.md, "Sizes"). Raised by two 256 B steps.
-    expect(sizes.reduce((sum, bytes) => sum + bytes, 0)).toBeLessThanOrEqual(765952);
+    // WP10 measured the release at 765,677 B (+1,173 B over Phase 28's release) and locked the next 256 B step
+    // (design/phase29/evidence/WP10/notes.md, "Sizes").
+    expect(sizes.reduce((sum, bytes) => sum + bytes, 0)).toBeLessThanOrEqual(765696);
   }
 }, 40_000);

@@ -89,7 +89,8 @@ export type OpenBeside = (documentId: string, options?: OpenBesideOptions) => Pr
 // ── Links worker protocol (R5) ───────────────────────────────────────────────────────────
 export type LinksRequest =
   | { kind: 'extract'; documentId: string; identity: PaperIdentity; lines: { page: number; text: string; top: number; left: number; height: number }[] }
-  | { kind: 'match'; records: PaperLinksRecord[] };
+  | { kind: 'records'; records: PaperLinksRecord[] }   // a part of the next match, sent ahead
+  | { kind: 'match'; records: PaperLinksRecord[] };    // the last part
 export type LinksResponse =
   | { kind: 'extracted'; record: PaperLinksRecord }
   | { kind: 'matched'; graph: { cites: [string, Connection[]][]; citedBy: [string, Connection[]][]; builtAt: number } };

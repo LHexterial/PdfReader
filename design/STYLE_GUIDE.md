@@ -1,6 +1,6 @@
 # LexiPDF UI style guide and visual design specification
 
-**Version** 1.9 · 2026-12-22 · matches app v0.16.0 (Phase 28 "reading craft")
+**Version** 2.0 · 2026-12-23 · matches app v0.17.0 (Phase 29 "research desk")
 **For:** designers, illustrators, front-end contributors and AI agents creating LexiPDF interfaces or visual assets.
 **Language:** English. All interface copy is bilingual (English and Simplified Chinese); §13 has the rules.
 **Shareable copy:** the "LexiPDF Design System" artifact (https://claude.ai/artifact/FPHvZCQMjBct8WLXHXb52T) holds this guide plus the tokens, fonts, logo, icons and illustrations in browsable form. It is private until you share it; keep it in step when this file changes.
@@ -172,6 +172,8 @@ These belong to the *document*, are written into exported PDFs, and **must not b
 | Sky | `#5cabdb` |
 | Rose | `#e07a96` |
 | Violet | `#a685d6` |
+
+**As data, on the shelf (Phase 29):** a book shows up to three **page flags** in the highlight colours its reader used, most used first. The flag is `rgb(var(--annotation-rgb))` with an edge of 45% of the colour and 25% ink, so Amber stays visible on ivory. The counts are always in the tooltip and the accessible name too. This is the only place outside a document where these colours appear as shapes of their own.
 
 Search highlights use warm yellows (`--pdf-match`, `--pdf-match-active`). Reading markers and ribbon bookmarks are clay, tuned per paper mode (§15).
 
@@ -404,13 +406,14 @@ Use these shared tokens for `z-index` across component boundaries. Local stackin
 
 ### 7.3 LexiPDF's own icons
 
-Twenty-two concept icons for features lucide doesn't cover:
+Twenty-five concept icons for features lucide doesn't cover:
 - Phase 16 (12): Reading lamp, Reading ruler, Inline gloss, Link peek, Margin map, Auto-scroll, Focus mode, Parallel text, Region recognition, Fit column, Trim margins, Auto outline.
 - Phase 22 (6): Cloze (`Cloze` 挖空卡), Word contexts (`WordContexts` 语境), Suggested gloss (`GlossSuggest` 建议注音), Known word (`WordKnown` 我认识), Reading level (`ReadingLevel` 阅读难度), Glossary (`Glossary` 术语表).
 - Phase 28 (4): Second pass (`SecondPass` 回看批注), Placeholder (`Placeholder` 夹页条), Colour meanings (`ColorMeanings` 颜色含义), Drag out as a quote (`DragQuote` 拖出引文).
+- Phase 29 (3): On your desk (`OnDesk` 已在书桌上), Connections (`Cites` 引用关系), Desk layout (`DeskLayout` 书桌布局).
 - There are also four **state-morph** icons: bookmark (off/on), sidebar toggle (closed/open), theme (light/sepia/dark) and play/pause.
 
-- Sources of truth: `design/phase16/icons/icons.mjs` and `design/phase22/icons/icons.mjs` (lucide IconNode data, compiled into `src/components/icons/index.tsx` with `/* @__PURE__ */` annotations). Phase 28's come from `design/phase28/tools/build-icons.mjs` into `src/components/icons/craft.tsx`, so an icon is bundled only where it is used.
+- Sources of truth: `design/phase16/icons/icons.mjs` and `design/phase22/icons/icons.mjs` (lucide IconNode data, compiled into `src/components/icons/index.tsx` with `/* @__PURE__ */` annotations). Phase 28's come from `design/phase28/tools/build-icons.mjs` into `src/components/icons/craft.tsx`, and Phase 29's from `design/phase29/icons/icons.mjs` into `src/components/icons/desk.tsx`, so an icon is bundled only where it is used.
 - Phase 17 icon references (buffers, mini page, customize toolbar, drag grip, add to toolbar, resize handle, menu switch) live in `design/phase17/assets/icons/`.
 
 ### 7.4 Drawing a new icon
@@ -578,6 +581,9 @@ LexiPDF borrows its ornament from the **book and print trade**: endpapers, laid 
 | What's new | A key border along the top |
 | Page edge, on the desk (Phase 28) | A **placeholder slip**: a 20 × 32px paper tab with a 2px clay edge and its number, at the page's outer edge, never on the paper (§10.17) |
 | Colour meanings, Recent lookups, Second pass (Phase 28) | `spot-color-meanings` in the empty Settings editor, `spot-lookup-history` when nothing has been looked up, `empty-second-pass` in the toast when a document has no marks |
+| Library shelf (Phase 29) | **Laid paper on each spine**, the view's one motif, at `--motif-ink`, with a chain line down the middle. A **spine label**: the About label at spine scale, a pasted ivory label with a double rule holding the year or page count, and the clay pin lozenge set into its top rule. The shelf is the Library hero's: a top rule, and a second one 6px below on two brackets (§10.18) |
+| Reading calendar, Connections, Desk layouts (Phase 29) | `spot-almanac`, `spot-connections` and `spot-layouts` in the empty states, still |
+| Connections (Phase 29) | The thread drawing: this paper in the middle with its clay edge, papers that cite it on the left, papers it cites on the right (§10.18) |
 | Settings | Laid paper under the category list; an Oxford rule (thick over thin) under each pane title |
 | Settings › About | Four corner flourishes, page mark and version spine label (§10.5) |
 | Toasts, loading, syncing, empty vocabulary | Drawn check, writing loop, travelling seed, vocabulary spot drawing |
@@ -746,6 +752,20 @@ These surfaces help a reader keep a place, come back to one, or take a passage a
 - **Dragging out a quote.** Selected text, a Notes row or a margin note, by its `DragQuote` grip. The picture under the pointer is a small card: a rule in the mark's colour, up to three lines of the quote and its source.
 - **Review stack.** Up to two sheets under the card, 4 and 8px lower, each with a `--strong-line` hairline (in dark they share the dialog's colour). *Again* sinks into the pile. *Hard*, *Good* and *Easy* leave to the left. Undo brings a card back the way it went. The grade buttons don't move.
 
+### 10.18 Research desk (Phase 29, v0.17)
+
+These surfaces show what the reader already has: papers that cite each other, windows worth keeping, a Library to browse by eye, and a month of reading. All of it is worked out on the device. None of it redraws a page canvas, and each loads the first time it is used.
+
+- **On your desk.** A row at the end of a reference's preview, when the cited paper is in the Library: the `OnDesk` icon in `--accent-ink`, the title in serif, the progress, then *Open* and *Open beside*. A match by title says *Matched by title*. **An uncertain match shows nothing.**
+- **Bibliography marks.** A 16px ring with the `OnDesk` icon, beside the page and never on the paper, on a 32px target. Margin notes and placeholder slips keep their places; the mark takes the strip before them.
+- **Connections.** A 400px float under the count that opened it. *Cited by* is always on the left and *Cites* on the right, in the drawing and in the tabs, and each arrow runs from the citing paper to the cited one. The chosen half is the darker one. Six papers a side, then `+3`. Rows are 54px: the row opens the paper, `p. 2` previews the reference, and *Open beside* shows on hover or focus, and always on touch.
+- **Shelf.** Spines 28 to 44px wide by page count and 152 or 176px high, on rows of 200px. A shelf label underneath says where the shelf stands in the sort. Titles are serif, upright in Chinese and sideways in Latin, on one line, or two on wide books. At 760px or less the List takes its place and the choice is kept.
+  - **Four papers:** `--library-card-bg` (ivory), `--stock-cream`, `--stock-buff`, `--stock-stone`. A hash of the document picks one. It is decoration and never carries meaning.
+  - **States.** Hover lifts 4px. Selected has the card's tint **and** a hairline ink edge, since the tint alone turns ivory into stone. A focused book keeps both. A document that isn't on this device has a dashed edge, no texture and no shadow.
+  - **Dark** gets its depth from light: a slight rounding (`--engrave-light`, `--engrave-dark`), clearer laid lines, `--elev-2` and a lip on the shelf. There is no panel behind it.
+- **Desk layouts.** A diagram of the split at its true ratios: sheets on `--inset`, the active pane with a 2px clay edge, a missing file dashed. The float is 440px, with one row per layout; its tools show on hover or focus, and always on touch. Opening a layout never closes a tab, and *Undo* brings the old windows back.
+- **Reading calendar.** One month, always six weeks tall, in 40px cells. A dot in 4, 8, 12 or 16px steps stands for the time read, a clay ring for today. The chosen day is a small sheet, with a `--strong-line` edge in Dark. **No streaks, no targets, no comparison with other days.**
+
 ---
 
 ## 11. States and interaction
@@ -812,6 +832,21 @@ The **reading lamp** glides between targets over `--dur-2` with `--ease-enter`, 
 | Second pass ring | Glides between marks on one page | `--dur-2` standard |
 | Review card | *Again*: 8px down and .97. Others: 24px to the left. The next card rises | `--dur-3`, `--ease-standard` for movement; the next card waits 2 × `--stagger` |
 | Search ticks | Settle in from the rail's outer edge, .4 × `--stagger` each, at most `--dur-4` | `--dur-2` |
+
+**Phase 29 rows.** All are instant under reduced motion. Those marked † are also still when *Small touches* is off.
+
+| Motion | What moves | Timing |
+| --- | --- | --- |
+| Library to reader and back | The book, card or thumbnail becomes the page, and its title travels to the top bar | `--dur-4` standard, a shared-element view transition |
+| Book pulled out † | 8px up, starting with the click. **The file never waits for it** | 1.2 × `--dur-1` |
+| Book back on the shelf † | Settles 4px down | `--dur-2` enter |
+| Book under the pointer | Lifts 4px | `--dur-2` enter |
+| First visit to the shelf † | Books settle one after another, once per profile | `--dur-3`, .6 × `--stagger` each, at most 600ms |
+| Connections drawing † | Threads draw from this paper, then the papers appear | `--dur-3`, one `--stagger` each; done within 600ms |
+| Calendar month | 12px from the direction of travel | `--dur-3` standard |
+| Panes of a layout | Fade in where they stand | `--dur-3` enter |
+
+**A transition never holds the reader up.** Any press, scroll or key ends it at once and still does its job. If it isn't ready 200ms after the click, it is left out.
 
 **Anything a reader can interrupt is a transition, not a keyframe.** A keyframe restarts, or jumps to its end. A transition (with `@starting-style` for arrivals) goes on from what is on screen, so a quick undo or a second change never flashes. Where `@starting-style` is missing, the element is simply there.
 
@@ -885,6 +920,12 @@ Calm, plain, helpful, a little warm. We speak like a good librarian: brief, spec
 | Placeholder | 夹页条 | A numbered slip at the page's edge. Not a bookmark (书签): it goes when the tab closes |
 | Colour meanings | 颜色含义 | The reader's names for the five highlight colours |
 | Recent lookups | 最近查词 | The lookup history, on this device only |
+| On your desk | 已在你的书桌上 | A cited paper that is already in the Library |
+| Connections | 文献关联 | The papers in the Library that cite this one, or that it cites |
+| Cites / Cited by | 引用 / 被引 | Always from the open paper's side |
+| Desk layout | 书桌布局 | Saved windows, with their documents and places |
+| Shelf (view) | 书脊 | The Library is already 书架, so the view is named after the spines |
+| Not on this device | 不在本机 | The record is here, the file isn't |
 
 When a term is missing, search `src/i18n/en.ts` and `src/i18n/zh-CN.ts` before inventing one. Every new key must exist in both files.
 
@@ -1012,6 +1053,7 @@ A design or asset is done when it passes the checklist above, has been viewed at
 | Phase 16 design kit (tokens, 41 refinement details, icons, logo, copy, review board) | `design/phase16/` (start with `README.md` and `details.md`) |
 | Phase 17 kit (layered desk tokens, board, illustrations, icons, textures) | `design/phase17/README.md` |
 | Phase 21 placements, triggers and reserved artwork | [Design brief and asset inventory](phase21/README.md) |
+| Phase 29 references on your desk, connections, layouts, shelf, calendar and transitions | [Brief](phase29/brief.md), [work orders](phase29/work-orders.md), [copy](phase29/copy/strings.md), [motion](phase29/motion/spec.md), [evidence](phase29/evidence/), [resolution](../resolutions/29-phase29-resolution.md) |
 | Phase 28 tooltips, selection, scrub, second pass, meanings, lookups, placeholders and review stack | [Brief](phase28/brief.md), [work orders](phase28/work-orders.md), [copy](phase28/copy/strings.md), [motion](phase28/motion/spec.md), [evidence](phase28/evidence/), [resolution](../resolutions/28-phase28-resolution.md) |
 | Phase 24 margin notes, Figures, ledger, Cite, skim and overview | [Brief](phase24/brief.md), [work orders](phase24/work-orders.md), [copy](phase24/copy/strings.md), [evidence](phase24/evidence/), [resolution](../resolutions/24-phase24-resolution.md) |
 | Phase 23 Library, search, icons and review board | [Design kit](phase23/README.md), [brief](phase23/brief.md), [resolution](../resolutions/23-phase23-resolution.md) |
@@ -1024,6 +1066,7 @@ A design or asset is done when it passes the checklist above, has been viewed at
 
 ## Changelog
 
+- **v2.0 (2026-12-23 · app v0.17.0, Phase 29):** Added page flags as data (§2.4), the desk icons (§7.3), the shelf's laid paper and spine label with two more surfaces (§9.7), the Phase 29 surfaces (§10.18), their motion and the rule that a transition never holds the reader up (§12), and six terminology rows (§13.5).
 - **v1.9 (2026-12-22 · app v0.16.0, Phase 28):** Drawn tooltips replace native ones (§10.12 rewritten). Added four concept icons (§7.3), the placeholder slip and three drawings (§9.7), the Phase 28 surfaces (§10.17), their motion and the rule that anything interruptible is a transition (§12), and four terminology rows (§13.5).
 - **v1.8 (2026-12-19 · app v0.15.0, Phase 24):** Added margin notes and ticks, the Figures grid, the ledger row, Cite this paper, the skim mask and chip, and About this document (§10.16). Added the mark meanings for the pilcrow and `StickyNote` and the Phase 24 lucide icon list (§7.2, R12, R43, R44), and six terminology rows (§13.5).
 - **v1.7 (2026-12-17 · app v0.14.0, Phase 23)** documents the Library, collection tabs, unavailable files, pin lozenge and search scopes (§10.15), with Library and Collection terminology (§13.5).

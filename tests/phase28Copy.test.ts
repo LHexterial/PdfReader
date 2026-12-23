@@ -32,7 +32,8 @@ describe('Phase 28 copy', () => {
       .toEqual(['backup.includeReadingStats', 'whatsNew.body', 'whatsNew.title']);
   });
 
-  for (const row of rows) {
+  // The release card belongs to the latest release (phase29Copy checks it).
+  for (const row of rows.filter(({ key }) => !key.startsWith('whatsNew.'))) {
     it(`has ${row.key} in both locales with the exact text`, () => {
       expect(enMessages).toHaveProperty([row.key], row.en);
       expect(zhCNMessages).toHaveProperty([row.key], row.zh);

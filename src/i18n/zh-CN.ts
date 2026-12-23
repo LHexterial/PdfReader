@@ -1365,8 +1365,8 @@ export const zhCNMessages: Record<MessageKey, string> = {
   'cmd.readingLamp': '阅读灯',
   'cmd.readingRuler': '阅读标尺',
   'cmd.theme': '主题：{theme}',
-  'whatsNew.title': '阅读手艺',
-  'whatsNew.body': '三击即可选中整句；按 Shift + H 回看你的批注，按 M 夹住当前位置，在页码框中输入章节或图表即可跳转；划线颜色现在也可以有含义了',
+  'whatsNew.title': '研究书桌',
+  'whatsNew.body': '你的文献现在互相认识了：已有的参考文献会显示“已在你的书桌上”，并可在旁边打开；还可以把窗口保存为书桌布局，以书脊方式浏览书架，并回看一个月的阅读记录',
   'whatsNew.dismiss': '知道了',
   'shortcuts.commandPalette': '打开命令面板',
 

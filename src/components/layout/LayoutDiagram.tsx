@@ -44,5 +44,5 @@ export function LayoutDiagram({ tree, activeLeaf, describe, small }: {
       data-missing={missing || undefined}>{!small && <span>{title}</span>}</div>;
   };
   return <div className={small ? 'layout-diagram small' : 'layout-diagram'} role="img"
-    aria-label={t('layouts.diagramAria', { count: leaves.length, titles: titles.join(', ') })}>{draw(tree)}</div>;
+    aria-label={leaves.length === 1 ? titles[0] : t('layouts.diagramAria', { count: leaves.length, titles: titles.join(', ') })}>{draw(tree)}</div>;
 }

@@ -4,11 +4,11 @@ import { enMessages } from '../src/i18n/en';
 import { zhCNMessages } from '../src/i18n/zh-CN';
 
 const rows = readFileSync('design/phase29/copy/strings.md', 'utf8')
-  .split(/\r?\n/).filter(line => /^\|\s*`/.test(line))
+  .split(/\r?\n/).filter(line => /^\|\s*\*?`/.test(line))
   .map(line => line.trim().slice(1, -1).split('|').map(cell => cell.trim()));
 
-it('covers the new and reused research desk keys, leaving release copy to WP10', () => {
-  expect(rows.filter(row => row.length === 4)).toHaveLength(93);
+it('covers the new and reused research desk keys, and the release card', () => {
+  expect(rows.filter(row => row.length === 4)).toHaveLength(95);
   expect(rows.filter(row => row.length === 2)).toHaveLength(5);
   expect(Object.keys(enMessages).sort()).toEqual(Object.keys(zhCNMessages).sort());
 });

@@ -152,4 +152,4 @@ Rules (style guide §13):
 | Key | English | 简体中文 | Used by |
 | --- | --- | --- | --- |
 | *`whatsNew.title`* | Research desk | 研究书桌 | WP10 |
-| *`whatsNew.body`* | Your papers know each other now: a reference you already have shows On your desk, with Open beside. Save your windows as a desk layout, see your Library as a shelf, and look back over a month of reading. | 你的文献现在互相认识了：已有的参考文献会显示“已在你的书桌上”，并可在旁边打开。还可以把窗口保存为书桌布局，以书脊方式浏览书架，并回看一个月的阅读记录 | WP10 |
+| *`whatsNew.body`* | Your papers know each other now: a reference you already have shows On your desk, with Open beside. Save your windows as a desk layout, see your Library as a shelf, and look back over a month of reading. | 你的文献现在互相认识了：已有的参考文献会显示“已在你的书桌上”，并可在旁边打开；还可以把窗口保存为书桌布局，以书脊方式浏览书架，并回看一个月的阅读记录 | WP10 |
