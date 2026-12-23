@@ -2,6 +2,7 @@ import type { AnnotationRecord, LibraryCardModel, LibraryCollection, LibraryFilt
   PdfDocumentMeta, ReadingLogEntry, ReadingSession, VocabEntry } from '../../types';
 import { entryContexts, primaryContext } from '../vocab/contextsRead';
 import { isDue, readReview } from '../vocab/fsrs';
+import { readingProgress } from './progress';
 
 export interface BuildCardsInput {
   documents: readonly PdfDocumentMeta[];
@@ -19,9 +20,8 @@ export function buildCards({ documents, cachedIds, sessions, annotations, vocab,
   const live = new Set(Object.values(collections).filter(c => c.removedAt === undefined).map(c => c.id));
   const byId = new Map<string, LibraryCardModel>();
   const cards = documents.map(meta => {
-    const progress = meta.numPages > 0 ? Math.min(1, Math.max(0, meta.lastPage / meta.numPages)) : 0;
     const card = {
-      meta, cached: cached.has(meta.id), progress, finished: meta.finishedAt !== undefined || progress >= 0.98,
+      meta, cached: cached.has(meta.id), ...readingProgress(meta),
       lastReadAt: meta.lastOpenedAt, addedAt: meta.addedAt ?? meta.lastOpenedAt,
       secondsOnDevice: 0, notes: 0, colors: {}, words: 0, due: 0,
       collections: (meta.collections ?? []).filter(id => live.has(id)),

@@ -1,0 +1,42 @@
+/* Plan W2 · bibliography marks, in the gutter beside the page. */
+.desk-ref-mark {
+  position: absolute;
+  /* Under the margin notes: where one reaches this far, it takes the pointer. */
+  z-index: calc(var(--z-page-overlay) + 2);
+  left: calc(100% + 8px);
+  display: grid;
+  place-items: center;
+  width: var(--hit-min);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-ink);
+  cursor: pointer;
+  animation: motion-fade-in var(--dur-3) var(--ease-standard);
+}
+.desk-ref-mark[data-side="left"] { right: calc(100% + 8px); left: auto; }
+.desk-ref-mark::before {
+  content: "";
+  grid-area: 1 / 1;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: var(--hairline) solid var(--line);
+  background: var(--sheet);
+}
+.desk-ref-mark svg { z-index: 1; grid-area: 1 / 1; width: 12px; height: 12px; }
+.desk-ref-mark:is(:hover, :focus-visible)::before { border-color: currentColor; }
+.desk-ref-mark:focus-visible { outline: none; }
+.desk-ref-mark:focus-visible::before { box-shadow: var(--focus-ring-shadow); }
+
+/* Notes and ticks start 16px out. The marks then keep to the strip before them. */
+.pdf-page-slot:has(.margin-item) .desk-ref-mark { left: 100%; width: 24px; padding-right: 8px; }
+.pdf-page-slot:has(.margin-item) .desk-ref-mark[data-side="left"] { right: 100%; left: auto; padding: 0 0 0 8px; }
+/* A placeholder slip hangs from the page's edge when there are no notes. */
+.pdf-page-slot:has(.placeholder-slip):not(:has(.margin-item)) .desk-ref-mark { left: calc(100% + 20px); }
+.pdf-page-slot:has(.placeholder-slip):not(:has(.margin-item)) .desk-ref-mark[data-side="left"] { right: calc(100% + 20px); left: auto; }
+
+html[data-motion="reduced"] .desk-ref-mark { animation: none; }
+@media (prefers-reduced-motion: reduce) { html:not([data-motion="full"]) .desk-ref-mark { animation: none; } }
+@media (forced-colors: active) { .desk-ref-mark::before { outline: 1px solid ButtonText; } }

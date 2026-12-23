@@ -41,6 +41,7 @@ import { linkTargetRect } from '../../core/pdf/links';
 import type { DestinationTarget } from '../../core/pdf/outline';
 import type { DocumentOffsets } from '../../core/pdf/marginMarks';
 import { documentRatio } from '../../core/pdf/marginMarks';
+import { warmDeskReferences } from '../../core/links/deskReference';
 import { DeskRefMarks } from './DeskRefMarks';
 import { markPointerActivatedDoc, PdfPage } from './PdfPage';
 import { ReadingLampLayer } from './ReadingLampLayer';
@@ -135,6 +136,7 @@ function focusAmbience(preferences: ReaderPreferences) {
 
 const loadMargin = () => import('./MarginNotesLayer');
 const MarginNotesLayer = lazy(loadMargin);
+const DESK_REFERENCES_DELAY_MS = 1000;
 const SkimLayer = lazy(() => import('./SkimLayer'));
 const PassLayer = lazy(() => import('./pass/PassLayer'));
 const PassControls = lazy(() => import('./pass/PassLayer').then(({ PassControls }) => ({ default: PassControls })));
@@ -1548,6 +1550,15 @@ export const PdfViewer = memo(function PdfViewer({
     if (showMargin && !marginReady) void loadMargin().then(() => setMarginReady(true));
   }, [showMargin, marginReady]);
 
+  // Phase 29 W2 · matching reads the whole Library, so it waits until the reader has the page.
+  const [deskReady, setDeskReady] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void warmDeskReferences(opened.docMeta.id).catch(() => undefined).then(() => setDeskReady(true));
+    }, DESK_REFERENCES_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [opened.docMeta.id]);
+
   // Give the folio a place on the sheet when the desk has no room beside it.
   const renderRow = useCallback((
     row: typeof rows[number], index: number, canvasPages: ReadonlySet<number>, visiblePages: ReadonlySet<number>,
@@ -1583,10 +1594,9 @@ export const PdfViewer = memo(function PdfViewer({
               textReferences={textReferences}
               figureColors={paper === 'night' ? keepFigureColors : 'off'}
             />
-            {showMargin && active && mode !== 'none' && <DeskRefMarks
-              documentId={opened.docMeta.id} pageNumber={number} paneId={paneScrollKey} rotation={pageRotation}
-              side={row.length === 2 && !col ? 'left' : 'right'} width={width}
-              pageWidth={dimensions.width * scale} pageHeight={dimensions.height * scale} />}
+            {deskReady && active && mode !== 'none' && <DeskRefMarks
+              documentId={opened.docMeta.id} docInstance={opened.instance} pageNumber={number} paneId={paneScrollKey}
+              rotation={pageRotation} side={row.length === 2 && !col ? 'left' : 'right'} pageHeight={dimensions.height * scale} />}
             <PlaceholderSlips documentId={opened.docMeta.id} pageNumber={number} side={row.length === 2 && !col ? 'left' : 'right'} />
             <span className="page-folio" aria-hidden="true">{number}</span>
             {showMargin && mode !== 'none' && <Suspense fallback={null}>
@@ -1604,7 +1614,7 @@ export const PdfViewer = memo(function PdfViewer({
         );
       })}
     </div>
-  ), [metrics, view.width, margins, showMargin, marginReady, skimming, passing, opened, scale, rotation, dpr,
+  ), [metrics, view.width, margins, showMargin, marginReady, deskReady, skimming, passing, opened, scale, rotation, dpr,
     hasViewport, t, paneScrollKey, getRenderPriority, direction, matches, activeMatch,
     onMatchReady, navigation, pageGap, resumeMarker, fadingGloss, textReferences, paper, keepFigureColors]);
 

@@ -127,6 +127,6 @@ export default function LedgerRow({ opened, subject, windowId, pinnedId, onPin }
         <a key={href} href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
           aria-label={aria} data-tip={title}>{label}<ExternalLink /></a>)}
     </div>}
-    {opened.docMeta && <DeskRow documentId={opened.docMeta.id} referenceKey={key} paneId={windowId} />}
+    {opened.docMeta && <DeskRow documentId={opened.docMeta.id} subject={subject} paneId={windowId} />}
   </div>;
 }
