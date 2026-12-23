@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer } from 'react';
-import type { Connection, ReferenceEntry29 } from '../phase29Contracts';
+import type { Connection, PaperIdentity, ReferenceEntry29 } from '../phase29Contracts';
 import { paperLinksStorage } from '../storage/paperLinksStorage';
 import { useConnections, warmConnections } from './useConnections';
 
@@ -37,34 +37,38 @@ export function connectionAt(cites: readonly Connection[], entries: readonly Ent
 
 // Kept so that a preview shows its row, with the title, from its first frame.
 const entries = new Map<string, readonly Entry[]>();
-const titles = new Map<string, string | undefined>();
+const identities = new Map<string, PaperIdentity | undefined>();
 
 async function loadEntries(documentId: string) {
   const record = await paperLinksStorage.get(documentId);
   entries.set(documentId, record?.refs.map(({ page, top }) => ({ page, top })) ?? []);
 }
-async function loadTitles(ids: readonly string[]) {
+async function loadIdentities(ids: readonly string[]) {
   const records = await paperLinksStorage.getMany(ids);
-  ids.forEach((id, i) => titles.set(id, records[i]?.identity.title));
+  ids.forEach((id, i) => identities.set(id, records[i]?.identity));
 }
 
 /** Reads what the document's previews and marks will need. Call it when the page has settled. */
 export async function warmDeskReferences(documentId: string) {
   const [graph] = await Promise.all([warmConnections(), loadEntries(documentId)]);
-  await loadTitles([...new Set(graph.cites.get(documentId)?.map(({ to }) => to))]);
+  await loadIdentities([...new Set(graph.cites.get(documentId)?.map(({ to }) => to))]);
 }
 
-/** The papers' own titles, as the indexer read them. One that is still loading, or has none, is undefined. */
-export function usePaperTitles(ids: readonly string[]): (id: string) => string | undefined {
+/** What the indexer read on the papers' first pages. One that is still loading, or has no record, is undefined. */
+export function usePaperIdentities(ids: readonly string[]): (id: string) => PaperIdentity | undefined {
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   const key = [...new Set(ids)].join();
   useEffect(() => {
     if (!key) return;
     let live = true;
-    void loadTitles(key.split(',')).then(() => { if (live) refresh(); }).catch(() => undefined);
+    void loadIdentities(key.split(',')).then(() => { if (live) refresh(); }).catch(() => undefined);
     return () => { live = false; };
   }, [key]);
-  return id => titles.get(id);
+  return id => identities.get(id);
+}
+export function usePaperTitles(ids: readonly string[]): (id: string) => string | undefined {
+  const identityOf = usePaperIdentities(ids);
+  return id => identityOf(id)?.title;
 }
 
 export function useDeskReference(documentId: string, place: ReferencePlace): Connection | undefined {

@@ -10,6 +10,8 @@ import { isCitationRecord } from '../../types/citation';
 import { LibraryCardDrop } from './LibraryCardDrop';
 
 type Translate = ReturnType<typeof useI18n>['t'];
+/** What the shelf looks up for a book. */
+export type SpineFacts = { year?: number; collections: string; connections?: string };
 const rgb = (color: keyof typeof annotationColors) => annotationColors[color].rgb.map(channel => Math.round(channel * 255)).join(' ');
 // One formatter for the shelf: toLocaleString builds its own each time, a third of the first render at 500 books.
 let numbers: Intl.NumberFormat | undefined;
@@ -25,7 +27,7 @@ function format(value: number, locale: string) {
 export const spineTitle = (meta: PdfDocumentMeta) => meta.name.replace(/\.pdf$/i, '');
 
 /** What a spine has no room for: its tooltip, and the rest of its accessible name. */
-export function spineFacts(card: LibraryCardModel, year: number | undefined, collections: string, locale: string, t: Translate) {
+export function spineFacts(card: LibraryCardModel, { year, collections, connections }: SpineFacts, locale: string, t: Translate) {
   const { meta } = card;
   const citation = isCitationRecord(meta.citation) ? meta.citation : undefined;
   // Family names only: the last word, except in Chinese.
@@ -42,11 +44,12 @@ export function spineFacts(card: LibraryCardModel, year: number | undefined, col
       }), collections].filter(Boolean).join(' · '),
     highlights: highlights ? t(highlights === 1 ? 'shelf.highlightsOne' : 'shelf.highlights',
       { count: format(highlights, locale) }) : '',
+    connections,
   };
 }
 
-type Props = {
-  card: LibraryCardModel; index: number; year?: number; collections: string;
+type Props = SpineFacts & {
+  card: LibraryCardModel; index: number;
   active: boolean; selected: boolean; dragging: boolean; menuOpen: boolean;
   onFocus(id: string): void; onActivate(e: MouseEvent, card: LibraryCardModel): void;
   onMenu(anchor: HTMLElement, card: LibraryCardModel): void;
@@ -56,7 +59,7 @@ type Props = {
 };
 
 /** Plan W5 · a Library card turned edge-on. Every part of it is drawn in shelf.css. */
-export const Spine = memo(function Spine({ card, index, year, collections, active, selected, dragging, menuOpen,
+export const Spine = memo(function Spine({ card, index, year, collections, connections, active, selected, dragging, menuOpen,
   onFocus, onActivate, onMenu, onDragStart, onDragEnd, onReattached, onTip, onTipEnd }: Props) {
   const { t, locale } = useI18n();
   const { meta, cached, finished } = card;
@@ -64,9 +67,9 @@ export const Spine = memo(function Spine({ card, index, year, collections, activ
   const stock = stockOf(meta.id);
   const flags = flagSteps(card.colors);
   const name = spineTitle(meta);
-  const facts = spineFacts(card, year, collections, locale, t);
+  const facts = spineFacts(card, { year, collections, connections }, locale, t);
   return <div className="spine" role="gridcell" id={'lib-' + meta.id} tabIndex={active ? 0 : -1}
-    aria-label={[meta.pinned ? t('library.pinnedAria', { name }) : name, facts.byline, facts.progress, facts.highlights]
+    aria-label={[meta.pinned ? t('library.pinnedAria', { name }) : name, facts.byline, facts.progress, facts.highlights, facts.connections]
       .filter(Boolean).join(' · ')}
     aria-selected={selected} aria-haspopup="menu" aria-expanded={menuOpen}
     data-stock={stock === 'ivory' ? undefined : stock} data-two-line={width >= 40 || undefined}

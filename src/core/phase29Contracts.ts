@@ -9,6 +9,7 @@ export interface PaperIdentity {
   arxiv?: string;               // base id without version: "1706.03762", "hep-th/9901001"
   year?: number;
   firstAuthor?: string;         // family name, normalized
+  author?: string;              // the same name as printed, for display
   source: 'citation' | 'detected' | 'name';   // stored record (edited) > detection > file name
 }
 export interface ReferenceEntry29 {
@@ -26,7 +27,7 @@ export interface PaperLinksRecord {
   refs: ReferenceEntry29[];     // ≤ 400 entries; ≤ 48 KB serialized
   builtAt: number;
 }
-export const LINKS_ALGORITHM = 3;
+export const LINKS_ALGORITHM = 4;
 
 export type Confidence = 'exact' | 'title';
 export interface Connection { from: string; to: string; refIndex: number; label?: string; page: number; top: number; confidence: Confidence }

@@ -26,7 +26,7 @@ export function paperIdentity(fileName: string, pages: FirstPages, citation?: Pd
     source: stored ? 'citation' : display ? 'detected' : 'name',
     title: display || fileName.replace(/\.pdf$/i, ''),
     titleNorm: norm.length >= 24 && contentWords(norm).length >= 4 ? norm : undefined,
-    firstAuthor: family ? title(family) : undefined, year: record.year,
+    firstAuthor: family ? title(family) : undefined, author: family || undefined, year: record.year,
     doi: find('doi', doi, dois), arxiv: find('arxiv', arxiv, arxivs),
   };
 }
