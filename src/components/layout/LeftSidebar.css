@@ -125,5 +125,25 @@
   color: var(--ink);
   font-size: var(--text-sm);
 }
-.left-sidebar:not([hidden]) .sidebar-content { animation: sidebar-content-in var(--dur-3) var(--ease-enter); }
+.left-sidebar { transition: opacity var(--dur-3) var(--ease-enter), transform var(--dur-3) var(--ease-enter); }
+@starting-style { .left-sidebar { opacity: 0; transform: translateX(-12px); } }
+/* Focus mode hides the panels instead of closing them, so they keep their scroll position. The exit is the same. */
+:is(.presence[data-presence="closing"] > .left-sidebar, .left-sidebar[data-away]) {
+  z-index: calc(var(--z-panel) + 1);
+  opacity: 0;
+  transform: translateX(-12px);
+  transition-duration: calc(var(--dur-3) * var(--exit-factor));
+  transition-timing-function: var(--ease-exit);
+  animation: none;
+}
+@media (width > 950px) {
+  /* The desk takes the room at once; the leaving panel floats over it where it was. */
+  :is(.presence[data-presence="closing"] > .left-sidebar, .left-sidebar[data-away]) {
+    position: absolute;
+    inset: var(--panel-top, 0px) auto 0 0;
+    grid-column: 1 / -1;
+    width: calc(var(--left-panel) - 2 * var(--inspector-gap));
+  }
+}
+.left-sidebar[data-turned]:not([hidden]) .sidebar-content { animation: sidebar-content-in var(--dur-3) var(--ease-enter); }
 @keyframes sidebar-content-in { from { opacity: 0; transform: translateY(8px); } }

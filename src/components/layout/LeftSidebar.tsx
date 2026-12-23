@@ -27,6 +27,7 @@ import { Ornament } from '../ornaments/Ornament';
 import { useWaitingArt } from '../useWaitingArt';
 import '../ornaments/ornaments.css';
 import './LeftSidebar.css';
+import { usePresence } from '../../utils/presence';
 
 const GlossaryPanel = lazy(() => import('./GlossaryPanel'));
 
@@ -35,6 +36,8 @@ const FiguresPanel = lazy(() => import('./FiguresPanel'));
 export const LeftSidebar = memo(function LeftSidebar({ opened, hidden, resizeHandle }: {
   opened: OpenDocument; hidden?: boolean; resizeHandle?: ReactNode;
 }) {
+  // Focus mode hides the panel once its exit has played; it stays mounted and keeps its scroll position.
+  const presence = usePresence(!hidden);
   const { setLeftTab, goToPage, setPreferences, editInferredOutline } = useReaderActions();
   const inferOutline = useReaderSelector(({ state }) => resolveAmbience(state.preferences).paper.inferOutline);
   const deskGlossary = useReaderSelector(({ state }) => state.preferences.glossary);
@@ -42,6 +45,10 @@ export const LeftSidebar = memo(function LeftSidebar({ opened, hidden, resizeHan
   const inferred = opened.outline.some(({ source }) => source === 'inferred');
   const detected = opened.docMeta.inferredOutline?.algorithm === INFER_OUTLINE_ALGORITHM && !inferredHidden;
   const leftTab = useReaderSelector(({ state }) => state.leftTab);
+  // The content rises when its tab changes; when the panel opens, the panel's own slide is enough.
+  const openedOn = useRef<typeof leftTab | undefined>(leftTab);
+  if (hidden) openedOn.current = leftTab;
+  else if (openedOn.current !== leftTab) openedOn.current = undefined;
   const pagesView = usePagesView(opened.docMeta.id);
   const outlineMode = useOutlineMode(opened.docMeta.id);
   const hasGlossaryTerms = useMemo(() => {
@@ -68,7 +75,9 @@ export const LeftSidebar = memo(function LeftSidebar({ opened, hidden, resizeHan
   }
 
   return (
-    <aside className="reader-sidebar left-sidebar" id="navigation-sidebar" aria-label={t('nav.aria')} hidden={hidden}>
+    <aside ref={presence.ref} className="reader-sidebar left-sidebar" id="navigation-sidebar" aria-label={t('nav.aria')} hidden={!presence.mounted} inert={hidden}
+      data-away={presence.closing || undefined}
+      data-turned={openedOn.current === undefined || undefined}>
       <div className="sidebar-head">
         {/* Phase 20 · R4: the index tabs are the panel's visible title; the heading stays for screen readers. */}
         <h2 className="visually-hidden">{t('nav.title')}</h2>

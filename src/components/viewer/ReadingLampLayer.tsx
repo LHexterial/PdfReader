@@ -12,6 +12,8 @@ import { useAnnotationActions } from '../../store/useAnnotationStore';
 import { useOptionalTranslationActions } from '../../store/useTranslationStore';
 import type { LampMode, NormalizedRect } from '../../types';
 import { READING_LINE_RATIO } from './geometry';
+import { afterPaneZoom } from './pageSettle';
+import { isPaneZooming } from './scrollActivity';
 import {
   bandBox, LAMP_SETTLE_MS, lampBlocks, paragraphBox, pickLampParagraph, POPOVER_DIM_FACTOR, sameColumn,
 } from './lampTarget';
@@ -93,6 +95,7 @@ export const ReadingLampLayer = memo(function ReadingLampLayer({
   const last = useRef<{ page: number; rect?: NormalizedRect }>(undefined);
   const pointer = useRef<{ x: number; y: number }>(undefined);
   const hoverProbeTimer = useRef<number | undefined>(undefined);
+  const waiting = useRef<(() => void) | undefined>(undefined);
   /** Multi-page block cache so moving across pages or two-page spreads never re-clusters figures. */
   const blockCache = useRef(new Map<number, {
     layout: PageTextLayout; drawings?: PageFigureDrawings; rotation: number; blocks: NormalizedRect[];
@@ -161,6 +164,15 @@ export const ReadingLampLayer = memo(function ReadingLampLayer({
     const node = root.current;
     const stackNode = stack.current;
     if (!node || !stackNode || !node.clientHeight) return;
+    // Pages on their way to a new size would give the lamp a place it cannot keep.
+    const paneId = node.dataset.windowId;
+    if (paneId && isPaneZooming(paneId)) {
+      waiting.current ??= afterPaneZoom(paneId, () => {
+        waiting.current = undefined;
+        compute('settle');
+      });
+      return;
+    }
     const rootRect = node.getBoundingClientRect();
     const locate = (at: { x: number; y: number } | undefined) => {
       const clientY = at ? at.y : rootRect.top + node.clientHeight * READING_LINE_RATIO;
@@ -229,6 +241,8 @@ export const ReadingLampLayer = memo(function ReadingLampLayer({
     return () => {
       window.clearTimeout(hoverProbeTimer.current);
       hoverProbeTimer.current = undefined;
+      waiting.current?.();
+      waiting.current = undefined;
       generation.current++;
     };
   }, [docInstance]);

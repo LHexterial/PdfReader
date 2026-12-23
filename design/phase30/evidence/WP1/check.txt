@@ -1,0 +1,11 @@
+in         {"line":0.3,"widths":"595 597 601 603 605 606 607","rows":2,"bars":[0],"left":[0],"after":0}
+out        {"line":0.3,"widths":"607 605 601 599 597 596 595","rows":2,"bars":[0],"left":[0],"after":0}
+heldKey    {"line":0.4,"widths":"699 714 723 729 733 735 737 738","rows":2,"bars":[8],"left":[47],"after":0}
+fitWidth   {"line":21.9,"widths":"644","rows":0,"bars":[0],"left":[0],"after":0}
+fitTo100   {"line":0.3,"widths":"644 636 619 609 604 600 598 596 595","rows":2,"bars":[0],"left":[0],"after":0}
+wideIn     {"line":0.1,"widths":"715 717 721 724 725 726 727","rows":1,"bars":[8],"left":[42],"after":0}
+wideTo100  {"line":0.4,"widths":"727 704 658 634 619 609 603 599 596 595","rows":2,"bars":[0],"left":[0],"after":0}
+endGap     [24.5,24.4,24.2,24.1,24]
+wheel      [2,0]
+lampOn     ["follow-scroll",true]
+lamp       {"before":{"page":"70","top":0.067,"width":0.412},"after":{"page":"70","top":0.068,"width":0.41},"ruler":true}

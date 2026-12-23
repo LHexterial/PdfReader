@@ -10,6 +10,8 @@ import { READING_LINE_RATIO } from './geometry';
 import { LAMP_SETTLE_MS, rulerHeight } from './lampTarget';
 import { locatePage } from './ReadingLampLayer';
 import type { PageLocator } from './ReadingLampLayer';
+import { afterPaneZoom } from './pageSettle';
+import { isPaneZooming } from './scrollActivity';
 
 /**
  * A translucent band that keeps the eye on one line of dense multi-column text. With a mouse it follows the
@@ -38,6 +40,7 @@ export const ReadingRuler = memo(function ReadingRuler({
   const generation = useRef(0);
   const { rulerRatio } = useAmbienceRuntime();
   const pointerY = useRef<number | undefined>(undefined);
+  const waiting = useRef<(() => void) | undefined>(undefined);
   const [linePitch, setLinePitch] = useState<number>();
   const height = rulerHeight(linePitch, ruler.lines, scale);
 
@@ -55,6 +58,14 @@ export const ReadingRuler = memo(function ReadingRuler({
   const measure = useEffectEvent(() => {
     const node = root.current;
     if (!node) return;
+    const paneId = node.dataset.windowId;
+    if (paneId && isPaneZooming(paneId)) {
+      waiting.current ??= afterPaneZoom(paneId, () => {
+        waiting.current = undefined;
+        measure();
+      });
+      return;
+    }
     const offset = centerOffset();
     const located = locatePage(locator, offset, {});
     if (!located) return;
@@ -78,7 +89,11 @@ export const ReadingRuler = memo(function ReadingRuler({
   useLayoutEffect(() => {
     // A previous document's line pitch must not linger while this one is extracted.
     setLinePitch(undefined);
-    return () => { generation.current++; };
+    return () => {
+      waiting.current?.();
+      waiting.current = undefined;
+      generation.current++;
+    };
   }, [docInstance]);
 
   useEffect(() => {

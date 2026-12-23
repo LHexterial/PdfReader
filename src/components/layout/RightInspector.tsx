@@ -12,12 +12,15 @@ import { AnnotationsPanel } from '../annotations/AnnotationsPanel';
 import { VocabPanel } from '../vocab/VocabPanel';
 import { IconButton, IndexTabs } from './controls';
 import './RightInspector.css';
+import { usePresence } from '../../utils/presence';
 
 const PaperOverview = lazy(() => import('./PaperOverview'));
 
-export const RightInspector = memo(function RightInspector({ opened, hidden, resizeHandle }: {
-  opened: OpenDocument; hidden?: boolean; resizeHandle?: ReactNode;
+export const RightInspector = memo(function RightInspector({ opened, hidden, overlay, resizeHandle }: {
+  opened: OpenDocument; hidden?: boolean; overlay?: boolean; resizeHandle?: ReactNode;
 }) {
+  // Focus mode hides the panel once its exit has played; it stays mounted and keeps its scroll position.
+  const presence = usePresence(!hidden);
   const { setRightTab, setPreferences } = useReaderActions();
   const { t } = useI18n();
   const rightTab = useReaderSelector(({ state }) => state.rightTab);
@@ -39,7 +42,9 @@ export const RightInspector = memo(function RightInspector({ opened, hidden, res
   ] as const;
 
   return (
-    <aside className="reader-sidebar right-inspector" id="reader-inspector" aria-label={t('inspector.aria')} hidden={hidden}>
+    <aside ref={presence.ref} className="reader-sidebar right-inspector" id="reader-inspector" aria-label={t('inspector.aria')} hidden={!presence.mounted} inert={hidden}
+      data-away={presence.closing || undefined}
+      data-overlay={overlay || undefined}>
       <div className="sidebar-head">
         {/* Phase 20 · R4: the index tabs are the panel's visible title; the heading stays for screen readers. */}
         <h2 className="visually-hidden">{t('inspector.title')}</h2>

@@ -11,6 +11,7 @@ import pageRenderCache from '../src/core/pdf/pageRenderCache';
 import { PAGE_GAP, PAGE_GAP_COMPACT, STAGE_INSET, STAGE_INSET_COMPACT } from '../src/core/pdf/zoom';
 import { bookmarkStorage, getDatabase, readerStorage } from '../src/core/storage/db';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
+import { DURATION } from '../src/utils/motionTokens';
 import { setMotionPreference } from '../src/utils/motion';
 import { sha256 } from '../src/utils/sha256';
 import { runPaletteAction } from './shellHelpers';
@@ -191,6 +192,40 @@ it.each(['Shift+W', 'Zoom menu'])('enters through %s, stays active after the sto
   expect(readers()).toHaveAttribute('data-column-view', 'on');
   key('w');
   await waitFor(() => expect(readers()).not.toHaveAttribute('data-column-view'));
+});
+
+it('glides into a column and out again, landing where it lands without the glide (Phase 30)', async () => {
+  const played: { row: Element; duration: unknown }[] = [];
+  const land = async () => {
+    await open();
+    // Fit width: the column is then about 2.9 times as large, further than any other glide goes.
+    key('w');
+    await waitFor(() => expect(width(slot(1))).toBeGreaterThan(380));
+    const before = { left: readers().scrollLeft, top: readers().scrollTop };
+    key('W', { shiftKey: true });
+    await activeColumn();
+    const inside = { left: readers().scrollLeft, top: readers().scrollTop };
+    key('W', { shiftKey: true });
+    await waitFor(() => expect(readers()).not.toHaveAttribute('data-column-view'));
+    return { before, inside, after: { left: readers().scrollLeft, top: readers().scrollTop } };
+  };
+  // Without Element.animate the pages change size at once.
+  const still = await land();
+  cleanup();
+  localStorage.clear();
+  HTMLElement.prototype.animate = vi.fn(function (this: Element, _frames: Keyframe[], options: KeyframeAnimationOptions) {
+    if (this.matches('.page-row')) played.push({ row: this, duration: options.duration });
+    return { cancel() {}, finished: Promise.resolve() } as unknown as Animation;
+  }) as typeof HTMLElement.prototype.animate;
+  try {
+    const moving = await land();
+    expect(moving).toEqual(still);
+    expect(moving.inside.left).toBeGreaterThan(0);
+    expect(played.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(played.map(({ duration }) => duration))).toEqual(new Set([DURATION[3]]));
+  } finally {
+    Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+  }
 });
 
 it('scrolls directly when manual scale already matches the column target', async () => {

@@ -1,0 +1,16 @@
+in         {"line":299.3,"widths":"607","rows":0,"bars":[0],"left":[0],"after":0}
+out        {"line":5.2,"widths":"595","rows":0,"bars":[0],"left":[0],"after":0}
+heldKey    {"line":64.4,"widths":"738","rows":0,"bars":[8],"left":[36],"after":0}
+fitWidth   {"line":300.1,"widths":"644","rows":0,"bars":[0],"left":[0],"after":0}
+fitTo100   {"line":20.2,"widths":"595","rows":0,"bars":[0],"left":[0],"after":0}
+wideIn     {"line":3.4,"widths":"727","rows":0,"bars":[8],"left":[30],"after":0}
+wideTo100  {"line":47.4,"widths":"595","rows":0,"bars":[0],"left":[0],"after":0}
+endGap     [24]
+wheel      [0,0]
+landing    {"0":{"fitPage":"477.7 @ 0,0","column":"1643.9 @ 148,0","out":"595.0 @ 0,0"},"1":{"fitPage":"477.7 @ 0,96842","column":"1645.8 @ 148,326507","out":"595.0 @ 0,119818"},"0.2":{"fitPage":"477.7 @ 0,19488","column":"1670.4 @ 150,66749","out":"595.0 @ 0,24136"},"0.5037":{"fitPage":"477.7 @ 0,48836","column":"1643.9 @ 148,164241","out":"595.0 @ 0,60340"}}
+fitPage    {"line":296.5,"widths":"478","rows":0,"bars":[0],"left":[0],"after":0}
+columnFrom100 {"line":321.6,"widths":"1644","rows":0,"bars":[8],"left":[148],"after":0}
+columnOut  {"line":167.9,"widths":"595","rows":0,"bars":[0],"left":[0],"after":0}
+columnFromFit {"line":471.4,"widths":"1644","rows":0,"bars":[8],"left":[148],"after":0}
+lampOn     ["follow-scroll",true]
+lamp       {"before":{"page":"70","top":0.067,"width":0.412},"after":{"page":"71","top":0.068,"width":0.408},"ruler":true}

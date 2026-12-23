@@ -71,7 +71,8 @@ html[data-motion="reduced"] .placeholder-slip[data-state="leaving"] { animation-
   .placeholder-slip::before { background: Highlight; }
 }
 .placeholder-slip[data-near-top] .slip-lift { top: 100%; bottom: auto; }
-.pdf-page-slot:has(.placeholder-slip) .page-folio { z-index: calc(var(--z-page-overlay) + 1); }
+/* A sibling, not `:has()` on the slot: browsers would then recheck every page's folio whenever anything is inserted. */
+.placeholder-slip ~ .page-folio { z-index: calc(var(--z-page-overlay) + 1); }
 .pdf-page-slot[data-slips-rtl]:not([data-spread-side]) .placeholder-slip {
   left: auto;
   right: 100%;

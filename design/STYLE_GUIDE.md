@@ -847,6 +847,21 @@ The **reading lamp** glides between targets over `--dur-2` with `--ease-enter`, 
 | Calendar month | 12px from the direction of travel | `--dur-3` standard |
 | Panes of a layout | Fade in where they stand | `--dur-3` enter |
 
+**Phase 30 rows.** All are instant under reduced motion, and land in the same place.
+
+| Motion | What moves | Timing |
+| --- | --- | --- |
+| Zoom | The pages in view, from their old size and place. The line being read stays still | `--dur-2` standard |
+| Fits, side panels, Focus mode | The same. Fit page and Fit column choose their own place | `--dur-3` standard |
+| Side panel | Opacity, 12px from its own edge. The desk takes the room at once and the leaving panel floats over it | `--dur-3` enter, and exit |
+| Drawer backdrop | Opacity, with its drawer | `--dur-3` enter, and exit |
+
+Only what the reader asks for glides: window resizes, dragged edges and fits that correct themselves do not. The layout changes once, before the first frame; transforms do the rest, and pages are redrawn after the glide.
+
+**The shell's changing values stop at `.page-stack`.** An inherited custom property that changes on `.app-shell` restyles every page of the document, on each frame if it is animated. Reset any new one there. For the same reason, never write `:has(…) .page-folio`: use a sibling selector instead.
+
+**Do not rely on `display` transitions.** Firefox skips them. An element that stays mounted but must leave uses `usePresence`, which hides it when its exit ends.
+
 **A transition never holds the reader up.** Any press, scroll or key ends it at once and still does its job. If it isn't ready 200ms after the click, it is left out.
 
 **Anything a reader can interrupt is a transition, not a keyframe.** A keyframe restarts, or jumps to its end. A transition (with `@starting-style` for arrivals) goes on from what is on screen, so a quick undo or a second change never flashes. Where `@starting-style` is missing, the element is simply there.

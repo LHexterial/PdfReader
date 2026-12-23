@@ -1,0 +1,170 @@
+Firefox 162.0.1 
+fit width enter
+    line          [378.3,378.3]
+    page          [284,652,24,1232]
+    panes         ["31:0,32,1280,828"]
+    sizes         ["31:1232"]
+    unfit         0
+    biggest       {"left":179.9,"line":0,"width":401.2}
+    turns         0
+    moving        [31,261]
+    widths        "652 686 1087 1125 1179 1219 1230 1232"
+    lineOverTime  "378"
+    side          "1.00@8w244 0.99@7.9w244 0.85@6.2w244 0.77@5.3w244 0.53@2.4w244 0.00@-4w244 -"
+    bar           "1.0 0.9 0.3 0.2 0.1 0.0 -"
+fit width leave
+    line          [346.6,361.6]
+    page          [24,1232,284,652]
+    panes         ["37:260,88,700,764"]
+    sizes         ["37:652"]
+    unfit         0
+    biggest       {"left":118.3,"line":6.8,"width":264}
+    turns         0
+    moving        [37,282]
+    widths        "1232 1198 934 728 675 652"
+    lineOverTime  "347 348 354 360 361 362"
+    side          "0.00@-4w244 0.52@2.3w244 0.79@5.5w244 0.95@7.4w244 0.98@7.8w244 1.00@8w244"
+    bar           "0.0 0.1 0.3 1.0"
+100% enter
+    line          [378.3,378.3]
+    page          [312.5,595,342.5,595]
+    panes         ["17:0,32,1280,828"]
+    sizes         ["17:595"]
+    unfit         30
+    biggest       {"left":17.6,"line":0,"width":0}
+    turns         0
+    moving        [17,236]
+    widths        "595"
+    lineOverTime  "378"
+    side          "1.00@8w244 0.99@7.9w244 0.91@6.9w244 0.67@4w244 0.00@-4w244 -"
+    bar           "1.0 0.9 0.3 0.1 0.0 -"
+100% leave
+    line          [346.6,346.6]
+    page          [342.5,595,312.5,595]
+    panes         ["19:260,88,700,764"]
+    sizes         ["19:595"]
+    unfit         23
+    biggest       {"left":20.8,"line":0,"width":0}
+    turns         0
+    moving        [19,268]
+    widths        "595"
+    lineOverTime  "347"
+    side          "0.00@-4w244 0.52@2.3w244 0.89@6.7w244 0.96@7.6w244 0.99@7.9w244 1.00@8w244"
+    bar           "0.0 0.1 0.2 0.4 1.0"
+fit page enter
+    line          [378.3,363.3]
+    page          [371.1,477.7,364.4,551.2]
+    panes         ["33:0,32,1280,828"]
+    sizes         ["33:551.2"]
+    unfit         28
+    biggest       {"left":4,"line":8.9,"width":43.6}
+    turns         0
+    moving        [33,264]
+    widths        "478 483 526 545 547 551"
+    lineOverTime  "378 377 368 365 364 363"
+    side          "1.00@8w244 0.99@7.9w244 0.90@6.9w244 0.52@2.3w244 0.33@0w244 0.00@-4w244 -"
+    bar           "1.0 0.9 0.3 0.1 0.0 -"
+fit page leave
+    line          [346.6,363.9]
+    page          [364.4,551.2,371.1,477.7]
+    panes         ["37:260,88,700,764"]
+    sizes         ["37:477.7"]
+    unfit         20
+    biggest       {"left":4,"line":10.2,"width":43.5}
+    turns         0
+    moving        [37,216]
+    widths        "551 546 503 487 481 478"
+    lineOverTime  "347 348 358 362 363 364"
+    side          "0.00@-4w244 0.54@2.4w244 0.85@6.3w244 0.95@7.4w244 0.99@7.8w244 1.00@8w244"
+    bar           "0.0 0.1 0.3 1.0"
+turned round
+    line          [378.3,378.3]
+    page          [284,652,284,652]
+    panes         ["24:0,32,1280,828","235:260,88,700,764"]
+    sizes         ["24:1232","235:652"]
+    unfit         0
+    biggest       {"left":152.4,"line":0,"width":340}
+    turns         1
+    moving        [24,467]
+    widths        "652 691 1031 1125 1180 1017 787 664 652"
+    lineOverTime  "378"
+    side          "1.00@8w244 0.99@7.9w244 0.91@6.9w244 0.77@5.3w244 0.52@2.3w244 0.93@7.2w244 0.99@7.9w244 1.00@8w244"
+    bar           "1.0 0.9 0.3 0.2 0.1 0.0 0.4 1.0"
+no panels enter
+    line          [378.3,378.3]
+    page          [76,1172,24,1232]
+    panes         ["23:0,32,1280,828"]
+    sizes         ["23:1232"]
+    unfit         0
+    biggest       {"left":23.8,"line":0,"width":27.4}
+    turns         0
+    moving        [23,247]
+    widths        "1172 1176 1203 1211 1217 1221 1224 1227 1228 1230 1231 1232"
+    lineOverTime  "378"
+    side          "-"
+    bar           "1.0 0.9 0.5 0.3 0.2 0.1 0.0 -"
+no panels leave
+    line          [346.6,348.2]
+    page          [24,1232,76,1172]
+    panes         ["25:52,88,1220,764"]
+    sizes         ["25:1172"]
+    unfit         0
+    biggest       {"left":30.9,"line":1,"width":35.7}
+    turns         0
+    moving        [25,241]
+    widths        "1232 1229 1193 1180 1174 1172"
+    lineOverTime  "347 348"
+    side          "-"
+    bar           "0.0 0.1 0.3 0.8 1.0"
+split right pane enter
+    line          [394.4,394.4]
+    page          [637,299,667,589]
+    panes         ["45:643,58,637,802"]
+    sizes         ["45:589"]
+    unfit         0
+    biggest       {"left":17.8,"line":0,"width":171.6}
+    turns         0
+    moving        [45,232]
+    widths        "299 319 490 563 583 589"
+    lineOverTime  "394"
+    side          "1.00@8w244 0.99@7.9w244 0.91@6.9w244 0.52@2.3w244 0.00@-4w244 -"
+    bar           "1.0 0.9 0.3 0.1 0.0 -"
+split right pane leave
+    line          [362.8,378.4]
+    page          [667,589,637,299]
+    panes         ["42:613,114,347,738"]
+    sizes         ["42:299"]
+    unfit         0
+    biggest       {"left":17.6,"line":9.2,"width":170.2}
+    turns         0
+    moving        [42,287]
+    widths        "589 570 399 337 299"
+    lineOverTime  "363 364 373 376 378"
+    side          "0.00@-4w244 0.54@2.4w244 0.85@6.2w244 0.95@7.4w244 1.00@8w244"
+    bar           "0.0 0.1 1.0"
+split left pane enter
+    line          [394.4,394.4]
+    page          [284,299,24,589]
+    panes         ["58:0,58,637,802"]
+    sizes         ["58:589"]
+    unfit         0
+    biggest       {"left":177.5,"line":0,"width":198}
+    turns         0
+    moving        [58,272]
+    widths        "299 318 516 562 578 588 589"
+    lineOverTime  "394"
+    side          "1.00@8w244 0.99@7.9w244 0.85@6.2w244 0.53@2.4w244 0.04@-3.5w244 0.00@-4w244 -"
+    bar           "1.0 0.9 0.3 0.1 0.0 -"
+split left pane leave
+    line          [362.8,378.4]
+    page          [24,589,284,299]
+    panes         ["55:260,114,347,738"]
+    sizes         ["55:299"]
+    unfit         0
+    biggest       {"left":154.6,"line":9.2,"width":172.5}
+    turns         0
+    moving        [55,318]
+    widths        "589 572 400 337 299"
+    lineOverTime  "363 364 373 376 378"
+    side          "0.00@-4w244 0.52@2.3w244 0.85@6.2w244 0.95@7.4w244 1.00@8w244"
+    bar           "0.0 0.1 1.0"

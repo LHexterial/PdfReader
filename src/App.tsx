@@ -240,6 +240,8 @@ function Workspace() {
     ...(resizable && panels.leftSidebarOpen ? { '--left-width': `${leftWidth}px` } : {}),
     ...(showRail ? { '--left-width': 'var(--rail-width)' } : {}),
     ...(resizable && panels.rightInspectorOpen ? { '--right-width': `${rightWidth}px` } : {}),
+    // A closing panel keeps its width while the grid moves on (LeftSidebar.css, RightInspector.css).
+    '--left-panel': `${leftWidth}px`, '--right-panel': `${rightWidth}px`,
     '--desk-margin-left': panels.leftSidebarOpen || showRail ? '0px' : 'var(--space-2)',
     '--desk-margin-right': dockedInspector ? '0px' : 'var(--space-2)',
     ...(inspectorOverlay ? { '--right-track': '0px' } : {}),
@@ -248,10 +250,11 @@ function Workspace() {
       '--desk-right': 'calc(var(--right-track) + var(--desk-margin-right) + var(--desk-gutter, 0px))',
     } : {}),
   };
-  const showTabs = shouldShowBufferBar({
-    tabCount: tabs.length, deskOpen, focusMode: focused, otherWindowCount: Math.max(0, windowCount - 1),
+  const tabsAtRest = shouldShowBufferBar({
+    tabCount: tabs.length, deskOpen, focusMode: false, otherWindowCount: Math.max(0, windowCount - 1),
     compactTouchUi, mode: resolveBufferBarMode(preferences),
   });
+  const showTabs = tabsAtRest || (focused && tabs.length > 0);
   const tabsJoinDesk = !focused && !narrow && !deskOpen && !compactTouchUi;
   const tabsDeskOffset = tabsJoinDesk && panels.leftSidebarOpen ? `${leftWidth}px` : showRail ? 'var(--rail-width)' : '0px';
   const appName = t('app.name');
@@ -771,7 +774,7 @@ function Workspace() {
       ...shellLayout,
       '--lamp-pane-dim': lamp.dim * INACTIVE_PANE_DIM_FACTOR, '--tabs-desk-offset': tabsDeskOffset,
     } as CSSProperties} data-theme={preferences.theme} data-tabs={showTabs}
-      data-focus-mode={focused || undefined}
+      data-focus-mode={focused || undefined} data-tabs-at-rest={tabsAtRest || undefined}
       data-compact-touch-ui={compactTouchUi || undefined}
       data-reduced-glass={renderBudget.maxActivePdfRuntimes <= 1 || undefined}
       data-lamp={readerOpen && lampMode !== 'off' ? lampMode : undefined}
@@ -831,16 +834,17 @@ function Workspace() {
               onClick={() => annotationActions.setTool('select')}>{t('annot.done')}</button>
           </div>
         </Presence>}
-        {narrow && !focused && (panels.leftSidebarOpen || panels.rightInspectorOpen) && (
+        <Presence show={narrow && !focused && (panels.leftSidebarOpen || panels.rightInspectorOpen)}>
           <div className="drawer-backdrop" aria-hidden="true"
             onClick={() => setPreferences({ leftSidebarOpen: false, rightInspectorOpen: false })} />
-        )}
-        {opened && panels.leftSidebarOpen && <Suspense fallback={null}>
-          <LeftSidebar opened={opened} hidden={focused} key={`navigation-${opened.instance}`} resizeHandle={leftResizeHandle} />
+        </Presence>
+        {/* Keyed by document: closing or switching one removes its panels at once, so no exit holds on to a closed PDF. */}
+        <Presence key={`navigation-${opened?.instance}`} show={Boolean(opened && panels.leftSidebarOpen)}>{opened && <Suspense fallback={null}>
+          <LeftSidebar opened={opened} hidden={focused} resizeHandle={leftResizeHandle} />
           {readerOpen && !focused && panelFocus?.id === 'reader-search-query' && panelFocus.instance === opened.instance
             && <FocusPanelInput request={panelFocus} onHandled={clearPanelFocus} />}
-        </Suspense>}
-        <Suspense fallback={null}><SplitWorkspace pillShown={pillShown} immersive={immersive}
+        </Suspense>}</Presence>
+        <Suspense fallback={null}><SplitWorkspace pillShown={pillShown} immersive={immersive} focused={focused}
           onImmersiveTap={mobileReader && !focused ? toggleImmersive : undefined} /></Suspense>
         {readerOpen && opened && (toolbarEditing
           ? <Suspense fallback={<AnnotationPill opened={opened} focused={focused} items={toolbarItems} quiet={false} editing />}>
@@ -867,11 +871,11 @@ function Workspace() {
             </button>
           </div>
         )}
-        {opened && panels.rightInspectorOpen && <Suspense fallback={null}>
-          <RightInspector opened={opened} hidden={focused} key={`inspector-${opened.instance}`} resizeHandle={rightResizeHandle} />
+        <Presence key={`inspector-${opened?.instance}`} show={Boolean(opened && panels.rightInspectorOpen)}>{opened && <Suspense fallback={null}>
+          <RightInspector opened={opened} hidden={focused} overlay={inspectorOverlay} resizeHandle={rightResizeHandle} />
           {readerOpen && !focused && panelFocus?.id === 'manual-translation' && panelFocus.instance === opened.instance
             && <FocusPanelInput request={panelFocus} onHandled={clearPanelFocus} />}
-        </Suspense>}
+        </Suspense>}</Presence>
       </div>}
       {!readerOpen && <WelcomeScreen openPicker={openPicker} openBackup={openBackup} dragging={dragging}
         onOpenRecent={openDeskRecent} onResume={toggleDesk} />}

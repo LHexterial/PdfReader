@@ -208,6 +208,8 @@ it('limits the complete first-load JavaScript set against v0.13 (R38)', async ()
     // (design/phase29/evidence/WP10/notes.md, "Sizes").
     // Closing into the Library measured 765,789 B (design/phase29/evidence/shelf-return/notes.md) and the ⋯ menu that stays open for
     // settings 765,816 B, each on its own; together 765,928 B. Raised by one 256 B step.
-    expect(sizes.reduce((sum, bytes) => sum + bytes, 0)).toBeLessThanOrEqual(765952);
+    // Phase 30 allows 1,024 B (plans/30-phase30-continuity.md §6). WP4 measured 766,095 B: App keeps closing panels mounted for
+    // their exit (design/phase30/evidence/WP4/notes.md). Raised by one 256 B step; WP6 locks the measured size.
+    expect(sizes.reduce((sum, bytes) => sum + bytes, 0)).toBeLessThanOrEqual(766208);
   }
 }, 40_000);
