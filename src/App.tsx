@@ -46,7 +46,7 @@ import { BookmarkProvider, useBookmarkActions } from './store/useBookmarkStore';
 import { HistoryProvider, useHistoryActions } from './store/useHistoryStore';
 import { useReaderShortcuts } from './store/useReaderShortcuts';
 import { registerPaletteOpener } from './store/deskSearchView';
-import { ReaderProvider, shallowEqual, useReaderActions, useReaderSelector } from './store/useReaderStore';
+import { lastDocument, ReaderProvider, shallowEqual, useReaderActions, useReaderSelector } from './store/useReaderStore';
 import { TranslationProvider, useTranslationActions, useTranslationState } from './store/useTranslationStore';
 import { VocabProvider, useVocabActions } from './store/useVocabStore';
 import { countLeaves } from './store/windowTree';
@@ -514,7 +514,7 @@ function Workspace() {
     return () => window.removeEventListener('lexipdf:open-lookups', open);
   }, []);
   // Commands that show something in the Library come here from the reader.
-  const showDesk = useEffectEvent(() => { if (readerOpen) readerActions.openDesk(); });
+  const showDesk = useEffectEvent(() => { if (readerOpen) toggleDesk(); });
   useEffect(() => {
     const open = () => showDesk();
     window.addEventListener('lexipdf:open-desk', open);
@@ -594,54 +594,22 @@ function Workspace() {
       ? { origin: { x: box.left + box.width / 2, y: box.top + box.height / 2 } }
       : undefined);
   }, [preferences.theme, setPreferences]);
-  const deskIntent = useRef(0);
+  const handoff = useRef<AbortController>(undefined);
   const deskCommit = useCallback((documentId: string, toDesk: boolean) => {
-    const intent = ++deskIntent.current;
-    if (!canRunViewTransition()) return undefined;
-    const viewer = toDesk ? undefined : loadWorkspace().catch(() => undefined);
-    return async (activate: () => void, signal?: AbortSignal) => {
-      if (viewer) await viewer;
-      if (intent !== deskIntent.current || signal?.aborted) return;
-      const root = shell.current;
-      if (!root) return;
-      const thumb = () => [...root.querySelectorAll<HTMLElement>('.recent-thumb[data-document-id]')]
-        .find((node) => node.dataset.documentId === documentId);
-      const page = () => {
-        const { currentPage } = readerActions.getReaderState();
-        return getActiveReader(root)?.querySelector<HTMLElement>(`.pdf-page[data-page-number="${currentPage}"]`);
-      };
-      const source = toDesk ? page() : thumb();
-      if (!source || !canRunViewTransition()) {
-        activate();
-        return;
-      }
-      await new Promise<void>((resolve) => {
-        let target: HTMLElement | undefined | null;
-        let applied = false;
-        const name = (node: HTMLElement) => node.style.setProperty('view-transition-name', 'lexipdf-doc-hero');
-        const clear = (node?: HTMLElement | null) => node?.style.removeProperty('view-transition-name');
-        runViewTransition((inTransition) => {
-          if (intent !== deskIntent.current || signal?.aborted) return;
-          applied = true;
-          clear(source);
-          if (inTransition) {
-            flushSync(activate);
-            target = toDesk ? thumb() : page();
-            if (target) name(target);
-          } else {
-            activate();
-          }
-        }, {
-          kind: 'desk',
-          onStart: () => name(source),
-          onFinished: () => {
-            clear(source);
-            clear(target);
-            if (!applied && root.isConnected && intent === deskIntent.current && !signal?.aborted) activate();
-            resolve();
-          },
-        });
-      });
+    handoff.current?.abort();
+    const { signal } = handoff.current = new AbortController();
+    const root = shell.current;
+    if (!root || !canRunViewTransition()) return undefined;
+    // Plan W7 · the motion never holds a document up: what isn't ready 200 ms after the click is left out.
+    const ready = import('./components/library/deskTransition').then(({ prepareHandoff }) => prepareHandoff({
+      documentId, toDesk, root, signal, loadViewer: loadWorkspace, currentPage: () => readerActions.getReaderState().currentPage,
+    })).catch(() => undefined);
+    const late = new Promise<undefined>((resolve) => setTimeout(resolve, 200));
+    return async (activate: () => void, opening?: AbortSignal) => {
+      const commit = await Promise.race([ready, late]);
+      if (signal.aborted || opening?.aborted) return;
+      if (commit) await commit(activate, opening);
+      else activate();
     };
   }, [readerActions]);
   const toggleDesk = useCallback(() => {
@@ -657,8 +625,18 @@ function Workspace() {
     if (commit) void commit(activate);
     else activate();
   }, [deskCommit, readerActions]);
+  useEffect(() => {
+    lastDocument.commit = (documentId) => deskCommit(documentId, true);
+    return () => { lastDocument.commit = undefined; };
+  }, [deskCommit]);
+  const openingId = useRef<string>(undefined);
   const openDeskRecent = useCallback((meta: PdfDocumentMeta) => {
-    void readerActions.openRecent(meta, undefined, deskCommit(meta.id, false));
+    // A second click on a document that is still loading would start it over.
+    if (openingId.current === meta.id && readerActions.getReaderState().loading) return;
+    openingId.current = meta.id;
+    const commit = deskCommit(meta.id, false);
+    const mine = handoff.current;
+    void readerActions.openRecent(meta, undefined, commit).then((shown) => { if (!shown) mine?.abort(); });
   }, [deskCommit, readerActions]);
   const switchDeskTab = useCallback((tabId: string, documentId: string) => {
     void readerActions.switchTab(tabId, deskCommit(documentId, false));

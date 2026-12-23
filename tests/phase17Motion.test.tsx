@@ -179,6 +179,8 @@ describe('Phase 17 motion', () => {
   });
 
   it('names just the clicked cached stack and the active page on the way to the reader and back', async () => {
+    // Only what can be seen travels, and jsdom lays nothing out.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 100));
     const id = await cacheDocument('First.pdf');
     await cacheDocument('Second.pdf');
     const hero = () => [...document.querySelectorAll<HTMLElement>('.recent-thumb, .pdf-page')]
@@ -203,6 +205,15 @@ describe('Phase 17 motion', () => {
     await screen.findByRole('button', { name: /^Resume First\.pdf/ });
     await waitFor(() => expect(hero()).toHaveLength(0));
     expect(snapshots).toEqual([[id], ['1'], ['1'], [id]]);
+
+    // Closing the last document takes the same way back.
+    fireEvent.click(screen.getByRole('button', { name: /^Resume First\.pdf/ }));
+    await screen.findByRole('main', { name: 'PDF pages' });
+    await waitFor(() => expect(hero()).toHaveLength(0));
+    snapshots.length = 0;
+    fireEvent.click(screen.getByRole('button', { name: /^Close .*First\.pdf/ }));
+    await waitFor(() => expect(snapshots).toEqual([['1'], [id]]));
+    expect(screen.queryByRole('tab', { name: 'First.pdf' })).toBeNull();
   });
 
   it('moves the connected tab cap and settles a reordered buffer', async () => {

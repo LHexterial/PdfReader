@@ -135,11 +135,13 @@ it('falls back from a document request and remembers a dismissed hint', async ()
 it('offers live collections and keeps Commands out of desk history', async () => {
   const c = { name: 'Geology', id: 'rocks', updatedAt: 1, createdAt: 1, order: 0 };
   vi.mocked(collectionsStorage.get).mockResolvedValue({ rocks: c, old: { ...c, id: 'old', name: 'Gone', removedAt: 2 } });
+  const desk = vi.fn();
+  window.addEventListener('lexipdf:open-desk', desk, { once: true });
   mount({ opened: true });
   type('Library');
   fireEvent.click(await screen.findByRole('option', { name: /Geology/ }));
   expect(screen.queryByRole('option', { name: /Gone/ })).toBeNull();
-  await waitFor(() => expect(spies.openDesk).toHaveBeenCalledOnce());
+  await waitFor(() => expect(desk).toHaveBeenCalledOnce());
   expect(list()).toEqual([]);
 });
 

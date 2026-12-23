@@ -129,7 +129,7 @@ export default function CommandPalette({ onClose, openFileToGo }: {
   const closing = usePresenceClosing();
   const actions = useShellActions(false, paletteIcons);
   const commands = useShellCommands();
-  const { state, recents, openRecent, goToPage, switchTab, openDesk } = useReaderStore();
+  const { state, recents, openRecent, goToPage, switchTab } = useReaderStore();
   const { bookmarks } = useBookmarkStore();
   const [recentIds] = useState(readRecentCommands);
   useModalDialog(dialog);
@@ -242,7 +242,7 @@ export default function CommandPalette({ onClose, openFileToGo }: {
       all.push({
         id, group: 'actions', label: t('palette.libraryCollection', { name: collection.name }),
         icon: <Collections aria-hidden="true" />, recent: recentIds.includes(id),
-        run: () => { openLibrary({ collection: collection.id }); if (reader) openDesk(); },
+        run: () => { openLibrary({ collection: collection.id }); if (reader) window.dispatchEvent(new CustomEvent('lexipdf:open-desk')); },
       });
     }
     if (reader) {
@@ -275,7 +275,7 @@ export default function CommandPalette({ onClose, openFileToGo }: {
       });
     }
     return all;
-  }, [layouts, collections, openDesk, tabs, activeTabId, deskOpen, switchTab, actions, reader, bookmarks, recents, recentIds,
+  }, [layouts, collections, tabs, activeTabId, deskOpen, switchTab, actions, reader, bookmarks, recents, recentIds,
     commands, goToPage, openRecent, t, locale, activeWindowId, placeholders]);
 
   const groups = useMemo(() => {
