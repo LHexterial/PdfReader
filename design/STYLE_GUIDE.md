@@ -626,7 +626,7 @@ Labels are verbs in sentence case ("Open PDF", "Restore default"). Commands that
 - Rows use `--control-md`, radius `--radius-sm`, icon (14) + label + right-aligned shortcut.
 - Engraved double rules separate groups.
 - **Toggle rows show their state** with a noun label, `aria-pressed` or `aria-checked`, and a small switch or a checkmark. Hover and on states have distinct treatments.
-- The ⋯ menu has at most 16 rows at desktop widths and fits an 800px-tall viewport. The three fit actions share a row. Reading aids and Windows open on the left where there is space and support the arrow keys. The compact touch layout keeps Close document. The command palette also exposes the actions.
+- The ⋯ menu has at most 16 rows at desktop widths and fits an 800px-tall viewport. The three fit actions share a row. Reading aids and Windows open on the left where there is space and support the arrow keys. Changing a setting keeps the menu open; commands and ways of reading (Focus mode, Auto-scroll, Skim, Second pass) close it. The compact touch layout keeps Close document. The command palette also exposes the actions.
 - Disabled rows stay visible in `--quiet` and say why ("Parallel text (translate first)").
 - Constrain floats to the available viewport, contain their scrolling with `overscroll-behavior: contain`, and show a bottom shade while content remains below.
 

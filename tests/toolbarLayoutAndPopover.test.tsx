@@ -275,3 +275,39 @@ it('pins the sidebar toggles to the ends of the narrow top bar and leaves plain 
   expect(fireEvent.wheel(header, { deltaY: 55 })).toBe(true);
   expect(fireEvent.wheel(header, { deltaY: 80, ctrlKey: true })).toBe(false);
 });
+
+it('keeps the More menu open while settings change, and closes it for commands and ways of reading', async () => {
+  vi.stubGlobal('innerWidth', 1280);
+  await renderReader();
+  const more = screen.getByRole('button', { name: 'More' });
+  const panel = () => screen.getByRole('group', { name: 'More' });
+  const row = (name: string) => within(panel()).getByRole('button', { name });
+  fireEvent.click(more);
+  // Twice each, so the next test finds the settings as they were.
+  for (const name of ['Navigation panel', 'Inspector', 'Trim margins', 'Two-page view'].flatMap(name => [name, name])) {
+    const before = row(name).getAttribute('aria-pressed');
+    fireEvent.click(row(name));
+    await waitFor(() => expect(row(name)).toHaveAttribute('aria-pressed', before === 'true' ? 'false' : 'true'));
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+  }
+  for (const name of ['Fit page', 'Fit column', 'Fit width', ...Array<string>(4).fill('Rotate clockwise')]) {
+    fireEvent.click(row(name));
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+  }
+
+  fireEvent.click(row('Reading aids'));
+  const aids = within(screen.getByRole('group', { name: 'Reading aids' }));
+  const ruler = aids.getByRole('button', { name: 'Reading ruler' });
+  for (const pressed of ['true', 'false']) {
+    fireEvent.click(ruler);
+    await waitFor(() => expect(ruler).toHaveAttribute('aria-pressed', pressed));
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+  }
+
+  // Auto-scroll waits while a menu is open, so it has to close it.
+  fireEvent.click(aids.getByRole('button', { name: 'Auto-scroll' }));
+  expect(more).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(more);
+  fireEvent.click(row('Command palette'));
+  expect(more).toHaveAttribute('aria-expanded', 'false');
+});

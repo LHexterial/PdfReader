@@ -126,12 +126,11 @@ it('uses one row for the three icon fit modes and shows the active mode', async 
     expect(button.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   }
   expect(fitButtons().map((button) => button.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+  // A setting leaves the menu open.
   fireEvent.click(fitButtons()[1]);
-  fireEvent.click(more());
   expect(fitButtons().map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
   fireEvent.click(fitButtons()[2]);
-  fireEvent.click(more());
-  expect(fitButtons().map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
+  await waitFor(() => expect(fitButtons().map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']));
 });
 
 it.each([
@@ -229,7 +228,8 @@ const readingAids = [
   ['Inline word gloss', 'G'], ['Page bookmark', 'B'], ['Focus mode', 'Shift+F'],
 ] as const;
 
-it.each(readingAids)('runs %s and dismisses both menus', async (label, shortcut) => {
+it.each(readingAids)('runs %s: a setting keeps both menus, a way of reading dismisses them', async (label, shortcut) => {
+  const setting = label !== 'Auto-scroll' && label !== 'Focus mode';
   await openReader();
   const action = menuAction(label);
   expect(action).toHaveAttribute('aria-keyshortcuts', shortcut);
@@ -239,9 +239,9 @@ it.each(readingAids)('runs %s and dismisses both menus', async (label, shortcut)
   if (label === 'Focus mode') {
     expect(screen.getByRole('button', { name: 'Exit focus mode' })).toBeVisible();
   } else {
-    expect(more()).toHaveAttribute('aria-expanded', 'false');
+    expect(more()).toHaveAttribute('aria-expanded', String(setting));
   }
-  expect(document.querySelector('.more-submenu-panel')).toBeNull();
+  expect(document.querySelector('.more-submenu-panel') !== null).toBe(setting);
   if (label !== 'Focus mode') {
     await waitFor(() => expect(menuAction(label)).toHaveAttribute('aria-pressed', 'true'));
   }
@@ -266,7 +266,6 @@ it('keeps document selection, the palette and Settings on the Welcome desk', asy
 it('keeps every desktop command searchable in the palette, including the actions removed from More', async () => {
   await openReader();
   runMenuAction('Two-page view');
-  fireEvent.click(more());
   for (const name of ['Jump back', 'Jump forward', 'Translation settings', 'Backup & sync', 'Keyboard shortcuts', 'Reading desk',
     'Close document', 'Theme: Paper', 'Theme: Sepia', 'Theme: Dark']) {
     expect(within(menu()).queryByRole('button', { name })).toBeNull();
