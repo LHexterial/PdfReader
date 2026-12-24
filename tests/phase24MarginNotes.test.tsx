@@ -7,6 +7,7 @@ import { PdfViewer } from '../src/components/viewer/PdfViewer';
 import pageRenderCache from '../src/core/pdf/pageRenderCache';
 import { DEFAULT_AMBIENCE, type OpenDocument } from '../src/store/readerState';
 import { placeTicks } from '../src/components/viewer/marginNotes/ticks';
+import { AnnotationLayer } from '../src/components/viewer/AnnotationLayer';
 import MarginNotesLayer from '../src/components/viewer/MarginNotesLayer';
 import { SelectionAnnotationActions } from '../src/components/translation/SelectionAnnotationActions';
 import { publishLit } from '../src/store/lampLit';
@@ -45,7 +46,7 @@ async function setup(mode: 'notes' | 'ticks' = 'notes', focusMode = false) {
       <div className="reader-scroll" data-window-id="pane" data-marginalia={mode} tabIndex={-1}>
         {[1, 2, 3].map(pageNumber => <div className="page-row" data-marginalia={mode} key={pageNumber}>
           <div className="pdf-page-slot">
-            <div className="pdf-page" data-page-number={pageNumber}><div className="annotation-mark" /></div>
+            <div className="pdf-page" data-page-number={pageNumber}><AnnotationLayer documentId={documentId} pageNumber={pageNumber} rotation={0} /></div>
             <MarginNotesLayer {...{ pageNumber, documentId, mode }} paneId="pane" active={pageNumber !== 3}
               rotation={0} side="right" width={mode === 'notes' ? 280 : 24} pageWidth={600} pageHeight={800} />
           </div>
@@ -75,7 +76,7 @@ async function setup(mode: 'notes' | 'ticks' = 'notes', focusMode = false) {
 
 it('links articles to the correct mark and quote, retains sticky notes and dims only outside the lit paragraph', async () => {
   const { container, create, records } = await setup();
-  container.querySelector<HTMLElement>('.annotation-mark')!.dataset.annotationId = records()[0].id;
+  const mark = () => container.querySelector(`[data-annotation-id="${records()[0].id}"]`);
   await create('');
   await create('', { kind: 'note', pageNumber: 2 });
   await create('Invisible', { pageNumber: 3 });
@@ -85,9 +86,9 @@ it('links articles to the correct mark and quote, retains sticky notes and dims 
   expect(first).toHaveAccessibleDescription('On “Test”');
   expect(second).toHaveAccessibleDescription('Sticky note');
   fireEvent.pointerEnter(first);
-  expect(container.querySelector('.annotation-mark')).toHaveAttribute('data-linked');
+  expect(mark()).toHaveAttribute('data-linked');
   fireEvent.pointerLeave(first);
-  expect(container.querySelector('.annotation-mark')).not.toHaveAttribute('data-linked');
+  expect(mark()).not.toHaveAttribute('data-linked');
   act(() => publishLit('pane', { page: 1, top: .08, bottom: .16 }));
   expect(first.parentElement).not.toHaveAttribute('data-lit');
   expect(second.parentElement).toHaveAttribute('data-lit', 'false');

@@ -5,7 +5,7 @@ import { usePassing, usePassStop } from '../../store/passView';
 import { useSkimming } from '../../store/skimView';
 import { lazy, Suspense, memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
-import { DURATION, EASING } from '../../utils/motionTokens';
+import { DURATION, EASING, motionDuration } from '../../utils/motionTokens';
 import { groupMatches } from '../../core/pdf/search';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
 import {
@@ -25,9 +25,11 @@ import { findLeaf } from '../../store/windowTree';
 import type { ViewportAnchor } from '../../store/windowTree';
 import type { ReaderPreferences, ReadingAnchor } from '../../types';
 import { resolveDarkPaperMode } from '../../utils/darkPaperMode';
-import { prefersReducedMotion } from '../../utils/motion';
+import { prefersReducedMotion, useReducedMotion } from '../../utils/motion';
+import { getReaderShortcut } from '../../utils/shortcuts';
 import { intersectionArea, mostVisiblePage, READING_LINE_RATIO, viewportBounds } from './geometry';
 import type { Bounds } from './geometry';
+import { BeforeLayout } from './BeforeLayout';
 import { ChapterCard } from './ChapterCard';
 import { EndColophon } from './EndColophon';
 import { JourneyRail } from './JourneyRail';
@@ -47,6 +49,7 @@ import { markPointerActivatedDoc, PdfPage } from './PdfPage';
 import { ReadingLampLayer } from './ReadingLampLayer';
 import { openOverlay, Presence } from '../../utils/presence';
 import type { PageLocator } from './ReadingLampLayer';
+import { COLUMN_REACH, heldOnScreen, PageSettle } from './pageSettle';
 import { ReadingRuler } from './ReadingRuler';
 import { effectiveLampMode, useAmbienceRuntime } from '../../store/ambienceRuntime';
 import { useCleanCopy } from './useCleanCopy';
@@ -108,6 +111,11 @@ export const FLY_OUT_MS = DURATION[1];
 export const FLY_IN_MS = DURATION[2];
 const FLY_SCALE = 0.985;
 const FLY_DIM = 0.6;
+/** Keys that carry a running page glide on instead of ending it; Shift and the like only lead up to one. */
+const ZOOM_COMMANDS = new Set<string>([
+  'zoom-in', 'zoom-out', 'reset-zoom', 'fit-width', 'fit-page', 'fit-column',
+  'toggle-left-sidebar', 'toggle-right-inspector', 'toggle-focus-mode', 'escape', 'Shift', 'Control', 'Meta',
+]);
 /** The "return" capsule at the departure point fades after two minutes unused. */
 export const JUMP_ORIGIN_MS = 120_000;
 
@@ -146,6 +154,7 @@ interface PdfViewerProps {
   openTabCount?: number;
   windowCount?: number;
   immersive?: boolean;
+  focused?: boolean;
   onImmersiveTap?: () => void;
   pillShown?: boolean;
   windowId?: string;
@@ -168,7 +177,7 @@ interface PdfViewerProps {
 const pageLandingRect = { x: 0.08, y: 0.08, width: 0.84, height: 0.04 };
 
 export const PdfViewer = memo(function PdfViewer({
-  opened, openTabCount = 1, windowCount = 1, immersive, onImmersiveTap, windowId, tabId: viewerTabId, isActiveWindow, windowState,
+  opened, openTabCount = 1, windowCount = 1, immersive, focused = false, onImmersiveTap, windowId, tabId: viewerTabId, isActiveWindow, windowState,
   onFocusWindow, onVisiblePage, onEffectiveScale, onPreferencesPatch, onReportViewport, pillShown: showPill,
 }: PdfViewerProps) {
   const {
@@ -180,7 +189,7 @@ export const PdfViewer = memo(function PdfViewer({
     deskOpen, id, tabId, activeWindow, navigation, currentPage, savedViewport, visibleMatches, activeMatchIndex,
     paper, fitMode, rotation, viewMode, doublePageCover, zoomStepPercent, scale: preferredScale, chapterCardDepth: cardDepth,
     marginNotes, storedLampMode, lampDim, rulerEnabled, rulerLines, rulerTint, fadingGloss, marginMapEnabled, peekEnabled, textReferences,
-    tapZones, cleanCopy, keepFigureColors, columnPaging, trimMargins, notesRoom,
+    tapZones, cleanCopy, keepFigureColors, columnPaging, trimMargins, notesRoom, openPanels,
   } = useReaderSelector(({ state }) => {
     const id = windowId ?? state.activeWindowId ?? undefined;
     const leaf = id ? findLeaf(state.windowTree, id) : undefined;
@@ -215,6 +224,7 @@ export const PdfViewer = memo(function PdfViewer({
       keepFigureColors: preferences.keepFigureColors ?? 'images',
       trimMargins: Boolean(preferences.trimMargins),
       notesRoom: Boolean(preferences.notesRoom),
+      openPanels: `${preferences.leftSidebarOpen}:${preferences.rightInspectorOpen}`,
       ...focusAmbience(preferences),
     };
   }, shallowEqual);
@@ -254,6 +264,7 @@ export const PdfViewer = memo(function PdfViewer({
   jumpOriginRef.current = jumpOrigin;
   const [journey, setJourney] = useState<Journey | null>(null);
   const flight = useRef<Flight>(undefined);
+  const [pageSettle] = useState(() => new PageSettle());
   useEffect(() => {
     setResumeMarker(null);
     setJumpOrigin(null);
@@ -325,13 +336,20 @@ export const PdfViewer = memo(function PdfViewer({
   const markScrollActivity = useRef<(() => void) | undefined>(undefined);
   const lastNavigation = useRef<{ sequence: number; windowId?: string; tabId?: string; instance: number }>(undefined);
   const layout = useRef('');
+  const laidOut = useRef({ structure: '', scale: 0, width: 0, fitMode });
+  /** Zoom steps settle faster than fits; what a scrollbar changes on the way keeps the pace. */
+  const settlePace = useRef<2 | 3>(2);
+  const settleReach = useRef<number | undefined>(undefined);
+  /** The pane size a side panel or Focus mode just made, until the pages are laid out for it. Other resizes do not glide. */
+  const shellPane = useRef<{ width: number; height: number } | undefined>(undefined);
+  const measurePane = useRef<(() => void) | undefined>(undefined);
   const programmaticScroll = useRef<ScrollBehavior | undefined>(undefined);
   const columnScrollPage = useRef<number | undefined>(undefined);
   const guardTimer = useRef<number | undefined>(undefined);
   const pendingMatch = useRef<{ id: string; behavior: ScrollBehavior } | null>(null);
   const anchor = useRef({ page: currentPage, y: 0, x: 0.5 });
   const zoomAnchor = useRef<{
-    element: HTMLElement; x: number; y: number; clientX: number; clientY: number; columnPage?: number;
+    element: HTMLElement; x: number; y: number; clientX: number; clientY: number; columnPage?: number; glides?: boolean;
   } | null>(null);
   const liveZoom = useRef<{
     baseScale: number;
@@ -552,6 +570,29 @@ export const PdfViewer = memo(function PdfViewer({
   }, [paneScrollKey]);
   useEffect(() => cancelFlight, [cancelFlight]);
 
+  const reducedMotion = useReducedMotion();
+  useEffect(() => { if (reducedMotion) pageSettle.cancel(); }, [reducedMotion, pageSettle]);
+  useEffect(() => {
+    const node = root.current;
+    if (!node) return;
+    const stop = () => pageSettle.cancel();
+    // Another zoom step goes on from the pages on screen; any other key ends the glide first.
+    const stopOnKey = (event: KeyboardEvent) => {
+      if (!pageSettle.running || ZOOM_COMMANDS.has(getReaderShortcut(event)?.command ?? event.key)) return;
+      stop();
+    };
+    const options = { capture: true, passive: true };
+    // The wheel ends it too, in the pane's one wheel listener below.
+    const presses = ['pointerdown', 'touchstart'] as const;
+    for (const type of presses) node.addEventListener(type, stop, options);
+    window.addEventListener('keydown', stopOnKey, true);
+    return () => {
+      for (const type of presses) node.removeEventListener(type, stop, options);
+      window.removeEventListener('keydown', stopOnKey, true);
+      stop();
+    };
+  }, [pageSettle, opened.instance]);
+
   const clearProgrammaticTracking = useCallback(() => {
     columnScrollPage.current = undefined;
     programmaticScroll.current = undefined;
@@ -606,7 +647,7 @@ export const PdfViewer = memo(function PdfViewer({
     columnScrollBehavior: () => columnScrollPage.current === undefined ? undefined : programmaticScroll.current,
     readingPage: () => readViewportSnapshot('scroll')?.viewport.page ?? reportedPage.current,
     applyZoom: (patch, point) => {
-      zoomAnchor.current = point;
+      zoomAnchor.current = point && { ...point, glides: true };
       preferencesChanged(patch);
     },
     scrollTo: scrollColumn,
@@ -687,6 +728,7 @@ export const PdfViewer = memo(function PdfViewer({
       measure();
     }
     trackDensity();
+    measurePane.current = measure;
     const resize = new ResizeObserver(measure);
     resize.observe(node);
     const unsubscribe = subscribeSplitResizing(() => {
@@ -699,6 +741,20 @@ export const PdfViewer = memo(function PdfViewer({
       resize.disconnect();
     };
   }, [immersive]);
+
+  // The shell has made room for a side panel or Focus mode in this same commit. Measuring now, not from the observer, lays the pages
+  // out before anything is painted, so no frame shows the new width with the old page size.
+  const shellKey = `${openPanels}:${focused}`;
+  const lastShell = useRef(shellKey);
+  useLayoutEffect(() => {
+    if (lastShell.current === shellKey) return;
+    lastShell.current = shellKey;
+    const { clientWidth: width, clientHeight: height } = root.current!;
+    // Over a narrow window the panels cover the page and nothing moves.
+    if (!width || (width === view.width && height === view.height) || deskOpen || isSplitResizing()) return;
+    shellPane.current = { width, height };
+    measurePane.current?.();
+  }, [shellKey, view.width, view.height, deskOpen]);
 
   useLayoutEffect(() => {
     const node = root.current!;
@@ -800,6 +856,11 @@ export const PdfViewer = memo(function PdfViewer({
 
   useLayoutEffect(() => {
     if (deskOpen || !view.width || !view.height) return;
+    const shell = shellPane.current !== undefined;
+    // Focus mode also hides the tool pill, which can change the scale before the new pane size is in `view`. The layout
+    // that has both follows at once, so leave everything to it.
+    if (shell && (shellPane.current!.width !== view.width || shellPane.current!.height !== view.height)) return;
+    shellPane.current = undefined;
     const node = root.current!;
     const pageStack = stack.current;
     const finishedLiveZoom = committedZoomScale.current !== null && Math.abs(scale - committedZoomScale.current) < 1e-6;
@@ -817,6 +878,8 @@ export const PdfViewer = memo(function PdfViewer({
       setLiveZoomScale(paneScrollKey, undefined);
       clearPaneZooming(paneScrollKey);
     }
+    const structure = `${rotation}:${viewMode}:${coverPage}:${stageInset}:${pageGap}:${view.topInset}`;
+    // Saved with the reading position, so its form must not change.
     const signature = `${scale}:${rotation}:${viewMode}:${coverPage}:${view.width}:${view.height}:${stageInset}:${pageGap}:${view.topInset}`;
     const reportCurrentViewport = () => publishViewport({
       ...anchor.current, scrollTop: node.scrollTop, scrollLeft: node.scrollLeft, layoutSignature: signature,
@@ -827,7 +890,34 @@ export const PdfViewer = memo(function PdfViewer({
     if (!activeWindow) pendingMatch.current = null;
     const zoom = zoomAnchor.current;
     zoomAnchor.current = null;
-    if (jumped || zoom?.element.isConnected || signature !== layout.current) cancelFlight();
+    const relaid = jumped || Boolean(zoom?.element.isConnected) || signature !== layout.current;
+    const seen = pageSettle.take();
+    const last = laidOut.current;
+    laidOut.current = { structure, scale, width: view.width, fitMode };
+    const resized = !jumped && !finishedLiveZoom && signature !== layout.current
+      && last.structure === structure && (shell || last.width === view.width) ? seen : undefined;
+    // Zooms and fits the reader asks for glide, and so do the pages a side panel or Focus mode makes room for. A fit that corrects itself (trimmed margins measured, a window made
+    // taller) does not, unless it belongs to a glide under way: a zoom can add or remove the sideways scrollbar.
+    const asked = shell || (last.scale !== scale && (zoom ? zoom.glides : fitMode === 'manual' || last.fitMode !== fitMode));
+    const glides = asked || (!zoom && pageSettle.running) ? resized : undefined;
+    const before = !zoom && (glides || (pageSettle.holding && last.scale === scale)) ? resized : undefined;
+    if (asked) settlePace.current = shell || zoom || fitMode !== 'manual' ? 3 : 2;
+    const settlePages = () => {
+      if (!glides) return;
+      // Entering or leaving Fit column; the scrollbar it adds or removes must not cut that glide short.
+      if (asked) settleReach.current = zoom ? COLUMN_REACH : undefined;
+      if (!pageSettle.start(node, paneScrollKey, glides, motionDuration(settlePace.current), settleReach.current)) {
+        clearPaneZooming(paneScrollKey);
+      }
+    };
+    // Zooms, Fit width and the shell's changes keep the reading line. Fit page and Fit column choose their own place, but
+    // a panel that leaves the page its size leaves it where it is.
+    const holdsLine = asked ? fitMode !== 'fit-page' || last.scale === scale : pageSettle.holding;
+    if (relaid) {
+      cancelFlight();
+      pageSettle.cancel(!glides);
+      if (!before) pageSettle.keep(node, undefined);
+    }
     if (!jumped && zoom?.element.isConnected) {
       const page = zoom.element.getBoundingClientRect();
       const offset = zoomScrollOffset(
@@ -844,6 +934,7 @@ export const PdfViewer = memo(function PdfViewer({
         node.scrollTo({ left, top: offset.y, behavior: 'instant' });
       }
       if (finishedLiveZoom) clearPaneZooming(paneScrollKey);
+      settlePages();
       return;
     }
     if (finishedLiveZoom) clearPaneZooming(paneScrollKey);
@@ -887,7 +978,9 @@ export const PdfViewer = memo(function PdfViewer({
     // A fit is measured after the first layout. The top of the viewport can lie on an earlier page than the reading
     // line, so its anchor alone would move a short page.
     const held = !jumped && anchorsClose(resumed.current, lastReadingAnchor.current) ? resumed.current : undefined;
-    const point = held ?? (restoredViewport
+    // At the very top of a document the top stays put, as saved positions do.
+    const line = before && holdsLine && !before.atTop ? heldOnScreen(node, before) : undefined;
+    const point = line ? { page: slots.current.indexOf(line.element) + 1, y: line.y, x: line.x } : held ?? (restoredViewport
       ? { page: clampPage(restoredViewport.page, opened.pages.length), y: restoredViewport.y, x: restoredViewport.x }
       : jumped ? { page: currentPage, y: 0, x: 0.5 } : anchor.current);
     const target = slots.current[point.page - 1];
@@ -925,14 +1018,14 @@ export const PdfViewer = memo(function PdfViewer({
     const rect = jumped && !restoredViewport && navigation.rect
       ? denormalizeRect(navigation.rect, opened.pages[point.page - 1].rotation + rotation)
       : undefined;
-    const isResume = Boolean(restoredViewport?.resume || held);
+    const isResume = !line && Boolean(restoredViewport?.resume || held);
     resumed.current = isResume ? point : undefined;
     // A history step back to a recorded anchor restores the reading line exactly, as resuming does.
     const anchorY = jumped && !restoredViewport && navigation.anchorY !== undefined ? navigation.anchorY : undefined;
     const readingY = isResume ? point.y : anchorY;
     const pageDocTop = node.scrollTop + page.top - stage.top;
     const x = rect ? rect.x + rect.width / 2 : point.x;
-    const targetTop = readingY !== undefined
+    const targetTop = line ? Math.max(0, pageDocTop + page.height * line.y - line.screenY) : readingY !== undefined
       ? (point.page === 1 && readingY <= 0
         ? 0
         : Math.max(0, pageDocTop + page.height * readingY - node.clientHeight * READING_LINE_RATIO))
@@ -970,7 +1063,7 @@ export const PdfViewer = memo(function PdfViewer({
           : undefined;
       lastReadingAnchor.current = destAnchor;
       pendingJumpAnchor.current = scrollMode === 'smooth' ? destAnchor : undefined;
-      if (readingY !== undefined && page.height > 0) {
+      if ((line || readingY !== undefined) && page.height > 0) {
         // Keep anchor.current as a top-of-viewport offset so subsequent zoom/resize preserves the viewport accurately.
         const topY = Math.max(0, Math.min(1, (destScrollTop + stageInset - pageDocTop) / page.height));
         anchor.current = { page: point.page, y: topY, x: point.x };
@@ -989,6 +1082,10 @@ export const PdfViewer = memo(function PdfViewer({
 
     if (!fly || !stackNode) {
       commit();
+      if (before) {
+        pageSettle.keep(node, line);
+        settlePages();
+      }
       return;
     }
     // Fly-to: shrink and dim the departure (transform / opacity only, no canvas work), jump instantly, then grow the
@@ -1034,7 +1131,7 @@ export const PdfViewer = memo(function PdfViewer({
     flight.current = current;
   }, [deskOpen, activeWindow, navigation, currentPage, savedViewport, getWindowViewport, scale, fitMode, fitBox, rotation, viewMode, coverPage, view, opened.pages,
     opened.instance, id, tabId, beginProgrammaticScroll, onMatchReady, stageInset, pageGap, canReportViewport, publishViewport,
-    cancelFlight, metrics, offsets, paneScrollKey]);
+    cancelFlight, metrics, offsets, paneScrollKey, pageSettle]);
 
   const dpr = Math.min(view.dpr, maxDpr);
   const hasViewport = view.width > 0 && view.height > 0;
@@ -1051,6 +1148,13 @@ export const PdfViewer = memo(function PdfViewer({
     getPageElement: (pageNumber) => slots.current[pageNumber - 1],
   }), []);
   const ambienceLayoutKey = `${scale}:${rotation}:${viewMode}:${coverPage}:${view.width}x${view.height}:${view.topInset}`;
+  const captureLayout = useCallback(() => {
+    const node = root.current;
+    // The shell's changes are measured before it makes room; by the next layout the pages have already moved.
+    if (node?.clientHeight && !shellPane.current) {
+      pageSettle.capture(node, () => pageLocator.rowPagesAt(node.clientHeight * READING_LINE_RATIO).map(pageLocator.getPageElement));
+    }
+  }, [pageSettle, pageLocator]);
   const readingPageMark = useRef<HTMLElement | undefined>(undefined);
   /** Marks the page under the reading line for the paper-depth shadow (a DOM attribute, no React render). */
   const markReadingPage = (pageNumber: number) => {
@@ -1447,6 +1551,7 @@ export const PdfViewer = memo(function PdfViewer({
     smoothWheel.current = wheel;
     // Keep the wheel listener in place when pane tracking is reset.
     function onWheel(event: WheelEvent) {
+      pageSettle.cancel();
       if (event.ctrlKey || event.metaKey) {
         releaseTracking();
         onZoomWheel(event);
@@ -1477,7 +1582,7 @@ export const PdfViewer = memo(function PdfViewer({
       window.removeEventListener('keyup', onKeyUp, true);
       window.removeEventListener('blur', onBlur);
     };
-  }, [clearProgrammaticTracking, releaseTracking]);
+  }, [clearProgrammaticTracking, releaseTracking, pageSettle]);
 
   const autoScrollPlaying = useAutoScrollPlaying();
   const autoScrollRunning = autoScrollPlaying && activeWindow && !deskOpen && hasViewport;
@@ -1661,6 +1766,7 @@ export const PdfViewer = memo(function PdfViewer({
       data-paper={paper}
       data-column-view={columnView.view ? 'on' : undefined}
     >
+      <BeforeLayout layoutKey={`${scale}:${view.width}:${view.height}:${shellKey}`} capture={captureLayout} />
       <ChapterCard outline={opened.outline} numPages={pageCount} currentPage={currentPage}
         navigationSequence={navigation.sequence} instance={opened.instance} depth={cardDepth} />
       <div className="visually-hidden" aria-live="polite">

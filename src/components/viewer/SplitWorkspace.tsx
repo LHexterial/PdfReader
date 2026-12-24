@@ -28,6 +28,7 @@ const LazyPdfViewer = lazy(async () => ({ default: await preloadPdfViewer() }));
 
 interface ViewerChrome {
   immersive?: boolean;
+  focused?: boolean;
   onImmersiveTap?: () => void;
   pillShown?: boolean;
 }
@@ -40,7 +41,7 @@ function sameLayout(a: WindowNode | null, b: WindowNode | null): boolean {
     && sameLayout(a.first, b.first) && sameLayout(a.second, b.second);
 }
 
-export const SplitWorkspace = memo(function SplitWorkspace({ immersive, onImmersiveTap, pillShown }: ViewerChrome) {
+export const SplitWorkspace = memo(function SplitWorkspace({ immersive, focused, onImmersiveTap, pillShown }: ViewerChrome) {
   const { resizeSplit, releaseWindows, openBeside } = useReaderActions();
   const { compactTouchUi } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
   const windowTree = useReaderSelector(({ state }) => state.windowTree, sameLayout);
@@ -120,7 +121,7 @@ export const SplitWorkspace = memo(function SplitWorkspace({ immersive, onImmers
     return tab && <Pane key={node.id} leaf={node} runtime={tab.runtime} meta={tab.docMeta}
       created={showWinbar && !node.entering && paneIds.current !== null && !paneIds.current.has(node.id)}
       numPages={tab.docMeta.numPages} isActive={node.id === activeWindowId}
-      showWinbar={showWinbar} splitDisabled={leafCount >= MAX_WINDOWS} windowCount={leafCount} immersive={immersive}
+      showWinbar={showWinbar} splitDisabled={leafCount >= MAX_WINDOWS} windowCount={leafCount} immersive={immersive} focused={focused}
       onImmersiveTap={onImmersiveTap} pillShown={pillShown} />;
   }
 
@@ -132,7 +133,7 @@ export const SplitWorkspace = memo(function SplitWorkspace({ immersive, onImmers
 });
 
 const Pane = memo(function Pane({
-  leaf, runtime, created, meta, numPages, isActive, showWinbar, splitDisabled, windowCount, immersive, onImmersiveTap, pillShown,
+  leaf, runtime, created, meta, numPages, isActive, showWinbar, splitDisabled, windowCount, immersive, focused, onImmersiveTap, pillShown,
 }: ViewerChrome & {
   leaf: WindowLeaf;
   created: boolean;
@@ -227,7 +228,7 @@ const Pane = memo(function Pane({
       windowState={windowState}
       onFocusWindow={focus} onVisiblePage={visiblePage} onEffectiveScale={effectiveScaleChanged}
       onPreferencesPatch={patchPreferences} onReportViewport={publishViewport}
-      immersive={immersive} onImmersiveTap={onImmersiveTap} pillShown={pillShown} /> : wait}
+      immersive={immersive} focused={focused} onImmersiveTap={onImmersiveTap} pillShown={pillShown} /> : wait}
   </Suspense>;
 
   if (!showWinbar) return viewer;

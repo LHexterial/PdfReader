@@ -1,0 +1,19 @@
+fit width sidebar closes   {"desk":"692>900","page":"644>852","flash":0,"line":0,"rows":2,"first":0,"biggestStep":51,"across":-208,"bar":false,"top":85494,"after":0}
+fit width sidebar opens    {"desk":"900>692","page":"852>644","flash":0,"line":0,"rows":2,"first":0,"biggestStep":51,"across":208,"bar":false,"top":64894,"after":0}
+fit width inspector closes {"desk":"692>1004","page":"644>956","flash":0,"line":0.1,"rows":2,"first":0,"biggestStep":0,"across":0,"bar":false,"top":95795,"after":0}
+fit width inspector opens  {"desk":"1004>692","page":"956>644","flash":0,"line":0,"rows":2,"first":0,"biggestStep":0,"across":0,"bar":false,"top":64894,"after":0}
+100% sidebar closes        {"desk":"692>900","page":"595>595","flash":null,"line":0,"rows":2,"first":0,"biggestStep":26,"across":-104,"bar":false,"top":60041,"after":0}
+100% sidebar opens         {"desk":"900>692","page":"595>595","flash":null,"line":0,"rows":2,"first":0,"biggestStep":26,"across":104,"bar":false,"top":60041,"after":0}
+100% inspector closes      {"desk":"692>1004","page":"595>595","flash":null,"line":0,"rows":2,"first":0,"biggestStep":39,"across":156,"bar":false,"top":60041,"after":0}
+100% inspector opens       {"desk":"1004>692","page":"595>595","flash":null,"line":0,"rows":2,"first":0,"biggestStep":39,"across":-156,"bar":false,"top":60041,"after":0}
+fit page sidebar closes    {"desk":"692>900","page":"478>478","flash":null,"line":0,"rows":2,"first":0,"biggestStep":26,"across":-104,"bar":false,"top":48421,"after":0}
+fit page sidebar opens     {"desk":"900>692","page":"478>478","flash":null,"line":0,"rows":2,"first":0,"biggestStep":26,"across":104,"bar":false,"top":48421,"after":0}
+fit page inspector closes  {"desk":"692>1004","page":"478>478","flash":null,"line":0,"rows":2,"first":0,"biggestStep":39,"across":156,"bar":false,"top":48421,"after":0}
+fit page inspector opens   {"desk":"1004>692","page":"478>478","flash":null,"line":0,"rows":2,"first":0,"biggestStep":39,"across":-156,"bar":false,"top":48421,"after":0}
+reversed midway            {"desk":"692>692","page":"644>644","flash":0,"line":0,"rows":2,"first":0,"biggestStep":13,"across":0,"bar":false,"top":64894,"after":0}
+four quick                 {"desk":"692>692","page":"644>644","flash":0,"line":0,"rows":2,"first":0,"biggestStep":13,"across":0,"bar":false,"top":64894,"after":0}
+window resize              {"desk":"692>592","page":"644>544","flash":1,"line":297,"rows":0,"first":0,"biggestStep":0,"across":0,"bar":true,"top":55288,"after":0}
+split sidebar closes       {"desk":"419>523","page":"371>475","flash":0,"line":0.4,"rows":2,"first":0,"biggestStep":51,"across":-208,"bar":false,"top":48163,"after":0}
+split sidebar closes       {"desk":"419>523","page":"371>475","flash":0,"line":0.4,"rows":2,"first":0,"biggestStep":26,"across":-104,"bar":false,"top":48163,"after":0}
+split sidebar opens        {"desk":"523>419","page":"475>371","flash":0,"line":0.3,"rows":2,"first":0,"biggestStep":51,"across":208,"bar":false,"top":37864,"after":0}
+split sidebar opens        {"desk":"523>419","page":"475>371","flash":0,"line":0.3,"rows":2,"first":0,"biggestStep":26,"across":104,"bar":false,"top":37864,"after":0}

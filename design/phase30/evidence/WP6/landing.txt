@@ -1,0 +1,16 @@
+in         {"line":0.3,"widths":"595 597 601 603 605 606 607","rows":2,"bars":[0],"left":[0],"after":0}
+out        {"line":0.3,"widths":"607 605 601 599 597 596 595","rows":2,"bars":[0],"left":[0],"after":0}
+heldKey    {"line":0.4,"widths":"706 718 726 730 734 736 737 738","rows":2,"bars":[8],"left":[47],"after":0}
+fitWidth   {"line":0.1,"widths":"595 598 610 620 627 632 635 638 640 641 642 643 644","rows":2,"bars":[0],"left":[0],"after":0}
+fitTo100   {"line":0.1,"widths":"644 636 619 609 604 600 598 596 595","rows":2,"bars":[0],"left":[0],"after":0}
+wideIn     {"line":0.2,"widths":"715 717 721 724 725 726 727","rows":2,"bars":[8],"left":[42],"after":0}
+wideTo100  {"line":0.8,"widths":"727 704 658 634 619 609 603 599 596 595","rows":2,"bars":[0],"left":[0],"after":0}
+endGap     [24.5,24.4,24.2,24.1,24]
+wheel      [2,0]
+landing    {"0":{"fitPage":"477.7 @ 0,0","column":"1643.9 @ 148,0","out":"595.0 @ 0,0"},"1":{"fitPage":"477.7 @ 0,96842","column":"1645.8 @ 148,326507","out":"595.0 @ 0,119818"},"0.2":{"fitPage":"477.7 @ 0,19488","column":"1670.4 @ 150,66749","out":"595.0 @ 0,24136"},"0.5037":{"fitPage":"477.7 @ 0,48836","column":"1643.9 @ 148,164241","out":"595.0 @ 0,60340"}}
+fitPage    {"line":296.5,"widths":"595 588 559 534 518 507 499 493 488 485 482 480 479 478","rows":3,"bars":[0],"left":[0],"after":0}
+columnFrom100 {"line":321.6,"widths":"595 661 920 1140 1282 1380 1452 1506 1548 1580 1604 1621 1633 1640 1644","rows":2,"bars":[8],"left":[148],"after":0}
+columnOut  {"line":167.9,"widths":"1644 1578 1320 1099 957 859 787 732 691 659 635 618 606 599 595","rows":2,"bars":[0],"left":[0],"after":0}
+columnFromFit {"line":469.5,"widths":"644 707 953 1164 1299 1392 1461 1513 1553 1583 1606 1622 1634 1641 1644","rows":2,"bars":[8],"left":[148],"after":0}
+lampOn     ["follow-scroll",true]
+lamp       {"before":{"page":"70","top":0.067,"width":0.412},"after":{"page":"70","top":0.068,"width":0.41},"ruler":true}

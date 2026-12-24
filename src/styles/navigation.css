@@ -97,6 +97,20 @@
   background: var(--accent);
 }
 
+/* Phase 30 Wave B · the passage of the note pointed at, out of view. Longer than any mark, so it's found at a glance. */
+.margin-linked {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 14px;
+  height: 3px;
+  translate: 0 -1.5px;
+  border-radius: var(--radius-xs);
+  background: var(--accent);
+  pointer-events: none;
+  animation: motion-fade-in var(--dur-1) var(--ease-enter);
+}
+
 /* Phase 28 W12 · search ticks settle in from the rail's outer edge; one current mark, told by its size, glides. */
 .margin-mark[data-settle] {
   --from: 100%;
@@ -122,7 +136,7 @@ html[data-motion="reduced"] .margin-map > * { animation: none; transition: none;
   html:not([data-motion="full"]) .margin-map > * { animation: none; transition: none; }
 }
 @media (forced-colors: active) {
-  .margin-mark.margin-placeholder, .margin-current { background: Highlight; forced-color-adjust: none; }
+  .margin-mark.margin-placeholder, .margin-current, .margin-linked { background: Highlight; forced-color-adjust: none; }
 }
 
 /* Journey rail: the dot slides from departure to destination, then the rail fades. */

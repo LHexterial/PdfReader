@@ -18,7 +18,7 @@
 .annotation-mark:is(.mark-highlight, .mark-underline, .mark-strikethrough)::before {
   clip-path: inset(0);
   transition: clip-path var(--dur-2) var(--ease-enter), opacity var(--dur-3) var(--ease-standard),
-    background-color var(--dur-1);
+    background-color var(--dur-1), scale var(--dur-1) var(--ease-standard);
 }
 .annotation-mark.mark-area { transition: opacity var(--dur-3) var(--ease-standard), background-color var(--dur-2) var(--ease-enter); }
 /* The frame lies on the border, at its real size: dashes on a stretched drawing do not add up to its length. */
@@ -36,11 +36,19 @@
   transition: scale var(--dur-1) var(--ease-spring), opacity var(--dur-2) var(--ease-enter), transform var(--dur-2) var(--ease-enter);
 }
 
+/* Phase 30 Wave B · its note is pointed at beside the page: a little more of the same ink. */
+.mark-highlight[data-linked]::before { background: rgb(var(--annotation-rgb) / calc(var(--highlight-opacity) + .08)); }
+.annotation-layer { --ink-thicker: 1 2; }
+.annotation-layer:is([data-rotation="90"], [data-rotation="270"]) { --ink-thicker: 2 1; }
+:is(.mark-underline, .mark-strikethrough)[data-linked]::before { scale: var(--ink-thicker); }
+.annotation-mark.mark-area[data-linked] { background-color: rgb(var(--annotation-rgb) / .24); }
+.annotation-markers .annotation-marker[data-linked] { background: color-mix(in srgb, rgb(var(--annotation-rgb)) 45%, var(--raised)); }
+
 /* Drawing: the same strokes, timing and stagger as before, as transitions. */
 .annotation-layer[data-rotation] .annotation-mark[data-fresh]::before, .annotation-layer[data-rotation] .annotation-mark.mark-area[data-fresh],
 .annotation-layer .ink-area-frame rect, .annotation-markers .annotation-marker[data-fresh] { animation: none; }
 .annotation-mark:is(.mark-highlight, .mark-underline, .mark-strikethrough)[data-fresh]::before {
-  transition-delay: calc(var(--stroke-index, 0) * var(--stagger)), 0s, 0s;
+  transition-delay: calc(var(--stroke-index, 0) * var(--stagger)), 0s, 0s, 0s;
 }
 @starting-style {
   .annotation-mark:is(.mark-highlight, .mark-underline, .mark-strikethrough)[data-fresh]::before { clip-path: var(--ink-undrawn); }

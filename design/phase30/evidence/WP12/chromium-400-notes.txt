@@ -1,0 +1,25 @@
+kinds on the page                    "highlight underline strikethrough area note"
+card: mark-highlight                 {"lit":"90ms","look":["rgba(240,184,71,0.36) scale none → rgba(240,184,71,0.44) scale none","color(srgb0.9864710.9299220.815922) scale none → color(srgb0.9735290.8703920.662353) scale none"],"dark at once":true,"back":true}
+card: mark-underline                 {"lit":"89ms","look":["rgba(240,184,71,0.96) scale none → rgba(240,184,71,0.96) scale 1 2","color(srgb0.9864710.9299220.815922) scale none → color(srgb0.9735290.8703920.662353) scale none"],"dark at once":true,"back":true}
+card: mark-strikethrough             {"lit":"90ms","look":["rgba(240,184,71,0.96) scale none → rgba(240,184,71,0.96) scale 1 2","color(srgb0.9864710.9299220.815922) scale none → color(srgb0.9735290.8703920.662353) scale none"],"dark at once":true,"back":true}
+card: mark-area                      {"lit":"88ms","look":["rgba(240,184,71,0.16) scale none → rgba(240,184,71,0.24) scale none","color(srgb0.9864710.9299220.815922) scale none → color(srgb0.9735290.8703920.662353) scale none"],"dark at once":true,"back":true}
+card: mark-note                      {"lit":"87ms","look":["same","color(srgb0.9864710.9299220.815922) scale none → color(srgb0.9735290.8703920.662353) scale none"],"dark at once":true,"back":true}
+passage 0                            {"lit":"93ms","card":"0","its own":true,"dark at once":true}
+passage 1                            {"lit":"92ms","card":"1","its own":true,"dark at once":true}
+passage 2                            {"lit":"94ms","card":"2","its own":true,"dark at once":true}
+passage 3                            {"lit":"94ms","card":"3","its own":true,"dark at once":true}
+passage 4                            {"lit":"94ms","card":"4","its own":true,"dark at once":true}
+nothing scrolled                     true
+in the margin                        {"mode":"ticks","passage":true,"card":true,"dark again":true,"a card lights it":true,"its passage lights it":true}
+crossing Notes, 30ms a card          0
+crossing slowly, 300ms a card        "4 of 4 light"
+crossing the page, 30ms a mark       0
+far away: a tick                     {"lit":"89ms","from its mark":0,"size":"14×3","past the rail":6,"stayed":true}
+far away: tick goes at once          1
+dark: a button held                  true
+dark: touch                          true
+dark: text selected                  true
+dark: second pass                    [true,true]
+dark: Notes closed                   true
+24 lit one after another             {"cards":406,"long tasks":0,"longest":0,"longest frame":"23ms"}
+reduced motion                       false

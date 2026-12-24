@@ -1,0 +1,22 @@
+Firefox 162.0.1 
+a tab in the middle, full speed {"step":35.9,"of":"five","in":"19ms","went":106.9,"going":1,"fade":"1.00→0.02","off":0,"caps":0,"range":0,"scroll":"0→0","left":0}
+a tab in the middle      {"step":7.9,"of":"six","in":"17ms","went":116.2,"going":1,"fade":"1.00→0.07","off":0,"caps":0,"range":0,"scroll":"0→0","left":0}
+the current one, first   {"step":25,"of":"six","in":"62ms","went":106.9,"going":1,"fade":"1.00→0.11","off":0,"caps":0,"range":0,"scroll":"0→0","left":0}
+the current one, last    {"step":0,"of":"","in":"0ms","went":0,"going":1,"fade":"1.00→0.00","off":0,"caps":0,"range":0,"scroll":"0→0","left":0}
+row now                  "four five six two"
+three at once, one current {"step":35.8,"of":"one","in":"70ms","went":315.1,"going":2,"fade":"1.00→0.11","off":0,"caps":0,"range":0,"scroll":"0→0","left":0}
+row then                 "two one three seven"
+a full row: scrolls      "762 of 1397"
+full row, at the end, not current {"step":7.2,"of":"two","in":"17ms","went":100.4,"going":1,"fade":"1.00→0.00","off":0,"caps":0,"range":0,"scroll":"635→534","left":0}
+full row, at the end, current {"step":6.9,"of":"two","in":"19ms","went":101.2,"going":1,"fade":"1.00→0.09","off":0,"caps":0,"range":0,"scroll":"534→433","left":0}
+full row, at the start   {"step":7,"of":"one","in":"16ms","went":100,"going":1,"fade":"1.00→0.00","off":0,"caps":0,"range":100,"scroll":"0→0","left":0}
+full row, one fewer (10) {"step":7.1,"of":"a tab with a rather long name","in":"18ms","went":100,"going":1,"fade":"1.00→0.11","off":0,"caps":0,"range":100,"scroll":"0→0","left":0}
+full row, one fewer (9)  {"step":7,"of":"b tab with a rather long name","in":"17ms","went":100,"going":1,"fade":"1.00→0.11","off":0,"caps":0,"range":100,"scroll":"0→0","left":0}
+full row, one fewer (8)  {"step":7.1,"of":"c tab with a rather long name","in":"17ms","went":100,"going":1,"fade":"1.00→0.00","off":0,"caps":0,"range":79,"scroll":"0→0","left":0}
+full row, one fewer (7)  {"step":7.4,"of":"d tab with a rather long name","in":"18ms","went":104.4,"going":1,"fade":"1.00→0.01","off":0,"caps":0,"range":21,"scroll":"0→0","left":0}
+full row, one fewer (6)  {"step":8.9,"of":"e tab with a rather long name","in":"17ms","went":125.7,"going":1,"fade":"1.00→0.00","off":0,"caps":0,"range":31,"scroll":"0→0","left":0}
+full row, one fewer (5)  {"step":11,"of":"f tab with a rather long name","in":"18ms","went":157,"going":1,"fade":"1.00→0.11","off":0,"caps":0,"range":52,"scroll":"0→0","left":0}
+full row, one fewer (4)  {"step":13,"of":"g tab with a rather long name","in":"19ms","went":184.5,"going":1,"fade":"1.00→0.10","off":0,"caps":0,"range":43,"scroll":"0→0","left":0}
+down to one              {"step":0,"of":"","in":"0ms","went":0,"going":1,"fade":"1.00→0.09","off":0,"caps":0,"range":0,"scroll":"0→0","left":0}
+the last one: into the Library {"row":false,"going":0}
+reduced motion           false

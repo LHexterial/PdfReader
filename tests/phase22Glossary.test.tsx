@@ -19,6 +19,7 @@ import { AnnotationProvider } from '../src/store/useAnnotationStore';
 import { getWordMarkInputs } from '../src/store/wordMarkSources';
 import { addTerm, applyDetection, getGlossary, restoreDefinitionPositions, syncGlossary } from '../src/store/useGlossary';
 import { createHistoryStore, HistoryProvider } from '../src/store/useHistoryStore';
+import { setMotionPreference } from '../src/utils/motion';
 import { ReaderContext } from '../src/store/useReaderStore';
 import type { ReaderStoreValue } from '../src/store/useReaderStore';
 import { createTranslationStore, TranslationProvider } from '../src/store/useTranslationStore';
@@ -281,6 +282,33 @@ describe('WP9 · Glossary panel, switcher, selection action and AI notes', () =>
     await act(async () => { await history.undo(); });
     rerender(<Wrapper />);
     expect(screen.getByText('RLHF')).toBeInTheDocument();
+  });
+
+  it('removes a term at once, so leaving the panel straight away cannot bring it back', () => {
+    // A browser reports animations, which made the removal wait for the row to fade.
+    Object.defineProperty(Element.prototype, 'getAnimations', { configurable: true, value: () => [] });
+    setMotionPreference('full');
+    try {
+      const history = createHistoryStore();
+      history.setActiveDocument('doc-1');
+      const { store, goToPage, getState } = makeReader(makeDoc('doc-1', 'Paper A'));
+      syncGlossary(store, history, [{ id: 'doc-1' }]);
+      for (const term of ['Alpha', 'Beta', 'Bravo']) addTerm('doc-1', { term, expansion: '', translation: '' });
+      const view = render(<ReaderContext.Provider value={store}>
+        <GlossaryPanel opened={getState().opened!} goToPage={goToPage} />
+      </ReaderContext.Provider>);
+      const rows = () => [...document.querySelectorAll<HTMLElement>('.glossary-list > li')].map((row) => row.dataset.row);
+      expect(rows()).toEqual(['letter:A', 'term:alpha', 'letter:B', 'term:beta', 'term:bravo'].map((id) => id.startsWith('term:')
+        ? `term:${termId(id.slice(5))}` : id));
+
+      fireEvent.click(screen.getByRole('button', { name: 'More for “Alpha”' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
+      view.unmount();
+      expect(getGlossary('doc-1').map(({ term }) => term)).toEqual(['Beta', 'Bravo']);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'getAnimations');
+      setMotionPreference('system');
+    }
   });
 
   it('adds selection (1-6 words, <= 80 chars) to glossary and pre-fills the panel', async () => {

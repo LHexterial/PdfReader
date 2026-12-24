@@ -175,11 +175,15 @@
   grid-template-rows: 0px minmax(0, 1fr) 0px;
 }
 .app-shell[data-focus-mode="true"] {
+  /* The panels leave from where they stood, although the desk has moved up into the top bar's room. */
+  --panel-top: calc(52px - var(--tab-bar-height));
   --top-bar-height: 0px;
   --tab-bar-height: 32px;
   --bottom-chrome-height: 0px;
 }
+.app-shell[data-focus-mode="true"][data-tabs-at-rest] { --panel-top: 56px; }
 @media (pointer: coarse) {
+  .app-shell[data-focus-mode="true"][data-tabs-at-rest] { --panel-top: 52px; }
   .app-shell:is([data-tabs="true"], [data-focus-mode="true"]),
   .app-shell[data-tabs="true"][data-compact-touch-ui="true"] {
     --tab-bar-height: calc(var(--control-md) + var(--space-1));
@@ -795,8 +799,8 @@
     box-shadow: var(--elev-1), var(--desk-inner);
   }
   /* One family of panels: navigation and inspector are matching L1 cards either side of the desk. */
-  .app-shell:not([data-focus-mode="true"]) .left-sidebar,
-  .workspace:not([data-inspector-overlay="true"]) .right-inspector {
+  .app-shell .left-sidebar,
+  .app-shell .right-inspector:not([data-overlay]) {
     --focus-gap: var(--desk);
     height: auto;
     margin: 0 var(--inspector-gap) var(--inspector-gap);
@@ -825,7 +829,37 @@
 .reader-scroll[data-pan] .textLayer { pointer-events: none; user-select: none; }
 .reader-scroll[data-pan] .textLayer :is(span, br) { -webkit-user-select: none; user-select: none; }
 .app-shell[data-immersive="true"] .reader-scroll { padding-block: var(--safe-top) var(--safe-bottom); }
-.page-stack { display: grid; width: max-content; min-width: 100%; padding: var(--stage-inset); }
+/* Rows already clip at the stack's edge; clipping here too keeps pages that settle from a larger size (pageSettle.ts)
+   from opening a sideways scrollbar. */
+.page-stack { display: grid; width: max-content; min-width: 100%; padding: var(--stage-inset); overflow-x: clip; }
+/* The shell's own sizes and the desk's light stop here. Pages never use them, and without this every page of a long
+   document is restyled whenever a panel or bar changes, and on each frame while the light changes. */
+.page-stack {
+  --desk-light-stop: initial;
+  --desk-vignette-opacity: initial;
+  --desk-light: initial;
+  --desk-vignette: initial;
+  --top-bar-height: initial;
+  --tab-bar-height: initial;
+  --top-chrome-height: initial;
+  --bottom-chrome-height: initial;
+  --panel-top: initial;
+  --left-width: initial;
+  --right-width: initial;
+  --left-resize-width: initial;
+  --right-resize-width: initial;
+  --left-panel: initial;
+  --right-panel: initial;
+  --left-track: initial;
+  --right-panel-width: initial;
+  --right-track: initial;
+  --desk-left: initial;
+  --desk-right: initial;
+  --desk-margin-left: initial;
+  --desk-margin-right: initial;
+  --tabs-desk-offset: initial;
+  --desk-gutter: initial;
+}
 .page-row {
   display: flex;
   justify-content: center;
@@ -922,12 +956,11 @@
   height: 100%;
   padding-bottom: var(--safe-bottom);
   grid-row: var(--reader-row) / span 1;
-  animation: appear var(--dur-2) var(--ease-standard) both;
 }
 .left-sidebar { grid-column: 1; border-right: 0; background: transparent; }
 .right-inspector { --control-well: var(--well-on-desk); grid-column: 3; }
 .app-shell[data-mobile-reader="true"]:not([data-immersive]) .reader-sidebar { padding-bottom: 0; }
-[data-inspector-overlay="true"] .right-inspector {
+.right-inspector[data-overlay] {
   position: absolute;
   inset: 0 0 0 auto;
   grid-column: 1 / -1;
@@ -938,7 +971,7 @@
   background: var(--modal);
   --focus-gap: var(--modal);
 }
-[data-inspector-overlay="true"] .narrow-panel-close { display: inline-grid; }
+[data-overlay] .narrow-panel-close { display: inline-grid; }
 .sidebar-resize-handle {
   position: absolute;
   z-index: var(--z-panel);
@@ -965,7 +998,7 @@
 .sidebar-resize-handle:is(:hover, :active, :focus-visible) .resize-grip { opacity: 1; }
 .sidebar-head { padding: var(--space-4) var(--space-3) 0; border-bottom: var(--rule); background: var(--frame); --focus-gap: var(--frame); }
 .sidebar-title { display: none; justify-content: flex-end; align-items: center; margin-bottom: var(--space-1); }
-[data-inspector-overlay="true"] .sidebar-title { display: flex; }
+[data-overlay] .sidebar-title { display: flex; }
 .index-tabs { display: flex; margin-bottom: calc(-1 * var(--hairline)); }
 .index-tab {
   position: relative;
@@ -1397,7 +1430,13 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
     grid-row: var(--reader-row) / span 1;
     z-index: var(--z-panel);
     background: var(--scrim-drawer);
-    animation: popover-fade-in var(--dur-2) var(--ease-standard) both;
+    transition: opacity var(--dur-3) var(--ease-enter);
+  }
+  @starting-style { .drawer-backdrop { opacity: 0; } }
+  .presence[data-presence="closing"] > .drawer-backdrop {
+    opacity: 0;
+    transition: opacity calc(var(--dur-3) * var(--exit-factor)) var(--ease-exit);
+    animation: none;
   }
   .reader-sidebar { --focus-gap: var(--modal); --control-well: var(--well-on-desk); position: absolute; top: 0; bottom: 0; grid-column: 1 / -1; z-index: calc(var(--z-panel) + 1); background: var(--modal); box-shadow: var(--elev-4), var(--edge-light); }
   .left-sidebar { left: 0; width: min(260px, 78vw); padding-left: var(--safe-left); }
@@ -1572,6 +1611,7 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
   padding: var(--space-2) 0 calc(var(--space-2) + var(--safe-bottom));
   background: transparent;
   border-right: 0;
+  animation: motion-fade-in var(--dur-3) var(--ease-enter);
 }
 .sidebar-rail .icon-button { width: var(--control-md); height: var(--control-md); border-radius: var(--radius-sm); }
 .sidebar-rail .icon-button[aria-pressed="true"]:where(:enabled) {

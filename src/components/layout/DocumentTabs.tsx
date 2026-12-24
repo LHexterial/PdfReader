@@ -1,5 +1,5 @@
 import { Home, Minimize2, Plus, X } from 'lucide-react';
-import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useI18n } from '../../i18n';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
 import { shallowEqual, useReaderActions, useReaderSelector } from '../../store/useReaderStore';
@@ -13,6 +13,9 @@ import { Buffers, MiniPage, MiniPageActive } from '../icons/phase17';
 import { IconButton } from './controls';
 import { MiddleEllipsisText } from './MiddleEllipsisText';
 import { useShellCommands } from './shellActions';
+
+/** Loads with the first tab row; until then a closed tab just goes. */
+let dropTab: typeof import('./dropTab').dropTab | undefined;
 
 export const DocumentTabs = memo(function DocumentTabs({ openPicker, focusMode = false, onExitFocusMode, onOpenBuffers }: {
   openPicker: () => void;
@@ -47,7 +50,15 @@ export const DocumentTabs = memo(function DocumentTabs({ openPicker, focusMode =
   const dropTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(dropTimer.current), []);
   const order = JSON.stringify(tabs.map(({ tabId }) => tabId));
-  useFlipItems(list, visible ? order : '', 2, true);
+  useLayoutEffect(() => {
+    if (deskOpen) return;
+    list.current?.querySelector('.document-tab[data-active="true"]')
+      ?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+  }, [activeTabId, deskOpen, visible]);
+  // Where the row was scrolled to when a tab closed. A shorter row may scroll back, and the tabs start from where they were seen.
+  const scrolledFrom = useRef<number>(undefined);
+  // The overflow button coming or going changes the row's width, and with it every tab's place.
+  useFlipItems(list, visible ? `${order}${overflow}` : '', 2, true, scrolledFrom);
   const previousCap = useRef<{ tabId: string; x: number; y: number }>(undefined);
   const capMotion = useRef<Animation>(undefined);
   const connected = !deskOpen && !focusMode && !compactTouchUi;
@@ -55,6 +66,13 @@ export const DocumentTabs = memo(function DocumentTabs({ openPicker, focusMode =
   useLayoutEffect(() => {
     const track = list.current;
     if (!track) return;
+    // A tab still sliding to its place makes the row scroll further than its content goes. Showing the overflow button
+    // for that would change the row's width, and so hide it again, without end.
+    const contentWidth = () => {
+      const last = track.lastElementChild as HTMLElement | null;
+      const end = last && last.offsetLeft + last.offsetWidth + (parseFloat(getComputedStyle(track).paddingRight) || 0);
+      return Math.min(track.scrollWidth, end || Infinity);
+    };
     return observeHorizontalScroll(track, track, () => {
       // Measure against the space the list would have with the overflow button removed.
       const trigger = overflowButton.current;
@@ -63,15 +81,9 @@ export const DocumentTabs = memo(function DocumentTabs({ openPicker, focusMode =
           + (parseFloat(getComputedStyle(trigger.parentElement).columnGap) || 0)
         : 0;
       const width = track.getBoundingClientRect().width || track.clientWidth;
-      setOverflow(track.scrollWidth > width + reserved + 0.5);
-    });
+      setOverflow(contentWidth() > width + reserved + 0.5);
+    }, contentWidth);
   }, [visible, tabs.length, overflow]);
-
-  useLayoutEffect(() => {
-    if (deskOpen) return;
-    list.current?.querySelector('.document-tab[data-active="true"]')
-      ?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
-  }, [activeTabId, deskOpen, visible]);
 
   useLayoutEffect(() => {
     const cap = list.current?.querySelector<HTMLElement>('.document-tab[data-connected] .document-tab-cap');
@@ -94,6 +106,21 @@ export const DocumentTabs = memo(function DocumentTabs({ openPicker, focusMode =
     }
   }, [activeTabId, connected, order, visible, reduced]);
   useLayoutEffect(() => () => capMotion.current?.cancel(), []);
+
+  // React calls this just before it takes a closed tab's element out: the last moment to see where it is.
+  const closing = useRef<(() => void)[]>([]);
+  const watchClosing = useCallback((tab: HTMLElement | null) => () => {
+    if (!tab || !list.current) return; // Without a list, the whole row is going.
+    scrolledFrom.current ??= list.current.scrollLeft;
+    const drop = dropTab?.(tab, list.current);
+    if (drop) closing.current.push(drop);
+  }, []);
+  useLayoutEffect(() => {
+    for (const drop of closing.current.splice(0)) drop();
+  });
+  useEffect(() => {
+    if (visible) void import('./dropTab').then((module) => { dropTab = module.dropTab; }).catch(() => undefined);
+  }, [visible]);
 
   function finishDrop(tabId: string, targetId: string) {
     setDragging(undefined);
@@ -118,6 +145,7 @@ export const DocumentTabs = memo(function DocumentTabs({ openPicker, focusMode =
           return (
             <div
               key={tab.tabId}
+              ref={watchClosing}
               className="document-tab"
               data-active={active}
               data-flip-key={tab.tabId}

@@ -7,7 +7,8 @@ import { useReaderActions } from '../../store/useReaderStore';
 import { isCitationRecord, type CitationField, type CitationType, type DetectedCitation } from '../../types/citation';
 import { copyToClipboard } from '../../utils/clipboard';
 import { Presence, useModalDialog } from '../../utils/presence';
-import { CopyStateIcon, TextSwitcher, useCopyConfirmation } from './controls';
+import { CopyStateIcon, useCopyConfirmation } from './controls';
+import { TextSwitcher } from './switchers';
 import './cite.css';
 
 const types: CitationType[] = ['article', 'inproceedings', 'misc', 'thesis', 'book'];

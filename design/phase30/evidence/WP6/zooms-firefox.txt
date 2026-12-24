@@ -1,0 +1,47 @@
+Firefox 162.0.1 
+in                       {"line":0,"widths":"595 597 601 603 605 606 607","rows":2,"bars":[0],"left":[0],"after":0}
+out                      {"line":0,"widths":"607 605 601 598 597 596 595","rows":2,"bars":[0],"left":[0],"after":0}
+heldKey                  {"line":0,"widths":"715 723 729 732 735 736 737 738","rows":2,"bars":[0],"left":[43],"after":0}
+fitWidth                 {"line":0,"widths":"595 598 613 624 632 638 641 645 647 649 650 651 652","rows":2,"bars":[0],"left":[0],"after":0}
+fitTo100                 {"line":0,"widths":"652 643 623 612 606 601 599 597 596 595","rows":2,"bars":[0],"left":[0],"after":0}
+wideIn                   {"line":0,"widths":"724 725 730 732 733 734 735","rows":2,"bars":[0],"left":[42],"after":0}
+wideTo100                {"line":0,"widths":"735 713 663 637 621 610 604 599 597 595","rows":2,"bars":[0],"left":[0],"after":0}
+endGap                     24.5
+endGap                     24.4
+endGap                     24.2
+endGap                     24.1
+endGap                     24
+wheel                      2
+wheel                      0
+landing                  {"0":{"fitPage":"477.7 @ 0,0","column":"1662.9 @ 149,0","out":"595.0 @ 0,0"},"1":{"fitPage":"477.7 @ 0,96842","column":"1664.8 @ 149,330194","out":"595.0 @ 0,119650"},"0.2":{"fitPage":"477.7 @ 0,19488","column":"1689.8 @ 151,67461","out":"595.0 @ 0,23968"},"0.5037":{"fitPage":"477.7 @ 0,48837","column":"1662.9 @ 149,166068","out":"595.0 @ 0,60172"}}
+fitPage
+    line          296.5
+    widths        "595 587 557 534 518 507 499 493 488 485 482 480 479 478"
+    rows          3
+    bars          [0]
+    left          [0]
+    after         0
+columnFrom100
+    line          265.8
+    widths        "595 657 924 1143 1292 1390 1466 1523 1564 1597 1621 1639 1652 1659 1663"
+    rows          2
+    bars          [0]
+    left          [0,149]
+    after         0
+columnOut
+    line          22.9
+    widths        "1663 1601 1335 1105 966 863 792 735 694 660 637 618 606 599 595"
+    rows          2
+    bars          [0]
+    left          [0]
+    after         0
+columnFromFit
+    line          64
+    widths        "652 720 962 1180 1311 1409 1480 1530 1571 1601 1624 1641 1652 1660 1663"
+    rows          2
+    bars          [0]
+    left          [149]
+    after         0
+lampOn                     "follow-scroll"
+lampOn                     true
+lamp                     {"before":{"page":"70","top":0.067,"width":0.412},"after":{"page":"70","top":0.068,"width":0.41},"ruler":true}

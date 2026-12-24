@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent } from 'react';
 import type { RefObject } from 'react';
 import { useI18n } from '../../i18n';
+import { pointAtNote } from '../../store/noteLink';
 import { getPass } from '../../store/passView';
 import { tooltipHost } from '../layout/tooltipHost';
 
@@ -14,10 +15,11 @@ function readerHasFocus() {
 
 /**
  * Phase 28 W1 extra · resting on a highlight that has a comment shows the comment's first lines, and Enter opens it.
- * One hit test per frame, and no listener at all on a page without comments (`enabled`).
+ * Phase 30 Wave B · the same test tells which note is pointed at, while something beside the page shows notes (`link`).
+ * One hit test per frame, and no listener at all on a page with no use for either.
  */
 export function useCommentPreview(
-  layer: RefObject<HTMLElement | null>, enabled: boolean, blocked: string,
+  layer: RefObject<HTMLElement | null>, { preview, link }: { preview: boolean; link: boolean }, blocked: string,
   hitTest: (page: HTMLElement, x: number, y: number) => PreviewHit | undefined,
 ) {
   const { t } = useI18n();
@@ -31,26 +33,37 @@ export function useCommentPreview(
 
   useEffect(() => {
     const page = layer.current?.closest<HTMLElement>('.pdf-page');
-    if (!enabled || !page) return;
+    if (!(preview || link) || !page) return;
     let frame = 0;
     let last: PointerEvent | undefined;
     let current: PreviewHit | undefined;
+    const hide = () => {
+      if (current) tooltipHost.hide();
+      current = undefined;
+    };
+    const point = (id?: string) => { if (link) pointAtNote('page', id); };
     const clear = () => {
       cancelAnimationFrame(frame);
       frame = 0;
-      if (current) tooltipHost.hide();
-      current = undefined;
+      hide();
+      point();
     };
     const test = () => {
       frame = 0;
       const { target, clientX, clientY } = last!;
-      if ((target instanceof Element && target.closest(blocked)) || window.getSelection()?.isCollapsed === false || getPass()) {
+      if (window.getSelection()?.isCollapsed === false || getPass()) {
         clear();
         return;
       }
+      if (target instanceof Element && target.closest(blocked)) {
+        hide();
+        point(target.closest<HTMLElement>('.annotation-marker')?.dataset.noteId);
+        return;
+      }
       const hit = hitAt(page, clientX, clientY);
-      if (hit?.id === current?.id) return;
-      clear();
+      point(hit?.id);
+      if (!preview || hit?.id === current?.id) return;
+      hide();
       if (!hit?.comment.trim()) return;
       current = hit;
       show(hit);
@@ -80,5 +93,5 @@ export function useCommentPreview(
       page.removeEventListener('pointerdown', clear);
       window.removeEventListener('keydown', key, true);
     };
-  }, [layer, enabled, blocked]);
+  }, [layer, preview, link, blocked]);
 }

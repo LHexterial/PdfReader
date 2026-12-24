@@ -32,14 +32,6 @@
 .outline-glossary-switcher .text-switcher button[aria-checked="true"] {
   font-weight: 560;
 }
-.outline-glossary-switcher .text-switcher button[aria-checked="true"]::after {
-  content: "";
-  position: absolute;
-  inset: auto var(--space-1) 0;
-  border-bottom: 2px solid currentColor;
-  pointer-events: none;
-  animation: p22-grow-x var(--dur-2) var(--ease-standard) both;
-}
 
 .outline-mode-pane {
   display: flex;
@@ -49,6 +41,7 @@
 }
 
 .glossary-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 100%;
@@ -100,6 +93,8 @@
 }
 
 .glossary-list { display: grid; gap: 0; margin: 0; padding: 0 0 var(--space-6); list-style: none; }
+/* A row closing a gap covers the one that is going. The corner matters: Chromium draws the edges of a moving square row in the colours of the last theme. */
+.glossary-list > li { border-radius: var(--radius-xs); background: var(--sheet); }
 
 /* A row reads like a back-of-book index entry: term in serif, definition beneath, page refs on the right. */
 .glossary-row {
@@ -110,10 +105,7 @@
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
 }
-.glossary-row:hover { background: var(--hover); }
-.glossary-row[data-state="leaving"] {
-  animation: float-away calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) both;
-}
+.glossary-list > .glossary-row:not([data-editing]):hover { background: linear-gradient(var(--hover), var(--hover)) var(--sheet); }
 .glossary-term {
   margin: 0;
   font: 500 var(--text-md)/1.35 var(--serif);
@@ -216,7 +208,7 @@ button.glossary-pages:hover { color: var(--accent-ink); background: var(--hover)
 }
 
 /* Inline edit: three stacked fields (term, full form, translation); no dialog. Enter saves, Esc cancels. */
-.glossary-row[data-editing] {
+.glossary-list > .glossary-row[data-editing] {
   grid-template-columns: minmax(0, 1fr);
   background: var(--inset);
 }
@@ -310,28 +302,21 @@ button.glossary-pages:hover { color: var(--accent-ink); background: var(--hover)
 }
 
 @keyframes p22-fade-in { from { opacity: 0; } }
-@keyframes p22-grow-x { from { transform: scaleX(0); } }
 
-html[data-motion="reduced"] .outline-glossary-switcher .text-switcher button[aria-checked="true"]::after,
 html[data-motion="reduced"] .outline-mode-pane,
-html[data-motion="reduced"] .glossary-row[data-state="leaving"],
 html[data-motion="reduced"] .glossary-row[data-editing] .glossary-field,
 html[data-motion="reduced"] .glossary-add-card .glossary-field,
 html[data-motion="reduced"] .glossary-outdated {
   animation: none;
 }
 html[data-motion="reduced"] .glossary-row-actions { transition: none; }
-html[data-motion="reduced"] .glossary-row[data-state="leaving"] { opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
-  html:not([data-motion="full"]) .outline-glossary-switcher .text-switcher button[aria-checked="true"]::after,
   html:not([data-motion="full"]) .outline-mode-pane,
-  html:not([data-motion="full"]) .glossary-row[data-state="leaving"],
   html:not([data-motion="full"]) .glossary-row[data-editing] .glossary-field,
   html:not([data-motion="full"]) .glossary-add-card .glossary-field,
   html:not([data-motion="full"]) .glossary-outdated {
     animation: none;
   }
   html:not([data-motion="full"]) .glossary-row-actions { transition: none; }
-  html:not([data-motion="full"]) .glossary-row[data-state="leaving"] { opacity: 0; }
 }

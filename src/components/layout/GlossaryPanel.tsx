@@ -8,7 +8,7 @@ import type { OpenDocument } from '../../store/readerState';
 import { addTerm, editTerm, removeTerm, setUseEverywhere, useGlossary } from '../../store/useGlossary';
 import { useReaderSelector } from '../../store/useReaderStore';
 import type { GlossaryTerm } from '../../types';
-import { useReducedMotion } from '../../utils/motion';
+import { ListMotion } from '../../utils/listMotion';
 import { Glossary } from '../icons';
 import { EmptyGlossaryIllustration, EmptyState } from '../icons/EmptyIllustrations';
 import { IconButton, MenuCheckSlot, Popover } from './controls';
@@ -113,38 +113,14 @@ function GlossaryRow({ item, documentId, editing, everywhere, onStartEdit, onSav
   goToPage: (page: number, top?: number) => void;
 }) {
   const { t } = useI18n();
-  const reduced = useReducedMotion();
-  const [leaving, setLeaving] = useState(false);
   const rowRef = useRef<HTMLLIElement>(null);
 
   useEffect(() => {
     if (editing) rowRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [editing]);
 
-  useEffect(() => {
-    const node = rowRef.current;
-    if (!leaving || !node) return;
-    let done = false;
-    const finish = (event?: AnimationEvent) => {
-      if (done || (event && event.target !== node)) return;
-      done = true;
-      setLeaving(false);
-      removeTerm(documentId, item.id);
-    };
-    if (reduced || typeof node.getAnimations !== 'function') {
-      finish();
-      return;
-    }
-    const timer = window.setTimeout(() => finish(), 320);
-    node.addEventListener('animationend', finish);
-    return () => {
-      window.clearTimeout(timer);
-      node.removeEventListener('animationend', finish);
-    };
-  }, [leaving, reduced, documentId, item.id]);
-
   if (editing) {
-    return <li ref={rowRef} className="glossary-row" data-editing="true">
+    return <li ref={rowRef} className="glossary-row" data-row={`term:${item.id}`} data-editing="true">
       <TermEditor
         initial={{ term: item.term, expansion: item.expansion ?? '', translation: item.translation ?? '' }}
         onSubmit={onSaveEdit}
@@ -153,7 +129,7 @@ function GlossaryRow({ item, documentId, editing, everywhere, onStartEdit, onSav
     </li>;
   }
 
-  return <li ref={rowRef} className="glossary-row" data-state={leaving ? 'leaving' : undefined}
+  return <li ref={rowRef} className="glossary-row" data-row={`term:${item.id}`}
     onDoubleClick={(event) => {
       if (event.target instanceof Element && event.target.closest('button')) return;
       onStartEdit();
@@ -176,7 +152,7 @@ function GlossaryRow({ item, documentId, editing, everywhere, onStartEdit, onSav
               <MenuCheckSlot selected={everywhere} />
               <span>{t(everywhere ? 'glossary.usedEverywhere' : 'glossary.useEverywhere')}</span>
             </button>
-            <button type="button" role="menuitem" onClick={() => { dismiss(); setLeaving(true); }}>
+            <button type="button" role="menuitem" onClick={() => { dismiss(); removeTerm(documentId, item.id); }}>
               <MenuCheckSlot />
               <span>{t('glossary.remove')}</span>
             </button>
@@ -212,6 +188,7 @@ export default function GlossaryPanel({ opened, goToPage }: {
   const [addInitial, setAddInitial] = useState<TermDraft>(emptyDraft);
   const [addFocus, setAddFocus] = useState<'term' | 'expansion'>('term');
   const filterInput = useRef<HTMLInputElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setFilter('');
@@ -290,7 +267,10 @@ export default function GlossaryPanel({ opened, goToPage }: {
     return true;
   }
 
-  return <div className="glossary-panel">
+  return <div ref={panel} className="glossary-panel">
+    {/* A letter goes and comes with its terms. Saving an edit isn't a row coming or going, so it plays nothing. */}
+    <ListMotion root={panel} order={grouped.flatMap(([letter, items]) => [`letter:${letter}`, ...items.map(({ id }) => `term:${id}`)])}
+      view={JSON.stringify([documentId, query, filterIds, editingId])} />
     {terms.length > 0 && <div className="glossary-toolbar">
       <div className="search-field">
         <Search aria-hidden="true" />
@@ -331,7 +311,7 @@ export default function GlossaryPanel({ opened, goToPage }: {
       <>
         <ul className="glossary-list">
           {grouped.map(([letter, items]) => <Fragment key={letter}>
-            <li role="presentation"><h3 className="glossary-letter">{letter}</h3></li>
+            <li role="presentation" data-row={`letter:${letter}`}><h3 className="glossary-letter">{letter}</h3></li>
             {items.map((item) => <GlossaryRow key={item.id} item={item} documentId={documentId}
               editing={editingId === item.id} everywhere={deskIds.has(item.id)}
               onStartEdit={() => { setAdding(false); setEditingId(item.id); }}

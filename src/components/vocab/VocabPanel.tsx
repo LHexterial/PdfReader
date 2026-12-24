@@ -13,6 +13,8 @@ import { pronounce } from '../../utils/speech';
 import { nextDue, sessionQueue } from '../../core/vocab/fsrs';
 import { formatWait } from './formatWait';
 import { openReviewDeck } from './reviewDeckState';
+import { entryContexts } from '../../core/vocab/contextsRead';
+import { ListMotion } from '../../utils/listMotion';
 import { useTransientState } from '../../utils/useTransientState';
 import { IconButton, Popover } from '../layout/controls';
 import spotVocabulary from '../ornaments/art/spot-vocabulary.svg?raw';
@@ -79,6 +81,7 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
   const [feedback, setFeedback] = useTransientState<LocalizedMessage>();
   const searchInput = useRef<HTMLInputElement>(null);
   const focusedCard = useRef<HTMLLIElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const needle = query.trim().toLowerCase();
   const scoped = entries.filter((entry) => scope === 'all' || entry.documentId === document.id);
   const filtered = scoped.filter((entry) => [
@@ -119,11 +122,11 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
     const label = sameDocument && entry.pageNumber ? t('nav.pageLabel', { page: entry.pageNumber })
       : [name, entry.pageNumber && t('vocab.pageShort', { page: entry.pageNumber })].filter(Boolean).join(' · ');
     if (entry.pageNumber && (sameDocument || source)) {
-      return <button className="study-jump vocab-source" type="button" onClick={() => void jump(entry, source)}>
+      return <button className="study-jump vocab-source" type="button" data-row={`source:${entry.id}`} onClick={() => void jump(entry, source)}>
         {label} <ArrowUpRight />
       </button>;
     }
-    return label && <p className="vocab-source">{label}</p>;
+    return label && <p className="vocab-source" data-row={`source:${entry.id}`}>{label}</p>;
   }
 
   async function exportWords({ label, extension, mime, format }: typeof exportFormats[number]) {
@@ -140,7 +143,7 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
   }
 
   function card(entry: VocabEntry) {
-    return <li key={entry.id} className="study-card vocab-card" data-focused={focusedEntryId === entry.id}
+    return <li key={entry.id} className="study-card vocab-card" data-row={`word:${entry.id}`} data-focused={focusedEntryId === entry.id}
       ref={focusedEntryId === entry.id ? focusedCard : undefined}>
       <div className="study-card-head">
         <div className="vocab-word"><h3>{entry.word}</h3>{entry.phonetic && <span>{entry.phonetic}</span>}</div>
@@ -164,7 +167,9 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
   }
 
   const status = error ?? feedback;
-  return <div className="study-panel" data-alpha={sort === 'alpha' || undefined}>
+  return <div ref={panel} className="study-panel" data-alpha={sort === 'alpha' || undefined}>
+    <ListMotion root={panel} order={filtered.flatMap((entry) => [entry.id, ...entryContexts(entry).map(({ id }) => id)])}
+      view={JSON.stringify([scope === 'all' || document.id, needle, sort, editingId])} />
     <div className="study-filters">
       <label className="gloss-setting">
         <span>{t('annot.inlineGloss')}</span>

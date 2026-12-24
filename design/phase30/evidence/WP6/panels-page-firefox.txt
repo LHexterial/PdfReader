@@ -1,0 +1,15 @@
+Firefox 162.0.1 
+fit width sidebar closes   {"desk":"700>908","page":"652>860","flash":0,"line":0,"rows":2,"first":0,"biggestStep":142,"across":-208,"bar":false,"top":86288,"after":0}
+fit width sidebar opens    {"desk":"908>700","page":"860>652","flash":0,"line":0,"rows":2,"first":0,"biggestStep":142,"across":208,"bar":false,"top":65688,"after":0}
+fit width inspector closes {"desk":"700>1012","page":"652>964","flash":0,"line":0,"rows":2,"first":0,"biggestStep":0,"across":0,"bar":false,"top":96588,"after":0}
+fit width inspector opens  {"desk":"1012>700","page":"964>652","flash":0,"line":0,"rows":2,"first":0,"biggestStep":0,"across":0,"bar":false,"top":65688,"after":0}
+100% sidebar closes        {"desk":"700>908","page":"595>595","flash":null,"line":0,"rows":2,"first":0,"biggestStep":61,"across":-104,"bar":false,"top":60041,"after":0}
+100% sidebar opens         {"desk":"908>700","page":"595>595","flash":null,"line":0,"rows":2,"first":0,"biggestStep":47,"across":104,"bar":false,"top":60041,"after":0}
+100% inspector closes      {"desk":"700>1012","page":"595>595","flash":null,"line":0,"rows":2,"first":0,"biggestStep":106,"across":156,"bar":false,"top":60041,"after":0}
+100% inspector opens       {"desk":"1012>700","page":"595>595","flash":null,"line":0,"rows":2,"first":0,"biggestStep":92,"across":-156,"bar":false,"top":60041,"after":0}
+fit page sidebar closes    {"desk":"700>908","page":"478>478","flash":null,"line":0,"rows":2,"first":0,"biggestStep":72,"across":-104,"bar":false,"top":48421,"after":0}
+fit page sidebar opens     {"desk":"908>700","page":"478>478","flash":null,"line":0,"rows":2,"first":0,"biggestStep":62,"across":104,"bar":false,"top":48421,"after":0}
+fit page inspector closes  {"desk":"700>1012","page":"478>478","flash":null,"line":0,"rows":2,"first":0,"biggestStep":106,"across":156,"bar":false,"top":48421,"after":0}
+fit page inspector opens   {"desk":"1012>700","page":"478>478","flash":null,"line":0,"rows":2,"first":0,"biggestStep":93,"across":-156,"bar":false,"top":48421,"after":0}
+reversed midway            {"desk":"700>700","page":"652>652","flash":0,"line":0,"rows":2,"first":0,"biggestStep":12,"across":0,"bar":false,"top":65688,"after":0}
+four quick                 {"desk":"700>700","page":"652>652","flash":0,"line":0,"rows":2,"first":0,"biggestStep":12,"across":0,"bar":false,"top":65688,"after":0}

@@ -137,6 +137,19 @@ describe('reader workbench', () => {
     expect(sidebar).toBeVisible();
   });
 
+  it('keeps the place in the outline when a branch is opened or closed by hand', async () => {
+    render(<App />);
+    await openOutlineDocument();
+    await new Promise((done) => { setTimeout(done, 220); });
+    scrollIntoView.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse Part one' }));
+    expect(screen.queryByText('Chapter 1')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Part one' }));
+    expect(screen.getByText('Chapter 1')).toBeVisible();
+    await new Promise((done) => { setTimeout(done, 220); });
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
   it('filters case-insensitively with ancestor paths and preserves expansion settings', async () => {
     render(<App />);
     await openOutlineDocument();

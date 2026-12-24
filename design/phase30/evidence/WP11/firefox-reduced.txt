@@ -1,0 +1,17 @@
+Firefox 162.0.1 reduced
+a tab in the middle, full speed {"step":106.9,"of":"six","in":"21ms","went":106.9,"going":0,"caps":1,"range":0,"scroll":"0→0","left":0}
+a tab in the middle      {"step":116.2,"of":"four","in":"7ms","went":116.2,"going":0,"caps":1,"range":0,"scroll":"0→0","left":0}
+the current one, first   {"step":106.9,"of":"five","in":"25ms","went":106.9,"going":0,"caps":1,"range":0,"scroll":"0→0","left":0}
+the current one, last    {"step":0,"of":"","in":"0ms","went":0,"going":0,"caps":1,"range":0,"scroll":"0→0","left":0}
+row now                  "four five six two"
+three at once, one current {"step":108.1,"of":"three","in":"13ms","went":315.1,"going":0,"caps":1,"range":0,"scroll":"0→0","left":0}
+row then                 "two one three seven"
+a full row: scrolls      "884 of 1416"
+full row, at the end, not current {"step":100.2,"of":"c tab with a rather long name","in":"31ms","went":100.2,"going":0,"caps":1,"range":0,"scroll":"532→431","left":0}
+full row, at the end, current {"step":100.2,"of":"a tab with a rather long name","in":"66ms","went":100.2,"going":0,"caps":1,"range":0,"scroll":"431→331","left":0}
+full row, at the start   {"step":100,"of":"one","in":"19ms","went":100,"going":0,"caps":1,"range":0,"scroll":"0→0","left":0}
+full row, one fewer (10) {"step":100,"of":"a tab with a rather long name","in":"14ms","went":100,"going":0,"caps":1,"range":0,"scroll":"0→0","left":0}
+full row, one fewer (9)  {"step":100,"of":"b tab with a rather long name","in":"18ms","went":100,"going":0,"caps":1,"range":0,"scroll":"0→0","left":0}
+down to one              {"step":0,"of":"","in":"0ms","went":0,"going":0,"caps":1,"range":0,"scroll":"0→0","left":0}
+the last one: into the Library {"row":false,"going":0}
+reduced motion           true

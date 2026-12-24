@@ -401,11 +401,13 @@ html[data-motion="reduced"] :is(.known-tick,.gloss-suggest[data-state="known"],.
   gap: var(--space-1);
   min-width: 0;
   height: 100%;
+  position: relative;
   flex: 1;
   overflow-x: auto;
   scrollbar-width: none;
 }
 .document-tabs-list::-webkit-scrollbar { display: none; }
+.document-tab-leaving { position: absolute; inset-block: 0; overflow: clip; pointer-events: none; }
 .document-tabs-list:is([data-overflow-left="true"], [data-overflow-right="true"]) {
   mask-image: var(--tab-overflow-mask);
 }

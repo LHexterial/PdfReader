@@ -1,0 +1,28 @@
+Firefox 162.0.1 
+note, full speed         {"step":50.9,"total":151,"frames":28,"animated":6,"gone":"1.00→0.34","settled":true,"rows":13}
+one of three on a page   {"step":10.8,"total":151,"frames":94,"animated":7,"gone":"1.00→0.39","settled":true,"rows":13}
+undo                     {"step":10.7,"total":151,"frames":95,"animated":7,"gone":null,"settled":true,"rows":14}
+a page's only note       {"step":12.6,"total":177,"frames":95,"animated":9,"gone":"1.00→0.33","settled":true,"rows":12}
+its heading went too     true
+undo, heading returns    {"step":19.8,"total":177,"frames":94,"animated":9,"gone":null,"settled":true,"rows":14}
+same order as before     true
+two, one after another   {"step":23.2,"total":328,"frames":138,"animated":17,"gone":"1.00→0.33","settled":true,"rows":11}
+filter by text           {"step":439,"total":0,"frames":87,"animated":0,"gone":null,"settled":true,"rows":12}
+new highlight            {"step":96.4,"total":0,"frames":32,"animated":3,"gone":null,"settled":true,"rows":13}
+its edge is drawn by     "note-edge, 3px wide at 0px moved -100%, card border 3px"
+with delightful touches off "none, edge rgb(240, 184, 71)"
+word                     {"step":8,"total":115,"frames":94,"animated":4,"gone":"1.00→0.39","settled":true,"rows":4}
+undo word                {"step":8,"total":115,"frames":95,"animated":5,"gone":null,"settled":true,"rows":5}
+context of the top word  {"step":15.6,"total":223,"frames":120,"animated":8,"gone":"1.00→0.39","settled":true,"rows":8}
+contexts left (3 - 1)    2
+undo context             {"step":2.5,"total":36,"frames":116,"animated":6,"gone":null,"settled":true,"rows":9}
+words before             "alpha beta gamma delta epsilon"
+context lower down       {"step":32.3,"total":453,"frames":119,"animated":10,"gone":"0.96→0.37","settled":true,"rows":8}
+words after              "gamma alpha beta delta epsilon"
+word with open contexts  {"step":15.6,"total":223,"frames":95,"animated":5,"gone":"1.00→0.33","settled":true,"rows":4}
+context, close at once   "stays removed"
+sort by letter           {"step":183,"total":183,"frames":19,"animated":0,"gone":null,"settled":true,"rows":10}
+a letter's only word     {"step":18,"total":131,"frames":87,"animated":8,"gone":"1.00→0.39","settled":true,"rows":8}
+its letter went too      true
+undo, letter returns     {"step":33.4,"total":131,"frames":85,"animated":8,"gone":null,"settled":true,"rows":10}
+reduced motion           false

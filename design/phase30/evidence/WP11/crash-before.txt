@@ -1,0 +1,31 @@
+page: Uncaught Error: Minified React error #185; visit https://react.dev/errors/185 for the full message or use the non-minified dev environment for full errors and additional helpful warnings.
+failed                               "TypeError: Cannot read properties of null (reading 'scrollWidth')"
+trail                                
+close three of 6, active six, scroll 0/942/942
+close one of 6, active one, scroll 0/942/942
+close three of 5, active three, scroll 0/942/942
+close four of 7, active five, scroll 0/942/942
+close five of 6, active five, scroll 0/942/942
+close six of 5, active six, scroll 0/942/942
+close h tab with a rather long name of 14, active j tab with a rather long name, scroll 532/1416/884
+close j tab with a rather long name of 13, active j tab with a rather long name, scroll 431/1316/885
+close two of 12, active one, scroll 0/1216/885
+close seven of 11, active one, scroll 0/1116/888
+close a tab with a rather long name of 10, active one, scroll 0/1016/883
+close b tab with a rather long name of 9, active one, scroll 0/916/888
+ERROR Uncaught Error: Minified React error #185; visit https://react.dev/errors/185 fo
+out                                  
+a tab in the middle, full speed
+a tab in the middle
+the current one, first
+the current one, last
+row now
+three at once, one current
+row then
+a full row: scrolls
+full row, at the end, not current
+full row, at the end, current
+full row, at the start
+full row, one fewer (10)
+full row, one fewer (9)
+full row, one fewer (8)

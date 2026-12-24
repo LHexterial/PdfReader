@@ -1,5 +1,6 @@
 import { ConnectionsLine } from './ConnectionsLine';
 import { lazy, Suspense, useEffect, useId, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 import { warmConnections } from '../../core/links/useConnections';
 import { extractAbstract } from '../../core/pdf/abstract';
@@ -22,6 +23,7 @@ import { useReaderActions, useReaderSelector } from '../../store/useReaderStore'
 import type { OutlineItem } from '../../types';
 import { isCitationRecord, type CitationRecord, type DetectedCitation } from '../../types/citation';
 import { formatBytes } from '../../utils/format';
+import { slideRows } from '../../utils/listMotion';
 import { DocumentFacts } from './RightInspector';
 import './overview.css';
 
@@ -71,6 +73,12 @@ async function readHead(opened: OpenDocument, signal: AbortSignal): Promise<Head
   return { citation: cite, abstract: text, version: pdfVersion };
 }
 
+/** What the head needs, read while the pointer is still on its way to the button. */
+const warmHeads = new WeakMap<OpenDocument, Head>();
+export async function warmOverview(opened: OpenDocument) {
+  if (!warmHeads.has(opened)) warmHeads.set(opened, await readHead(opened, new AbortController().signal));
+}
+
 /**
  * Phase 24 W5 · About this document: the paper's title, authors and abstract, counts that open their views, the
  * reading time at the reader's pace, and the file's facts. Everything is read locally when Document details opens.
@@ -81,7 +89,7 @@ export default function PaperOverview({ opened }: { opened: OpenDocument }) {
   const currentPage = useReaderSelector(({ state }) => state.currentPage);
   const pace = useReadingPace();
   const terms = useGlossary(opened.docMeta.id);
-  const [head, setHead] = useState<Head>();
+  const [head, setHead] = useState<Head | undefined>(() => warmHeads.get(opened));
   const [index, setIndex] = useState<ReferenceIndex | null>();
   const [abstractOpen, setAbstractOpen] = useState(false);
   const abstractId = useId();
@@ -177,7 +185,7 @@ export default function PaperOverview({ opened }: { opened: OpenDocument }) {
     {venue && <p className="overview-venue">{venue}</p>}
     {abstract && <div className="overview-abstract">
       <button type="button" className="overview-disclosure hit" aria-expanded={abstractOpen} aria-controls={abstractId}
-        onClick={() => setAbstractOpen(open => !open)}>
+        onClick={event => slideRows(event.currentTarget.parentElement!, () => flushSync(() => setAbstractOpen(!abstractOpen)))}>
         <ChevronDown aria-hidden="true" />{t('overview.abstract')}
       </button>
       <p id={abstractId} className="overview-abstract-text" hidden={!abstractOpen}>{abstract}</p>

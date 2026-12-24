@@ -18,6 +18,8 @@
 }
 .context-toggle, .context-add { border-radius: var(--radius-xs); }
 .context-add { color: var(--accent-ink); }
+/* What closes a gap covers the context that is going. */
+.context-add, .vocab-card .vocab-source { border-radius: var(--radius-xs); background: var(--sheet); }
 .context-add:disabled { color: var(--quiet); cursor: default; }
 .vocab-contexts .context-chip {
   padding: 0;
@@ -42,6 +44,7 @@
 .context-chip .context-menu { flex: none; }
 .context-chip .ornament { flex: none; width: 10px; color: var(--context-primary-ink); }
 .vocab-contexts button:hover:not(:disabled, [aria-disabled="true"]) { background: var(--hover); }
+.vocab-card { position: relative; isolation: isolate; }
 .vocab-card:has(.context-sentence) { position: relative; z-index: 2; }
 .context-sentence {
   position: absolute;
@@ -61,10 +64,6 @@
 }
 .context-sentence[data-side="below"] { bottom: auto; top: calc(100% + var(--space-1)); }
 .context-sentence mark { color: var(--accent-ink); background: transparent; font-weight: 560; }
-.context-chip[data-state="leaving"] {
-  animation: float-away calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) both;
-  pointer-events: none;
-}
 
 .study-panel[data-alpha] { flex: 1 1 0; min-height: 0; }
 .vocab-alpha {
@@ -150,10 +149,8 @@
 @media (pointer: coarse) {
   .vocab-alpha { --cut-size: 44px; }
 }
-html[data-motion="reduced"] .context-chip[data-state="leaving"] { animation: none; opacity: 0; }
 html[data-motion="reduced"] .thumb-index-current { transition: none; }
 @media (prefers-reduced-motion: reduce) {
-  html:not([data-motion="full"]) .context-chip[data-state="leaving"] { animation: none; opacity: 0; }
   html:not([data-motion="full"]) .thumb-index-current { transition: none; }
 }
 .context-toggle svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
