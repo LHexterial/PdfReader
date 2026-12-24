@@ -13,7 +13,8 @@ it('covers the new and reused research desk keys, and the release card', () => {
   expect(Object.keys(enMessages).sort()).toEqual(Object.keys(zhCNMessages).sort());
 });
 
-for (const [names, en, zh, use] of rows) {
+// The release card belongs to the latest release (phase30Release checks it).
+for (const [names, en, zh, use] of rows.filter(([names]) => !names.includes('whatsNew.'))) {
   for (const [, key] of names.matchAll(/`([^`]+)`/g)) {
     it(`checks both translations of ${key}`, () => {
       for (const [messages, expected] of [[enMessages, en], [zhCNMessages, zh]] as const) {

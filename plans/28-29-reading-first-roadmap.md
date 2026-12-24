@@ -18,9 +18,10 @@
 | --- | --- | --- | --- | --- |
 | 1 | **28 · Reading craft** | 0.16.0 | Reading interactions, refinement and quiet motion on the page | Proposed here |
 | 2 | **29 · Research desk** | 0.17.0 | Links between papers, desk layouts, the shelf, the reading calendar | Proposed here |
-| 3 | 25 · Ask | 0.18.0 *(was 0.16.0)* | AI questions with citations, conversations, tools that only read and navigate | Approved, **postponed** |
-| 4 | 26 · Commonplace book | 0.19.0 *(was 0.17.0)* | The notebook | Approved, **postponed** |
-| 5 | 27 · Assistant actions | 0.20.0 *(was 0.18.0)* | AI write proposals | Approved, **postponed** |
+| 3 | **30 · Continuity** | 0.18.0 | Things on screen move to their new place ([plan](30-phase30-continuity.md)) | Added 2026-12-23, done |
+| 4 | 25 · Ask | 0.19.0 *(was 0.16.0)* | AI questions with citations, conversations, tools that only read and navigate | Approved, **postponed** |
+| 5 | 26 · Commonplace book | 0.20.0 *(was 0.17.0)* | The notebook | Approved, **postponed** |
+| 6 | 27 · Assistant actions | 0.21.0 *(was 0.18.0)* | AI write proposals | Approved, **postponed** |
 
 Only the version numbers of Phases 25–27 change. Their decisions (D1–D14, O1–O4) and their order stay as approved. Each of those plans now has a postponement note at the top. The research note `plans/research-agent-infrastructure.md` (open-source agent infrastructure) can continue in the meantime, since it is research and writes no production code.
 
@@ -157,7 +158,7 @@ Each phase plan lists its own decisions with my recommendation. These are the on
 | R3 | ~~A bookcloth palette for collections~~ **Withdrawn 2026-12-19.** On review it broke the one-accent rule and the flat paper language. The shelf is now drawn from the Library's own art (`library-shelf.svg`, `spine-label.svg`, the Settings laid paper) with card tokens only, so it needs no exception | **Nothing to decide** | None: the style guide is unchanged |
 | R4 | Desk layouts sync through Backup & sync like bookmarks | **Yes** | New synced record type |
 | R5 | Connections between papers are derived on the device and never synced. They are rebuilt from the text index | **Yes** | New device-local store (IndexedDB v6) |
-| R6 | Version numbers of Phases 25–27 move to 0.18–0.20 | **Yes** | Plan headers only |
+| R6 | Version numbers of Phases 25–27 move to 0.18–0.20 *(0.19–0.21 since Phase 30)* | **Yes** | Plan headers only |
 
 ---
 

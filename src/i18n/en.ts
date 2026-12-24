@@ -1363,8 +1363,8 @@ export const enMessages = {
   'cmd.readingLamp': 'Reading lamp',
   'cmd.readingRuler': 'Reading ruler',
   'cmd.theme': 'Theme: {theme}',
-  'whatsNew.title': 'Research desk',
-  'whatsNew.body': 'Your papers know each other now: a reference you already have shows On your desk, with Open beside. Save your windows as a desk layout, see your Library as a shelf, and look back over a month of reading.',
+  'whatsNew.title': 'Everything in its place',
+  'whatsNew.body': 'Pages and panels glide to their new place and keep the line you’re reading. Deleted rows close up, and Undo opens the gap again. Point at a note to light its passage, or at a passage to light its note.',
   'whatsNew.dismiss': 'Got it',
   'shortcuts.commandPalette': 'Open the command palette',
 

@@ -9,7 +9,7 @@ import keyBorder from '../ornaments/art/key-border.svg?raw';
 import { Ornament } from '../ornaments/Ornament';
 
 export const WHATS_NEW_KEY = 'lexipdf-whats-new';
-export const WHATS_NEW_VERSION = '0.17';
+export const WHATS_NEW_VERSION = '0.18';
 
 function seen() {
   try {

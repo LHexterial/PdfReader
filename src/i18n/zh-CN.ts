@@ -1365,8 +1365,8 @@ export const zhCNMessages: Record<MessageKey, string> = {
   'cmd.readingLamp': '阅读灯',
   'cmd.readingRuler': '阅读标尺',
   'cmd.theme': '主题：{theme}',
-  'whatsNew.title': '研究书桌',
-  'whatsNew.body': '你的文献现在互相认识了：已有的参考文献会显示“已在你的书桌上”，并可在旁边打开；还可以把窗口保存为书桌布局，以书脊方式浏览书架，并回看一个月的阅读记录',
+  'whatsNew.title': '各归其位',
+  'whatsNew.body': '页面和面板会平滑地移到新位置，正在读的那一行保持不动；删除一行后，下方内容会补上来，撤销时再让出位置；指向笔记，对应的原文会亮起，反过来也一样',
   'whatsNew.dismiss': '知道了',
   'shortcuts.commandPalette': '打开命令面板',
 

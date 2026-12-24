@@ -1,6 +1,8 @@
-# Phase 25 plan: Ask — a reading assistant that cites, remembers and finds its way (v0.18.0)
+# Phase 25 plan: Ask — a reading assistant that cites, remembers and finds its way (v0.19.0)
 
 > **Postponed, 2026-12-19.** At the owner's request, the reading-first work comes first: [Phase 28 · Reading craft](28-phase28-reading-craft.md) (0.16.0) and [Phase 29 · Research desk](29-phase29-research-desk.md) (0.17.0). This plan stays approved as written. Only its release moves, from v0.16.0 to **v0.18.0**, and its style guide version from v1.9 to v2.1 (owner decision R6 in [the reading-first roadmap](28-29-reading-first-roadmap.md), confirmed 2026-12-20). Version numbers below have been updated to match. Before its delegation package is written, check the plan against what Phases 28–29 built. The command layer (`src/core/commands/`, roadmap §4) is meant to become this phase's tool registry, so the tool lists here should wrap those commands rather than define new ones.
+>
+> **Moved again, 2026-12-24.** [Phase 30 · Continuity](30-phase30-continuity.md) is v0.18.0 and style guide v2.1, so this phase becomes **v0.19.0** and style guide v2.2. Version numbers outside these notes have been updated.
 
 > **Status: approved by the owner, 2026-12-19,** including the three-phase split and O1–O4. Nothing is built yet.
 > **Revisions:** first draft 2026-12-11. Revised 2026-12-19 twice:
@@ -64,9 +66,9 @@
 
 | Phase | Version | Delivers | New risk it carries |
 | --- | --- | --- | --- |
-| **25 · Ask** | 0.18.0 | Grounded answers, conversations you can continue, setup guidance everywhere, conditional query rewrite, **read and navigate tools** | Network protocol and tool calling across providers; the conversation store. **It can't damage user data:** no tool writes |
-| **26 · Commonplace book** | 0.19.0 | The notebook pane, joined to annotations, quotations, vocabulary and conversations; *Pin to page* vs *Add to notebook* | A new synced data model and a new window kind. **No new AI risk** |
-| **27 · Assistant actions** | 0.20.0 | Highlights, explanatory notes, bookmarks and reading-note drafts proposed by the assistant: preview, confirm, one-step undo, provenance | AI writing into user data. It needs Phase 25's tool protocol proven on real providers and Phase 26's notebook as a target |
+| **25 · Ask** | 0.19.0 | Grounded answers, conversations you can continue, setup guidance everywhere, conditional query rewrite, **read and navigate tools** | Network protocol and tool calling across providers; the conversation store. **It can't damage user data:** no tool writes |
+| **26 · Commonplace book** | 0.20.0 | The notebook pane, joined to annotations, quotations, vocabulary and conversations; *Pin to page* vs *Add to notebook* | A new synced data model and a new window kind. **No new AI risk** |
+| **27 · Assistant actions** | 0.21.0 | Highlights, explanatory notes, bookmarks and reading-note drafts proposed by the assistant: preview, confirm, one-step undo, provenance | AI writing into user data. It needs Phase 25's tool protocol proven on real providers and Phase 26's notebook as a target |
 
 Each phase adds one data model and one class of risk, and each is releasable alone.
 - **Combining 25 and 27** would ship AI writes before the tool protocol has met real providers.
@@ -99,7 +101,7 @@ The owner's requests map as follows:
 | D4 | Conversation storage | **Continuable** conversations, device-local, per document, no count cap. Included in workspace backups, not synced | Owner approved 2026-12-19 (O2) |
 | D5 | Same setup guidance on all existing AI features | Yes (W2) | Owner approved 2026-12-19 |
 | D6 | *Ask about this* in the selection popover | Only when AI is set up and turned on. The Ask tab and the palette entry always show | Owner approved 2026-12-19 |
-| D7 | Version | `0.18.0`, What's New updated | — |
+| D7 | Version | `0.19.0`, What's New updated | — |
 | D8 | Ask without an AI service | Not available. No local question answering or passage finding. *AI is set up* means `ai.enabled && isAiConfigured(ai)`, with `visionModel` checked for area analysis | Owner decision 2026-12-19 |
 | D9 | Local AI | None. BM25 and the existing index only choose the passages sent with an API request | Owner decision 2026-12-19 |
 | D10 | No AI service set up | One setup prompt leading to Settings › Translation & AI; all non-AI features unchanged | Owner decision 2026-12-19 |
@@ -629,7 +631,7 @@ As specified in §3.7.2. In addition:
 | WP6 | **Tools**: registry, the read and navigate tools, effect policy, loop and caps | WP3, WP4 | M |
 | WP7 | **Ask UI**: tab, composer, attachments, scopes, answers, activity lines, Go to, Sources, keys, a11y, motion | WP2–WP6 | L |
 | WP8 | **Conversation management UI**: list, rename, delete with undo, details, starters, compaction divider | WP5, WP7 | M |
-| WP9 | Close-out: hints, shortcuts, `0.18.0`, What's New, style guide v2.1, evidence, `resolutions/25-*.md` | all | S |
+| WP9 | Close-out: hints, shortcuts, `0.19.0`, What's New, style guide v2.2, evidence, `resolutions/25-*.md` | all | S |
 
 WP2, WP3, WP4 and WP5 can run in parallel after WP1. WP7 merges last in its wave.
 

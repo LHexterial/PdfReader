@@ -39,7 +39,8 @@ Chromium: Bookmarks, Glossary, the outline's branches and tabs. There a panel co
 
 - **`useFlipItems` and `ListMotion` stay apart.** The first also serves the command palette and the Library, moves sideways, and handles arrivals
   and dragging. The second handles rows in rows and scrolling lists. They share about twenty lines; joining them would cost more than that.
-- **The startup limit is locked at release,** after M7.
+- **The startup limit is locked at release.** v0.18.0 (2026-12-24, without M7, which is on hold) measured 765,980 B again. The limit stays at
+  766,208 B, the next 256 B step. The two language files don't count towards it, so the What's New text can't change it.
 
 ## Tests
 

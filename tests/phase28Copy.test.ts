@@ -32,7 +32,7 @@ describe('Phase 28 copy', () => {
       .toEqual(['backup.includeReadingStats', 'whatsNew.body', 'whatsNew.title']);
   });
 
-  // The release card belongs to the latest release (phase29Copy checks it).
+  // The release card belongs to the latest release (phase30Release checks it).
   for (const row of rows.filter(({ key }) => !key.startsWith('whatsNew.'))) {
     it(`has ${row.key} in both locales with the exact text`, () => {
       expect(enMessages).toHaveProperty([row.key], row.en);

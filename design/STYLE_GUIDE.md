@@ -1,6 +1,6 @@
 # LexiPDF UI style guide and visual design specification
 
-**Version** 2.0 · 2026-12-23 · matches app v0.17.0 (Phase 29 "research desk")
+**Version** 2.1 · 2026-12-24 · matches app v0.18.0 (Phase 30 "continuity")
 **For:** designers, illustrators, front-end contributors and AI agents creating LexiPDF interfaces or visual assets.
 **Language:** English. All interface copy is bilingual (English and Simplified Chinese); §13 has the rules.
 **Shareable copy:** the "LexiPDF Design System" artifact (https://claude.ai/artifact/FPHvZCQMjBct8WLXHXb52T) holds this guide plus the tokens, fonts, logo, icons and illustrations in browsable form. It is private until you share it; keep it in step when this file changes.
@@ -1083,6 +1083,7 @@ A design or asset is done when it passes the checklist above, has been viewed at
 | Phase 16 design kit (tokens, 41 refinement details, icons, logo, copy, review board) | `design/phase16/` (start with `README.md` and `details.md`) |
 | Phase 17 kit (layered desk tokens, board, illustrations, icons, textures) | `design/phase17/README.md` |
 | Phase 21 placements, triggers and reserved artwork | [Design brief and asset inventory](phase21/README.md) |
+| Phase 30 page and panel glides, list rows, markers, sections, closing tabs, note and passage | [Proposal](../plans/proposal-motion-and-interaction.md), [pages and panels](../plans/30-phase30-continuity.md), [lists and markers](../plans/30-phase30-wave-b-lists-and-markers.md), [evidence](phase30/evidence/), [resolution](../resolutions/30-phase30-resolution.md) |
 | Phase 29 references on your desk, connections, layouts, shelf, calendar and transitions | [Brief](phase29/brief.md), [work orders](phase29/work-orders.md), [copy](phase29/copy/strings.md), [motion](phase29/motion/spec.md), [evidence](phase29/evidence/), [resolution](../resolutions/29-phase29-resolution.md) |
 | Phase 28 tooltips, selection, scrub, second pass, meanings, lookups, placeholders and review stack | [Brief](phase28/brief.md), [work orders](phase28/work-orders.md), [copy](phase28/copy/strings.md), [motion](phase28/motion/spec.md), [evidence](phase28/evidence/), [resolution](../resolutions/28-phase28-resolution.md) |
 | Phase 24 margin notes, Figures, ledger, Cite, skim and overview | [Brief](phase24/brief.md), [work orders](phase24/work-orders.md), [copy](phase24/copy/strings.md), [evidence](phase24/evidence/), [resolution](../resolutions/24-phase24-resolution.md) |
@@ -1096,6 +1097,7 @@ A design or asset is done when it passes the checklist above, has been viewed at
 
 ## Changelog
 
+- **v2.1 (2026-12-24 · app v0.18.0, Phase 30):** Things already on screen move from where they were (§12): pages, panels, list rows, markers, sections and closed tabs. Added three rules: change first, then move; a row that passes over another is opaque and has a corner; pointing never scrolls. Tabs and switchers draw one sliding edge or underline (§10.3, §10.10).
 - **v2.0 (2026-12-23 · app v0.17.0, Phase 29):** Added page flags as data (§2.4), the desk icons (§7.3), the shelf's laid paper and spine label with two more surfaces (§9.7), the Phase 29 surfaces (§10.18), their motion and the rule that a transition never holds the reader up (§12), and six terminology rows (§13.5).
 - **v1.9 (2026-12-22 · app v0.16.0, Phase 28):** Drawn tooltips replace native ones (§10.12 rewritten). Added four concept icons (§7.3), the placeholder slip and three drawings (§9.7), the Phase 28 surfaces (§10.17), their motion and the rule that anything interruptible is a transition (§12), and four terminology rows (§13.5).
 - **v1.8 (2026-12-19 · app v0.15.0, Phase 24):** Added margin notes and ticks, the Figures grid, the ledger row, Cite this paper, the skim mask and chip, and About this document (§10.16). Added the mark meanings for the pilcrow and `StickyNote` and the Phase 24 lucide icon list (§7.2, R12, R43, R44), and six terminology rows (§13.5).

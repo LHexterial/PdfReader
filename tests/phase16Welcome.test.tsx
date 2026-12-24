@@ -110,8 +110,8 @@ describe('Phase 16 welcome composer', () => {
 describe('WhatsNewCard', () => {
   it('marks the version seen without a card on a new install', async () => {
     render(<WhatsNewCard />);
-    await waitFor(() => expect(localStorage.getItem('lexipdf-whats-new')).toBe('0.17'));
-    expect(screen.queryByRole('complementary', { name: 'Research desk' })).toBeNull();
+    await waitFor(() => expect(localStorage.getItem('lexipdf-whats-new')).toBe('0.18'));
+    expect(screen.queryByRole('complementary', { name: 'Everything in its place' })).toBeNull();
   });
 
   it('shows the card to an existing user until they dismiss it', async () => {
@@ -119,21 +119,21 @@ describe('WhatsNewCard', () => {
     await db.put('documents', docMeta);
     localStorage.setItem('lexipdf-whats-new', '0.14');
     const view = render(<WhatsNewCard />);
-    expect(await screen.findByRole('complementary', { name: 'Research desk' })).toBeVisible();
+    expect(await screen.findByRole('complementary', { name: 'Everything in its place' })).toBeVisible();
     act(() => openLibrary());
     expect(screen.queryByRole('complementary')).toBeNull();
     act(() => closeLibrary());
-    expect(screen.getByRole('complementary', { name: 'Research desk' })).toBeVisible();
+    expect(screen.getByRole('complementary', { name: 'Everything in its place' })).toBeVisible();
     expect(localStorage.getItem('lexipdf-whats-new')).toBe('0.14');
     fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
-    expect(screen.queryByRole('complementary', { name: 'Research desk' })).toBeNull();
-    expect(localStorage.getItem('lexipdf-whats-new')).toBe('0.17');
+    expect(screen.queryByRole('complementary', { name: 'Everything in its place' })).toBeNull();
+    expect(localStorage.getItem('lexipdf-whats-new')).toBe('0.18');
     view.unmount();
 
     const listDocuments = vi.spyOn(readerStorage, 'listDocuments');
     await act(async () => { render(<WhatsNewCard />); });
     expect(listDocuments).not.toHaveBeenCalled();
-    expect(screen.queryByRole('complementary', { name: 'Research desk' })).toBeNull();
+    expect(screen.queryByRole('complementary', { name: 'Everything in its place' })).toBeNull();
   });
 });
 
