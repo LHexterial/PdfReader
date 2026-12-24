@@ -23,12 +23,19 @@ function position(node: HTMLElement, root: HTMLElement) {
 
 const translate = (x: number, y: number) => `translate3d(${x}px, ${y}px, 0)`;
 
-/** Positions one overlay at its selected option and FLIPs it from the previous visual position. */
+type Place = ReturnType<typeof position>;
+
+/**
+ * Positions one overlay at its selected option and FLIPs it from the previous visual position.
+ * With `slides`, it fades in at a new option that this turns down, or that it can't come to from another one.
+ */
 export function useSlidingIndicator(
   root: RefObject<HTMLElement | null>, selector: string, selection: string | number | undefined, duration: 1 | 2 = 2,
+  slides?: (from: Place, to: Place) => boolean,
 ) {
   const indicator = useRef<HTMLElement>(null);
-  const previous = useRef<ReturnType<typeof position> & { selection: typeof selection }>(undefined);
+  const previous = useRef<Place & { selection: typeof selection }>(undefined);
+  const shown = useRef<typeof selection>(undefined);
   const movement = useRef<Animation>(undefined);
   const reduced = useReducedMotion();
 
@@ -62,7 +69,12 @@ export function useSlidingIndicator(
       thumb.style.height = `${height}px`;
       thumb.dataset.ready = 'true';
       previous.current = { ...next, selection };
-      if (last && last.selection !== selection && !reduced) {
+      const from = shown.current;
+      shown.current = selection;
+      if (reduced) return;
+      if (slides && from !== undefined && from !== selection && !(last && slides(last, next))) {
+        movement.current = animateMotion(thumb, [{ opacity: 0 }, { opacity: 1 }], duration, EASING.enter);
+      } else if (last && last.selection !== selection) {
         movement.current = animateMotion(thumb, [{
           transform: `${translate(last.x + (offset?.e ?? 0) - x, last.y + (offset?.f ?? 0) - y)} scaleX(${last.width * (offset?.a ?? 1) / width}) scaleY(${last.height * (offset?.d ?? 1) / height})`,
         }, { transform: 'none' }], duration);
@@ -80,9 +92,13 @@ export function useSlidingIndicator(
   return indicator;
 }
 
-/** FLIPs keyed items that kept their identity across an insertion, removal or reorder. */
+/**
+ * FLIPs keyed items that kept their identity across an insertion, removal or reorder. `scrolledFrom` holds how far the
+ * container was scrolled sideways before the change, if that may have changed with it; it's used once.
+ */
 export function useFlipItems(
   root: RefObject<HTMLElement | null>, order: string, duration: 1 | 2, enter = false,
+  scrolledFrom?: RefObject<number | undefined>,
 ) {
   const previous = useRef<Map<string, ReturnType<typeof position>>>(undefined);
   const moving = useRef(new Map<HTMLElement, Animation>());
@@ -92,6 +108,8 @@ export function useFlipItems(
     const last = previous.current;
     const next = new Map<string, ReturnType<typeof position>>();
     previous.current = next;
+    const scrolled = scrolledFrom?.current === undefined ? 0 : (container?.scrollLeft ?? 0) - scrolledFrom.current;
+    if (scrolledFrom) scrolledFrom.current = undefined;
     const cancel = (node: HTMLElement) => moving.current.get(node)?.cancel();
     if (reduced) moving.current.forEach((animation) => animation.cancel());
     for (const node of container?.querySelectorAll<HTMLElement>('[data-flip-key]') ?? []) {
@@ -100,11 +118,13 @@ export function useFlipItems(
       next.set(key, rect);
       if ((!last && !enter) || reduced) continue;
       const before = last?.get(key);
-      const x = before ? before.x - rect.x : 0;
+      const x = before ? before.x - rect.x + scrolled : 0;
       const y = before ? before.y - rect.y : 0;
       if (!(x || y || (!before && enter))) continue;
       const running = moving.current.get(node);
-      const transform = running && (running.playState === 'running' || running.pending) ? getComputedStyle(node).transform : 'none';
+      const style = running && (running.playState === 'running' || running.pending) ? getComputedStyle(node) : undefined;
+      if (before && style && parseFloat(style.opacity) < 1) continue; // Still arriving.
+      const transform = style?.transform;
       const offset = transform && transform !== 'none' ? new DOMMatrixReadOnly(transform) : undefined;
       cancel(node);
       const animation = before
@@ -126,7 +146,7 @@ export function useFlipItems(
     observer.observe(container);
     for (const node of container.querySelectorAll<HTMLElement>('[data-flip-key]')) observer.observe(node);
     return () => observer.disconnect();
-  }, [root, order, duration, enter, reduced]);
+  }, [root, order, duration, enter, scrolledFrom, reduced]);
   useLayoutEffect(() => {
     const animations = moving.current;
     return () => animations.forEach((animation) => animation.cancel());

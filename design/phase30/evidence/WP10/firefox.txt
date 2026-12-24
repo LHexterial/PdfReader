@@ -1,0 +1,29 @@
+Firefox 162.0.1 
+close a branch, full speed {"step":71.1,"in":"19ms","went":208,"back":0,"animated":4,"left":0}
+close a branch           {"step":14.6,"in":"18ms","went":208,"back":0,"animated":4,"left":0}
+open it                  {"step":14.5,"in":"16ms","went":208,"back":0,"animated":6,"left":0}
+a branch in a branch, close {"step":5,"in":"18ms","went":72,"back":0,"animated":7,"left":0}
+a branch in a branch, open {"step":5.1,"in":"17ms","went":72,"back":0,"animated":10,"left":0}
+close, open again half-way {"step":14.5,"in":"17ms","went":0,"back":0,"animated":10,"left":0}
+open, close again half-way {"step":14.9,"in":"14ms","went":208,"back":14.9,"animated":14,"left":0}
+two branches, one after another {"step":18.3,"in":"17ms","went":416,"back":0,"animated":9,"left":0}
+  marker off its row by, at most 0
+close the last branch, at the end {"step":14.9,"in":"18ms","went":208,"back":0,"animated":1,"left":0}
+open it, at the end      {"step":0,"in":"0ms","went":0,"back":0,"animated":2,"left":0}
+contexts, first time     {"step":10.2,"in":"15ms","went":144,"back":0,"animated":9,"left":0}
+  frames without contents 0
+contexts, close          {"step":10.3,"in":"19ms","went":144,"back":0,"animated":4,"left":0}
+contexts, open and close at once {"step":10.1,"in":"16ms","went":0,"back":0,"animated":13,"left":0}
+contexts of the last word {"step":0,"in":"0ms","went":0,"back":0,"animated":3,"left":0}
+close them, at the end   {"step":10.1,"in":"19ms","went":144,"back":0,"animated":2,"left":0}
+details, first time      {"step":15,"in":"16ms","went":324.5,"back":0,"animated":3,"left":0}
+  its size               358
+abstract, open           {"step":4.4,"in":"15ms","went":62.5,"back":0,"animated":7,"left":0}
+abstract, close          {"step":4.4,"in":"17ms","went":62.5,"back":0,"animated":5,"left":0}
+details, close           {"step":22.9,"in":"17ms","went":324.5,"back":0.5,"animated":1,"left":0}
+  picture left behind    0
+details, open again      {"step":23.2,"in":"14ms","went":324.5,"back":0.1,"animated":2,"left":0}
+details, close and open half-way {"step":23,"in":"17ms","went":0,"back":0,"animated":2,"left":0}
+panel resized: animations 0
+room above is given back "yes"
+reduced motion           false

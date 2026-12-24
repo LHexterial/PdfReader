@@ -1,8 +1,6 @@
 .reader-scroll .page-row:is([data-marginalia="notes"], [data-marginalia="ticks"]) .annotation-marker:not([data-kind="note"]) {
   visibility: hidden;
 }
-.mark-highlight::before { transition: background-color var(--dur-1); }
-.mark-highlight[data-linked]::before { background: rgb(var(--annotation-rgb) / calc(var(--highlight-opacity) + .08)); }
 
 .margin-region {
   position: absolute;
@@ -119,13 +117,11 @@
 .margin-note:has(textarea), .margin-card { animation: margin-rise var(--dur-2) var(--ease-enter); }
 .margin-item[data-enter] .margin-note { animation: margin-rise var(--dur-2) var(--ease-enter) calc(var(--stagger) * var(--order)) backwards; }
 .margin-item[data-leaving] > * { animation: margin-away calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) forwards; }
-html[data-motion="reduced"] :is(.margin-region,.margin-item,.margin-item > *,.margin-note,.margin-card,.margin-leader),
-html[data-motion="reduced"] .mark-highlight::before {
+html[data-motion="reduced"] :is(.margin-region,.margin-item,.margin-item > *,.margin-note,.margin-card,.margin-leader) {
   animation: none !important; transition: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
-  html:not([data-motion="full"]) :is(.margin-region,.margin-item,.margin-item > *,.margin-note,.margin-card,.margin-leader),
-  html:not([data-motion="full"]) .mark-highlight::before {
+  html:not([data-motion="full"]) :is(.margin-region,.margin-item,.margin-item > *,.margin-note,.margin-card,.margin-leader) {
     animation: none !important; transition: none !important;
   }
 }

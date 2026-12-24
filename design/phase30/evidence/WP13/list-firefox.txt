@@ -1,0 +1,13 @@
+Firefox 162.0.1 
+delete, full speed       {"step":10.8,"total":32,"frames":26,"animated":21,"gone":"1.00→0.34","settled":true,"rows":27}
+delete the second        {"step":2.2,"total":32,"frames":95,"animated":21,"gone":"1.00→0.33","settled":true,"rows":27}
+undo                     {"step":2.3,"total":32,"frames":95,"animated":21,"gone":null,"settled":true,"rows":28}
+same order as before     true
+two, 60 ms apart         {"step":2.7,"total":64,"frames":133,"animated":38,"gone":"1.00→0.33","settled":true,"rows":26}
+delete, undo half-way    {"step":2.2,"total":0,"frames":145,"animated":40,"gone":"1.00→0.83","settled":true,"rows":27}
+delete at the very end   {"step":2.3,"total":32,"frames":94,"animated":21,"gone":"1.00→0.39","settled":true,"rows":26}
+delete a half-hidden row {"step":2.3,"total":32,"frames":95,"animated":24,"gone":"1.00→0.34","settled":true,"rows":26}
+undo above the view      {"step":0,"total":0,"frames":94,"animated":0,"gone":null,"settled":true,"rows":27}
+pressed 70 ms later, hits true
+the last one             {"step":0,"total":0,"frames":19,"animated":0,"gone":null,"settled":true,"rows":0,"empty":true}
+reduced motion           false

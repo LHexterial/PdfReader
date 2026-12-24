@@ -1,0 +1,16 @@
+a tab in the middle, full speed      {"step":39,"of":"three","in":"16ms","went":112,"going":1,"fade":"1.00→0.46","off":0,"caps":1,"range":0,"scroll":"0→0","left":0}
+a tab in the middle                  {"step":8.4,"of":"four","in":"17ms","went":121.2,"going":1,"fade":"1.00→0.11","off":0,"caps":1,"range":0,"scroll":"0→0","left":0}
+the current one, first               {"step":7.8,"of":"six","in":"8ms","went":111.9,"going":1,"fade":"1.00→0.00","off":0,"caps":1,"range":0,"scroll":"0→0","left":0}
+the current one, last                {"step":0,"of":"","in":"0ms","went":0,"going":1,"fade":"1.00→0.11","off":0,"caps":1,"range":0,"scroll":"0→0","left":0}
+row now                              "four five six two"
+three at once, one current           {"step":11.6,"of":"two","in":"49ms","went":330.1,"going":2,"fade":"1.00→0.00","off":0,"caps":1,"range":0,"scroll":"0→0","left":0}
+row then                             "two one three seven"
+a full row: scrolls                  "884 of 1416"
+full row, at the end, not current    {"step":7,"of":"seven","in":"17ms","went":101,"going":1,"fade":"1.00→0.00","off":0,"caps":1,"range":0,"scroll":"532→431","left":0}
+full row, at the end, current        {"step":7,"of":"d tab with a rather long name","in":"17ms","went":100,"going":1,"fade":"1.00→0.00","off":0,"caps":1,"range":0,"scroll":"431→331","left":0}
+full row, at the start               {"step":6.9,"of":"e tab with a rather long name","in":"17ms","went":100,"going":1,"fade":"1.00→0.00","off":0,"caps":1,"range":91,"scroll":"0→0","left":0}
+full row, one fewer (10)             {"step":6.9,"of":"a tab with a rather long name","in":"17ms","went":100,"going":1,"fade":"1.00→0.00","off":0,"caps":1,"range":91,"scroll":"0→0","left":0}
+full row, one fewer (9)              {"step":6.9,"of":"b tab with a rather long name","in":"17ms","went":100,"going":1,"fade":"1.00→0.00","off":0,"caps":1,"range":68,"scroll":"0→0","left":0}
+down to one                          {"step":0,"of":"","in":"0ms","went":0,"going":1,"fade":"1.00→0.00","off":0,"caps":1,"range":0,"scroll":"0→0","left":0}
+the last one: into the Library       {"row":false,"going":0}
+reduced motion                       false

@@ -1,0 +1,20 @@
+tab, full speed                    {"step":37,"in":"17ms","went":106,"faintest":1,"motion":"slide","off":0.13}
+tab, back                          {"step":7.3,"in":"17ms","went":106,"faintest":1,"motion":"slide","off":0.03}
+tab, there and back at once        {"step":13,"in":"17ms","went":0,"faintest":1,"motion":"slide slide","off":0.03}
+inspector tab                      {"step":11.8,"in":"17ms","went":170,"faintest":1,"motion":"slide","off":0.19}
+inspector tab, back                {"step":11.8,"in":"16ms","went":170,"faintest":1,"motion":"slide","off":0.02}
+Translate switcher                 {"step":4,"in":"17ms","went":57,"faintest":1,"motion":"slide","off":0.09}
+Pages switcher                     {"step":3.4,"in":"17ms","went":49,"faintest":1,"motion":"slide","off":0.41}
+outline, next section              {"step":2.2,"in":"17ms","went":32,"faintest":1,"motion":"slide","off":0}
+outline, into the next chapter     {"step":4.4,"in":"17ms","went":102.2,"faintest":1,"motion":"slide","off":0}
+  heading now                      "Chapter 2"
+outline, two chapters on, in view  {"step":336,"in":"9ms","went":336,"faintest":0,"motion":"fade","off":0}
+outline, far out of view           {"step":840,"in":"17ms","went":251,"faintest":0,"motion":"fade","off":0}
+close its branch by hand           {"step":0,"in":"0ms","went":null,"faintest":1,"motion":"none","off":"no marker"}
+open it again                      {"step":0,"in":"0ms","went":null,"faintest":0,"motion":"fade","off":0}
+close a branch above it            {"step":9.5,"in":"17ms","went":118.2,"faintest":1,"motion":"slide","off":0}
+read into a closed branch          {"step":1.5,"in":"7ms","went":17.8,"faintest":0,"motion":"fade","off":0}
+filter, and clear it               {"step":0,"in":"0ms","went":0,"faintest":1,"motion":"none","off":0}
+panel closed and opened: tabs      {"step":0,"in":"0ms","went":0,"faintest":1,"motion":"none","off":0.03}
+panel closed and opened: outline   {"step":0,"in":"0ms","went":0,"faintest":1,"motion":"none","off":0}
+reduced motion                     false

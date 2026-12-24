@@ -7,7 +7,6 @@ import { useReaderActions, useReaderSelector } from '../../store/useReaderStore'
 import { useVocabActions } from '../../store/useVocabStore';
 import type { VocabContext, VocabEntry } from '../../types';
 import { copyToClipboard } from '../../utils/clipboard';
-import { useReducedMotion } from '../../utils/motion';
 import { getSelectionReader } from '../../utils/readerDom';
 import { readPdfSelection } from '../../utils/selection';
 import { Popover } from '../layout/controls';
@@ -35,7 +34,7 @@ function AddSentence({ entry }: { entry: VocabEntry }) {
 
   const match = selection && matcher?.locateWord(selection.cleanedText, entry);
   const enabled = documentId && match && match.wordStart >= 0;
-  return <button type="button" className="context-add" disabled={!enabled}
+  return <button type="button" className="context-add" data-row={`add:${entry.id}`} disabled={!enabled}
     data-tip={enabled ? undefined : t('vocab.addSelectedSentenceHint', { word: entry.word })}
     onMouseDown={event => event.preventDefault()}
     onClick={() => {
@@ -50,8 +49,6 @@ function ContextChip({ entry, ctx, main }: { entry: VocabEntry; ctx: VocabContex
   const vocab = useVocabActions();
   const reader = useReaderActions();
   const history = useOptionalHistoryActions();
-  const reduced = useReducedMotion();
-  const [leaving, setLeaving] = useState(false);
   const [peek, setPeek] = useState<'above' | 'below'>();
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const tooltip = useId();
@@ -93,25 +90,12 @@ function ContextChip({ entry, ctx, main }: { entry: VocabEntry; ctx: VocabContex
     setPeek(undefined);
   }
   useEffect(() => () => clearTimeout(timer.current), []);
-  useEffect(() => {
-    const node = chip.current;
-    if (!leaving || !node) return;
-    function finish(event?: AnimationEvent) {
-      if (event && event.target !== node) return;
-      setLeaving(false);
-      void vocab.removeContext(entry, ctx.id);
-    }
-    if (reduced) return finish();
-    node.addEventListener('animationend', finish);
-    return () => node.removeEventListener('animationend', finish);
-  }, [leaving, reduced, entry, ctx.id, vocab]);
-
   async function copy() {
     const copied = await copyToClipboard(sentence);
     history?.showToast({ key: copied ? 'vocab.sentenceCopied' : 'app.clipboardUnavailable' });
   }
 
-  return <div className="context-chip" data-state={leaving ? 'leaving' : undefined}
+  return <div className="context-chip" data-row={`context:${entry.id}:${ctx.id}`}
     ref={chip}
     onContextMenu={event => {
       event.preventDefault();
@@ -136,7 +120,7 @@ function ContextChip({ entry, ctx, main }: { entry: VocabEntry; ctx: VocabContex
     <Popover className="context-menu" label={t('vocab.contextMenu')} trigger={<span aria-hidden="true">⋯</span>}>
       {dismiss => <>
         <button type="button" onClick={() => { dismiss(); void vocab.makeMainContext(entry, ctx.id); }}>{t('vocab.makeMain')}</button>
-        <button type="button" onClick={() => { dismiss(); setLeaving(true); }}>{t('vocab.removeContext')}</button>
+        <button type="button" onClick={() => { dismiss(); void vocab.removeContext(entry, ctx.id); }}>{t('vocab.removeContext')}</button>
         <button type="button" onClick={() => { dismiss(); void copy(); }}>{t('vocab.copySentence')}</button>
       </>}
     </Popover>

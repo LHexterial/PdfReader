@@ -69,7 +69,8 @@ async function openPdf(name = 'Field Notes.pdf') {
   return screen.findByRole('heading', { name, level: 1 });
 }
 
-const segmentSelectors = '.segments, .locale-segments, .paper-segments, .sliding-indicator';
+// The line of a tab row or switcher moves like a segment's thumb, but it isn't one.
+const segmentSelectors = '.segments, .locale-segments, .paper-segments, .sliding-indicator:not(.selection-line)';
 
 describe('Phase 19 panel navigation and mode choice', () => {
   it.each([

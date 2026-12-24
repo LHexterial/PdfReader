@@ -2,8 +2,9 @@ import './glossary.css';
 import { setPagesView, usePagesView } from '../../store/pagesView';
 import { Fragment, lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
+import { flushSync } from 'react-dom';
 import {
-  Bookmark, BookmarkPlus, Check, ChevronDown, ChevronRight, ChevronUp, ChevronsDownUp, ChevronsUpDown, FileText,
+  Bookmark, BookmarkPlus, Check, ChevronDown, ChevronUp, ChevronsDownUp, ChevronsUpDown, FileText,
   Pencil, Search, Trash2, X,
 } from 'lucide-react';
 import { INFER_OUTLINE_ALGORITHM } from '../../core/pdf/inferOutline';
@@ -21,13 +22,16 @@ import type { BookmarkRecord, OutlineItem } from '../../types';
 import { getActiveReader } from '../../utils/readerDom';
 import { EmptyBookmarksIllustration, EmptyOutlineIllustration, EmptySearchIllustration, EmptyState } from '../icons/EmptyIllustrations';
 import { Thumbnails } from '../viewer/Thumbnails';
-import { IconButton, IndexTabs, TextSwitcher } from './controls';
+import { IconButton } from './controls';
+import { IndexTabs, TextSwitcher } from './switchers';
 import searchSweep from '../ornaments/art/search-sweep.svg?raw';
 import { Ornament } from '../ornaments/Ornament';
 import { useWaitingArt } from '../useWaitingArt';
 import '../ornaments/ornaments.css';
 import './LeftSidebar.css';
+import { ListMotion, slideRows } from '../../utils/listMotion';
 import { usePresence } from '../../utils/presence';
+import { useSlidingIndicator } from '../../utils/slidingIndicator';
 
 const GlossaryPanel = lazy(() => import('./GlossaryPanel'));
 
@@ -188,6 +192,7 @@ function BookmarksPanel({ opened, goToPage }: { opened: OpenDocument; goToPage: 
   const actions = useBookmarkActions();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const panel = useRef<HTMLDivElement>(null);
 
   const pageBookmarked = bookmarks.some((b) => b.pageNumber === currentPage);
   const bookmarkButton = (
@@ -213,7 +218,8 @@ function BookmarksPanel({ opened, goToPage }: { opened: OpenDocument; goToPage: 
   }
 
   return (
-    <div className="bookmarks-panel">
+    <div ref={panel} className="bookmarks-panel">
+      <ListMotion root={panel} order={bookmarks.map(({ id }) => id)} view={opened.docMeta.id} />
       {bookmarks.length > 0 && <div className="bookmarks-toolbar">{bookmarkButton}</div>}
       {error && <p className="panel-copy" role="alert">{formatLocalizedMessage(t, error)}</p>}
       {!bookmarks.length ? (
@@ -225,7 +231,7 @@ function BookmarksPanel({ opened, goToPage }: { opened: OpenDocument; goToPage: 
             const current = currentPage === item.pageNumber;
             const editing = editingId === item.id;
             return (
-              <li key={item.id}>
+              <li key={item.id} data-row={item.id}>
                 <div className="outline-row bookmark-row" data-current={current}>
                   <Bookmark className="outline-leaf" aria-hidden="true" />
                   {editing ? (
@@ -284,6 +290,30 @@ function filterOutline(items: OutlineItem[], query: string): OutlineItem[] {
   });
 }
 
+/**
+ * Marks the current heading, behind the rows. It slides within a chapter or to a row close by, both in view; elsewhere it
+ * fades in, because a marker flying across the list explains nothing. `rows` and `closed` place it again when they change.
+ */
+const OutlineMarker = memo(function OutlineMarker({ current, chapter }: {
+  current?: string; chapter?: string; rows: OutlineItem[]; closed: Set<string>;
+}) {
+  const from = useRef(chapter);
+  const tree = useRef<HTMLElement>(null);
+  const marker = useSlidingIndicator(tree, '.outline-row[data-current="true"]', current, 2, (last, next) => {
+    const root = tree.current!;
+    const view = root.closest('.scroll-area')?.getBoundingClientRect();
+    const top = root.getBoundingClientRect().top;
+    const near = from.current === chapter || Math.abs(next.y - last.y) < 3 * next.height;
+    return near && [last, next].every(({ y, height }) => !view || (top + y + height > view.top && top + y < view.bottom));
+  });
+  useLayoutEffect(() => { from.current = chapter; });
+  return <span className="sliding-indicator outline-marker" aria-hidden="true" ref={(node) => {
+    // The list's own ref is set only after this has measured for the first time.
+    marker.current = node;
+    tree.current = node && node.parentElement;
+  }} />;
+});
+
 function OutlinePanel({ items, hidden: sidebarHidden, goToPage, collapsed, setCollapsed, editable }: {
   items: OutlineItem[]; hidden?: boolean; goToPage: (page: number, top?: number) => void;
   collapsed: Set<string>; setCollapsed: Dispatch<SetStateAction<Set<string>>>;
@@ -298,6 +328,7 @@ function OutlinePanel({ items, hidden: sidebarHidden, goToPage, collapsed, setCo
   const tree = useRef<HTMLDivElement>(null);
   const lastNavigation = useRef(navigationSequence);
   const openingChapter = useRef<string | undefined>(undefined);
+  const foldedByHand = useRef(false);
   const entries = useMemo(() => indexOutline(items), [items]);
   const parents = useMemo(() => entries.filter(({ item }) => item.items.length).map(({ item }) => item.id), [entries]);
   const active = entries.findLast(({ item }) => item.pageNumber !== null && item.pageNumber <= currentPage);
@@ -317,6 +348,8 @@ function OutlinePanel({ items, hidden: sidebarHidden, goToPage, collapsed, setCo
       lastNavigation.current = navigationSequence;
       openingChapter.current = active?.ancestors.some((id) => collapsed.has(id)) ? active.item.id : undefined;
     }
+    const byHand = foldedByHand.current;
+    foldedByHand.current = false;
     if (hidden) return;
     const scrollToCurrent = () => {
       tree.current?.querySelector('.outline-row[data-current="true"]')?.scrollIntoView?.({ block: 'nearest' });
@@ -328,11 +361,14 @@ function OutlinePanel({ items, hidden: sidebarHidden, goToPage, collapsed, setCo
       scrollToCurrent();
       return;
     }
+    // Someone looking through the outline keeps their place in it.
+    if (byHand) return;
     const timer = window.setTimeout(scrollToCurrent, 180);
     return () => window.clearTimeout(timer);
   }, [active, currentPage, hidden, navigationSequence, collapsed, visibleItems]);
 
   function toggle(id: string) {
+    foldedByHand.current = true;
     setCollapsed((previous) => {
       const next = new Set(previous);
       if (next.has(id)) next.delete(id);
@@ -357,11 +393,13 @@ function OutlinePanel({ items, hidden: sidebarHidden, goToPage, collapsed, setCo
         {allExpanded ? <ChevronsDownUp /> : <ChevronsUpDown />}
       </IconButton>}
     </div>
-    <div ref={tree} className="outline-panel">
+    <div ref={tree} className="outline-panel indicator-track">
       {visibleItems.length > 0 ? <OutlineTree items={visibleItems} currentId={active?.item.id}
         ancestors={active?.ancestors} goToPage={goToPage} collapsed={collapsed} toggle={toggle} filtering={Boolean(query)}
         editable={editable} />
         : <p className="panel-copy outline-no-matches" role="status">{t('nav.noOutlineMatches')}</p>}
+      <OutlineMarker current={active?.item.id} chapter={active?.ancestors[0] ?? active?.item.id}
+        rows={visibleItems} closed={collapsed} />
     </div>
   </>;
 }
@@ -392,7 +430,7 @@ function OutlineTree({ items, currentId, ancestors, goToPage, collapsed, toggle,
           {hasChildren
             ? <IconButton label={t(expanded ? 'nav.collapse' : 'nav.expand', { title: item.title })}
                 aria-expanded={expanded} disabled={filtering}
-                onClick={() => toggle(item.id)}>{expanded ? <ChevronDown /> : <ChevronRight />}</IconButton>
+                onClick={(event) => slideRows(event.currentTarget.closest('li')!, () => flushSync(() => toggle(item.id)))}><ChevronDown /></IconButton>
             : <FileText className="outline-leaf" aria-hidden="true" />}
           {editingId === item.id
             ? <form className="bookmark-edit-form" onSubmit={(event) => { event.preventDefault(); commit(item); }}>

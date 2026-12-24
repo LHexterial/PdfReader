@@ -1,0 +1,10 @@
+high contrast is on                          true
+high contrast: a card far away               {"passages":0,"card":-1,"ticks":1}
+split: panes                                 2
+split: on a card                             {"passages":2,"card":-1,"ticks":0}
+split: on a passage                          {"passages":2,"card":10,"ticks":0}
+split: on a card far away                    {"passages":0,"card":-1,"ticks":2}
+  and in view in one pane                    {"passages":1,"card":-1,"ticks":1,"pane, passage":[[114,852,217],[114,852,null]]}
+split: scrolled by pointing                  ["0,0","15244,0"]
+touch: list dragged by                       60
+touch: pointer types, times anything lit     ["touch,touch",0]

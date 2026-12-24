@@ -5,7 +5,7 @@ import { formatBytes } from '../../utils/format';
 import { Ornament } from '../ornaments/Ornament';
 import type { ReactNode } from 'react';
 import { toggleMarginNotes } from '../../store/marginNotesView';
-import { TextSwitcher } from './controls';
+import { TextSwitcher } from './switchers';
 import { PanelRightDashed, Check } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';

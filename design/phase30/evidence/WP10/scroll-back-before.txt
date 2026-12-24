@@ -1,0 +1,3 @@
+before: scroll 1277, Chapter 8 at 600
+after 100ms: scroll 1069, Chapter 8 at 808
+after 500ms: scroll 14, Chapter 8 at 1863

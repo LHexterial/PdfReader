@@ -1,7 +1,7 @@
 // Runs the in-page part of a phase 30 check in the installed Firefox, headless, with a throwaway profile (WebDriver BiDi).
 // node firefox-check.mjs <check.cjs> paper.pdf <dist> [width] [reduced] [shot.png]
 import { spawn } from 'node:child_process';
-import { createReadStream, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createReadStream, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
@@ -26,7 +26,14 @@ writeFileSync(join(profile, 'user.js'), [
   ['toolkit.telemetry.enabled', false], ['app.update.enabled', false], ['browser.startup.homepage_override.mstone', 'ignore'], ['network.captive-portal-service.enabled', false],
 ].map(([name, value]) => `user_pref(${JSON.stringify(name)}, ${JSON.stringify(value)});`).join('\n'));
 const firefox = spawn('firefox', ['--headless', '--no-remote', '--profile', profile, '--remote-debugging-port', '0', '--width', width, '--height', '860', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
-const quit = (code) => { firefox.kill(); server.close(); setTimeout(() => process.exit(code), 500); };
+// A profile is about 120 MB, so it goes with the browser.
+const quit = (code) => {
+  const leave = () => { rmSync(profile, { recursive: true, force: true, maxRetries: 5 }); process.exit(code); };
+  server.close();
+  firefox.once('exit', leave);
+  firefox.kill();
+  setTimeout(() => { firefox.kill('SIGKILL'); setTimeout(leave, 500); }, 4000);
+};
 setTimeout(() => { console.error('timed out'); quit(1); }, 75_000).unref();
 const address = await new Promise((done) => {
   let text = '';
@@ -58,6 +65,12 @@ try {
     return result.value && JSON.parse(result.value);
   };
   console.log('Firefox', capabilities.browserVersion, reduced);
+  // A check may put records in the app's storage first; the app then starts with them.
+  const seed = source.includes('async function seed()') && source.slice(source.indexOf('async function seed()'), source.indexOf('async function check()'));
+  if (seed) {
+    await run(seed);
+    await send('browsingContext.reload', { context, wait: 'complete' });
+  }
   const result = await run(check);
   for (const [name, seen] of Object.entries(result)) {
     if (Array.isArray(seen)) for (const row of seen) console.log(name.padEnd(26), JSON.stringify(row));

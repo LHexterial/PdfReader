@@ -1,6 +1,9 @@
-export function observeHorizontalScroll(track: HTMLElement, wheelTarget: HTMLElement = track, onMeasure?: () => void) {
+export function observeHorizontalScroll(
+  track: HTMLElement, wheelTarget: HTMLElement = track, onMeasure?: () => void, contentWidth = () => track.scrollWidth,
+) {
   const updateOverflow = () => {
-    const { scrollLeft, scrollWidth, clientWidth } = track;
+    const { scrollLeft, clientWidth } = track;
+    const scrollWidth = contentWidth();
     track.dataset.overflowLeft = String(scrollLeft > 0.5);
     track.dataset.overflowRight = String(scrollLeft + clientWidth < scrollWidth - 0.5);
     onMeasure?.();

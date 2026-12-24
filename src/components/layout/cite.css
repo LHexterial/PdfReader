@@ -40,6 +40,7 @@
 @media (max-width: 500px) {
   .cite-fields > div { grid-column: 1 / -1; }
 }
-.cite-dialog .text-switcher { display: flex; gap: 8px; }
+.cite-dialog .text-switcher { display: flex; gap: 8px; --line-ink: var(--accent); }
+.cite-dialog .text-switcher > .selection-line::after { inset-inline: 0; }
 .cite-dialog .text-switcher button { min-width: var(--hit-min); min-height: var(--hit-min); color: var(--muted); }
-.cite-dialog .text-switcher button[aria-checked=true] { color: var(--ink); font-weight: 560; border-bottom: 2px solid var(--accent); }
+.cite-dialog .text-switcher button[aria-checked=true] { color: var(--ink); font-weight: 560; }

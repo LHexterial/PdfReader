@@ -1,0 +1,4 @@
+glossary  hardware most lines in a frame, per removal
+   dark   0 (at rest 0, 19 frames) | 0 (at rest 0, 18 frames) | 0 (at rest 0, 18 frames)
+   light  0 (at rest 0, 19 frames) | 0 (at rest 0, 18 frames) | 0 (at rest 0, 19 frames)
+   sepia  0 (at rest 0, 19 frames) | 0 (at rest 0, 19 frames) | 0 (at rest 0, 19 frames)

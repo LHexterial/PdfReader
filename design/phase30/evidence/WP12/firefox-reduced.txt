@@ -1,0 +1,27 @@
+Firefox 162.0.1 reduced
+kinds on the page        "highlight underline strikethrough area note"
+card: mark-highlight     {"lit":"82ms","look":["rgba(240,184,71,0.36) scale none → rgba(240,184,71,0.44) scale none","color(srgb0.9864710.9299220.815922) scale none → color(srgb0.9735290.8703920.662353) scale none"],"dark at once":true,"back":true}
+card: mark-underline     {"lit":"95ms","look":["rgba(240,184,71,0.96) scale none → rgba(240,184,71,0.96) scale 1 2","color(srgb0.9864710.9299220.815922) scale none → color(srgb0.9735290.8703920.662353) scale none"],"dark at once":true,"back":true}
+card: mark-strikethrough {"lit":"83ms","look":["rgba(240,184,71,0.96) scale none → rgba(240,184,71,0.96) scale 1 2","color(srgb0.9864710.9299220.815922) scale none → color(srgb0.9735290.8703920.662353) scale none"],"dark at once":true,"back":true}
+card: mark-area          {"lit":"84ms","look":["rgba(240,184,71,0.16) scale none → rgba(240,184,71,0.24) scale none","color(srgb0.9864710.9299220.815922) scale none → color(srgb0.9735290.8703920.662353) scale none"],"dark at once":true,"back":true}
+card: mark-note          {"lit":"97ms","look":["same","color(srgb0.9864710.9299220.815922) scale none → color(srgb0.9735290.8703920.662353) scale none"],"dark at once":true,"back":true}
+passage 0                {"lit":"92ms","card":"0","its own":true,"dark at once":true}
+passage 1                {"lit":"84ms","card":"1","its own":true,"dark at once":true}
+passage 2                {"lit":"83ms","card":"2","its own":true,"dark at once":true}
+passage 3                {"lit":"83ms","card":"3","its own":true,"dark at once":true}
+passage 4                {"lit":"84ms","card":"4","its own":true,"dark at once":true}
+nothing scrolled         true
+in the margin            {"mode":"ticks","passage":true,"card":true,"dark again":true,"a card lights it":true,"its passage lights it":true}
+crossing Notes, 30ms a card 0
+crossing slowly, 300ms a card "4 of 4 light"
+crossing the page, 30ms a mark 0
+far away: a tick         {"lit":"83ms","from its mark":0,"size":"14×3","past the rail":6,"stayed":true}
+far away: tick goes at once 1
+dark: a button held      true
+dark: touch              true
+dark: text selected      true
+dark: second pass          true
+dark: second pass          true
+dark: Notes closed       true
+24 lit one after another {"cards":12,"long tasks":"unknown","longest":0,"longest frame":"18ms"}
+reduced motion           true

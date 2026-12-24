@@ -8,6 +8,7 @@ import { flattenSections } from '../../core/pdf/outlineSections';
 import type { IndexedMatch } from '../../core/pdf/search';
 import { normalizeRotation } from '../../core/pdf/zoom';
 import { useI18n } from '../../i18n';
+import { getNoteLink, subscribeNoteLink } from '../../store/noteLink';
 import { usePassing } from '../../store/passView';
 import { usePlaceholders } from '../../store/placeholdersView';
 import type { OpenDocument } from '../../store/readerState';
@@ -76,6 +77,16 @@ interface Press {
 interface Scrub {
   id: number;
   end?: 'released' | 'cancelled';
+}
+
+/** Phase 30 Wave B · a note pointed at in Notes whose passage is out of view shows where it is. The page itself stays put. */
+function LinkedTick({ place }: { place: (id: string) => number | undefined }) {
+  const id = useSyncExternalStore(subscribeNoteLink, () => {
+    const link = getNoteLink();
+    return link?.from === 'panel' ? link.id : undefined;
+  });
+  const y = useMemo(() => id === undefined ? undefined : place(id), [id, place]);
+  return y === undefined ? null : <span key={id} className="margin-linked" style={at(y)} />;
 }
 
 /**
@@ -375,6 +386,19 @@ export const MarginMap = memo(function MarginMap({
     });
   }
 
+  const placeLinked = useCallback((id: string) => {
+    const note = annotations.find(item => item.id === id);
+    const node = root.current;
+    if (!note?.rects.length || !node || !offsets.total) return;
+    const pageRotation = normalizeRotation((opened.pages[note.pageNumber - 1]?.rotation ?? 0) + rotation);
+    const boxes = note.rects.map(rect => denormalizeRect(rect, pageRotation));
+    const from = (node.scrollTop - topInset) / offsets.total;
+    const seen = boxes.some(box => ratio(note.pageNumber, box.y + box.height) > from
+      && ratio(note.pageNumber, box.y) < from + node.clientHeight / offsets.total);
+    const y = ratio(note.pageNumber, boxes[0].y + boxes[0].height / 2);
+    return seen || Number.isNaN(y) ? undefined : y * railHeight;
+  }, [annotations, root, offsets, opened.pages, rotation, topInset, ratio, railHeight]);
+
   // On touch screens the rail only shows while scrolling and briefly after, to keep narrow screens clear.
   useEffect(() => {
     const node = rail.current;
@@ -433,6 +457,7 @@ export const MarginMap = memo(function MarginMap({
       className="margin-current" data-mark="current" data-kind={current.kind} data-color={current.color} data-current
       style={at(current.ratio * railHeight)}
       data-tip={current.label} data-tip-placement="left" />}
+    {!touch && <LinkedTick place={placeLinked} />}
     {scrub && <Suspense fallback={null}>
       <ScrubCard key={scrub.id} opened={opened} offsets={offsets} railHeight={railHeight} rotation={rotation} marks={marks}
         current={current} at={held} follow={followCard} end={scrub.end} />

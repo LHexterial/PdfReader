@@ -1,0 +1,16 @@
+Firefox 162.0.1 reduced
+remove, full speed       {"step":58.9,"total":58.9,"frames":33,"animated":0,"gone":null,"settled":true,"rows":22}
+remove one of two        {"step":58.9,"total":58.9,"frames":22,"animated":0,"gone":null,"settled":true,"rows":22}
+undo                     {"step":58.9,"total":58.9,"frames":17,"animated":0,"gone":null,"settled":true,"rows":23}
+remove the only C        {"step":86.9,"total":86.9,"frames":20,"animated":0,"gone":null,"settled":true,"rows":21}
+letter gone with it      true
+undo, letter returns     {"step":86.9,"total":86.9,"frames":16,"animated":0,"gone":null,"settled":true,"rows":23}
+order                    true
+two, one after another   {"step":86.9,"total":145.7,"frames":35,"animated":0,"gone":null,"settled":true,"rows":20}
+undo above the view      {"step":0,"total":0,"frames":13,"animated":0,"gone":null,"settled":true,"rows":23}
+rename to another letter {"step":238,"total":58.9,"frames":28,"animated":0,"gone":null,"settled":true,"rows":24}
+filter                   {"step":86.8,"total":0,"frames":26,"animated":0,"gone":null,"settled":true,"rows":24}
+remove, then change tab  "stays removed"
+remove, then close panel "stays removed"
+the last one             {"empty":true,"left":0}
+reduced motion           true

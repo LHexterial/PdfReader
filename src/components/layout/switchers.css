@@ -1,0 +1,9 @@
+/* The one line of a tab row or switcher. It loads with the panels, not at startup. The hook measures the whole option;
+   only its edge is painted: the top of a tab, the foot of a switcher's label. */
+.index-tabs, .text-switcher { position: relative; }
+.sliding-indicator.selection-line { z-index: 1; background: none; box-shadow: none; }
+.index-tabs > .selection-line { border-top: 2px solid var(--pressed-bar); }
+.text-switcher > .selection-line::after { content: ""; position: absolute; inset: auto var(--space-1) 0; border-bottom: 2px solid var(--line-ink, var(--ink)); }
+@media (forced-colors: none) { .index-tabs:has(> [data-ready]) [aria-selected="true"] { border-top-color: transparent; } }
+/* High contrast gives the selected tab its own colour, which the line would cover. */
+@media (forced-colors: active) { .index-tabs > .selection-line { display: none; } }

@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
+import { memo, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
@@ -10,11 +10,14 @@ import { formatBytes } from '../../utils/format';
 import { TranslatePanel } from '../translation/TranslatePanel';
 import { AnnotationsPanel } from '../annotations/AnnotationsPanel';
 import { VocabPanel } from '../vocab/VocabPanel';
-import { IconButton, IndexTabs } from './controls';
+import { IconButton } from './controls';
+import { IndexTabs } from './switchers';
 import './RightInspector.css';
+import { preloadable } from '../../utils/preloadable';
 import { usePresence } from '../../utils/presence';
+import { useRisingFoot } from './useRisingFoot';
 
-const PaperOverview = lazy(() => import('./PaperOverview'));
+const overview = preloadable(() => import('./PaperOverview'));
 
 export const RightInspector = memo(function RightInspector({ opened, hidden, overlay, resizeHandle }: {
   opened: OpenDocument; hidden?: boolean; overlay?: boolean; resizeHandle?: ReactNode;
@@ -72,16 +75,28 @@ function DocumentDetails({ opened }: { opened: OpenDocument }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const currentPage = useReaderSelector(({ state }) => state.currentPage);
   const fileSize = formatBytes(size);
+  const section = useRef<HTMLElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const press = useRisingFoot(section, opened.docMeta.id);
+  const PaperOverview = overview.use(detailsOpen);
+  // Reaching for the header is enough to start reading, so the section can usually open to its full size.
+  const warm = () => {
+    if (!detailsOpen) void overview.preload().then(({ warmOverview }) => warmOverview(opened)).catch(() => undefined);
+  };
+  const toggle = () => {
+    press(detailsOpen ? body.current : undefined);
+    setDetailsOpen(!detailsOpen);
+  };
 
-
-  return <section className="document-details" aria-label={t('inspector.detailsTitle')} data-tip={name}>
+  return <section ref={section} className="document-details" aria-label={t('inspector.detailsTitle')} data-tip={name}>
     <button type="button" className="details-toggle" aria-expanded={detailsOpen} aria-controls="document-details-body"
-      data-tip={name} onClick={() => setDetailsOpen((open) => !open)}>
+      data-tip={name} onClick={toggle} onPointerEnter={warm} onFocus={warm}>
       <span>{t(numPages === 1 ? 'inspector.detailsSummaryOne' : 'inspector.detailsSummary',
         { pages: numPages, size: fileSize, current: currentPage })}</span>
       <ChevronDown aria-hidden="true" />
     </button>
-    <div id="document-details-body" className="document-details-body scroll-area" hidden={!detailsOpen}>
+    <div ref={body} id="document-details-body" className="document-details-body scroll-area" hidden={!detailsOpen}
+      onClickCapture={() => press()}>
       {!detailsOpen ? <DocumentFacts opened={opened} /> : <Suspense fallback={<>
         <DocumentFacts opened={opened} />
         <div className="level-row-placeholder" aria-hidden="true" style={{ minHeight: 'var(--control-lg)' }} />

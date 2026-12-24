@@ -18,6 +18,7 @@ import type { OpenDocument } from '../../store/readerState';
 import type { AnnotationColor, AnnotationKind, AnnotationRecord } from '../../types';
 import { copyToClipboard } from '../../utils/clipboard';
 import { pdfStem, shareOrDownloadFile } from '../../utils/download';
+import { ListMotion } from '../../utils/listMotion';
 import { useTransientState } from '../../utils/useTransientState';
 import { IconButton, Popover } from '../layout/controls';
 import bracket from '../ornaments/art/margin-bracket.svg?raw';
@@ -25,6 +26,7 @@ import { Ornament } from '../ornaments/Ornament';
 import '../ornaments/ornaments.css';
 import { QuoteGrip } from '../viewer/QuoteGrip';
 import { useNoteDrag } from '../viewer/useDragQuote';
+import { CardLink } from './CardLink';
 import { ColorDot } from './ColorDot';
 import { MeaningsSwitch } from './MeaningsSwitch';
 import { NoteCommentField } from './NoteCommentField';
@@ -57,7 +59,7 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
   const { locale, t } = useI18n();
   const {
     annotations, ready, error, editingId, exporting, focusedAnnotationId, focusSequence,
-    nativeAnnotCount, importingNative, importFeedback,
+    nativeAnnotCount, importingNative, importFeedback, freshAnnotationIds,
   } = useAnnotationStore();
   const actions = useAnnotationActions();
   const recognizeArea = useAreaRecognition();
@@ -75,6 +77,7 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
   const editor = useRef<HTMLTextAreaElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const focusedCard = useRef<HTMLLIElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const needle = query.trim().toLowerCase();
   const hasFilter = Boolean(color || kind || needle);
   const matches = (note: AnnotationRecord) =>
@@ -157,8 +160,12 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
     await runCommand('start_second_pass', { toggle: true }, { documentId: opened.docMeta.id, paneId, locale });
   }
 
+  const groups = [...pages].sort(([a], [b]) => a - b);
   const status = error ?? importFeedback ?? (feedback && { key: feedback });
-  return <div className="study-panel">
+  return <div ref={panel} className="study-panel">
+    <ListMotion root={panel} order={groups.flatMap(([, notes]) => notes.map(({ id }) => id))}
+      view={JSON.stringify([opened.docMeta.id, color, kind, needle])} />
+    <CardLink root={panel} />
     {/* Phase 20 · R3: one control row. Filters and exports live in two menus beside the search field. */}
     <div className="study-filters">
       <div className="note-search-controls">
@@ -259,15 +266,16 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
         if (isNarrowReaderViewport()) setPreferences({ rightInspectorOpen: false });
       }}>{t('notes.newStickyNote')}</button>} />}
     {ready && annotations.length > 0 && !filtered.length && <p className="study-status">{t('notes.emptyFiltered')}</p>}
-    {Array.from(pages.entries()).sort(([a], [b]) => a - b).map(([pageNumber, notes]) => <section key={pageNumber}
+    {groups.map(([pageNumber, notes]) => <section key={pageNumber}
       className="study-page-group" aria-label={t('notes.pageGroupAria', { page: pageNumber })}>
-      <h3>{t('nav.pageLabel', { page: pageNumber })}</h3>
+      <h3 data-row={`page:${pageNumber}`}>{t('nav.pageLabel', { page: pageNumber })}</h3>
       <ul className="study-cards">
         {notes.map((note) => {
           const kindText = annotationKindLabel(locale, note.kind);
           const kindLower = locale === 'en' ? kindText.toLowerCase() : kindText;
           const drag = dragNote(note);
-          return <li key={note.id} className="study-card note-card" data-color={note.color} {...drag}
+          return <li key={note.id} className="study-card note-card" data-row={`note:${note.id}`} data-color={note.color}
+            data-fresh={freshAnnotationIds.includes(note.id) || undefined} {...drag}
             data-focused={focusedAnnotationId === note.id} ref={focusedAnnotationId === note.id ? focusedCard : undefined} onClick={(event) => {
               if (event.target instanceof Element && !event.target.closest('button, textarea, select')) jump(note);
             }}>

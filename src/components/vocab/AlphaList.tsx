@@ -88,7 +88,7 @@ export function AlphaList({ entries, children }: { entries: VocabEntry[]; childr
     <div ref={viewport} className="vocab-viewport sidebar-content scroll-area" tabIndex={0}>
       <div ref={content}>
         {[...present].map(letter => <section key={letter} data-letter={letter}>
-          <h2 className="vocab-letter">{letter}</h2>
+          <h2 className="vocab-letter" data-row={`letter:${letter}`}>{letter}</h2>
           <ul className="study-cards">{byLetter.get(letter)!.map(children)}</ul>
         </section>)}
       </div>

@@ -3,6 +3,7 @@ import { layoutMarginNotes } from '../../core/annotations/marginLayout';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
 import { useI18n } from '../../i18n';
 import { useLit } from '../../store/lampLit';
+import { pointAtNote, useDeletedNoteDark, useLinkedNote, useNoteLinkReader } from '../../store/noteLink';
 import { registerMarginNavigator, takeMarginEditorRequest, useMarginEditorRequest } from '../../store/marginNotesView';
 import { resolveAmbience } from '../../store/readerState';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
@@ -37,7 +38,6 @@ function PageMargin({ documentId, paneId, pageNumber, rotation, side, width, mod
   const [focus, setFocus] = useState<string>();
   const [expanded, expand] = useState<{ id: string; children: string[] }>();
   const [full, read] = useState<string>();
-  const [hover, setHover] = useState<string>();
   const ticks = mode === 'ticks';
   const items = useMemo(() => {
     return annotations.flatMap(note => {
@@ -93,32 +93,11 @@ function PageMargin({ documentId, paneId, pageNumber, rotation, side, width, mod
     target?.querySelector<HTMLElement>('article, .margin-tick')?.focus({ preventScroll: true });
   }, [focus]);
 
-  useLayoutEffect(() => {
-    const item = items.find(item => item.id === hover);
-    if (!item) return;
-    const marks = Array.from(region.current!.parentElement!.querySelectorAll<HTMLElement>('.annotation-mark'))
-      .filter(mark => mark.dataset.annotationId === item.id);
-    marks.forEach(mark => { mark.dataset.linked = item.id; });
-    return () => marks.forEach(mark => { delete mark.dataset.linked; });
-  }, [items, hover]);
-
-  useEffect(() => {
-    const page = region.current!.parentElement!.querySelector<HTMLElement>('.pdf-page');
-    if (!page || ticks || !items.length) return;
-    const move = (event: PointerEvent) => {
-      const box = page.getBoundingClientRect();
-      const x = (event.clientX - box.left) / box.width;
-      const y = (event.clientY - box.top) / box.height;
-      setHover(items.find(({ note }) => note.rects.some(rect => {
-        const r = denormalizeRect(rect, rotation);
-        return x >= r.x && y >= r.y && x <= r.x + r.width && y <= r.y + r.height;
-      }))?.id);
-    };
-    const leave = () => setHover(undefined);
-    page.addEventListener('pointermove', move);
-    page.addEventListener('pointerleave', leave);
-    return () => { page.removeEventListener('pointermove', move); page.removeEventListener('pointerleave', leave); };
-  }, [items, rotation, ticks]);
+  // The page itself tells which passage is pointed at, and lights the passage of a note pointed at here.
+  const linked = useLinkedNote(items);
+  useDeletedNoteDark('margin', annotations);
+  useNoteLinkReader(!ticks && items.length > 0);
+  useEffect(() => () => pointAtNote('margin'), []);
 
   function remove(note: typeof annotations[number]) {
     const nodes = region.current?.querySelectorAll<HTMLElement>('[data-margin-id]');
@@ -168,13 +147,13 @@ function PageMargin({ documentId, paneId, pageNumber, rotation, side, width, mod
         }} full={full === id} clipped={full !== id && sizes[i] > Math.min(readHeight, limit)}
         expand={() => read(id)} remove={() => remove(note)} />;
       return <div key={id} className="margin-item" data-margin-id={id} data-full={full === id || undefined}
-        data-lit={dimmed ? 'false' : undefined} data-linked={hover === id || undefined}
+        data-lit={dimmed ? 'false' : undefined} data-linked={linked === id || undefined}
         data-enter={index >= 0 || undefined}
         style={{ transform: `translateY(${y}px) translateX(${side === 'left' ? -offset : offset}px)`, '--order': index } as CSSProperties}
-        onPointerEnter={() => setHover(id)} onPointerLeave={event => {
-          if (!event.currentTarget.contains(document.activeElement)) setHover(undefined);
-        }} onFocus={() => setHover(id)} onBlur={event => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setHover(undefined);
+        onPointerEnter={() => pointAtNote('margin', id, 0)} onPointerLeave={event => {
+          if (!event.currentTarget.contains(document.activeElement)) pointAtNote('margin');
+        }} onFocus={() => pointAtNote('margin', id, 0)} onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) pointAtNote('margin');
         }}>
         {(placement?.displaced || shifted) && <svg className="margin-leader" data-tick={shifted || undefined}
           aria-hidden="true" width={leader} height="1">

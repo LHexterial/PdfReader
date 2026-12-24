@@ -1,0 +1,21 @@
+Firefox 162.0.1 reduced
+tab, full speed          {"step":106,"in":"4ms","went":106,"faintest":1,"motion":"none","off":0.12}
+tab, back                {"step":106,"in":"17ms","went":106,"faintest":1,"motion":"none","off":0.03}
+tab, there and back at once {"step":188,"in":"13ms","went":0,"faintest":1,"motion":"none","off":0.03}
+inspector tab            {"step":170,"in":"5ms","went":170,"faintest":1,"motion":"none","off":0.2}
+inspector tab, back      {"step":170,"in":"6ms","went":170,"faintest":1,"motion":"none","off":0.02}
+Translate switcher       {"step":57,"in":"12ms","went":57,"faintest":1,"motion":"none","off":0.08}
+Pages switcher           {"step":49,"in":"11ms","went":49,"faintest":1,"motion":"none","off":0.4}
+outline, next section    {"step":32,"in":"15ms","went":32,"faintest":1,"motion":"none","off":0}
+outline, into the next chapter {"step":64,"in":"16ms","went":102.2,"faintest":1,"motion":"none","off":0}
+  heading now            "Chapter 2"
+outline, two chapters on, in view {"step":336,"in":"15ms","went":336,"faintest":1,"motion":"none","off":0}
+outline, far out of view {"step":840,"in":"16ms","went":251,"faintest":1,"motion":"none","off":0}
+close its branch by hand {"step":0,"in":"0ms","went":null,"faintest":1,"motion":"none","off":"no marker"}
+open it again            {"step":0,"in":"0ms","went":null,"faintest":1,"motion":"none","off":0}
+close a branch above it  {"step":136,"in":"4ms","went":136,"faintest":1,"motion":"none","off":0}
+read into a closed branch {"step":0,"in":"0ms","went":0,"faintest":1,"motion":"none","off":0}
+filter, and clear it     {"step":0,"in":"0ms","went":0,"faintest":1,"motion":"none","off":0}
+panel closed and opened: tabs {"step":0,"in":"0ms","went":0,"faintest":1,"motion":"none","off":0.03}
+panel closed and opened: outline {"step":0,"in":"0ms","went":0,"faintest":1,"motion":"none","off":0}
+reduced motion           true

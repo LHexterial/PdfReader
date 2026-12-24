@@ -616,8 +616,8 @@ Labels are verbs in sentence case ("Open PDF", "Restore default"). Commands that
 ### 10.3 Navigation and choice
 
 - **Switch** uses a pill track and a round knob. The knob sits on the right of a clay track when on and on the left of a recessed neutral track when off. The ⋯ menu uses a 24–26 × 14–15 switch.
-- **Index tabs** switch panel views. The active tab joins the sheet with concave shoulders and a 2px clay edge at the top. Use a `--control-md` row and `--text-sm` labels, with weight 560 for the active label. At a sidebar width below 280px, Search becomes an icon with an accessible name and tooltip.
-- **Text switchers** select modes within a panel view, such as Lookup and Page Bilingual. Use `--text-xs`, a 2px underline and `--ink` for the active mode, and `--frame-ink-soft` for the other options.
+- **Index tabs** switch panel views. The active tab joins the sheet with concave shoulders and a 2px clay edge at the top. The row has one such edge, which slides between tabs; in high contrast each tab draws its own. Use a `--control-md` row and `--text-sm` labels, with weight 560 for the active label. At a sidebar width below 280px, Search becomes an icon with an accessible name and tooltip.
+- **Text switchers** select modes within a panel view, such as Lookup and Page Bilingual. Use `--text-xs`, one 2px underline that slides between the modes, `--ink` for the active mode, and `--frame-ink-soft` for the other options.
 - **Segmented controls** select values in Settings and theme controls. Use a recessed track, a sliding raised thumb and `--control-md` options.
 
 ### 10.4 Menus and popovers
@@ -665,7 +665,7 @@ Bottom center of the reading area, full radius, frosted L3, padding 4 × 8, 16px
 
 ### 10.10 Sidebar and inspector
 
-- The sidebar sits on the frame with Index tabs for Outline, Pages, Bookmarks and Search. Nested outline rows have a 1px guide line. The current row is a raised sheet with a clay rail.
+- The sidebar sits on the frame with Index tabs for Outline, Pages, Bookmarks and Search. Nested outline rows have a 1px guide line. The current row is a raised sheet with a clay rail: one marker behind the rows, which moves as you read.
 - The inspector is an L1 card with a `--radius-lg` corner and an 8px gap. Neither panel shows a caps label over its tabs: the index tabs are the visible title and a visually hidden heading names the panel. Panel control rows stay to one line: secondary filters and exports go into menus beside the search field. Answers and translations sit directly on the panel in **serif 16/26, ≤ 62ch**. Lookup history has a resting illustration and help line, then scrolls inside the panel as entries arrive. Document details is a collapsible footer, closed by default.
 
 ### 10.11 Feedback: toasts, badges, progress, skeletons
@@ -847,7 +847,7 @@ The **reading lamp** glides between targets over `--dur-2` with `--ease-enter`, 
 | Calendar month | 12px from the direction of travel | `--dur-3` standard |
 | Panes of a layout | Fade in where they stand | `--dur-3` enter |
 
-**Phase 30 rows.** All are instant under reduced motion, and land in the same place.
+**Phase 30 rows.** All are instant under reduced motion, and land in the same place. The one marked † is also still when *Small touches* is off.
 
 | Motion | What moves | Timing |
 | --- | --- | --- |
@@ -855,12 +855,26 @@ The **reading lamp** glides between targets over `--dur-2` with `--ease-enter`, 
 | Fits, side panels, Focus mode | The same. Fit page and Fit column choose their own place | `--dur-3` standard |
 | Side panel | Opacity, 12px from its own edge. The desk takes the room at once and the leaving panel floats over it | `--dur-3` enter, and exit |
 | Drawer backdrop | Opacity, with its drawer | `--dur-3` enter, and exit |
+| Row deleted | It fades 4px down where it was; the rows below close the gap over it | `--dur-2` exit; the gap, `--dur-2` standard |
+| Row back (Undo) | The gap opens and the row fades in 4px up, or from where it still was | `--dur-2` enter; the gap, `--dur-2` standard |
+| New note's card † | Its colour edge draws from the top | `--dur-3` enter |
+| Line of a tab row or switcher, outline marker | Slides to the new choice. The outline marker fades in instead if it comes from another chapter or from out of view | `--dur-2` standard |
+| Section opens or closes | What's below slides; new content is uncovered as it goes | `--dur-2` standard |
+| Document details | Rises from the panel's foot and sinks back | `--dur-2` standard |
+| Closed tab | It fades 4px down; the other tabs close the gap over it | `--dur-1` exit; the gap, `--dur-2` standard |
+| Note and passage | The one not pointed at gets a little more of its own ink, after 80ms. It goes dark at once | `--dur-1` |
 
 Only what the reader asks for glides: window resizes, dragged edges and fits that correct themselves do not. The layout changes once, before the first frame; transforms do the rest, and pages are redrawn after the glide.
 
 **The shell's changing values stop at `.page-stack`.** An inherited custom property that changes on `.app-shell` restyles every page of the document, on each frame if it is animated. Reset any new one there. For the same reason, never write `:has(…) .page-folio`: use a sibling selector instead.
 
 **Do not rely on `display` transitions.** Firefox skips them. An element that stays mounted but must leave uses `usePresence`, which hides it when its exit ends.
+
+**Change first, then move.** A deletion is saved before its row moves; no motion may decide whether something happens. The list is already in its final state while `ListMotion` or `slideRows` plays from the places last seen on screen, so a second change goes on from there. Filtering, sorting, imports and another document just change.
+
+**A row that passes over another is opaque and has a corner** (`--radius-xs` will do). Without one, Chromium draws its edges in the last theme's colours the first time it moves.
+
+**Pointing never scrolls** the page or a panel. A passage out of view shows a clay tick on the margin map.
 
 **A transition never holds the reader up.** Any press, scroll or key ends it at once and still does its job. If it isn't ready 200ms after the click, it is left out.
 

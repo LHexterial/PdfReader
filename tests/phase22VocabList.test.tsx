@@ -130,16 +130,12 @@ it('makes main by right-click and copies with a toast from the button menu', asy
   expect(copy).toHaveBeenCalledWith(first.sentence);
 });
 
-it.each(['full', 'reduced'] as const)('removes with %s motion', async motion => {
+it.each(['full', 'reduced'] as const)('removes at once with %s motion, so closing the section cannot lose it', async motion => {
   setMotionPreference(motion);
   mount();
   await expand();
   menu();
   fireEvent.click(screen.getByText('Remove'));
-  if (motion === 'full') {
-    expect(actions.removeContext).not.toHaveBeenCalled();
-    fireEvent.animationEnd(document.querySelector('.context-chip[data-state="leaving"]')!);
-  }
   expect(actions.removeContext).toHaveBeenCalledWith(entry, '2');
 });
 

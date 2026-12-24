@@ -6,6 +6,7 @@ import { annotationColorOptions } from '../../core/pdf/annotationStyles';
 import { useI18n } from '../../i18n';
 import { isNarrowReaderViewport } from '../../platform/runtime';
 import { groupedBatches } from '../../store/annotationGhosts';
+import { useDeletedNoteDark, useLinkedNote, useNoteLinkWanted } from '../../store/noteLink';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
 import { useAnnotationEditor } from '../../store/useAnnotationEditor';
 import { useAreaRecognition } from '../../store/useAreaRecognition';
@@ -95,6 +96,9 @@ export const AnnotationLayer = memo(function AnnotationLayer({ documentId, pageN
     };
   }, [notes, currentId, documentId, pageNumber, leavingAnnotations, recolouredAnnotations]);
   const canHit = activeTool === 'select' && notes.length > 0;
+  const linked = useLinkedNote(notes);
+  useDeletedNoteDark('page', annotations);
+  const linkWanted = useNoteLinkWanted();
   const openHit = useEffectEvent((event: PointerEvent, page: HTMLElement) => {
     const bounds = page.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return;
@@ -131,8 +135,10 @@ export const AnnotationLayer = memo(function AnnotationLayer({ documentId, pageN
     };
   }, [actions, canHit, documentId, pageNumber, rotation]);
 
-  useCommentPreview(layer, canHit && !activePopover && notes.some((note) => note.kind !== 'note' && note.comment.trim() !== ''),
-    INTERACTIVE, (page, x, y) => {
+  const canRest = canHit && !activePopover;
+  useCommentPreview(layer, {
+    preview: canRest && notes.some((note) => note.kind !== 'note' && note.comment.trim() !== ''), link: canRest && linkWanted,
+  }, INTERACTIVE, (page, x, y) => {
       const bounds = page.getBoundingClientRect();
       const hit = bounds.width && bounds.height ? hitAnnotation(notes, bounds, rotation, x, y) : undefined;
       return hit && {
@@ -150,7 +156,7 @@ export const AnnotationLayer = memo(function AnnotationLayer({ documentId, pageN
         const fresh = !state && !recoloured && freshAnnotationIds.includes(note.id);
         const leaving = state === 'leaving';
         return <div className={`annotation-mark mark-${note.kind}`} data-color={color}
-          data-annotation-id={state ? undefined : note.id}
+          data-annotation-id={state ? undefined : note.id} data-linked={(!state && note.id === linked) || undefined}
           data-fresh={fresh || undefined} data-leaving={leaving || undefined}
           data-previous={state === 'previous' || undefined} data-recoloured={recoloured || undefined}
           key={`${note.id}:${i}:${color}`}
@@ -173,6 +179,7 @@ export const AnnotationLayer = memo(function AnnotationLayer({ documentId, pageN
         const fresh = freshAnnotationIds.includes(note.id);
         const leaving = state === 'leaving';
         return <IconButton key={note.id} className="annotation-marker" data-kind={note.kind} data-color={note.color}
+          data-note-id={leaving ? undefined : note.id} data-linked={(!leaving && note.id === linked) || undefined}
           data-fresh={fresh || undefined} data-leaving={leaving || undefined} inert={leaving} aria-hidden={leaving || undefined}
           style={{ left: `clamp(10px, ${(x + width) * 100}%, calc(100% - 10px))`,
             top: `clamp(10px, ${y * 100}%, calc(100% - 10px))` }}
