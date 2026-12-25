@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useI18n } from '../../i18n';
 import { peekPageLayout } from '../../core/pdf/paragraphCache';
-import { useOptionalReaderActions } from '../../store/useReaderStore';
+import { useOptionalReaderActions, useOptionalReaderSelector } from '../../store/useReaderStore';
 import { selectionHintPending, spendSelectionHint } from '../layout/firstStepsState';
 import { Presence } from '../../utils/presence';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
@@ -30,6 +30,8 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
   const { t } = useI18n();
   const store = useTranslationActions();
   const readerActions = useOptionalReaderActions();
+  const effectiveScale = useOptionalReaderSelector((state) => state?.state.effectiveScale);
+  const fullLayout = effectiveScale === undefined ? layout : `${layout}:${effectiveScale}`;
   const annotations = useAnnotationActions();
   const { activeTool, activePopover } = useAnnotationStore();
   const { compactTouchUi } = useSyncExternalStore(subscribeRuntimeViewport, getRenderBudget);
@@ -55,7 +57,7 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
     // The pointerdown that focuses a pane also starts its selection gesture.
     if (focusedFromPointer) store.dismissPopover();
     else closeSelection.current();
-  }, [layout, store, windowId]);
+  }, [fullLayout, store, windowId]);
   useLayoutEffect(() => {
     if (activeTool !== 'select' || activePopover) closeSelection.current();
   }, [activeTool, activePopover, store]);

@@ -34,11 +34,13 @@ export function AnnotationPopover({ documentId, layout, focusMode }: {
 }) {
   const actions = useAnnotationActions();
   const { documentId: currentId, activePopover, annotations } = useAnnotationStore();
-  const previousLayout = useRef(layout);
+  const effectiveScale = useOptionalReaderSelector((state) => state?.state.effectiveScale);
+  const fullLayout = effectiveScale === undefined ? layout : `${layout}:${effectiveScale}`;
+  const previousLayout = useRef(fullLayout);
   useLayoutEffect(() => {
-    if (previousLayout.current !== layout) actions.closePopover();
-    previousLayout.current = layout;
-  }, [actions, layout]);
+    if (previousLayout.current !== fullLayout) actions.closePopover();
+    previousLayout.current = fullLayout;
+  }, [actions, fullLayout]);
 
   const note = documentId && currentId === documentId && activePopover
     ? annotations.find(({ id, pageNumber }) => id === activePopover.id && pageNumber === activePopover.pageNumber)

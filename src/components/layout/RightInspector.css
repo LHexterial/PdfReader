@@ -21,7 +21,7 @@
 .document-details dl { display: grid; grid-template-columns: auto auto; gap: var(--space-1); margin: 0 0 var(--space-2); color: var(--muted); font-size: var(--text-sm); }
 .document-details dd { margin: 0; text-align: right; color: var(--ink); }
 .reading-progress { padding-top: var(--space-2); border-top: var(--rule); color: var(--muted); font-size: var(--text-xs); }
-.right-inspector { transition: opacity var(--dur-3) var(--ease-enter), transform var(--dur-3) var(--ease-enter); }
+.right-inspector { transition: opacity var(--dur-2) var(--ease-enter), transform var(--dur-3) var(--ease-standard); }
 @starting-style { .right-inspector { opacity: 0; transform: translateX(12px); } }
 /* See LeftSidebar.css: Focus mode hides the panel, closing it removes it, and both look the same. */
 :is(.presence[data-presence="closing"] > .right-inspector, .right-inspector[data-away]) {
@@ -29,7 +29,7 @@
   opacity: 0;
   transform: translateX(12px);
   transition-duration: calc(var(--dur-3) * var(--exit-factor));
-  transition-timing-function: var(--ease-exit);
+  transition-timing-function: var(--ease-standard);
   animation: none;
 }
 @media (width > 950px) {

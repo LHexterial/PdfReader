@@ -129,7 +129,7 @@
   color: var(--ink);
   font-size: var(--text-sm);
 }
-.left-sidebar { transition: opacity var(--dur-3) var(--ease-enter), transform var(--dur-3) var(--ease-enter); }
+.left-sidebar { transition: opacity var(--dur-2) var(--ease-enter), transform var(--dur-3) var(--ease-standard); }
 @starting-style { .left-sidebar { opacity: 0; transform: translateX(-12px); } }
 /* Focus mode hides the panels instead of closing them, so they keep their scroll position. The exit is the same. */
 :is(.presence[data-presence="closing"] > .left-sidebar, .left-sidebar[data-away]) {
@@ -137,7 +137,7 @@
   opacity: 0;
   transform: translateX(-12px);
   transition-duration: calc(var(--dur-3) * var(--exit-factor));
-  transition-timing-function: var(--ease-exit);
+  transition-timing-function: var(--ease-standard);
   animation: none;
 }
 @media (width > 950px) {

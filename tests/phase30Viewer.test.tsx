@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PdfViewer } from '../src/components/viewer/PdfViewer';
-import { afterPaneZoom } from '../src/components/viewer/pageSettle';
+import { afterPaneZoom, PageSettle } from '../src/components/viewer/pageSettle';
 import { clearPaneZooming, isPaneZooming, markPaneZooming, resetScrollActivity, setSplitResizing } from '../src/components/viewer/scrollActivity';
 import pageRenderCache from '../src/core/pdf/pageRenderCache';
 import type { IndexedMatch } from '../src/core/pdf/search';
@@ -584,4 +584,105 @@ it('keeps the text still when Focus mode only makes the pane taller, as in a nar
   viewer.focus(true);
   expect(viewer.page(3).getBoundingClientRect().top).toBeCloseTo(top, 6);
   expect(played).toHaveLength(0);
+});
+
+it('ignores a transient horizontal scrollbar when opening a panel narrows a fitted pane', async () => {
+  Object.assign(docked, { left: 250 });
+  const viewer = await openViewer({ fitMode: 'fit-width', leftSidebarOpen: false });
+  await viewer.scrollTo(1500);
+  // Real browsers show a transient horizontal scrollbar on the narrower pane before the old wider pages are rescaled.
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(paneHeight);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function height(this: HTMLElement) {
+    if (this.matches('.reader-scroll')) {
+      const first = this.querySelector<HTMLElement>('.pdf-page');
+      if (first && parseFloat(first.style.width) > paneWidth()) return paneHeight() - 8;
+    }
+    return paneHeight();
+  });
+  viewer.set({ leftSidebarOpen: true });
+  const steps = played.length;
+  expect(steps).toBeGreaterThan(0);
+  const [first] = played;
+  // Once rescaled, the transient bar vanishes and ResizeObserver reports the true height: the glide must not restart.
+  await act(async () => resizePane());
+  expect(played).toHaveLength(steps);
+  expect(first.cancel).not.toHaveBeenCalled();
+});
+
+it('glides the page pill, connected tabs and desk edge in step on panel close, and cancels them on interrupt', () => {
+  const settle = new PageSettle();
+  const chromePlayed: { el: HTMLElement; keyframes: Keyframe[]; options: KeyframeAnimationOptions; cancel: ReturnType<typeof vi.fn> }[] = [];
+  const host = document.createElement('div');
+  host.className = 'app-shell';
+  host.innerHTML = `
+    <div class="top-bar"><div class="top-bar-center"></div></div>
+    <div class="document-tabs" data-connected="true"><div class="document-tabs-list"></div></div>
+    <div class="split-workspace"><div class="reader-scroll"><div class="page-row"><div class="pdf-page"></div></div></div></div>
+  `;
+  document.body.appendChild(host);
+  const pill = host.querySelector<HTMLElement>('.top-bar-center')!;
+  const tabs = host.querySelector<HTMLElement>('.document-tabs-list')!;
+  const desk = host.querySelector<HTMLElement>('.split-workspace')!;
+  const scroll = host.querySelector<HTMLElement>('.reader-scroll')!;
+  const page = host.querySelector<HTMLElement>('.pdf-page')!;
+  let closed = false;
+  for (const [el, openRect, closedRect] of [
+    [pill, new DOMRect(590, 8, 120, 32), new DOMRect(486, 8, 120, 32)],
+    [tabs, new DOMRect(260, 52, 600, 32), new DOMRect(52, 52, 808, 32)],
+    [desk, new DOMRect(260, 88, 692, 764), new DOMRect(52, 88, 900, 764)],
+    [scroll, new DOMRect(260, 88, 692, 764), new DOMRect(52, 88, 900, 764)],
+    [page, new DOMRect(284, 112, 644, 800), new DOMRect(76, 112, 852, 800)],
+  ] as const) {
+    el.getBoundingClientRect = () => (closed ? closedRect : openRect);
+    el.animate = vi.fn((keyframes: Keyframe[], options: KeyframeAnimationOptions) => {
+      const cancel = vi.fn();
+      chromePlayed.push({ el, keyframes, options, cancel });
+      return { cancel, finished: new Promise<void>(() => {}) } as unknown as Animation;
+    }) as typeof el.animate;
+  }
+
+  // Close sidebar: desk expands left, so pill, tabs (with right-edge clip) and desk clip-path all glide together.
+  settle.capture(scroll, () => [page], true);
+  closed = true;
+  const beforeClose = settle.takeShell()!;
+  settle.startShell(scroll, beforeClose, DURATION[3], false);
+  expect(chromePlayed.map((entry) => entry.el)).toEqual([pill, tabs, desk]);
+  expect(chromePlayed[0].keyframes).toEqual([{ transform: 'translateX(104px)' }, { transform: 'translateX(0)' }]);
+  expect(chromePlayed[1].keyframes).toEqual([
+    { transform: 'translateX(208px)', clipPath: 'inset(-8px 208px -8px -16px)' },
+    { transform: 'translateX(0)', clipPath: 'inset(-8px 0px -8px -16px)' },
+  ]);
+  expect(chromePlayed[2].keyframes).toEqual([
+    { clipPath: 'inset(0px 0px 0px 208px round var(--radius-lg))' },
+    { clipPath: 'inset(0px 0px 0px 0px round var(--radius-lg))' },
+  ]);
+  for (const entry of chromePlayed) expect(entry.options).toEqual({ duration: DURATION[3], easing: EASING.standard });
+
+  // Cancelling the settle also cancels chrome animations.
+  const firstRun = [...chromePlayed];
+  settle.cancel();
+  for (const entry of firstRun) expect(entry.cancel).toHaveBeenCalledOnce();
+
+  // Open sidebar: desk shrinks, so pill glides back while connected tabs and desk stay seated (no floating tab feet).
+  chromePlayed.length = 0;
+  settle.capture(scroll, () => [page], true);
+  closed = false;
+  settle.startShell(scroll, settle.takeShell()!, DURATION[3], false);
+  expect(chromePlayed.map((entry) => entry.el)).toEqual([pill]);
+  expect(chromePlayed[0].keyframes).toEqual([{ transform: 'translateX(-104px)' }, { transform: 'translateX(0)' }]);
+
+  // Reduced motion (duration = 0) and Focus mode (desk handled by its own keyframes).
+  chromePlayed.length = 0;
+  settle.capture(scroll, () => [page], true);
+  closed = true;
+  settle.startShell(scroll, settle.takeShell()!, 0, false);
+  expect(chromePlayed).toHaveLength(0);
+
+  closed = false;
+  settle.capture(scroll, () => [page], true);
+  closed = true;
+  settle.startShell(scroll, settle.takeShell()!, DURATION[3], true);
+  expect(chromePlayed.map((entry) => entry.el)).toEqual([pill, tabs]);
+
+  host.remove();
 });

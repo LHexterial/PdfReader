@@ -1430,12 +1430,12 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
     grid-row: var(--reader-row) / span 1;
     z-index: var(--z-panel);
     background: var(--scrim-drawer);
-    transition: opacity var(--dur-3) var(--ease-enter);
+    transition: opacity var(--dur-2) var(--ease-standard);
   }
   @starting-style { .drawer-backdrop { opacity: 0; } }
   .presence[data-presence="closing"] > .drawer-backdrop {
     opacity: 0;
-    transition: opacity calc(var(--dur-3) * var(--exit-factor)) var(--ease-exit);
+    transition: opacity calc(var(--dur-3) * var(--exit-factor)) var(--ease-standard);
     animation: none;
   }
   .reader-sidebar { --focus-gap: var(--modal); --control-well: var(--well-on-desk); position: absolute; top: 0; bottom: 0; grid-column: 1 / -1; z-index: calc(var(--z-panel) + 1); background: var(--modal); box-shadow: var(--elev-4), var(--edge-light); }
@@ -1611,7 +1611,7 @@ html[data-motion="reduced"] :is(.icon-button, .button, .text-button):active { sc
   padding: var(--space-2) 0 calc(var(--space-2) + var(--safe-bottom));
   background: transparent;
   border-right: 0;
-  animation: motion-fade-in var(--dur-3) var(--ease-enter);
+  animation: motion-fade-in var(--dur-3) var(--ease-standard) var(--stagger) both;
 }
 .sidebar-rail .icon-button { width: var(--control-md); height: var(--control-md); border-radius: var(--radius-sm); }
 .sidebar-rail .icon-button[aria-pressed="true"]:where(:enabled) {

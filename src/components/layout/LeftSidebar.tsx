@@ -549,3 +549,5 @@ function Snippet({ match }: { match: IndexedMatch }) {
     <mark>{match.snippet.slice(match.snippetStart, match.snippetEnd)}</mark>
     {match.snippet.slice(match.snippetEnd)}</>;
 }
+
+export default LeftSidebar;

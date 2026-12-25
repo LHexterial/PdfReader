@@ -8,19 +8,18 @@ import type { ComponentProps, ComponentType } from 'react';
 export function preloadable<M extends { default: ComponentType<any> }>(load: () => Promise<M>) {
   type P = ComponentProps<M['default']>;
   let loaded: ComponentType<P> | undefined;
-  const preload = () => load().then((module) => {
-    loaded = module.default;
-    return module;
-  });
+  const preload = () => load().then((module) => ((loaded = module.default), module));
   const Lazy = lazy(preload) as unknown as ComponentType<P>;
   return {
     preload,
     use(open: boolean) {
-      const [shown, setShown] = useState<{ open: boolean; Component: ComponentType<P> }>(() => ({ open, Component: loaded ?? Lazy }));
-      if (shown.open === open) return shown.Component;
-      const Component = open && loaded ? loaded : shown.Component;
-      setShown({ open, Component });
-      return Component;
+      const [state, setState] = useState<[ComponentType<P>, boolean]>(() => [loaded ?? Lazy, open]);
+      if (open && !state[1]) {
+        const next = loaded ?? state[0];
+        setState([next, true]);
+        return next;
+      }
+      return state[0];
     },
   };
 }

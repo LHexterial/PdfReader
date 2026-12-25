@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import { X } from 'lucide-react';
 import { PlayPauseMorph } from '../icons/morph';
 import { useI18n } from '../../i18n';
+import { useOptionalReaderSelector } from '../../store/useReaderStore';
 import {
   AUTO_SCROLL_SPEED, setAutoScrollSpeed, stopAutoScroll, toggleAutoScrollPlaying, useAutoScrollState,
 } from '../viewer/autoScrollState';
@@ -18,8 +19,9 @@ export function linesPerMinute(speed: number, scale: number) {
 }
 
 /** The floating play / pause capsule with a speed slider. Loaded on demand. */
-export function AutoScrollControl({ scale, activeWindowId }: { scale: number; activeWindowId?: string | null }) {
+export function AutoScrollControl({ scale, activeWindowId }: { scale?: number; activeWindowId?: string | null }) {
   const { t } = useI18n();
+  const effectiveScale = useOptionalReaderSelector((state) => state?.state.effectiveScale) ?? 1;
   const { playing, speed } = useAutoScrollState();
   const [expanded, setExpanded] = useState(true);
   const timer = useRef<number | undefined>(undefined);
@@ -52,7 +54,7 @@ export function AutoScrollControl({ scale, activeWindowId }: { scale: number; ac
       window.removeEventListener('resize', measure);
     };
   }, [activeWindowId]);
-  const lines = linesPerMinute(speed, scale);
+  const lines = linesPerMinute(speed, scale ?? effectiveScale);
 
   return <div ref={root} className="auto-scroll-control" role="group" aria-label={t('autoScroll.controls')}
     data-expanded={expanded || undefined} data-playing={playing || undefined}

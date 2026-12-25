@@ -342,7 +342,7 @@ export const PdfViewer = memo(function PdfViewer({
   const settleReach = useRef<number | undefined>(undefined);
   /** The pane size a side panel or Focus mode just made, until the pages are laid out for it. Other resizes do not glide. */
   const shellPane = useRef<{ width: number; height: number } | undefined>(undefined);
-  const measurePane = useRef<(() => void) | undefined>(undefined);
+  const measurePane = useRef<((ignoreHorizontalBar?: boolean) => void) | undefined>(undefined);
   const programmaticScroll = useRef<ScrollBehavior | undefined>(undefined);
   const columnScrollPage = useRef<number | undefined>(undefined);
   const guardTimer = useRef<number | undefined>(undefined);
@@ -702,7 +702,7 @@ export const PdfViewer = memo(function PdfViewer({
   useLayoutEffect(() => {
     const node = root.current!;
     let measureDeferred = false;
-    const measure = () => {
+    const measure = (ignoreHorizontalBar = false) => {
       if (isSplitResizing()) {
         measureDeferred = true;
         return;
@@ -711,8 +711,12 @@ export const PdfViewer = memo(function PdfViewer({
       const style = getComputedStyle(node);
       const rawReserve = Number.parseFloat(style.getPropertyValue('--pill-reserve'));
       const pillReserve = Number.isFinite(rawReserve) && rawReserve > 0 ? rawReserve : PILL_RESERVE;
+      // When a side panel or Focus mode narrows a fitted pane, the old wider pages momentarily open a horizontal
+      // scrollbar before this commit rescales them. Ignore that transient bar so view.height does not jump back a frame later.
+      const height = ignoreHorizontalBar && node.offsetHeight > node.clientHeight
+        ? node.offsetHeight - node.clientTop * 2 : node.clientHeight;
       const next = {
-        width: node.clientWidth, height: node.clientHeight, dpr: window.devicePixelRatio || 1, pillReserve,
+        width: node.clientWidth, height, dpr: window.devicePixelRatio || 1, pillReserve,
         topInset: immersive ? Number.parseFloat(style.paddingTop) || 0 : 0,
       };
       if (!next.width || !next.height) return;
@@ -729,7 +733,7 @@ export const PdfViewer = memo(function PdfViewer({
     }
     trackDensity();
     measurePane.current = measure;
-    const resize = new ResizeObserver(measure);
+    const resize = new ResizeObserver(() => measure());
     resize.observe(node);
     const unsubscribe = subscribeSplitResizing(() => {
       if (isSplitResizing()) measureDeferred = true;
@@ -749,12 +753,16 @@ export const PdfViewer = memo(function PdfViewer({
   useLayoutEffect(() => {
     if (lastShell.current === shellKey) return;
     lastShell.current = shellKey;
-    const { clientWidth: width, clientHeight: height } = root.current!;
+    const node = root.current!;
+    const ignoreHorizontalBar = fitMode !== 'manual' && !fitBox && !columnView.view;
+    const width = node.clientWidth;
+    const height = ignoreHorizontalBar && node.offsetHeight > node.clientHeight
+      ? node.offsetHeight - node.clientTop * 2 : node.clientHeight;
     // Over a narrow window the panels cover the page and nothing moves.
     if (!width || (width === view.width && height === view.height) || deskOpen || isSplitResizing()) return;
     shellPane.current = { width, height };
-    measurePane.current?.();
-  }, [shellKey, view.width, view.height, deskOpen]);
+    measurePane.current?.(ignoreHorizontalBar);
+  }, [shellKey, view.width, view.height, deskOpen, fitMode, fitBox, columnView.view]);
 
   useLayoutEffect(() => {
     const node = root.current!;
@@ -892,6 +900,7 @@ export const PdfViewer = memo(function PdfViewer({
     zoomAnchor.current = null;
     const relaid = jumped || Boolean(zoom?.element.isConnected) || signature !== layout.current;
     const seen = pageSettle.take();
+    const shellBefore = pageSettle.takeShell();
     const last = laidOut.current;
     laidOut.current = { structure, scale, width: view.width, fitMode };
     const resized = !jumped && !finishedLiveZoom && signature !== layout.current
@@ -1086,6 +1095,9 @@ export const PdfViewer = memo(function PdfViewer({
         pageSettle.keep(node, line);
         settlePages();
       }
+      if (shell && activeWindow && shellBefore) {
+        pageSettle.startShell(node, shellBefore, motionDuration(3), Boolean(focused));
+      }
       return;
     }
     // Fly-to: shrink and dim the departure (transform / opacity only, no canvas work), jump instantly, then grow the
@@ -1129,7 +1141,7 @@ export const PdfViewer = memo(function PdfViewer({
       if (pending && mark) onMatchReady(pending.id, mark);
     }, FLY_OUT_MS);
     flight.current = current;
-  }, [deskOpen, activeWindow, navigation, currentPage, savedViewport, getWindowViewport, scale, fitMode, fitBox, rotation, viewMode, coverPage, view, opened.pages,
+  }, [deskOpen, activeWindow, focused, navigation, currentPage, savedViewport, getWindowViewport, scale, fitMode, fitBox, rotation, viewMode, coverPage, view, opened.pages,
     opened.instance, id, tabId, beginProgrammaticScroll, onMatchReady, stageInset, pageGap, canReportViewport, publishViewport,
     cancelFlight, metrics, offsets, paneScrollKey, pageSettle]);
 
@@ -1152,9 +1164,9 @@ export const PdfViewer = memo(function PdfViewer({
     const node = root.current;
     // The shell's changes are measured before it makes room; by the next layout the pages have already moved.
     if (node?.clientHeight && !shellPane.current) {
-      pageSettle.capture(node, () => pageLocator.rowPagesAt(node.clientHeight * READING_LINE_RATIO).map(pageLocator.getPageElement));
+      pageSettle.capture(node, () => pageLocator.rowPagesAt(node.clientHeight * READING_LINE_RATIO).map(pageLocator.getPageElement), activeWindow);
     }
-  }, [pageSettle, pageLocator]);
+  }, [pageSettle, pageLocator, activeWindow]);
   const readingPageMark = useRef<HTMLElement | undefined>(undefined);
   /** Marks the page under the reading line for the paper-depth shadow (a DOM attribute, no React render). */
   const markReadingPage = (pageNumber: number) => {

@@ -119,3 +119,5 @@ export function DocumentFacts({ opened }: { opened: OpenDocument }) {
     <p className="reading-progress">{t('inspector.progressText', { current: currentPage, total: numPages, percent })}</p>
   </>;
 }
+
+export default RightInspector;

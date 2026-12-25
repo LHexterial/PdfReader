@@ -57,32 +57,23 @@ import { DURATION } from './utils/motionTokens';
 import { getActiveReader } from './utils/readerDom';
 import { getReaderShortcut } from './utils/shortcuts';
 import { Presence, useModalDialog } from './utils/presence';
+import { preloadable } from './utils/preloadable';
 import { ReviewHost } from './components/vocab/ReviewHost';
 
 const themeColors = { light: '#f6f4ee', sepia: '#ece4d3', dark: '#1f1e1c' };
 
 // The pane shell and its viewer are needed together only once a document opens.
-let loadedWorkspace: typeof import('./components/viewer/SplitWorkspace').SplitWorkspace | undefined;
-async function loadWorkspace() {
+const workspacePane = preloadable(async () => {
   const [workspace] = await Promise.all([import('./components/viewer/SplitWorkspace'), import('./components/viewer/PdfViewer')]);
   await workspace.preloadPdfViewer();
-  loadedWorkspace = workspace.SplitWorkspace;
-  return { default: loadedWorkspace };
-}
-const LazyWorkspace = lazy(loadWorkspace);
-function SplitWorkspace(props: React.ComponentProps<typeof LazyWorkspace>) {
-  // Keep the same component type after the cold import resolves, preserving the pane DOM.
-  const [PaneShell] = useState(() => loadedWorkspace ?? LazyWorkspace);
-  return <PaneShell {...props} />;
-}
+  return { default: workspace.SplitWorkspace };
+});
+const leftSidebar = preloadable(() => import('./components/layout/LeftSidebar'));
+const rightInspector = preloadable(() => import('./components/layout/RightInspector'));
 const SkimChip = lazy(() => import('./components/viewer/SkimChip'));
 const PassChip = lazy(() => import('./components/viewer/pass/PassChip').then(({ PassChip }) => ({ default: PassChip })));
 const DeskRuntime = lazy<ComponentType>(() => import('./components/library/DeskRuntime').catch(() => ({ default: () => null })));
 const LearningRuntime = lazy<ComponentType>(() => import('./components/learning/LearningRuntime').catch(() => ({ default: () => null })));
-const LeftSidebar = lazy(() => import('./components/layout/LeftSidebar')
-  .then(({ LeftSidebar }) => ({ default: LeftSidebar })));
-const RightInspector = lazy(() => import('./components/layout/RightInspector')
-  .then(({ RightInspector }) => ({ default: RightInspector })));
 const SelectionPopover = lazy(() => import('./components/translation/SelectionPopover')
   .then(({ SelectionPopover }) => ({ default: SelectionPopover })));
 const AnnotationPopover = lazy(() => import('./components/annotations/AnnotationPopover')
@@ -183,13 +174,13 @@ function Workspace() {
   } = readerActions;
   const {
     opened, preferences, preferencesReady, loading, error, activeTabId, activeWindowId, deskOpen, windowCount, paneMissing,
-    effectiveScale, inspectorOverlay, canGoBack, passwordPrompt, storageStatus,
+    inspectorOverlay, canGoBack, passwordPrompt, storageStatus,
   } = useReaderSelector(({ state, canGoBack, passwordPrompt, storageStatus }) => ({
     opened: state.opened, preferences: state.preferences, preferencesReady: state.preferencesReady,
     loading: state.loading, error: state.error, activeTabId: state.activeTabId, activeWindowId: state.activeWindowId,
     deskOpen: state.deskOpen, windowCount: countLeaves(state.windowTree),
     // A layout of one document whose file isn't here still shows its pane.
-    paneMissing: state.windowTree?.kind === 'leaf' && !!state.windowTree.missing, effectiveScale: state.effectiveScale,
+    paneMissing: state.windowTree?.kind === 'leaf' && !!state.windowTree.missing,
     inspectorOverlay: state.inspectorOverlay, canGoBack, passwordPrompt, storageStatus,
   }), shallowEqual);
   const tabs = useReaderSelector(({ state }) => state.tabs, (a, b) => a === b || (
@@ -201,7 +192,7 @@ function Workspace() {
   const hasWorkspace = Boolean(opened) || windowCount > 1 || paneMissing;
   // Overlap the first viewer import with file reading and PDF.js setup.
   useEffect(() => {
-    if (loading && !loadedWorkspace) void loadWorkspace().catch(() => undefined);
+    if (loading) void workspacePane.preload().catch(() => {});
   }, [loading]);
   const readerOpen = hasWorkspace && !deskOpen;
   const mobile = useSyncExternalStore(subscribeRuntimeViewport, isMobileViewport);
@@ -225,6 +216,9 @@ function Workspace() {
   const focusSearchOpen = focused && !!opened && focusSearch?.instance === opened.instance;
   const immersive = mobileReader && immersiveChrome && !focused;
   const panels = (focused && preFocusPanels.current) || preferences;
+  const SplitWorkspace = workspacePane.use(hasWorkspace);
+  const LeftSidebar = leftSidebar.use(Boolean(opened && panels.leftSidebarOpen));
+  const RightInspector = rightInspector.use(Boolean(opened && panels.rightInspectorOpen));
   const resizable = readerOpen && !focused && !narrow;
   const leftWidth = clampSidebarWidth('left', preferences.leftSidebarWidth);
   const rightWidth = clampSidebarWidth('right', preferences.rightInspectorWidth);
@@ -606,7 +600,7 @@ function Workspace() {
     if (!root || !canRunViewTransition()) return undefined;
     // Plan W7 · the motion never holds a document up: what isn't ready 200 ms after the click is left out.
     const ready = import('./components/library/deskTransition').then(({ prepareHandoff }) => prepareHandoff({
-      documentId, toDesk, root, signal, loadViewer: loadWorkspace, currentPage: () => readerActions.getReaderState().currentPage,
+      documentId, toDesk, root, signal, loadViewer: workspacePane.preload, currentPage: () => readerActions.getReaderState().currentPage,
     })).catch(() => undefined);
     const late = new Promise<undefined>((resolve) => setTimeout(resolve, 200));
     return async (activate: () => void, opening?: AbortSignal) => {
@@ -660,6 +654,14 @@ function Workspace() {
     setFocusMode(false);
   }, []);
   const { leftSidebarOpen, rightInspectorOpen } = preferences;
+  // Warm closed side panels after a document opens so their first toggle does not leave a blank gap while loading.
+  useEffect(() => {
+    if (!readerOpen) return;
+    const timer = setTimeout(() => {
+      for (const panel of [leftSidebar, rightInspector]) void panel.preload().catch(() => {});
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [readerOpen]);
   const toggleFocusMode = useCallback(() => {
     if (focused) {
       exitFocusMode();
@@ -764,7 +766,7 @@ function Workspace() {
     void openFiles(pdfs.length ? pdfs : files.slice(0, 1));
   }
   const popoverLayout = [
-    activeWindowId, openedInstance, effectiveScale, preferences.rotation, preferences.viewMode, preferences.doublePageCover,
+    activeWindowId, openedInstance, preferences.rotation, preferences.viewMode, preferences.doublePageCover,
     panels.leftSidebarOpen, showRail,
     panels.rightInspectorOpen, leftWidth, rightWidth, inspectorOverlay, focused, immersive,
   ].join(':');
@@ -897,7 +899,7 @@ function Workspace() {
       </>}
       {readerOpen && compactTouchUi && ambience.edgeDimmer && <TouchDimmer enabled />}
       <Presence show={readerOpen && autoScrollActive}><Suspense fallback={null}>
-        <AutoScrollControl scale={effectiveScale} activeWindowId={activeWindowId} />
+        <AutoScrollControl activeWindowId={activeWindowId} />
       </Suspense></Presence>
       <Presence show={Boolean(endCard)}>{endCard && <Suspense fallback={null}>
         <SessionEndCard key={endCard.id} session={endCard} theme={preferences.theme}

@@ -853,8 +853,8 @@ The **reading lamp** glides between targets over `--dur-2` with `--ease-enter`, 
 | --- | --- | --- |
 | Zoom | The pages in view, from their old size and place. The line being read stays still | `--dur-2` standard |
 | Fits, side panels, Focus mode | The same. Fit page and Fit column choose their own place | `--dur-3` standard |
-| Side panel | Opacity, 12px from its own edge. The desk takes the room at once and the leaving panel floats over it | `--dur-3` enter, and exit |
-| Drawer backdrop | Opacity, with its drawer | `--dur-3` enter, and exit |
+| Side panel | Opacity, 12px from its own edge. The desk edge, connected tabs and page pill glide with the page while the leaving panel clears over it | `--dur-2` fade enter, `--dur-3` standard travel; `--ease-standard` exit (`--exit-factor`) |
+| Drawer backdrop | Opacity, with its drawer | `--dur-2` standard enter, `--dur-3` × `--exit-factor` standard exit |
 | Row deleted | It fades 4px down where it was; the rows below close the gap over it | `--dur-2` exit; the gap, `--dur-2` standard |
 | Row back (Undo) | The gap opens and the row fades in 4px up, or from where it still was | `--dur-2` enter; the gap, `--dur-2` standard |
 | New note's card † | Its colour edge draws from the top | `--dur-3` enter |

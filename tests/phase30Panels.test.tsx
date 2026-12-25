@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import 'fake-indexeddb/auto';
+import { Suspense, useEffect } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -8,6 +9,7 @@ import App from '../src/App';
 import { getDatabase, readerStorage } from '../src/core/storage/db';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
 import { setMotionPreference } from '../src/utils/motion';
+import { preloadable } from '../src/utils/preloadable';
 import { preloadReaderWorkspace, settleReaderStorage } from './readerTestIsolation';
 
 const PAGES = 4;
@@ -214,15 +216,58 @@ it('moves both panels alike, with transitions a reader can turn round', () => {
     [read('src/components/layout/LeftSidebar.css'), 'left-sidebar', '-12px'],
     [read('src/components/layout/RightInspector.css'), 'right-inspector', '12px'],
   ]) {
-    expect(css).toContain(`.${name} { transition: opacity var(--dur-3) var(--ease-enter), transform var(--dur-3) var(--ease-enter); }`);
+    expect(css).toContain(`.${name} { transition: opacity var(--dur-2) var(--ease-enter), transform var(--dur-3) var(--ease-standard); }`);
     expect(css).toContain(`@starting-style { .${name} { opacity: 0; transform: translateX(${from}); } }`);
-    // Closing and Focus mode share one exit.
+    // Closing and Focus mode share one exit, using standard easing so exit and reversal respond from frame 1.
     const exit = css.slice(css.indexOf(`:is(.presence[data-presence="closing"] > .${name}, .${name}[data-away]) {`)).split('}')[0];
     expect(exit).toContain(`translateX(${from})`);
     expect(exit).toContain('calc(var(--dur-3) * var(--exit-factor))');
+    expect(exit).toContain('transition-timing-function: var(--ease-standard)');
     // Over the generic closing keyframe, which could not be turned round.
     expect(exit).toContain('animation: none');
   }
+});
+
+it('mounts a preloaded panel without suspending, and keeps a cold-opened panel mounted through reversal', async () => {
+  const mounts = vi.fn();
+  const Panel = ({ label }: { label: string }) => { mounts(label); return <div>{label}</div>; };
+
+  // Preloaded while closed: first open renders immediately without hitting the Suspense fallback.
+  const warmed = preloadable(async () => ({ default: Panel }));
+  await warmed.preload();
+  function WarmHost({ open }: { open: boolean }) {
+    const Loaded = warmed.use(open);
+    return open ? <Suspense fallback={<span>loading</span>}><Loaded label="warm" /></Suspense> : null;
+  }
+  const warmView = render(<WarmHost open={false} />);
+  warmView.rerender(<WarmHost open />);
+  expect(screen.queryByText('loading')).toBeNull();
+  expect(screen.getByText('warm')).toBeTruthy();
+  warmView.unmount();
+
+  // Opened cold before preload resolves: turning round mid-exit must keep the same component identity (no remount).
+  let resolveCold!: (mod: { default: typeof Panel }) => void;
+  const cold = preloadable(() => new Promise<{ default: typeof Panel }>((resolve) => { resolveCold = resolve; }));
+  const coldMounts = vi.fn();
+  const ColdPanel = () => {
+    useEffect(() => { coldMounts(); }, []);
+    return <div data-testid="cold" />;
+  };
+  function ColdHost({ open, keepMounted }: { open: boolean; keepMounted: boolean }) {
+    const Loaded = cold.use(open);
+    return keepMounted ? <Suspense fallback={<span>loading</span>}><Loaded label="cold" /></Suspense> : null;
+  }
+  const coldView = render(<ColdHost open={false} keepMounted={false} />);
+  coldView.rerender(<ColdHost open keepMounted />);
+  expect(screen.getByText('loading')).toBeTruthy();
+  await act(async () => { resolveCold({ default: ColdPanel }); });
+  const node = await screen.findByTestId('cold');
+  expect(coldMounts).toHaveBeenCalledTimes(1);
+  // Closing while Presence keeps the DOM mounted, then opening again mid-exit.
+  coldView.rerender(<ColdHost open={false} keepMounted />);
+  coldView.rerender(<ColdHost open keepMounted />);
+  expect(screen.getByTestId('cold')).toBe(node);
+  expect(coldMounts).toHaveBeenCalledTimes(1);
 });
 
 it('keeps the shell\'s changing values away from the pages, which would all be restyled', () => {
