@@ -9,6 +9,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "desktop": "bash desktop/lexipdf",
+    "desktop:install": "bash desktop/install.sh",
+    "desktop:uninstall": "bash desktop/uninstall.sh",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:perf": "LEXIPDF_PERF=1 vitest run tests/phase23Catalogue.test.ts tests/phase23FullText.test.ts tests/phase23DeskSearchEngine.test.ts tests/phase23LibraryModel.test.ts tests/phase23Library.test.tsx tests/phase24MarginLayout.test.ts tests/phase24SkimPlan.test.ts tests/phase28SelectionUnits.test.ts tests/phase28Budgets.test.ts tests/phase29LinksStage.test.ts tests/phase29Match.test.ts tests/phase29Month.test.ts --maxWorkers=1"

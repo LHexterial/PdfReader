@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Resolve symlink so invoking ~/.local/bin/lexipdf finds the repo's desktop/ directory.
+SOURCE_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
+DESKTOP_DIR="$(cd "$(dirname "$SOURCE_PATH")" && pwd)"
+
+find_electron() {
+  if [[ -n "${LEXIPDF_ELECTRON:-}" ]]; then
+    echo "$LEXIPDF_ELECTRON"
+    return 0
+  fi
+  if [[ -n "${ELECTRON_BIN:-}" ]]; then
+    echo "$ELECTRON_BIN"
+    return 0
+  fi
+  if [[ -x "$DESKTOP_DIR/node_modules/.bin/electron" ]]; then
+    echo "$DESKTOP_DIR/node_modules/.bin/electron"
+    return 0
+  fi
+  if command -v electron43 >/dev/null 2>&1; then
+    command -v electron43
+    return 0
+  fi
+
+  local newest=""
+  newest="$(
+    find /usr/bin /usr/local/bin -maxdepth 1 \( -type f -o -type l \) -regextype posix-extended \
+      -regex '.*/electron[0-9]+' -executable 2>/dev/null \
+      | sort -V | tail -n 1 || true
+  )"
+  if [[ -n "$newest" ]]; then
+    echo "$newest"
+    return 0
+  fi
+
+  if command -v electron >/dev/null 2>&1; then
+    command -v electron
+    return 0
+  fi
+  return 1
+}
+
+if ! ELECTRON_PATH="$(find_electron)"; then
+  MSG="LexiPDF: 未找到 Electron 运行时（已查找 electron43 / electron* / electron）。请安装系统 electron 包或设置 LEXIPDF_ELECTRON。"
+  echo "$MSG" >&2
+  if [[ ! -t 2 ]] && command -v notify-send >/dev/null 2>&1; then
+    notify-send -u critical "LexiPDF 启动失败" "$MSG" || true
+  fi
+  exit 1
+fi
+
+EXTRA_FLAGS=()
+if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+  EXTRA_FLAGS+=(
+    --ozone-platform-hint=auto
+    --enable-wayland-ime
+    --wayland-text-input-version=3
+  )
+fi
+
+exec "$ELECTRON_PATH" "${EXTRA_FLAGS[@]}" "$DESKTOP_DIR/main.cjs" "$@"

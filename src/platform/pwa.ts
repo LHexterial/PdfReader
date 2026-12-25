@@ -9,6 +9,7 @@ interface LaunchQueueLike {
 declare global {
   interface Window {
     launchQueue?: LaunchQueueLike;
+    lexipdfDesktop?: LaunchQueueLike;
   }
 }
 
@@ -79,13 +80,15 @@ export function registerServiceWorker(
 }
 
 export function consumeLaunchQueue(onFiles: (files: File[]) => void): void {
-  if (typeof window === 'undefined' || !window.launchQueue?.setConsumer) return;
-  window.launchQueue.setConsumer((params) => {
+  if (typeof window === 'undefined') return;
+  const consume = (params: LaunchParamsLike) => {
     const handles = params?.files;
     if (!handles?.length) return;
     void Promise.all(handles.map((handle) => handle.getFile())).then((files) => {
       const valid = files.filter(Boolean);
       if (valid.length) onFiles(valid);
     }).catch(() => undefined);
-  });
+  };
+  window.launchQueue?.setConsumer?.(consume);
+  window.lexipdfDesktop?.setConsumer?.(consume);
 }

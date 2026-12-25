@@ -1,0 +1,74 @@
+{
+  "name": "lexipdf-desktop",
+  "version": "0.18.0",
+  "private": true,
+  "description": "Cross-platform Electron desktop wrapper and Windows packager for LexiPDF.",
+  "main": "main.cjs",
+  "scripts": {
+    "build:web": "npm --prefix .. run build",
+    "build:icon": "node build-icon.mjs",
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "pack:win": "npm run build:web && npm run build:icon && electron-builder --win",
+    "pack:win:nsis": "npm run build:web && npm run build:icon && electron-builder --win nsis",
+    "pack:win:portable": "npm run build:web && npm run build:icon && electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^43.0.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "app.lexipdf.desktop",
+    "productName": "LexiPDF",
+    "directories": {
+      "output": "../release"
+    },
+    "files": [
+      "main.cjs",
+      "lib.cjs",
+      "preload.cjs",
+      "icon.ico",
+      {
+        "from": "../dist",
+        "to": "dist"
+      }
+    ],
+    "fileAssociations": [
+      {
+        "ext": "pdf",
+        "name": "PDF Document",
+        "mimeType": "application/pdf",
+        "role": "Viewer"
+      }
+    ],
+    "win": {
+      "icon": "icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "LexiPDF",
+      "artifactName": "LexiPDF-${version}-setup.exe"
+    },
+    "portable": {
+      "artifactName": "LexiPDF-${version}-portable.exe"
+    }
+  }
+}
