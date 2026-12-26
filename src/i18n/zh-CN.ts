@@ -1371,8 +1371,8 @@ export const zhCNMessages: Record<MessageKey, string> = {
   'cmd.readingLamp': '阅读灯',
   'cmd.readingRuler': '阅读标尺',
   'cmd.theme': '主题：{theme}',
-  'whatsNew.title': '各归其位',
-  'whatsNew.body': '页面和面板会平滑地移到新位置，正在读的那一行保持不动；删除一行后，下方内容会补上来，撤销时再让出位置；指向笔记，对应的原文会亮起，反过来也一样',
+  'whatsNew.title': '在桌面上阅读',
+  'whatsNew.body': 'Windows 和 Linux 桌面版支持从文件管理器打开 PDF，在「设置 → 通用」中可单独调整界面缩放，不影响文档缩放',
   'whatsNew.dismiss': '知道了',
   'shortcuts.commandPalette': '打开命令面板',
 

@@ -1369,8 +1369,8 @@ export const enMessages = {
   'cmd.readingLamp': 'Reading lamp',
   'cmd.readingRuler': 'Reading ruler',
   'cmd.theme': 'Theme: {theme}',
-  'whatsNew.title': 'Everything in its place',
-  'whatsNew.body': 'Pages and panels glide to their new place and keep the line you’re reading. Deleted rows close up, and Undo opens the gap again. Point at a note to light its passage, or at a passage to light its note.',
+  'whatsNew.title': 'LexiPDF on your desktop',
+  'whatsNew.body': 'Open PDFs from your file manager on Windows or Linux. In the desktop app, adjust interface size independently of page zoom in Settings → General.',
   'whatsNew.dismiss': 'Got it',
   'shortcuts.commandPalette': 'Open the command palette',
 

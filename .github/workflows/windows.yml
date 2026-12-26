@@ -1,0 +1,99 @@
+name: Test and package LexiPDF
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # Regression tests compare earlier phase commits.
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test -- --maxWorkers=2
+
+  windows:
+    if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - name: Validate release version
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($version -notmatch '^\d+\.\d+\.\d+$' -or
+              $version -ne (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version) {
+            throw "Invalid or inconsistent version"
+          }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") {
+            throw "Tag must be v$version"
+          }
+      - run: npm ci
+      - run: npm ci --prefix desktop
+      - run: npm run pack:win --prefix desktop
+      - name: Install, launch both editions and verify PDF opening
+        env:
+          LEXIPDF_RUNNER: ${{ runner.environment }}
+        run: ./desktop/smoke-windows.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: LexiPDF-Windows-x64
+          path: |
+            release/LexiPDF-*-setup.exe
+            release/LexiPDF-*-portable.exe
+            release/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [test, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: LexiPDF-Windows-x64
+      - name: Verify files and publish the tested binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum --check --strict SHA256SUMS.txt
+          version="${GITHUB_REF_NAME#v}"
+          cat > notes.md <<'NOTES'
+          ## Windows x64
+          - **setup.exe** — 安装版，支持开始菜单和 PDF 文件关联。
+          - **portable.exe** — 免安装版。阅读数据仍保存在当前 Windows 用户目录。
+          - **SHA256SUMS.txt** — 文件校验值。可使用 PowerShell 的 Get-FileHash 核对。
+
+          这两个程序均未进行数字签名，Windows 可能显示未知发布者或 SmartScreen 提示。
+          Both Windows builds are unsigned. Choose the installer or the portable executable and verify its SHA-256 before running.
+          NOTES
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "LexiPDF $GITHUB_REF_NAME" \
+            --notes-file notes.md "LexiPDF-$version-setup.exe" "LexiPDF-$version-portable.exe" SHA256SUMS.txt

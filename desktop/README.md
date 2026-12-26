@@ -1,6 +1,6 @@
 # LexiPDF Desktop Entry
 
-轻量级跨平台 Electron 桌面入口：在 Linux 下直接复用系统 Electron（零额外依赖），并预留独立的 Windows 打包配置。
+轻量级跨平台 Electron 桌面入口：在 Linux 下直接复用系统 Electron（零额外依赖），Windows x64 提供安装版和便携版。
 
 ## Linux（Arch / Wayland / Niri）
 
@@ -50,7 +50,23 @@ npm run desktop:uninstall
 
 ---
 
-## Windows 迁移与打包
+## Windows x64 下载
+
+在 [GitHub Releases](https://github.com/LHexterial/PdfReader/releases) 找到以 `v` 开头的桌面版本，下载 `setup.exe` 结尾的安装版或 `portable.exe` 结尾的免安装版。两者均未签名，Windows 可能提示未知发布者。下载同版本的 `SHA256SUMS.txt`，用 PowerShell 核对文件哈希。若不匹配，请勿运行。
+
+```powershell
+Get-FileHash .\LexiPDF-0.19.0-setup.exe -Algorithm SHA256
+```
+
+便携版无需安装，阅读数据仍写入 Windows 用户目录。安装版可以从开始菜单启动。
+
+## 自动构建
+
+- 推送分支运行 Linux 生产构建和回归测试。
+- 在 Actions 中选择 **Test and package LexiPDF → Run workflow**，可下载保留 7 天的试构建产物 `LexiPDF-Windows-x64`。手动运行不会发布。
+- 发布前同步根目录及 desktop 下的 package.json 和锁文件版本。推送匹配的 `vX.Y.Z` 标签后，Windows 作业会静默安装并分别启动安装版和便携版，检查测试 PDF 窗口标题和正常退出。两个作业通过后，发布作业校验产物并创建 GitHub Release。Android 标签不会触发桌面发布。
+
+## Windows 本地打包
 
 `desktop/main.cjs`、`desktop/lib.cjs`、`desktop/preload.cjs` 与 `desktop/icon.ico` 已按 Windows / Linux 跨平台编写：
 - 数据目录自动使用 `%APPDATA%\LexiPDF`（`--dev` 使用 `%APPDATA%\LexiPDF-dev`）。
@@ -59,11 +75,11 @@ npm run desktop:uninstall
 在 Windows 机器上安装并打包：
 ```powershell
 # 1. 在仓库根目录安装前端依赖
-npm install
+npm ci
 
 # 2. 在 desktop/ 目录安装独立的 Electron 打包依赖（不影响主工程）
 cd desktop
-npm install
+npm ci
 
 # 3. 打包 Windows 产物（输出到 ../release/）
 npm run pack:win            # 同时生成 NSIS 安装包与 Portable 便携版 .exe

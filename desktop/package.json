@@ -1,6 +1,6 @@
 {
   "name": "lexipdf-desktop",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "private": true,
   "description": "Cross-platform Electron desktop wrapper and Windows packager for LexiPDF.",
   "main": "main.cjs",
@@ -9,9 +9,9 @@
     "build:icon": "node build-icon.mjs",
     "start": "electron .",
     "dev": "electron . --dev",
-    "pack:win": "npm run build:web && npm run build:icon && electron-builder --win",
-    "pack:win:nsis": "npm run build:web && npm run build:icon && electron-builder --win nsis",
-    "pack:win:portable": "npm run build:web && npm run build:icon && electron-builder --win portable"
+    "pack:win": "npm run build:web && npm run build:icon && electron-builder --publish never --win",
+    "pack:win:nsis": "npm run build:web && npm run build:icon && electron-builder --publish never --win nsis",
+    "pack:win:portable": "npm run build:web && npm run build:icon && electron-builder --publish never --win portable"
   },
   "devDependencies": {
     "electron": "^43.0.0",
