@@ -1,3 +1,4 @@
+import { providerFetch } from '../../platform/providerFetch';
 import { LocalizedError } from '../../i18n/message';
 import type { AiProviderConfig, StudyTurn, TranslationMeaning, VisionTaskMode } from '../../types';
 import { list, nonempty, object, strings, withTimeout } from './providerHttp';
@@ -178,7 +179,7 @@ export async function streamChatCompletion(
   const endpoint = aiEndpoint(config.baseUrl);
   const options = new URL(endpoint).hostname === 'api.deepseek.com' ? { thinking: { type: 'disabled' } } : {};
   return withTimeout(signal, timeoutMs, async (requestSignal) => {
-    const request = (stream: boolean) => fetch(endpoint, {
+    const request = (stream: boolean) => providerFetch(endpoint, {
       method: 'POST', headers, signal: requestSignal,
       body: JSON.stringify({ model, messages, stream, ...options }),
     });

@@ -11,6 +11,11 @@ const APP_ID = 'app.lexipdf.desktop';
 const DEFAULT_DEV_URL = 'http://127.0.0.1:5173';
 const DEFAULT_THEME_BG = '#f6f4ee';
 const DEFAULT_WINDOW = { width: 1320, height: 860 };
+const MIN_ZOOM_FACTOR = 0.75;
+const MAX_ZOOM_FACTOR = 1.5;
+const DEFAULT_ZOOM_FACTOR = 1;
+const ZOOM_STEP = 0.1;
+const ZOOM_FINE_STEP = 0.05;
 
 const MIME_TYPES = Object.freeze({
   '.bcmap': 'application/octet-stream',
@@ -227,6 +232,26 @@ function sanitizeThemeColor(color) {
     : DEFAULT_THEME_BG;
 }
 
+function clampZoomFactor(value) {
+  const num = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(num)) return DEFAULT_ZOOM_FACTOR;
+  const clamped = Math.min(MAX_ZOOM_FACTOR, Math.max(MIN_ZOOM_FACTOR, num));
+  return Math.round(clamped * 100) / 100;
+}
+
+/**
+ * Steps UI zoom along tidy multiples of `step` (e.g. 75% -> 80% -> 90% -> 100% -> 110% ... -> 150%).
+ */
+function stepZoomFactor(current, direction, step = ZOOM_STEP) {
+  const base = clampZoomFactor(current);
+  if (!direction) return base;
+  const scale = Math.round(1 / step);
+  const next = direction > 0
+    ? (Math.floor(base * scale + 1e-6) + 1) / scale
+    : (Math.ceil(base * scale - 1e-6) - 1) / scale;
+  return clampZoomFactor(next);
+}
+
 /**
  * Validates and clamps persisted window bounds against active displays so windows never open off-screen.
  */
@@ -236,26 +261,30 @@ function normalizeWindowState(saved, displays = []) {
   const height = Number.isFinite(input.height) ? Math.max(400, Math.round(input.height)) : DEFAULT_WINDOW.height;
   const maximized = Boolean(input.maximized);
   const backgroundColor = sanitizeThemeColor(input.backgroundColor);
+  const zoomFactor = clampZoomFactor(input.zoomFactor);
   const lastSaveDir = typeof input.lastSaveDir === 'string' && input.lastSaveDir.trim() ? input.lastSaveDir : undefined;
 
   let x = Number.isFinite(input.x) ? Math.round(input.x) : undefined;
   let y = Number.isFinite(input.y) ? Math.round(input.y) : undefined;
 
-  if (x !== undefined && y !== undefined && displays.length > 0) {
-    const visible = displays.some((area) => {
-      const overlapX = Math.min(x + width, area.x + area.width) - Math.max(x, area.x);
-      const overlapY = Math.min(y + height, area.y + area.height) - Math.max(y, area.y);
-      return overlapX >= 80 && overlapY >= 60;
-    });
-    if (!visible) {
-      x = undefined;
-      y = undefined;
+  // Choose the display with the largest visible area after fitting to its work area.
+  let display = displays[0];
+  let best = 0;
+  if (x !== undefined && y !== undefined && displays.length) {
+    for (const area of displays) {
+      const right = Math.min(x + Math.min(width, area.width), area.x + area.width);
+      const bottom = Math.min(y + Math.min(height, area.height), area.y + area.height);
+      const dx = right - Math.max(x, area.x);
+      const dy = bottom - Math.max(y, area.y);
+      if (dx >= 80 && dy >= 60 && dx * dy > best) {
+        display = area;
+        best = dx * dy;
+      }
     }
   }
-
-  const primary = displays[0];
-  const clampedWidth = primary ? Math.min(width, primary.width) : width;
-  const clampedHeight = primary ? Math.min(height, primary.height) : height;
+  if (!best && displays.length) x = y = undefined;
+  const clampedWidth = display ? Math.min(width, display.width) : width;
+  const clampedHeight = display ? Math.min(height, display.height) : height;
 
   return {
     width: clampedWidth,
@@ -263,6 +292,7 @@ function normalizeWindowState(saved, displays = []) {
     ...(x !== undefined && y !== undefined ? { x, y } : {}),
     maximized,
     backgroundColor,
+    zoomFactor,
     ...(lastSaveDir ? { lastSaveDir } : {}),
   };
 }
@@ -306,7 +336,42 @@ function shouldRelaxCorsForRequest(details, appOrigin) {
   return initiatorOrigin !== null && initiatorOrigin === appOrigin;
 }
 
+function isTrustedFrame(event, contents, origin) {
+  return Boolean(contents && event.sender === contents && event.senderFrame &&
+    event.senderFrame === contents.mainFrame && isAllowedNavigation(event.senderFrame.url, origin));
+}
+
+function isDevTarget(value) {
+  try {
+    const url = new URL(value);
+    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function isDevPage(status, html) {
+  return status === 200 && html.includes('<title>LexiPDF</title>') && html.includes('/src/main.tsx');
+}
+
+function providerKey(value, method) {
+  if (!isExternalHttpUrl(value)) return null;
+  const url = new URL(value);
+  if (url.username || url.password || url.hash) return null;
+  const gist = url.origin === 'https://api.github.com' && /^\/gists(\/|$)/.test(url.pathname);
+  const sync = url.protocol === 'https:' || isDevTarget(value);
+  if ((method === 'POST' && url.pathname.endsWith('/chat/completions')) ||
+      (gist && ['POST', 'PATCH'].includes(method)) ||
+      (sync && ['GET', 'PUT', 'OPTIONS'].includes(method))) return method + ' ' + url.href;
+  return null;
+}
+
 module.exports = {
+  isTrustedFrame,
+  isDevTarget,
+  isDevPage,
+  providerKey,
   APP_HOST,
   APP_ID,
   APP_ORIGIN,
@@ -315,7 +380,13 @@ module.exports = {
   DEFAULT_DEV_URL,
   DEFAULT_THEME_BG,
   DEFAULT_WINDOW,
+  DEFAULT_ZOOM_FACTOR,
+  MAX_ZOOM_FACTOR,
+  MIN_ZOOM_FACTOR,
+  ZOOM_FINE_STEP,
+  ZOOM_STEP,
   applyCorsHeaders,
+  clampZoomFactor,
   headerValue,
   isAllowedNavigation,
   isExternalHttpUrl,
@@ -327,4 +398,5 @@ module.exports = {
   resolveUserDataDir,
   sanitizeThemeColor,
   shouldRelaxCorsForRequest,
+  stepZoomFactor,
 };

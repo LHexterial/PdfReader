@@ -1,3 +1,4 @@
+import { providerFetch } from '../../platform/providerFetch';
 import type { TranslationMeaning } from '../../types';
 import { audioAddress, fetchJson, list, nonempty, object, strings, withTimeout } from './providerHttp';
 
@@ -13,7 +14,7 @@ const ONLINE_TIMEOUT = 6000;
 export async function fetchOnlineDictionary(word: string, signal?: AbortSignal): Promise<DictionaryDetails | undefined> {
   return withTimeout(signal, ONLINE_TIMEOUT, async (requestSignal) => {
     const url = `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`;
-    const response = await fetch(url, { signal: requestSignal });
+    const response = await providerFetch(url, { signal: requestSignal });
     if (response.status === 404) return;
     if (!response.ok) throw new Error(`Dictionary lookup failed (HTTP ${response.status}).`);
     const entries = list(await response.json()).map(object);

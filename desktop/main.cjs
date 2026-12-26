@@ -10,12 +10,15 @@ const path = require('node:path');
 const { Readable } = require('node:stream');
 const { app, BrowserWindow, dialog, ipcMain, Menu, protocol, screen, session, shell } = require('electron');
 const {
+  isTrustedFrame, isDevTarget, isDevPage, providerKey,
   APP_ID,
   APP_ORIGIN,
   APP_SCHEME,
   APP_URL,
   DEFAULT_DEV_URL,
+  DEFAULT_ZOOM_FACTOR,
   applyCorsHeaders,
+  clampZoomFactor,
   headerValue,
   isAllowedNavigation,
   isExternalHttpUrl,
@@ -27,6 +30,7 @@ const {
   resolveUserDataDir,
   sanitizeThemeColor,
   shouldRelaxCorsForRequest,
+  stepZoomFactor,
 } = require('./lib.cjs');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -98,9 +102,12 @@ function registerLaunchFiles(filePaths) {
     try {
       stat = fs.statSync(filePath);
     } catch {
+      // Report unavailable paths through the same per-file failure UI as read errors.
+    }
+    if (!stat?.isFile()) {
+      entries.push({ unavailable: true });
       continue;
     }
-    if (!stat.isFile()) continue;
     const token = crypto.randomUUID();
     const entry = {
       token,
@@ -180,8 +187,15 @@ function probeUrl(targetUrl, timeoutMs = 800) {
     }
     const client = parsed.protocol === 'https:' ? https : http;
     const req = client.request(parsed, { method: 'GET', timeout: timeoutMs }, (res) => {
-      res.resume();
-      resolve(res.statusCode !== undefined && res.statusCode < 500);
+      let html = '';
+      res.setEncoding('utf8');
+      res.on('data', chunk => {
+        html += chunk;
+        if (html.length > 128 * 1024) res.destroy();
+      });
+      res.on('end', () => resolve(isDevPage(res.statusCode, html) ? 'ready' : 'foreign'));
+      res.on('close', () => resolve('foreign'));
+      res.on('error', () => resolve('foreign'));
     });
     req.on('error', () => resolve(false));
     req.on('timeout', () => {
@@ -195,7 +209,9 @@ function probeUrl(targetUrl, timeoutMs = 800) {
 async function waitForUrl(targetUrl, timeoutMs = 20_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (await probeUrl(targetUrl)) return true;
+    const status = await probeUrl(targetUrl);
+    if (status === 'ready') return true;
+    if (status === 'foreign') throw new Error('Expected the LexiPDF development page at ' + targetUrl);
     if (viteChild && viteChild.exitCode !== null) return false;
     await new Promise((done) => setTimeout(done, 200));
   }
@@ -223,6 +239,7 @@ function stopViteChild() {
 }
 
 async function ensureDevServer(targetUrl) {
+  if (!isDevTarget(targetUrl)) throw new Error('Use a loopback URL for LexiPDF development.');
   if (cli.devUrl) {
     const ready = await waitForUrl(targetUrl, 8_000);
     if (!ready) {
@@ -231,7 +248,9 @@ async function ensureDevServer(targetUrl) {
     return targetUrl;
   }
 
-  if (await probeUrl(targetUrl)) return targetUrl;
+  const status = await probeUrl(targetUrl);
+  if (status === 'ready') return targetUrl;
+  if (status === 'foreign') throw new Error('Another service is using ' + targetUrl);
 
   const parsed = new URL(targetUrl);
   const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
@@ -305,18 +324,36 @@ function installProtocolHandler() {
   });
 }
 
+const providerRequests = new Map();
+
 function installCorsBridge(appOrigin) {
+  ipcMain.handle('lexipdf:begin-provider', (event, url, method) => {
+    if (!isMainSender(event) || typeof url !== 'string') return null;
+    const key = providerKey(url, method);
+    if (!key) return null;
+    const id = crypto.randomUUID();
+    providerRequests.set(id, key);
+    return id;
+  });
+  ipcMain.on('lexipdf:end-provider', (event, id) => {
+    if (isMainSender(event)) providerRequests.delete(id);
+  });
   const trackedRequests = new Map();
   const filter = { urls: ['http://*/*', 'https://*/*'] };
 
   session.defaultSession.webRequest.onBeforeSendHeaders(filter, (details, callback) => {
-    if (!shouldRelaxCorsForRequest(details, appOrigin)) {
+    // A redirect can reuse the request id. Never inherit the previous target's permission.
+    trackedRequests.delete(details.id);
+    const preflightMethod = headerValue(details.requestHeaders, 'access-control-request-method');
+    const method = details.method === 'OPTIONS' && preflightMethod ? preflightMethod : details.method;
+    if (!shouldRelaxCorsForRequest(details, appOrigin) ||
+        !Array.from(providerRequests.values()).includes(providerKey(details.url, method))) {
       callback({});
       return;
     }
-    const preflightMethod = headerValue(details.requestHeaders, 'access-control-request-method');
     const preflightHeaders = headerValue(details.requestHeaders, 'access-control-request-headers');
     trackedRequests.set(details.id, {
+      url: details.url,
       isPreflight: details.method === 'OPTIONS' && Boolean(preflightMethod),
       preflightHeaders,
     });
@@ -330,7 +367,7 @@ function installCorsBridge(appOrigin) {
 
   session.defaultSession.webRequest.onHeadersReceived(filter, (details, callback) => {
     const tracked = trackedRequests.get(details.id);
-    if (!tracked && !shouldRelaxCorsForRequest(details, appOrigin)) {
+    if (!tracked || tracked.url !== details.url) {
       callback({});
       return;
     }
@@ -384,6 +421,19 @@ function createEditableContextMenu(webContents, params) {
   Menu.buildFromTemplate(template).popup({ window: BrowserWindow.fromWebContents(webContents) || undefined });
 }
 
+function applyZoomFactor(win, nextFactor, { notify = true } = {}) {
+  const clamped = clampZoomFactor(nextFactor);
+  if (windowState) {
+    windowState.zoomFactor = clamped;
+    scheduleWindowStateSave();
+  }
+  if (win && !win.isDestroyed()) {
+    win.webContents.setZoomFactor(clamped);
+    win.webContents.send('lexipdf:zoom-changed', clamped, Boolean(notify));
+  }
+  return clamped;
+}
+
 function createMainWindow(startUrl, appOrigin) {
   windowState = readWindowState();
 
@@ -405,11 +455,16 @@ function createMainWindow(startUrl, appOrigin) {
       sandbox: true,
       webSecurity: true,
       spellcheck: false,
+      zoomFactor: windowState.zoomFactor,
     },
   });
 
   win.setMenuBarVisibility(false);
   win.webContents.setVisualZoomLevelLimits(1, 1);
+  // Re-apply persisted UI zoom once navigation finishes so Chromium never resets per-origin zoom to 100%.
+  win.webContents.on('did-finish-load', () => {
+    if (windowState) win.webContents.setZoomFactor(windowState.zoomFactor);
+  });
 
   win.once('ready-to-show', () => {
     if (windowState?.maximized) win.maximize();
@@ -460,6 +515,25 @@ function createMainWindow(startUrl, appOrigin) {
       win.webContents.toggleDevTools();
       return;
     }
+    // UI scaling shortcuts (Ctrl+Alt+= / - / 0) leave Ctrl+= / - / 0 completely free for PDF page zoom.
+    if (accel && input.alt) {
+      const current = windowState?.zoomFactor ?? DEFAULT_ZOOM_FACTOR;
+      if (key === '=' || key === '+' || input.code === 'Equal' || input.code === 'NumpadAdd') {
+        event.preventDefault();
+        applyZoomFactor(win, stepZoomFactor(current, 1), { notify: true });
+        return;
+      }
+      if (key === '-' || key === '_' || input.code === 'Minus' || input.code === 'NumpadSubtract') {
+        event.preventDefault();
+        applyZoomFactor(win, stepZoomFactor(current, -1), { notify: true });
+        return;
+      }
+      if (key === '0' || input.code === 'Digit0' || input.code === 'Numpad0') {
+        event.preventDefault();
+        applyZoomFactor(win, DEFAULT_ZOOM_FACTOR, { notify: true });
+        return;
+      }
+    }
     // Prevent accidental full-page reload in daily mode; keep F5/Ctrl+R available in --dev.
     if (!cli.dev && (input.key === 'F5' || (accel && !input.alt && key === 'r'))) {
       event.preventDefault();
@@ -476,12 +550,18 @@ function createMainWindow(startUrl, appOrigin) {
     app.quit();
   });
 
+  win.webContents.on('did-start-navigation', (_event, details) => {
+    if (details.isMainFrame && !details.isSameDocument) providerRequests.clear();
+  });
   mainWindow = win;
+  trustedOrigin = appOrigin;
   void win.loadURL(startUrl);
   return win;
 }
 
-const isMainSender = (event) => Boolean(mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents);
+let trustedOrigin;
+const isMainSender = (event) => Boolean(mainWindow && !mainWindow.isDestroyed() &&
+  isTrustedFrame(event, mainWindow.webContents, trustedOrigin));
 
 ipcMain.handle('lexipdf:take-launch-files', (event) => (isMainSender(event) ? pendingLaunchEntries.splice(0) : []));
 
@@ -506,6 +586,20 @@ ipcMain.on('lexipdf:theme-color', (event, color) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(safe);
     scheduleWindowStateSave();
   }
+});
+
+ipcMain.handle('lexipdf:get-zoom-factor', (event) => (
+  isMainSender(event) ? (windowState?.zoomFactor ?? DEFAULT_ZOOM_FACTOR) : DEFAULT_ZOOM_FACTOR
+));
+
+ipcMain.handle('lexipdf:set-zoom-factor', (event, factor, notify = false) => (
+  isMainSender(event) ? applyZoomFactor(mainWindow, factor, { notify: Boolean(notify) }) : DEFAULT_ZOOM_FACTOR
+));
+
+ipcMain.handle('lexipdf:step-zoom-factor', (event, direction) => {
+  if (!isMainSender(event)) return DEFAULT_ZOOM_FACTOR;
+  const current = windowState?.zoomFactor ?? DEFAULT_ZOOM_FACTOR;
+  return applyZoomFactor(mainWindow, stepZoomFactor(current, Math.sign(Number(direction) || 0)), { notify: true });
 });
 
 if (gotLock) {

@@ -27,6 +27,7 @@ export const enMessages = {
 
   // Errors (reader)
   'error.invalidPdf': 'This file could not be read as a PDF. Try a different copy.',
+  'error.launchFiles': 'Unreadable PDFs: {count}',
   'error.openFailed': 'LexiPDF could not open this document. Try opening the original file again.',
   'error.choosePdf': 'Choose a PDF file to open it in LexiPDF.',
   'error.missingCached': 'This PDF needs its original file. Open it again to resume reading.',
@@ -1261,6 +1262,11 @@ export const enMessages = {
   'prefs.vocab.levelHelp': 'The share of a document’s words that you already know',
   'prefs.reading.scope': 'These apply to every document.',
   'prefs.general.theme': 'Interface theme',
+  'prefs.general.uiScale': 'Interface scale',
+  'prefs.general.uiScaleHint': 'Ctrl + Alt + + / − / 0, or Ctrl + scroll outside the page',
+  'prefs.general.uiScaleDecrease': 'Decrease interface scale',
+  'prefs.general.uiScaleIncrease': 'Increase interface scale',
+  'prefs.general.uiScaleReset': 'Reset to 100%',
   'prefs.general.feel': 'Feel',
   'prefs.reading.paperHint': 'Dark adds options for how PDF pages look, under Reading',
   'prefs.dep.delights': 'Turn on reading delights to show chapter cards',

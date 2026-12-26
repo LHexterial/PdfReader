@@ -1,3 +1,4 @@
+import { providerFetch } from '../../platform/providerFetch';
 export async function withTimeout<T>(
   parent: AbortSignal | undefined,
   milliseconds: number,
@@ -23,7 +24,7 @@ export async function withTimeout<T>(
 }
 
 export async function fetchJson(url: string, init: RequestInit) {
-  const response = await fetch(url, init);
+  const response = await providerFetch(url, init);
   if (!response.ok) throw new Error(`The provider returned HTTP ${response.status}.`);
   return response.json() as Promise<unknown>;
 }

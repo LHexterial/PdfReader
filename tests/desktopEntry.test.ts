@@ -95,18 +95,47 @@ describe('desktop/lib.cjs', () => {
       .toContain('LexiPDF-dev');
   });
 
-  it('restores visible window bounds, resets disconnected display positions and sanitizes theme color', () => {
+  it('restores visible window bounds, resets disconnected display positions, sanitizes theme color and clamps zoomFactor', () => {
     const displays = [{ x: 0, y: 0, width: 1920, height: 1080 }];
-    expect(lib.normalizeWindowState({ x: 100, y: 80, width: 1200, height: 800, maximized: false, backgroundColor: '#1F1E1C' }, displays))
-      .toEqual({ x: 100, y: 80, width: 1200, height: 800, maximized: false, backgroundColor: '#1f1e1c' });
+    expect(lib.normalizeWindowState({ x: 100, y: 80, width: 1200, height: 800, maximized: false, backgroundColor: '#1F1E1C', zoomFactor: 1.2 }, displays))
+      .toEqual({ x: 100, y: 80, width: 1200, height: 800, maximized: false, backgroundColor: '#1f1e1c', zoomFactor: 1.2 });
 
     // Window previously on a disconnected second monitor drops x/y so Electron centers on the active display.
-    const rescued = lib.normalizeWindowState({ x: 2400, y: 100, width: 3000, height: 2000, backgroundColor: 'javascript:bad' }, displays);
+    const rescued = lib.normalizeWindowState({ x: 2400, y: 100, width: 3000, height: 2000, backgroundColor: 'javascript:bad', zoomFactor: 9 }, displays);
     expect(rescued.x).toBeUndefined();
     expect(rescued.y).toBeUndefined();
     expect(rescued.width).toBe(1920);
     expect(rescued.height).toBe(1080);
     expect(rescued.backgroundColor).toBe(lib.DEFAULT_THEME_BG);
+    expect(rescued.zoomFactor).toBe(lib.MAX_ZOOM_FACTOR);
+  });
+
+  it('clamps and steps UI zoom cleanly along 10% stops between 75% and 150%', () => {
+    expect(lib.clampZoomFactor(undefined)).toBe(1);
+    expect(lib.clampZoomFactor(0.1)).toBe(0.75);
+    expect(lib.clampZoomFactor(2.5)).toBe(1.5);
+    expect(lib.clampZoomFactor(1.149)).toBe(1.15);
+
+    // Stepping up from 75% hits every 10% stop including 100% and caps at 150%.
+    const up: number[] = [];
+    let current = 0.75;
+    for (let i = 0; i < 9; i += 1) {
+      current = lib.stepZoomFactor(current, 1);
+      up.push(current);
+    }
+    expect(up).toEqual([0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.5]);
+
+    // Stepping down from 150% returns cleanly through 100% down to 75%.
+    const down: number[] = [];
+    for (let i = 0; i < 9; i += 1) {
+      current = lib.stepZoomFactor(current, -1);
+      down.push(current);
+    }
+    expect(down).toEqual([1.4, 1.3, 1.2, 1.1, 1, 0.9, 0.8, 0.75, 0.75]);
+
+    // Fine 5% slider positions snap cleanly to the next 10% stop in either direction.
+    expect(lib.stepZoomFactor(1.05, 1)).toBe(1.1);
+    expect(lib.stepZoomFactor(1.05, -1)).toBe(1);
   });
 
   it('relaxes CORS only for external HTTP requests initiated by the app origin', () => {

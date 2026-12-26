@@ -29,6 +29,7 @@ export const zhCNMessages: Record<MessageKey, string> = {
 
   // Errors (reader)
   'error.invalidPdf': '无法解析该 PDF 文件，请尝试其他副本',
+  'error.launchFiles': '无法读取 {count} 份 PDF',
   'error.openFailed': '无法打开此文档，请尝试重新选择原文件',
   'error.choosePdf': '请选择一个 PDF 文件打开',
   'error.missingCached': '需要重新选择原 PDF 文件以继续阅读',
@@ -1263,6 +1264,11 @@ export const zhCNMessages: Record<MessageKey, string> = {
   'prefs.vocab.levelHelp': '文档中你已认识的词所占的比例',
   'prefs.reading.scope': '这些设置对所有文档生效',
   'prefs.general.theme': '界面主题',
+  'prefs.general.uiScale': '界面缩放',
+  'prefs.general.uiScaleHint': '可用 Ctrl + Alt + + / − / 0，或在阅读区外按住 Ctrl 滚轮调节',
+  'prefs.general.uiScaleDecrease': '缩小界面',
+  'prefs.general.uiScaleIncrease': '放大界面',
+  'prefs.general.uiScaleReset': '重置为 100%',
   'prefs.general.feel': '手感',
   'prefs.reading.paperHint': '切换到深色主题后，可在“阅读”中调整 PDF 页面外观',
   'prefs.dep.delights': '开启阅读细节后可显示章节卡',

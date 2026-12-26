@@ -138,6 +138,9 @@ html[data-motion="reduced"] .settings-nav .sliding-indicator { display: none; }
 .ambience-group .ambience-row { padding-inline: 0; }
 .settings-toolbar-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .settings-toolbar-actions .button:disabled { opacity: .45; }
+.desktop-scale-actions { display: flex; align-items: center; gap: var(--space-2); }
+.desktop-scale-actions .button { min-height: var(--control-md); min-width: var(--control-md); padding-inline: var(--space-3); font-variant-numeric: tabular-nums; }
+.desktop-scale-actions .button:disabled { opacity: .45; }
 .ambience-dialog button.ambience-toggle {
   display: flex;
   align-items: center;

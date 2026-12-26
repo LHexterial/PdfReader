@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=LexiPDF
+GenericName=PDF Reader
+GenericName[zh_CN]=PDF 阅读器
+Comment=Private local PDF reading desk for close reading, annotations, translation, and vocabulary study
+Comment[zh_CN]=安静私密的本地 PDF 精读、批注、翻译与生词学习工作台
+Exec=$LAUNCHER_DST %F
+TryExec=$LAUNCHER_DST
+Icon=lexipdf
+Terminal=false
+Categories=Office;Viewer;
+MimeType=application/pdf;
+StartupNotify=true
+StartupWMClass=lexipdf
+Keywords=pdf;reader;document;study;annotation;translation;阅读器;文档;

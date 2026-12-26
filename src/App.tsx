@@ -34,7 +34,6 @@ import {
   closeEyeRest, dismissSessionEndCard, firstFinishPage, reloadReadingRhythm, useReadingEndCard, useReadingEyeRest, useReadingSessionTracker,
 } from './store/useReadingSessionStore';
 import { stopAutoScroll, toggleAutoScroll, useAutoScrollActive } from './components/viewer/autoScrollState';
-import { TouchDimmer } from './components/viewer/TouchDimmer';
 import { flattenSections, sectionEntryAt } from './core/pdf/outlineSections';
 import { estimateRemainingSeconds } from './core/reading/pace';
 import {
@@ -70,6 +69,7 @@ const workspacePane = preloadable(async () => {
 });
 const leftSidebar = preloadable(() => import('./components/layout/LeftSidebar'));
 const rightInspector = preloadable(() => import('./components/layout/RightInspector'));
+const TouchDimmer = lazy(() => import('./components/viewer/TouchDimmer').then(({ TouchDimmer }) => ({ default: TouchDimmer })));
 const SkimChip = lazy(() => import('./components/viewer/SkimChip'));
 const PassChip = lazy(() => import('./components/viewer/pass/PassChip').then(({ PassChip }) => ({ default: PassChip })));
 const DeskRuntime = lazy<ComponentType>(() => import('./components/library/DeskRuntime').catch(() => ({ default: () => null })));
@@ -743,9 +743,11 @@ function Workspace() {
     let active = true;
     consumeLaunchQueue((files) => {
       if (active) void openFiles(files);
+    }, (count) => {
+      if (active) history.showToast({ key: 'error.launchFiles', params: { count } });
     });
     return () => { active = false; };
-  }, [openFiles]);
+  }, [openFiles, history]);
 
   const canUseWindowChord = readerOpen && !compactTouchUi && !toolbarEditing;
   const { windowChord } = useReaderShortcuts({
@@ -897,7 +899,7 @@ function Workspace() {
           <AnnotationPopover documentId={readerOpen ? openedId : undefined} layout={popoverLayout} focusMode={focused} />
         </Suspense>
       </>}
-      {readerOpen && compactTouchUi && ambience.edgeDimmer && <TouchDimmer enabled />}
+      {readerOpen && compactTouchUi && ambience.edgeDimmer && <Suspense fallback={null}><TouchDimmer enabled /></Suspense>}
       <Presence show={readerOpen && autoScrollActive}><Suspense fallback={null}>
         <AutoScrollControl activeWindowId={activeWindowId} />
       </Suspense></Presence>

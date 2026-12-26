@@ -158,4 +158,44 @@ describe('Phase 16 unified settings', () => {
     expect(await within(dialog).findByRole('heading', { level: 2, name: 'Reading papers' })).toBeVisible();
     expect(pane).toHaveFocus();
   });
+
+  it('shows the desktop interface scale control in General settings and syncs with desktop zoom changes', async () => {
+    const view = render(<App />);
+    const webDialog = await openSettings();
+    await within(webDialog).findByRole('group', { name: 'Interface theme' });
+    expect(within(webDialog).queryByLabelText('Interface scale')).toBeNull();
+    view.unmount();
+
+    const listeners = new Set<(factor: number) => void>();
+    const setZoomFactor = vi.fn(async (factor: number) => {
+      for (const listener of listeners) listener(factor);
+      return factor;
+    });
+    window.lexipdfDesktop = {
+      setConsumer: vi.fn(),
+      getZoomFactor: vi.fn(async () => 1.15),
+      setZoomFactor,
+      onZoomChange: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      zoomRange: { min: 0.75, max: 1.5, step: 0.05 },
+    };
+    try {
+      render(<App />);
+      const dialog = await openSettings();
+      const slider = await within(dialog).findByRole('slider', { name: 'Interface scale' });
+      await waitFor(() => expect(slider).toHaveValue('115'));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Increase interface scale' }));
+      expect(setZoomFactor).toHaveBeenCalledWith(1.2);
+      expect(slider).toHaveValue('120');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Reset to 100%' }));
+      expect(setZoomFactor).toHaveBeenCalledWith(1);
+      expect(slider).toHaveValue('100');
+      act(() => { for (const listener of listeners) listener(0.85); });
+      expect(slider).toHaveValue('85');
+    } finally {
+      delete window.lexipdfDesktop;
+    }
+  });
 });

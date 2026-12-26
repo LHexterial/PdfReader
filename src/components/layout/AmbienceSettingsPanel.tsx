@@ -6,7 +6,7 @@ import { Ornament } from '../ornaments/Ornament';
 import type { ReactNode } from 'react';
 import { toggleMarginNotes } from '../../store/marginNotesView';
 import { TextSwitcher } from './switchers';
-import { PanelRightDashed, Check } from 'lucide-react';
+import { PanelRightDashed, Check, Minus, Plus } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
 import { LAMP_DIM_RANGE, resolveAmbience, resolveBufferBarMode } from '../../store/readerState';
@@ -159,6 +159,61 @@ function GoalTarget({ goal }: { goal: ReadingGoal }) {
     onChange={(target) => setReadingGoal({ ...goal, target })} />;
 }
 
+/** Desktop-only UI zoom control backed by Electron's persisted webContents zoomFactor. */
+function DesktopZoomControl() {
+  const { t } = useI18n();
+  const desktop = typeof window === 'undefined' ? undefined : window.lexipdfDesktop;
+  const supported = Boolean(desktop?.getZoomFactor && desktop?.setZoomFactor);
+  const range = desktop?.zoomRange ?? { min: 0.75, max: 1.5, step: 0.05 };
+  const minPct = Math.round(range.min * 100);
+  const maxPct = Math.round(range.max * 100);
+  const stepPct = Math.max(1, Math.round(range.step * 100));
+  const [percent, setPercent] = useState(100);
+
+  useEffect(() => {
+    if (!supported || !desktop?.getZoomFactor) return;
+    let active = true;
+    void desktop.getZoomFactor().then((factor) => {
+      if (active && Number.isFinite(factor)) setPercent(Math.round(factor * 100));
+    }).catch(() => undefined);
+    const unsubscribe = desktop.onZoomChange?.((factor) => {
+      if (Number.isFinite(factor)) setPercent(Math.round(factor * 100));
+    });
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [desktop, supported]);
+
+  if (!supported || !desktop?.setZoomFactor) return null;
+
+  const applyPercent = (nextPct: number) => {
+    const clamped = Math.min(maxPct, Math.max(minPct, Math.round(nextPct)));
+    setPercent(clamped);
+    void desktop.setZoomFactor?.(clamped / 100);
+  };
+
+  return <>
+    <Slider label={t('prefs.general.uiScale')} value={percent} min={minPct} max={maxPct} step={stepPct}
+      onChange={applyPercent} />
+    <div className="desktop-scale-actions" role="group" aria-label={t('prefs.general.uiScale')}>
+      <button type="button" className="button secondary" disabled={percent <= minPct}
+        aria-label={t('prefs.general.uiScaleDecrease')} onClick={() => applyPercent(percent - stepPct)}>
+        <Minus size={14} aria-hidden="true" />
+      </button>
+      <button type="button" className="button secondary" disabled={percent === 100}
+        aria-label={t('prefs.general.uiScaleReset')} onClick={() => applyPercent(100)}>
+        100%
+      </button>
+      <button type="button" className="button secondary" disabled={percent >= maxPct}
+        aria-label={t('prefs.general.uiScaleIncrease')} onClick={() => applyPercent(percent + stepPct)}>
+        <Plus size={14} aria-hidden="true" />
+      </button>
+    </div>
+    <p className="ambience-hint">{t('prefs.general.uiScaleHint')}</p>
+  </>;
+}
+
 /** Pane titles; the settings dialog is named after the pane it shows (aria-labelledby). */
 export const preferencePaneTitles = {
   general: 'settings-general-title', reading: 'settings-reading-title',
@@ -211,6 +266,7 @@ export function PreferencesContent({ category, onClose }: {
         {theme !== 'dark' && <p className="ambience-hint">{t('prefs.reading.paperHint')}</p>}
         <Segments label={t('topbar.interfaceLanguage')} value={localeSetting}
           options={localeOptions.map(({ id, key }) => ({ id, text: t(key) }))} onChange={setLocale} />
+        <DesktopZoomControl />
       </section>
       <section className="ambience-group">
         <h3>{t('prefs.general.feel')}</h3>

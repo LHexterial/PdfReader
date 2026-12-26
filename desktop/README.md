@@ -8,10 +8,14 @@
 ```bash
 npm run desktop:install
 ```
+安装与卸载使用 Node.js。安装依赖 xdg-utils 的 `xdg-mime` 检查已有 PDF 默认阅读器。若无法恢复已有默认设置，安装器会回滚入口文件并报告错误。
+
 安装完成后会生成：
 - `~/.local/bin/lexipdf`（指向本仓库 `desktop/lexipdf`）
 - `~/.local/share/applications/lexipdf.desktop`（注册 `MimeType=application/pdf;` 为可选打开方式，不修改系统默认 PDF 阅读器）
 - `~/.local/share/icons/hicolor/*/apps/lexipdf.{png,svg}`
+
+安装记录保存在 `${XDG_DATA_HOME:-~/.local/share}/lexipdf-entry-v1.json`，包含链接目标和文件摘要。安装遇到未知或已修改的同名文件会中止，卸载会保留这些文件。旧版安装通过指向当前仓库的链接、原始桌面入口及图标内容识别。请使用相同的 XDG 路径进行安装和卸载。
 
 卸载桌面入口（保留用户数据）：
 ```bash
@@ -32,7 +36,13 @@ npm run desktop:uninstall
   - 日常模式：`${XDG_DATA_HOME:-~/.local/share}/lexipdf`
   - 调试模式（`--dev`）：`${XDG_DATA_HOME:-~/.local/share}/lexipdf-dev`
 
-### 桌面快捷键
+批量打开时，可读文件按传入顺序交给阅读器。若文件缺失或无法读取，界面会提示失败数量。
+
+开发模式仅接受本机回环地址，并检查页面是否包含 LexiPDF 标题与开发入口。请使用自己启动的开发服务器。桌面端为翻译和同步请求按目标 URL 和方法临时处理跨域响应，拒绝自动重定向。若服务迁移，请在设置中直接填写最终地址。
+
+### 桌面快捷键与界面缩放
+- `Ctrl + Alt + =` / `Ctrl + Alt + -` / `Ctrl + Alt + 0`：放大 / 缩小 / 重置整个界面显示比例（75%–150%，自动持久化）；也可在**设置 → 通用 → 界面缩放**用滑块与按钮调节。
+- `Ctrl + 滚轮`（在 PDF 阅读区域之外，如欢迎页/顶栏/侧边栏/设置内）或 `Ctrl + Alt + 滚轮`（任意位置）：滚轮调节界面缩放；PDF 页面内 `Ctrl + 滚轮` 与 `Ctrl + = / - / 0` 仍保留给 PDF 文档缩放。
 - `F11`：切换全屏
 - `Ctrl+Q`：退出应用
 - `F12` / `Ctrl+Shift+I`：开关 DevTools
