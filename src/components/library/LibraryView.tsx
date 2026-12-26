@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import type { ComponentProps, DragEvent, KeyboardEvent, MouseEvent, RefObject } from 'react';
 import { ArrowLeft, ArrowUpDown, CalendarDays, Check, FolderOpen, LibraryBig, LayoutGrid, List, Search, X } from 'lucide-react';
 import { MAX_TOTAL_CACHED_PDF_BYTES } from '../../core/storage/db';
@@ -64,10 +65,13 @@ function cardTop(id: string | undefined, scroller?: Element | null) {
 const RETURN_MS = 1000;
 
 function Shelf({ eligible, empty }: { eligible: boolean; empty: boolean }) {
-  const [play] = useState(() => eligible && !hasSeen('library-shelf'));
-  useEffect(() => { if (play) markSeen('library-shelf'); }, [play]);
+  // Freeze the tempo for this visit. Search, selection and collection changes reuse the drawing.
+  const [motion] = useState(() => !eligible || document.documentElement.dataset.viewTransition === 'desk'
+    ? 'still' : hasSeen('library-shelf') ? 'again' : 'first');
+  useEffect(() => { if (motion === 'first') markSeen('library-shelf'); }, [motion]);
   return <div className="library-hero" aria-hidden="true">
-    <Ornament data-empty={empty ? 'true' : undefined} svg={shelf} name="library-shelf" still={!play} />
+    <Ornament data-empty={empty ? 'true' : undefined} svg={shelf} name="library-shelf"
+      still={motion === 'still'} data-replay={motion === 'again' ? 'true' : undefined} />
     <Presence show={empty}><EmptyCollectionIllustration /></Presence>
   </div>;
 }
@@ -624,6 +628,8 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
           : t('welcome.recentsEmpty')}
       </div>}
     </div>
+    {/* Keep each exit observer in the portal with the surface it waits for. */}
+    {createPortal(<>
     <Presence show={!!panel && library.loaded}>{panel && <Suspense fallback={null}>
       {panel.kind === 'calendar'
         ? <ReadingCalendar key={panel.day} anchor={panel.anchor} sessions={library.sessions} cards={cards} day={panel.day}
@@ -665,6 +671,7 @@ export default function LibraryView({ onOpenRecent }: { onOpenRecent(meta: PdfDo
             onClick={() => library.setSort(key)}>{t(`library.sort.${key}`)}{key === sort && <Check aria-hidden="true" />}</button>)}
         </div>
       </LibraryFloat>)}</Presence>
+    </>, rootRef.current?.closest('.app-shell') ?? document.body)}
     {popover && <CollectionsPopover documentIds={popover.ids} anchor={popover.anchor} onClose={() => setCollectionsPopover(null)} />}
   </div>;
 }

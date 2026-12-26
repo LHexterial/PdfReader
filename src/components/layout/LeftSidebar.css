@@ -149,5 +149,3 @@
     width: calc(var(--left-panel) - 2 * var(--inspector-gap));
   }
 }
-.left-sidebar[data-turned]:not([hidden]) .sidebar-content { animation: sidebar-content-in var(--dur-3) var(--ease-enter); }
-@keyframes sidebar-content-in { from { opacity: 0; transform: translateY(8px); } }

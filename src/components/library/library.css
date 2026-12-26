@@ -208,7 +208,7 @@
 
 .library-pin { width: 10px; height: 10px; justify-self: center; color: var(--pin-ink); }
 .library-pin path { fill: currentColor; }
-.library-card-menu { grid-column: 4; width: var(--control-md); height: var(--control-md); opacity: 0; }
+.library-card-menu { grid-column: 4; width: var(--control-md); height: var(--control-md); opacity: 0; transition: opacity var(--dur-1) var(--ease-standard); }
 .library-card:is(:hover, :focus-visible, [aria-selected="true"]) .library-card-menu,
 .library-card-menu[aria-expanded="true"] { opacity: 1; }
 @media (hover: none) { .library-card-menu { opacity: .72; } }
@@ -289,7 +289,7 @@
   animation: p23-fade-in var(--dur-3) var(--ease-standard) both;
 }
 
-/* The hero slot fades with the view; the drawing inside plays its own m-* classes the first time only. */
+/* The hero slot fades with the view; the drawing inside uses a shorter sequence on return. */
 .library-hero {
   animation: p23-fade-in var(--dur-3) var(--ease-standard) both;
 }

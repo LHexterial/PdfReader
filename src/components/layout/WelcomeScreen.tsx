@@ -60,7 +60,7 @@ export function lastOpenedLabel(lastOpenedAt: number, now: number, locale: Resol
   }
 }
 
-/** The welcome entrance plays once per app start (details §4.1), never when coming back from a document. */
+/** Reserve the full entrance for startup. A returning page already has its own transition. */
 let entrancePlayed = false;
 
 /** Keeps "2 hours ago" still while the reader looks at the list: refresh once a minute, not under the pointer. */
@@ -95,9 +95,12 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
   const [query, setQuery] = useState('');
   const [originalFileId, setOriginalFileId] = useState<string>();
   const [hovering, setHovering] = useState(false);
-  const [start] = useState(() => ({ entrance: !entrancePlayed, nonce: library.nonce - Number(library.open) }));
+  const [start] = useState(() => ({
+    nonce: library.nonce - Number(library.open),
+    entrance: document.documentElement.dataset.viewTransition === 'desk' ? undefined : entrancePlayed ? 'again' : 'first',
+  }));
   const returningFromLibrary = library.nonce !== start.nonce;
-  const entrance = start.entrance && !returningFromLibrary;
+  const entrance = returningFromLibrary ? 'again' : start.entrance;
   useEffect(() => {
     entrancePlayed = true;
     // Without a toast host, cancel the fallback timer when this Desk goes away.
@@ -148,7 +151,7 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
   const stagger = (index: number) => ({ '--enter-index': index } as CSSProperties);
 
   return (
-    <main className="welcome-scroll scroll-area" data-entrance={entrance || undefined}>
+    <main className="welcome-scroll scroll-area" data-entrance={entrance}>
       <Suspense fallback={null}><WelcomeEndpaper /></Suspense>
       {library.open ? <Suspense fallback={<div className="welcome-shell library-loading" aria-hidden="true" />}>
         <LibraryView onOpenRecent={open} />
@@ -195,11 +198,11 @@ export function WelcomeScreen({ openPicker, openBackup, dragging, onOpenRecent, 
         </form>
 
         <div className="welcome-rule" aria-hidden="true" style={stagger(2)}>
-          <Suspense fallback={null}><WelcomeRule play={entrance} /></Suspense>
+          <Suspense fallback={null}><WelcomeRule play={!!entrance} replay={entrance === 'again'} /></Suspense>
         </div>
 
         {showFirstSteps && <div className="welcome-first-steps" style={stagger(3)}>
-          <Suspense fallback={null}><FirstSteps openPicker={pickLocalFile} play={entrance} /></Suspense>
+          <Suspense fallback={null}><FirstSteps openPicker={pickLocalFile} play={entrance === 'first'} /></Suspense>
         </div>}
 
         {(!showFirstSteps || recents.length > 0) && <section className="recents" aria-labelledby="recents-title" style={stagger(3)}

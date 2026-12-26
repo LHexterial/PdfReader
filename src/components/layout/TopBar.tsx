@@ -19,6 +19,7 @@ import { platformShortcut } from '../../utils/platformKeys';
 import { useMediaQuery } from '../../utils/useMediaQuery';
 import { useSlidingIndicator } from '../../utils/slidingIndicator';
 import { panelSize } from '../../utils/positioning';
+import { Presence, usePresenceClosing } from '../../utils/presence';
 import { getActiveReader } from '../../utils/readerDom';
 import { IconButton, MenuCheckSlot, MenuSwitch, Popover, useBottomScrollShade } from './controls';
 import { AnnotationTools } from '../annotations/AnnotationTools';
@@ -183,9 +184,11 @@ function MoreMenuRows({ actions, owner, open, reader, compactTouchUi, dismiss, g
       </div>
     </>}
     <div className="menu-group" role="group">{rows(menuLayout.app)}</div>
-    {open && reader && submenu && <MoreSubmenu key={submenu.id} id={`${owner}-${submenu.id}`} owner={owner}
-      label={t(submenus[submenu.id].label)} trigger={submenu.trigger} focus={submenu.focus} close={closeSubmenu}
-      actions={submenus[submenu.id].items.flatMap((id) => actions.get(id) ?? [])} run={run} />}
+    {createPortal(<Presence show={open && reader && !!submenu}>
+      {submenu && <MoreSubmenu key={submenu.id} id={`${owner}-${submenu.id}`} owner={owner}
+        label={t(submenus[submenu.id].label)} trigger={submenu.trigger} focus={submenu.focus} close={closeSubmenu}
+        actions={submenus[submenu.id].items.flatMap((id) => actions.get(id) ?? [])} run={run} />}
+    </Presence>, getTrigger()?.closest('.app-shell') ?? document.body)}
   </>;
 }
 
@@ -222,6 +225,7 @@ function MoreSubmenu({ id, owner, label, trigger, focus, close, actions, run }: 
   actions: ShellAction[]; run: (action: ShellAction, event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const { t } = useI18n();
+  const closing = usePresenceClosing();
   const aids = id === `${owner}-reading-aids`;
   const matches = useMediaQuery(previewQuery);
   const [showPreview] = useState(aids && matches);
@@ -235,7 +239,7 @@ function MoreSubmenu({ id, owner, label, trigger, focus, close, actions, run }: 
     const element = panel.current;
     const parent = trigger.closest('.more-menu-panel');
     const scroller = trigger.closest('.float-scroll');
-    if (!element || !parent || !scroller) return;
+    if (closing || !element || !parent || !scroller) return;
     const viewport = window.visualViewport;
     const position = () => {
       const minX = (viewport?.offsetLeft ?? 0) + 8;
@@ -249,6 +253,7 @@ function MoreSubmenu({ id, owner, label, trigger, focus, close, actions, run }: 
       const left = anchor.left - size.width;
       const right = anchor.right;
       const preferred = left >= minX || right + size.width > minX + width ? left : right;
+      element.dataset.side = preferred === left ? 'left' : 'right';
       element.style.left = `${Math.max(minX, Math.min(preferred, minX + width - size.width))}px`;
       element.style.top = `${Math.max(minY, Math.min(trigger.getBoundingClientRect().top, minY + height - size.height))}px`;
     };
@@ -259,22 +264,22 @@ function MoreSubmenu({ id, owner, label, trigger, focus, close, actions, run }: 
     window.addEventListener('resize', position);
     viewport?.addEventListener('resize', position);
     viewport?.addEventListener('scroll', position);
-    parent.addEventListener('animationend', position);
+    parent.addEventListener('transitionend', position);
     scroller.addEventListener('scroll', position);
     return () => {
       observer?.disconnect();
       window.removeEventListener('resize', position);
       viewport?.removeEventListener('resize', position);
       viewport?.removeEventListener('scroll', position);
-      parent.removeEventListener('animationend', position);
+      parent.removeEventListener('transitionend', position);
       scroller.removeEventListener('scroll', position);
     };
-  }, [trigger]);
+  }, [trigger, closing]);
   useLayoutEffect(() => {
-    if (focus) content.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
-  }, [focus]);
+    if (focus && !closing) content.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+  }, [focus, closing]);
 
-  return createPortal(<div ref={panel} id={id} data-popover-owner={owner} role="group" aria-label={label}
+  return <div ref={panel} id={id} data-popover-owner={owner} role="group" aria-label={label}
     className="popover-panel shell-menu float-rise more-submenu-panel"
     onKeyDown={(event) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
@@ -310,7 +315,7 @@ function MoreSubmenu({ id, owner, label, trigger, focus, close, actions, run }: 
     {showPreview && <div className="aid-preview" aria-hidden="true">
       <Suspense fallback={null}><AidPreview key={selected} aid={selected} caption={caption(selected)} /></Suspense>
     </div>}
-  </div>, trigger.closest('.app-shell') ?? document.body);
+  </div>;
 }
 
 function ThemeMenu() {

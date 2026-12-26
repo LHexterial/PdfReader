@@ -1203,6 +1203,11 @@
   animation: welcome-enter var(--dur-4) var(--ease-enter) both;
   animation-delay: calc(var(--enter-index, 0) * var(--stagger));
 }
+.welcome-scroll[data-entrance="again"] :is(.welcome-greeting, .welcome-composer, .recents, .welcome-rule) {
+  animation-duration: var(--dur-3);
+  animation-delay: calc(var(--enter-index, 0) * var(--stagger) * .5);
+}
+.welcome-scroll[data-entrance="again"] .welcome-first-steps { animation: none; }
 @keyframes welcome-enter { from { opacity: 0; transform: translateY(6px); } }
 .button {
   display: inline-flex;
@@ -1796,14 +1801,38 @@ html[data-motion="reduced"] .window-pane[data-split-enter] { animation: none; }
   box-shadow: var(--elev-3), var(--edge-light);
   animation: motion-fade-in var(--dur-2) var(--ease-enter) both;
 }
-:is(.presence[data-presence="closing"] > .float-rise, .float-rise.float-rise[data-presence="closing"]),
-:is(.presence[data-presence="closing"] > .float-rise, .float-rise[data-presence="closing"])::before {
+.float-rise.float-rise[data-presence="closing"] {
   animation: float-away calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) both;
 }
-:is(.presence[data-presence="closing"] > .float-rise, .float-rise[data-presence="closing"])::before { animation-name: presence-fade; }
+.float-rise[data-presence="closing"]::before { animation-name: presence-fade; }
+
+/* Presence keeps the same surface when a dismissal reverses. Transition from its live
+   position, including the shadow, instead of restarting the entrance at zero opacity. */
+.presence[data-presence] > .float-rise {
+  animation: none;
+  transition: opacity var(--dur-2) var(--ease-enter), transform var(--dur-2) var(--ease-standard);
+}
+.presence > .float-rise::before { animation: none; }
+.float-rise[data-placement="below"] { --float-start: translateY(-4px) scale(.98); transform-origin: top center; }
+.float-rise[data-placement="above"] { transform-origin: bottom center; }
+.float-rise[data-sheet] { --float-start: translateY(8px); }
+@starting-style {
+  .presence[data-presence="open"] > .float-rise {
+    opacity: 0;
+    transform: var(--float-start, translateY(4px) scale(.98));
+  }
+}
+.presence[data-presence="closing"] > .float-rise {
+  opacity: 0;
+  transform: var(--float-start, translateY(4px) scale(.98));
+  transition-duration: calc(var(--dur-2) * var(--exit-factor));
+  transition-timing-function: var(--ease-standard);
+}
+.more-submenu-panel[data-side="left"] { --float-start: translateX(4px); }
+.more-submenu-panel[data-side="right"] { --float-start: translateX(-4px); }
 /* An outgoing menu can fade on its own, but must clear the space for its replacement. */
 .app-shell:has([data-presence="open"] > .shell-menu, dialog[open], .toolbar-edit-controls)
-  [data-presence="closing"] > .shell-menu { display: none; }
+  [data-presence="closing"] > .shell-menu:not(.more-submenu-panel) { display: none; }
 @keyframes float-rise { from { opacity: 0; transform: translateY(4px) scale(.98); } }
 @keyframes float-away { to { opacity: 0; transform: translateY(4px) scale(.98); } }
 

@@ -23,7 +23,7 @@ import { getActiveReader } from '../../utils/readerDom';
 import { EmptyBookmarksIllustration, EmptyOutlineIllustration, EmptySearchIllustration, EmptyState } from '../icons/EmptyIllustrations';
 import { Thumbnails } from '../viewer/Thumbnails';
 import { IconButton } from './controls';
-import { IndexTabs, TextSwitcher } from './switchers';
+import { IndexTabs, TextSwitcher, usePanelTurn } from './switchers';
 import searchSweep from '../ornaments/art/search-sweep.svg?raw';
 import { Ornament } from '../ornaments/Ornament';
 import { useWaitingArt } from '../useWaitingArt';
@@ -49,10 +49,7 @@ export const LeftSidebar = memo(function LeftSidebar({ opened, hidden, resizeHan
   const inferred = opened.outline.some(({ source }) => source === 'inferred');
   const detected = opened.docMeta.inferredOutline?.algorithm === INFER_OUTLINE_ALGORITHM && !inferredHidden;
   const leftTab = useReaderSelector(({ state }) => state.leftTab);
-  // The content rises when its tab changes; when the panel opens, the panel's own slide is enough.
-  const openedOn = useRef<typeof leftTab | undefined>(leftTab);
-  if (hidden) openedOn.current = leftTab;
-  else if (openedOn.current !== leftTab) openedOn.current = undefined;
+  const turned = usePanelTurn(leftTab, hidden);
   const pagesView = usePagesView(opened.docMeta.id);
   const outlineMode = useOutlineMode(opened.docMeta.id);
   const hasGlossaryTerms = useMemo(() => {
@@ -81,7 +78,7 @@ export const LeftSidebar = memo(function LeftSidebar({ opened, hidden, resizeHan
   return (
     <aside ref={presence.ref} className="reader-sidebar left-sidebar" id="navigation-sidebar" aria-label={t('nav.aria')} hidden={!presence.mounted} inert={hidden}
       data-away={presence.closing || undefined}
-      data-turned={openedOn.current === undefined || undefined}>
+      data-turned={turned}>
       <div className="sidebar-head">
         {/* Phase 20 · R4: the index tabs are the panel's visible title; the heading stays for screen readers. */}
         <h2 className="visually-hidden">{t('nav.title')}</h2>

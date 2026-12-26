@@ -6,9 +6,8 @@ import { markSeen } from './ornamentMemory';
 import './WelcomeScene.css';
 import './ornaments.css';
 
-export default function WelcomeScene({ name, still }: { name: 'desk-hero' | 'hero-night'; still: boolean }) {
-  // Only the assembling desk is a first-time moment. The night scene is always still, so showing it first must not
-  // use up the desk's one assembly for a reader who opens a wide window in Light or Sepia later.
+export default function WelcomeScene({ name, replay }: { name: 'desk-hero' | 'hero-night'; replay: boolean }) {
+  // The night scene leaves the full desk entrance available for Light or Sepia.
   useEffect(() => { if (name === 'desk-hero') markSeen('desk-hero'); }, [name]);
-  return <Ornament svg={name === 'hero-night' ? heroNight : deskHero} name={name} still={still} />;
+  return <Ornament svg={name === 'hero-night' ? heroNight : deskHero} name={name} data-replay={replay ? 'true' : undefined} />;
 }

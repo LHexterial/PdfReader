@@ -560,7 +560,7 @@ LexiPDF borrows its ornament from the **book and print trade**: endpapers, laid 
 | Surface | Ornament |
 | --- | --- |
 | Welcome desk | Page mark and fading endpaper lattice at the greeting, lozenge rule before Recent reading |
-| Empty Recent reading | On non-phone windows at least 1024 × 820, the desk assembles once in Paper or Sepia. Dark uses a still night scene. Smaller layouts draw a sheet once, then show `empty-recents`. Remember the two first visits separately |
+| Empty Recent reading | On non-phone windows at least 1024 × 820, the desk assembles in Paper or Sepia, more quickly on return. Dark softly reveals the moon, lamplight and steam. Smaller layouts draw a sheet once, then animate the lamp scene in `empty-recents`. Remember the two first visits separately |
 | First steps | Still scenes in order — read, learn, annotate |
 | Reading aids | One still preview for the current row (§10.4) |
 | File dragged over the window | Crop marks close in on a hatched field; a sheet is lowered into the frame |
@@ -711,7 +711,7 @@ All Phase 22 learning surfaces stay **quiet by default**: nothing new is drawn o
 
 ### 10.15 Library and desk search (Phase 23, v0.14)
 
-- **Desk and shelf.** Keep five recent rows at most. From four documents onward the count links to the Library. Opening on All with documents at 760px or wider reserves the 240px hero for the visit. Keep it across tabs, filters, searches and selection. In an empty collection replace the shelf with the centred drawing. Direct collection and Pinned visits omit the slot. Its first eligible visit with three or more documents plays the drawing once. Show the 132 × 99 empty collection illustration in an empty group.
+- **Desk and shelf.** Keep five recent rows at most. From four documents onward the count links to the Library. Opening on All with documents at 760px or wider reserves the 240px hero for the visit. Keep it across tabs, filters, searches and selection. In an empty collection replace the shelf with the centred drawing. Direct collection and Pinned visits omit the slot. With three or more documents the shelf assembles on entry, in a shorter sequence on return. Keep it still while a page travels back into place. Show the 132 × 99 empty collection illustration in an empty group.
 - **Cards.** A list row holds a paper thumbnail, serif title, progress or finish check, time on this device, counts, pin and menu. Always reserve the counts line, so titles stay put when reading data arrives and align from row to row. Reserve 76px per row, 96px with a snippet, or 196px per grid card. The grid stacks the title under the thumbnail. Use the 10 × 10 pin lozenge in `--pin-ink` as the only clay mark. Keep the finish check in ink. Ribbons mean bookmarks and pushpins belong to peeks.
 - **Unavailable files.** Keep the title and show the local availability message. Crosshatch belongs only on the unavailable thumbnail and the corresponding search preview strip. Load it with these surfaces. Retain the text in forced colours. A drop gets the four crop marks, and the file must match before it replaces the missing copy.
 - **Collection tabs.** Use counted index tabs and a scrollable strip. Follow the last tab immediately with +. Place one actions button at the far end outside the tablist for the active collection. At 760px and below reserve a right-aligned, muted, 24px minimum status line under the toolbar. Replace the count with cache usage while Not on this device is active. Draw a 2px `--tab-drop-rule` below the label only on a valid destination. The Collections menu provides the same operation by keyboard. The selection bar occupies the toolbar row. Reading log opens in a popover or a narrow-screen sheet.
@@ -810,13 +810,15 @@ Interaction rules:
 
 ### 12.2 Rules
 
-1. Animate **opacity and transform** (and `clip-path`) only. Something that must move and resize (the reading lamp) is built from flat pieces positioned and stretched by transforms, so the motion never touches layout or a blur. Never animate layout, `box-shadow` or `backdrop-filter`. **Exception (Phase 18):** `stroke-dashoffset` may animate to draw lines on small inline SVG (≤ 640 × 320), never on the PDF. Drawn art uses the shared vocabulary (`.m-draw`, `.m-rise`, `.m-fade`, `.m-grow-x/y`, `.m-drop`, `.m-settle`, `.m-pop`, `.m-light`, `.m-converge`, `.m-slide`, `.m-press`), plays **once, on a cause**, finishes within about 900ms, and every keyframe animates **from** the hidden state, so removing the animation leaves the finished art. Art seen before shows still (`Ornament still`).
+1. Animate **opacity and transform** (and `clip-path`) only. Something that must move and resize (the reading lamp) is built from flat pieces positioned and stretched by transforms, so the motion never touches layout or a blur. Never animate layout, `box-shadow` or `backdrop-filter`. **Exception (Phase 18):** `stroke-dashoffset` may animate to draw lines on small inline SVG (≤ 640 × 320), never on the PDF. Drawn art uses the shared vocabulary (`.m-draw`, `.m-rise`, `.m-fade`, `.m-grow-x/y`, `.m-drop`, `.m-settle`, `.m-pop`, `.m-light`, `.m-converge`, `.m-slide`, `.m-press`), plays **once, on a cause**, finishes within about 900ms, and every keyframe animates **from** the hidden state, so removing the animation leaves the finished art. Returning desk and Library drawings use a shorter sequence (`data-replay`). Use `Ornament still` for static previews and handoffs.
 2. Enter with `--ease-enter`; exit faster with `--ease-exit` × `--exit-factor`. Typical entrance: fade plus 4–8px of travel.
 3. Every animation has a reduced-motion fallback (instant, or a plain fade). This covers the system setting *and* the app's own Motion preference.
 4. Motion must explain something (where it came from, what changed, which direction). No idle loops, except sync breathing and loading indicators: `.m-loop-write` (loading) and `.m-loop-travel` (syncing) are the only drawn loops, and run only while the work does.
 5. **No sound, ever.**
 6. Never animate anything that would make the PDF canvas re-render.
 7. Theme switching uses one view-transition wipe and disables all other transitions for that frame.
+
+**Interruptible controls.** Menus move from their trigger and submenus move from the adjoining edge. Use a `--dur-2` transition for opacity and transform so a second press can reverse the exit from the current frame. Return focus on Escape and make the departing surface inert immediately. Keep its exit observer inside the same portal. Child animations must not delay removal. Both reader panels slide as a unit when opened. When a tab changes, only its content rises 4px over `--dur-2`, starting at 65% opacity.
 
 The **reading lamp** glides between targets over `--dur-2` with `--ease-enter`, starting from wherever the light is if a new target arrives mid-move, and fades on and off over `--dur-3`. Its shade is twelve opaque pieces in one group whose opacity is the shade, so overlaps never darken and the 24px feather never stretches.
 
@@ -840,7 +842,7 @@ The **reading lamp** glides between targets over `--dur-2` with `--ease-enter`, 
 | Library to reader and back | The book, card or thumbnail becomes the page, and its title travels to the top bar | `--dur-4` standard, a shared-element view transition |
 | Book pulled out † | 8px up, starting with the click. **The file never waits for it** | 1.2 × `--dur-1` |
 | Book back on the shelf † | Settles 4px down | `--dur-2` enter |
-| Book under the pointer | Lifts 4px | `--dur-2` enter |
+| Book under the pointer or keyboard focus | Lifts 4px independently of shelf arrival. Pressing lowers it to 1px, dragging releases it | `--dur-2` lift, `--dur-1` press |
 | First visit to the shelf † | Books settle one after another, once per profile | `--dur-3`, .6 × `--stagger` each, at most 600ms |
 | Opening the shelf again † | The same settle, brief. The first press ends it, and a page landing in its book replaces it | `--dur-2`, .2 × `--stagger` each, done within 320ms |
 | Connections drawing † | Threads draw from this paper, then the papers appear | `--dur-3`, one `--stagger` each; done within 600ms |

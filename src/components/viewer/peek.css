@@ -132,7 +132,7 @@
   padding: var(--space-3) var(--space-4);
   animation: float-rise var(--dur-2) var(--ease-enter) both;
 }
-.presence[data-presence="closing"] > .term-peek {
+.presence[data-presence="closing"] > .term-peek:not(.float-rise) {
   animation: float-away calc(var(--dur-2) * var(--exit-factor)) var(--ease-exit) both;
 }
 .term-peek-body { display: grid; gap: var(--space-1); }

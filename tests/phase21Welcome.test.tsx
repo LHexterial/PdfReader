@@ -43,14 +43,14 @@ describe('Phase 21 empty desk', () => {
     [true, 'dark', true, 'hero-night', true],
     [false, 'sepia', false, 'sheet-draw', false],
     [false, 'dark', true, 'empty-recents', true],
-  ] as const)('selects art for wide=%s, theme=%s, seen=%s', (wide, theme, seen, name, still) => {
-    expect(selectWelcomeArt(wide, theme, seen)).toEqual({ name, still });
+  ] as const)('selects art for wide=%s, theme=%s, seen=%s', (wide, theme, seen, name, replay) => {
+    expect(selectWelcomeArt(wide, theme, seen)).toEqual({ name, replay });
   });
 
   it.each([
     [false, 'light', 'first-sheet', 'desk-hero', 'sheet-draw', 'empty-recents'],
     [true, 'light', 'desk-hero', 'first-sheet', 'desk-hero', 'desk-hero'],
-  ] as const)('records only the mounted scene and shows still art after returning (wide=%s)', async (
+  ] as const)('records only the mounted scene and replays a compact animation after returning (wide=%s)', async (
     wide, theme, id, otherId, firstArt, returnArt,
   ) => {
     await readerStorage.writePreferences({ ...DEFAULT_PREFERENCES, locale: 'en', theme });
@@ -73,7 +73,9 @@ describe('Phase 21 empty desk', () => {
     await waitFor(() => {
       const art = returned.container.querySelector(artSelector);
       expect(art).toHaveAttribute('data-ornament', returnArt);
-      expect(art).toHaveAttribute('data-still', 'true');
+      expect(art).not.toHaveAttribute('data-still');
+      expect(art).toHaveAttribute('data-replay', 'true');
+      expect(art?.querySelector('.m-light')).toBeTruthy();
     });
   });
 
@@ -84,9 +86,11 @@ describe('Phase 21 empty desk', () => {
     await waitFor(() => {
       const art = view.container.querySelector(artSelector);
       expect(art).toHaveAttribute('data-ornament', 'hero-night');
-      expect(art).toHaveAttribute('data-still', 'true');
+      expect(art).not.toHaveAttribute('data-still');
+      expect(art).toHaveAttribute('data-replay', 'true');
+      expect(art?.querySelector('.m-light')).toBeTruthy();
     });
-    // The still night scene leaves the desk's one assembly for a later Light or Sepia visit.
+    // The night scene leaves the full desk entrance for a later Light or Sepia visit.
     expect(hasSeen('desk-hero')).toBe(false);
   });
 

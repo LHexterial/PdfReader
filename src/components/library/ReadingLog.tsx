@@ -1,6 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import { readingLog } from '../../core/library/libraryModel';
 import { useI18n } from '../../i18n';
 import { isMobileViewport, subscribeRuntimeViewport } from '../../platform/runtime';
@@ -27,15 +26,21 @@ export function LibraryFloat({ anchor, onClose, titleId, label, className = 'rea
   const close = useRef(onClose);
   close.current = onClose;
   useLayoutEffect(() => {
-    if (closing) return;
     const panel = ref.current!;
+    // React can restore the previously focused item after cleanup while the exit keeps it mounted.
+    if (closing) {
+      if (panel.contains(document.activeElement)) anchor.focus({ preventScroll: true });
+      return;
+    }
     const position = () => {
       if (sheet) return;
       const box = anchor.getBoundingClientRect();
       const left = titleId || anchor.matches('.library-card') ? box.right - panel.offsetWidth : box.left;
       panel.style.left = Math.max(8, Math.min(left, innerWidth - panel.offsetWidth - 8)) + 'px';
       const below = box.bottom + 8;
-      panel.style.top = Math.max(8, below + panel.offsetHeight <= innerHeight ? below : box.top - panel.offsetHeight - 8) + 'px';
+      const above = below + panel.offsetHeight > innerHeight;
+      panel.dataset.placement = above ? 'above' : 'below';
+      panel.style.top = Math.max(8, above ? box.top - panel.offsetHeight - 8 : below) + 'px';
     };
     position();
     (panel.querySelector<HTMLElement>('[role^="menuitem"], [data-autofocus]') ?? panel).focus({ preventScroll: true });
@@ -64,10 +69,9 @@ export function LibraryFloat({ anchor, onClose, titleId, label, className = 'rea
     };
   }, [anchor, sheet, closing, titleId]);
 
-  return createPortal(<div ref={ref} tabIndex={-1} role={titleId ? 'dialog' : 'menu'}
+  return <div ref={ref} tabIndex={-1} role={titleId ? 'dialog' : 'menu'}
     className={titleId ? className + ' popover library-float float-rise' : 'popover-panel library-float float-rise'}
     aria-labelledby={titleId} aria-label={label} data-sheet={sheet || undefined}
-    data-presence={closing ? 'closing' : undefined} inert={closing || undefined}
     onKeyDown={e => {
       e.stopPropagation();
       if (e.key === 'Escape') {
@@ -80,7 +84,7 @@ export function LibraryFloat({ anchor, onClose, titleId, label, className = 'rea
         const next = e.key === 'Home' ? 0 : e.key === 'End' ? -1 : index + (e.key === 'ArrowDown' ? 1 : -1);
         items[(next + items.length) % items.length]?.focus();
       }
-    }}>{children}</div>, anchor.closest('.app-shell') ?? document.body);
+    }}>{children}</div>;
 }
 
 export function ReadingLog({ sessions, documentId, onAllReading, ...props }: Anchor & {

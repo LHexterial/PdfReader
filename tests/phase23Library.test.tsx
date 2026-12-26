@@ -214,7 +214,7 @@ it('switches all six sorts, keeps focus through filters and reports cache use an
   expect(screen.getByText(/Nothing in the library/)).toBeVisible();
 });
 
-it('spends the hint on drag and plays the All shelf only on its first eligible visit', async () => {
+it('spends the hint on drag and keeps the same drawing across collection changes', async () => {
   mount();
   await enter();
   expect(find('.library-hint')).toBeTruthy();
@@ -238,6 +238,75 @@ it('spends the hint on drag and plays the All shelf only on its first eligible v
   key('[');
   expect(find('[data-ornament="library-shelf"]')).toBe(shelf);
   expect(find('.library-hint')).toBeNull();
+});
+
+it('keeps the sort menu in its exit frame and reverses a dismissal in place', async () => {
+  mount();
+  await enter();
+  const trigger = find('.library-sort');
+  fireEvent.click(trigger);
+  const menu = find('.library-float');
+  const frame = menu.closest('.presence');
+  expect(frame).toHaveAttribute('data-presence', 'open');
+  const finishes: Array<() => void> = [];
+  const previous = Object.getOwnPropertyDescriptor(Element.prototype, 'getAnimations');
+  Object.defineProperty(Element.prototype, 'getAnimations', {
+    configurable: true,
+    value(this: Element) {
+      if (this !== frame) return [];
+      return [menu, menu.firstElementChild].map(target => ({
+        effect: { target, getComputedTiming: () => ({ endTime: 112 }) },
+        playState: 'running',
+        finished: new Promise<void>(finish => finishes.push(finish)),
+      }));
+    },
+  });
+  try {
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(frame).toHaveAttribute('inert');
+    expect(trigger).toHaveFocus();
+    fireEvent.click(trigger);
+    expect(find('.library-float')).toBe(menu);
+    expect(frame).not.toHaveAttribute('inert');
+    await act(async () => { finishes.splice(0).forEach(finish => finish()); });
+    expect(menu).toBeInTheDocument();
+    fireEvent.click(trigger);
+    expect(frame).toHaveAttribute('data-presence', 'closing');
+    // A pending child animation must not extend the surface's lifetime.
+    await act(async () => { finishes[0](); });
+    expect(menu).not.toBeInTheDocument();
+  } finally {
+    if (previous) Object.defineProperty(Element.prototype, 'getAnimations', previous);
+    else Reflect.deleteProperty(Element.prototype, 'getAnimations');
+  }
+});
+
+it('replays the shelf and desk rule on return without restarting on search', async () => {
+  mount();
+  await enter();
+  const art = '[data-ornament="library-shelf"]';
+  expect(find(art)).not.toHaveAttribute('data-replay');
+  fireEvent.click(button('Back to the desk'));
+  expect(find('.welcome-scroll')).toHaveAttribute('data-entrance', 'again');
+  await waitFor(() => expect(find('[data-ornament="rule-unfurl"]')).toHaveAttribute('data-replay'));
+  await enter();
+  const shelf = find(art);
+  expect(shelf).not.toHaveAttribute('data-still');
+  expect(shelf).toHaveAttribute('data-replay');
+  type('Paper 2');
+  expect(find(art)).toBe(shelf);
+  expect(shelf).toHaveAttribute('data-replay');
+});
+
+it('keeps the drawing still during a page handoff without using up the first entrance', async () => {
+  document.documentElement.dataset.viewTransition = 'desk';
+  try {
+    mount(docs, true);
+    expect(find('[data-ornament="library-shelf"]')).toHaveAttribute('data-still');
+    expect(hasSeen('library-shelf')).toBe(false);
+  } finally {
+    delete document.documentElement.dataset.viewTransition;
+  }
 });
 
 it('uses two-column grid navigation, bottom sheets and synchronous ghost file dispatch at 760px', async () => {

@@ -154,7 +154,9 @@ it.each([
 
   fireEvent.pointerEnter(trigger, { pointerType: 'mouse' });
   expect(submenu()).toHaveClass('popover-panel', 'shell-menu', 'float-rise', 'more-submenu-panel');
-  expect(submenu().parentElement).toHaveClass('app-shell');
+  expect(submenu().parentElement).toHaveAttribute('data-presence', 'open');
+  expect(submenu().parentElement?.parentElement).toHaveClass('app-shell');
+  expect(submenu()).toHaveAttribute('data-side', 'left');
   expect(submenu().style.left).toBe('748px');
   expect(submenu().style.top).toBe('410px');
   expect(submenu().querySelector('.float-scroll')).toHaveClass('scroll-area');

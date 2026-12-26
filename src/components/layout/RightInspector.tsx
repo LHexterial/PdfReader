@@ -11,7 +11,7 @@ import { TranslatePanel } from '../translation/TranslatePanel';
 import { AnnotationsPanel } from '../annotations/AnnotationsPanel';
 import { VocabPanel } from '../vocab/VocabPanel';
 import { IconButton } from './controls';
-import { IndexTabs } from './switchers';
+import { IndexTabs, usePanelTurn } from './switchers';
 import './RightInspector.css';
 import { preloadable } from '../../utils/preloadable';
 import { usePresence } from '../../utils/presence';
@@ -27,6 +27,7 @@ export const RightInspector = memo(function RightInspector({ opened, hidden, ove
   const { setRightTab, setPreferences } = useReaderActions();
   const { t } = useI18n();
   const rightTab = useReaderSelector(({ state }) => state.rightTab);
+  const turned = usePanelTurn(rightTab, hidden);
   const vocab = useVocabActions();
   const readVocabCount = () => vocab.getSnapshot().entries.length;
   const vocabCount = useSyncExternalStore(vocab.subscribe, readVocabCount, readVocabCount);
@@ -46,7 +47,7 @@ export const RightInspector = memo(function RightInspector({ opened, hidden, ove
 
   return (
     <aside ref={presence.ref} className="reader-sidebar right-inspector" id="reader-inspector" aria-label={t('inspector.aria')} hidden={!presence.mounted} inert={hidden}
-      data-away={presence.closing || undefined}
+      data-away={presence.closing || undefined} data-turned={turned}
       data-overlay={overlay || undefined}>
       <div className="sidebar-head">
         {/* Phase 20 · R4: the index tabs are the panel's visible title; the heading stays for screen readers. */}

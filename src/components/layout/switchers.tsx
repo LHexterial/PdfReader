@@ -3,6 +3,14 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { useSlidingIndicator } from '../../utils/slidingIndicator';
 import './switchers.css';
 
+// A panel already slides in when opened. Only subsequent tab changes move its content.
+export function usePanelTurn(tab: string, hidden?: boolean) {
+  const openedOn = useRef<string | undefined>(tab);
+  if (hidden) openedOn.current = tab;
+  else if (openedOn.current !== tab) openedOn.current = undefined;
+  return openedOn.current === undefined || undefined;
+}
+
 function selectWithArrowKeys(event: KeyboardEvent<HTMLButtonElement>, index: number) {
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   const buttons = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(':scope > button');

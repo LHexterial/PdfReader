@@ -66,7 +66,15 @@
 html[data-motion="reduced"] :is(.m-draw, .m-rise, .m-fade, .m-grow-x, .m-grow-y, .m-drop, .m-settle, .m-pop, .m-light,
   .m-converge, .m-slide, .m-press, .m-loop-travel) { animation: none; }
 html[data-motion="reduced"] .m-loop-write { animation: none; opacity: .5; }
-/* Every visit after the first shows the finished art (Ornament `still`). */
+/* Keep each drawing's original order, with a shorter beat when returning. */
+.ornament[data-replay] :where([class^="m-"]) {
+  animation-duration: var(--dur-3);
+  animation-delay: calc(var(--i, 0) * var(--stagger) * .75);
+}
+html[data-delights="off"] :is(.library-hero, .welcome-rule, .welcome-empty-art) .ornament [class^="m-"] {
+  animation: none;
+}
+/* Explicit still frames, including handoffs from the reader. */
 .ornament[data-still] :is(.m-draw, .m-rise, .m-fade, .m-grow-x, .m-grow-y, .m-drop, .m-settle, .m-pop, .m-light,
   .m-converge, .m-slide, .m-press) { animation: none; }
 

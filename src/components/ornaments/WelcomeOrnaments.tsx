@@ -16,12 +16,12 @@ const WelcomeScene = lazy(() => import('./WelcomeScene'));
 export function selectWelcomeArt(wide: boolean, theme: ReadingTheme, seen: boolean) {
   if (wide) {
     return theme === 'dark'
-      ? { name: 'hero-night', still: true } as const
-      : { name: 'desk-hero', still: seen } as const;
+      ? { name: 'hero-night', replay: true } as const
+      : { name: 'desk-hero', replay: seen } as const;
   }
   return seen
-    ? { name: 'empty-recents', still: true } as const
-    : { name: 'sheet-draw', still: false } as const;
+    ? { name: 'empty-recents', replay: true } as const
+    : { name: 'sheet-draw', replay: false } as const;
 }
 
 /** O1 · the endpaper lattice behind the greeting (a lazy chunk, so its tile never weighs on the entry CSS). */
@@ -33,15 +33,15 @@ export function WelcomePageMark() {
   return <Ornament svg={pageMark} name="page-mark" still />;
 }
 
-/** O2 · the lozenge rule between the composer and Recent reading; it unfurls with the first entrance only. */
-export function WelcomeRule({ play }: { play: boolean }) {
-  return <Ornament svg={ruleUnfurl} name="rule-unfurl" still={!play} />;
+/** O2 · the lozenge rule between the composer and Recent reading; it unfurls with the entrance. */
+export function WelcomeRule({ play, replay }: { play: boolean; replay: boolean }) {
+  return <Ornament svg={ruleUnfurl} name="rule-unfurl" still={!play} data-replay={replay ? 'true' : undefined} />;
 }
 
 /** O3 · a sheet draws itself the first time the reader sees the standard empty desk. */
-function WelcomeSmallScene({ name, still }: { name: 'sheet-draw' | 'empty-recents'; still: boolean }) {
+function WelcomeSmallScene({ name, replay }: { name: 'sheet-draw' | 'empty-recents'; replay: boolean }) {
   useEffect(() => { markSeen('first-sheet'); }, []);
-  return <Ornament svg={name === 'sheet-draw' ? sheetDraw : emptyRecents} name={name} still={still} />;
+  return <Ornament svg={name === 'sheet-draw' ? sheetDraw : emptyRecents} name={name} data-replay={replay ? 'true' : undefined} />;
 }
 
 function WelcomeArt({ wide, theme }: { wide: boolean; theme: ReadingTheme }) {

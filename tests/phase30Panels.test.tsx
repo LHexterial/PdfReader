@@ -109,6 +109,20 @@ it.each([['sidebar', sidebar, toggleSidebar], ['inspector', inspector, toggleIns
     expect(panel()).toBeNull();
   });
 
+it('moves tab content on both sides only after a tab change', async () => {
+  await openReader();
+  for (const panel of [sidebar()!, inspector()!]) {
+    expect(panel).not.toHaveAttribute('data-turned');
+    const tabs = panel.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    const first = panel.querySelector('[role="tabpanel"]');
+    fireEvent.click(tabs[2]);
+    expect(panel).toHaveAttribute('data-turned');
+    expect(panel.querySelector('[role="tabpanel"]')).not.toBe(first);
+    fireEvent.click(tabs[0]);
+    expect(panel).toHaveAttribute('data-turned');
+  }
+});
+
 it('keeps the same panel, with its scroll position, when it is opened again on its way out', async () => {
   await openReader();
   const node = sidebar()!;

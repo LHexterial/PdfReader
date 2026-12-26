@@ -18,7 +18,7 @@ export function scopeSvgIds(svg: string, scope: string) {
  * chunk carries only the drawings it shows. Purely decorative: hidden from assistive technology.
  *
  * Drawings from the animated set draw themselves when they mount (motion.css `.m-*`); `still` shows the finished art
- * instead, for every visit after the first. To replay, remount with a new `key`.
+ * instead. Returning scenes use `data-replay` for a shorter sequence.
  */
 export function Ornament({ svg, name, className, still, ...rest }: {
   svg: string;

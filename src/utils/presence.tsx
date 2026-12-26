@@ -26,7 +26,13 @@ function canAnimateExit() {
 
 /** Running animations and transitions that will end on their own (a spinner's infinite loop never does). */
 function finiteAnimations(node: Element) {
+  // A float or sidebar fades as a unit. A child's drawing, spinner or scroll
+  // timeline must not keep an invisible surface mounted after its own exit.
+  const surface = node.classList.contains('presence') ? node.firstElementChild : node;
+  const whole = surface?.matches('.float-rise, .reader-sidebar');
   return node.getAnimations({ subtree: true }).filter((animation) => {
+    const target = (animation.effect as KeyframeEffect | null)?.target;
+    if (whole && target && target !== surface) return false;
     const end = animation.effect?.getComputedTiming().endTime;
     return typeof end === 'number' && Number.isFinite(end) && animation.playState !== 'finished';
   });

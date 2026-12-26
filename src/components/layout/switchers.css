@@ -7,3 +7,9 @@
 @media (forced-colors: none) { .index-tabs:has(> [data-ready]) [aria-selected="true"] { border-top-color: transparent; } }
 /* High contrast gives the selected tab its own colour, which the line would cover. */
 @media (forced-colors: active) { .index-tabs > .selection-line { display: none; } }
+
+/* Keep text legible even when arrow keys change tabs in quick succession. */
+.reader-sidebar[data-turned]:not([hidden]) > .sidebar-content {
+  animation: sidebar-content-in var(--dur-2) var(--ease-enter);
+}
+@keyframes sidebar-content-in { from { opacity: .65; transform: translateY(4px); } }

@@ -117,7 +117,12 @@
 .spine[data-stock="cream"] { --stock: var(--stock-cream); }
 .spine[data-stock="buff"]  { --stock: var(--stock-buff); }
 .spine[data-stock="stone"] { --stock: var(--stock-stone); }
-.spine:hover { transform: translateY(-4px); }
+@media (hover: hover) {
+  .spine:hover { transform: translateY(-4px); }
+}
+.spine:focus-visible { transform: translateY(-4px); }
+.spine:active { transform: translateY(-1px); transition-duration: var(--dur-1); }
+.spine[data-dragging] { transform: none; }
 .spine[aria-selected="true"] { background: linear-gradient(var(--library-selected), var(--library-selected)), var(--spine-round), var(--stock); }
 .spine[data-dragging] { opacity: .5; }
 
@@ -226,9 +231,10 @@
 
 /* ── Motion (kit motion/phase29.next.css, spec H1, H2, V1, V5) ──────────────────────────────────────────────── */
 /* Books settle as the shelf opens: 24ms apart on the first visit, then 8ms apart and done within 320ms. */
-.shelf[data-settle] .spine { animation: spine-settle var(--dur-3) var(--ease-enter) both; animation-delay: min(calc(var(--i, 0) * var(--stagger) * .6), calc(var(--dur-4) + var(--dur-3))); }
+.shelf[data-settle] .spine { animation: spine-settle var(--dur-3) var(--ease-enter) backwards; animation-delay: min(calc(var(--i, 0) * var(--stagger) * .6), calc(var(--dur-4) + var(--dur-3))); }
 .shelf[data-settle="again"] .spine { animation-duration: var(--dur-2); animation-delay: min(calc(var(--i, 0) * var(--stagger) * .2), var(--dur-2)); }
-@keyframes spine-settle { from { opacity: 0; transform: translateY(-8px); } }
+/* Arrival and pointer lift must not compete for the same transform. */
+@keyframes spine-settle { from { opacity: 0; translate: 0 -8px; } }
 .spine[data-landing] { animation: spine-land var(--dur-2) var(--ease-enter) both; }
 @keyframes spine-land { from { transform: translateY(-4px); } }
 .spine[data-pulling] { animation: spine-pull calc(var(--dur-1) * 1.2) var(--ease-enter) both; }
@@ -236,12 +242,12 @@
 
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion="full"]) .spine { transition: none; }
-  html:not([data-motion="full"]) .spine:hover { transform: none; }
+  html:not([data-motion="full"]) .spine:is(:hover, :focus-visible, :active) { transform: none; }
   html:not([data-motion="full"]) .spine:hover:not([aria-selected="true"]) { background-image: var(--library-card-hover), var(--spine-round); }   /* no lift: the card's wash */
   html:not([data-motion="full"]) :is(.shelf[data-settle] .spine, .spine[data-landing], .spine[data-pulling]) { animation: none; }
 }
 html[data-motion="reduced"] .spine { transition: none; }
-html[data-motion="reduced"] .spine:hover { transform: none; }
+html[data-motion="reduced"] .spine:is(:hover, :focus-visible, :active) { transform: none; }
 html[data-motion="reduced"] .spine:hover:not([aria-selected="true"]) { background-image: var(--library-card-hover), var(--spine-round); }
 html:is([data-motion="reduced"], [data-delights="off"]) :is(.shelf[data-settle] .spine, .spine[data-landing], .spine[data-pulling]) { animation: none; }
 

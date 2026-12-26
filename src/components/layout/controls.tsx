@@ -186,6 +186,7 @@ export function Popover({ label, trigger, children, className = '', align = 'end
       const roomBelow = maxY - below;
       const roomAbove = above - minY;
       const placeAbove = panelHeight > roomBelow && roomAbove > roomBelow;
+      panel.dataset.placement = placeAbove ? 'above' : 'below';
       const left = align === 'start' ? anchor.left : anchor.right - panelWidth;
 
       panel.style.left = `${Math.max(minX, Math.min(left, minX + maxWidth - panelWidth))}px`;
