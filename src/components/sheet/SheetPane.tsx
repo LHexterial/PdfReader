@@ -134,7 +134,7 @@ export function SheetPane({ documentId }: { documentId: string }) {
     if (!focusId) return;
     const row = Array.from(root.current?.querySelectorAll<HTMLElement>('[data-block]') ?? []).find(el => el.dataset.block === focusId);
     row?.scrollIntoView?.({ block: 'nearest' });
-    row?.querySelector('textarea')?.focus();
+    row?.querySelector<HTMLElement>('textarea, .plate-probe')?.focus();
     session.focus();
   }, [focusId, session]);
 
@@ -200,7 +200,11 @@ export function SheetPane({ documentId }: { documentId: string }) {
         </div>}
         <BlockList margin={false} locked={locked} items={items} onChange={edit} onFocus={session.focus} onJump={a => void jump(a)}
           onType={(b, text) => edit(items.map(item => item === b ? retype(b, text) : item), undefined, b.id)}
+          onPlate={(b, text, how) => how === 'move' ? session.tune(b.id, text)
+            : edit(items.map(item => item === b ? retype(b, text) : item), undefined, b.id)}
           extras={b => ({
+            edited: (b as SheetBlock).author === 'reader',
+            live: writing && (writing.mine.has(b.id) || writing.at === b.id),
             ...writing && {
             state: writing.phase === 'lookup' && writing.mine.has(b.id) ? 'draft' : settled.current && writing.mine.has(b.id) && writing.at !== b.id ? 'new' : undefined,
             busy: writing.phase === 'writing' && writing.at === b.id && writing.mine.has(b.id),

@@ -111,6 +111,8 @@ textarea.plate-source { min-height: var(--control-lg); resize: vertical; }
 :is(.study-response, .sheet-page) .plate { content-visibility: auto; contain-intrinsic-block-size: auto 380px; }
 .plate:has(:focus-visible), .plate[data-reading] { content-visibility: visible; }
 .nb-set .plate { cursor: default; }
+/* Only the outer Markdown field hides when blurred. */
+.nb-text[data-rich] .plate textarea.plate-source:not(:focus) { position: static; height: auto; opacity: 1; pointer-events: auto; }
 
 @media (forced-colors: active) {
   .plate::before { border-color: CanvasText; }

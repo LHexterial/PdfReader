@@ -349,6 +349,18 @@ function createSheetSession(documentId: string) {
       return true;
     },
 
+    // Tuning preserves the reply's ownership and both ways back to the preceding sheet.
+    tune(blockId: string, text: string) {
+      const { sheet, kept, keeping, revised } = getSnapshot();
+      if (!sheet || kept || keeping) return;
+      const items = visible(sheet);
+      const i = items.findIndex(b => b.id === blockId);
+      if (i < 0 || items[i].text === text) return;
+      const { updatedAt } = put(items.with(i, { ...items[i], text }), sheet.title);
+      if (last?.sheetId === sheet.id && last.stamp === sheet.updatedAt) last.stamp = updatedAt;
+      if (revised === sheet.updatedAt) patch({ revised: updatedAt });
+    },
+
     step(back: boolean) {
       if (reply || getSnapshot().kept || getSnapshot().keeping) return;
       const step = (back ? done : undone).pop();

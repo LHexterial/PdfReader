@@ -1,11 +1,12 @@
-import { memo, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Code } from 'lucide-react';
-import { formatSource, readPlate } from '../../core/plates/schema';
+import { memo, useContext, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { Code, RotateCcw } from 'lucide-react';
+import { formatSource, readPlate, withPositions, type PlateData } from '../../core/plates/schema';
 import drafting from '../ornaments/art/loop-drafting.svg?raw';
 import misprint from '../ornaments/art/spot-misprint.svg?raw';
 import type { PlateUI } from '../translation/StudyResult';
 import { PlateHostContext, type PlateHost } from './host';
 import { plateLabels } from './labels';
+import { Controls } from './Controls';
 import { Reading } from './Reading';
 import './plates.css';
 
@@ -19,20 +20,43 @@ export default function Plate(props: Props) {
   useLayoutEffect(() => { latest.current = { host, cited }; });
   const actions = useMemo(() => ({
     open: (i: number) => latest.current.cited?.open(i),
+    onMove: (n, positions) => latest.current.host.onMove?.(n, positions),
+    onSource: (n, source) => latest.current.host.onSource?.(n, source),
+    positions: n => latest.current.host.positions?.(n),
     fix: (n, failed) => latest.current.host.onFix!(n, failed),
-  } satisfies { open: (i: number) => void; fix: NonNullable<PlateHost['onFix']> }), []);
+  } satisfies PlateHost & { open: (i: number) => void; fix: NonNullable<PlateHost['onFix']> }), []);
   return <Frame {...props} pages={cited?.sources.map(s => s.page).join(',') ?? ''}
+    onMove={host.onMove && actions.onMove} onSource={host.onSource && actions.onSource} positions={actions.positions}
     live={host.live} edited={host.edited} open={actions.open} onFix={host.onFix && actions.fix} />;
 }
 
-const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, source, closed, n, pages, live, edited, open, onFix }: Props & {
+const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, source, closed, n, pages, live, edited, open, onFix, onMove, onSource, positions: saved }: Props & {
   pages: string; open: (i: number) => void;
-} & Pick<PlateHost, 'live' | 'edited' | 'onFix'>) {
+} & PlateHost) {
   const { locale } = useI18n();
   const w = plateLabels[locale];
   const sources = useMemo(() => pages ? pages.split(',').map(page => ({ page: Number(page) })) : [], [pages]);
   const result = useMemo(() => closed ? readPlate(source, sources) : undefined, [closed, source, sources]);
-  const [show, setShow] = useState(false);
+  const [preview, setPreview] = useState<PlateData>();
+  const show = !!preview;
+  const [, release] = useReducer(i => i + 1, 0);
+  const last = useRef<{ source: string; positions: Record<string, number> } | undefined>(undefined);
+  const sent = useRef<string | undefined>(undefined);
+  const plate = result?.plate;
+  // Reuse the live object on an echo. Undo or a replacement gets its own positions.
+  const prior = last.current;
+  const memory = !prior && plate?.type === 'function' ? saved?.(n) : undefined;
+  const positions = prior && (source === prior.source || source === sent.current) ? prior.positions
+    : Object.fromEntries(plate?.type === 'function' ? plate.params.map(p => [p.id, memory?.[p.id] ?? p.at]) : []);
+  useLayoutEffect(() => {
+    if (prior?.source !== source) sent.current = undefined;
+    last.current = plate ? { source, positions } : undefined;
+  });
+  function commit() {
+    sent.current = withPositions(source, positions);
+    release();
+    onMove?.(n, { ...positions });
+  }
   const [fix, setFix] = useState<'waiting' | 'failed'>();
   const frame = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(!closed);
@@ -51,14 +75,25 @@ const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, sourc
     return () => { clearTimeout(timer); node.removeEventListener('animationend', ended); clear(); };
   }, [closed, result]);
 
-  const code = () => <pre className="plate-source scroll-area" tabIndex={0} aria-label={w.sourceField}>{formatSource(source)}</pre>;
-  const plate = result?.plate;
+  const [draft, setDraft] = useState<{ source: string; text: string }>();
+  function code(editable = true) {
+    if (!editable || !onSource) {
+      const text = plate?.type === 'function' ? withPositions(source, positions) : source;
+      return <pre className="plate-source scroll-area" tabIndex={0} aria-label={w.sourceField}>{formatSource(text)}</pre>;
+    }
+    return <textarea className="plate-source scroll-area" aria-label={w.sourceField} spellCheck={false}
+      value={draft?.source === source ? draft.text : formatSource(source)} onChange={e => {
+        const text = e.target.value;
+        setDraft({ source: text.trim(), text });
+        onSource(n, text);
+      }} />;
+  }
   function body() {
     if (!result || (result.problems && (live || fix === 'waiting'))) return <div className="plate-wait" role="status">
       <Ornament name="loop-drafting" svg={drafting} />{closed ? w.correcting : w.drawing}
     </div>;
-    if (result.later) return <><p className="plate-note">{result.later === 'version' ? w.newer : w.laterType}</p>{code()}</>;
-    if (result.problems) {
+    if (result.later && !show) return <><p className="plate-note">{result.later === 'version' ? w.newer : w.laterType}</p>{code(false)}</>;
+    if (result.problems && !show) {
       const { problems } = result;
       return <>
         <div className="plate-failed">
@@ -77,20 +112,33 @@ const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, sourc
         </details>
       </>;
     }
-    const { plate: data } = result;
+    const data = plate ?? preview!;
     const [before, after] = w.from.split('{pages}');
     const pages = new Map<number, number>();
-    for (const i of data.cites) if (!pages.has(sources[i].page)) pages.set(sources[i].page, i);
+    for (const i of data.cites) if (sources[i] && !pages.has(sources[i].page)) pages.set(sources[i].page, i);
     return <>
       <h4 className="plate-title">{data.title}</h4>
-      {show ? <div className="plate-body" data-swapped="">{code()}</div> : <Reading plate={data} words={w} />}
+      {show ? <div className="plate-body" data-swapped="">
+        {code()}
+        <ul className="plate-problems" role="status">
+          {result.problems?.map((problem, i) => <li key={i}>{problem}</li>)}
+          {result.later && <li>{result.later === 'version' ? w.newer : w.laterType}</li>}
+        </ul>
+      </div> : <Reading plate={data} words={w} positions={positions}
+        controls={data.type === 'function' && data.params.length ? (scene, refresh) =>
+          <Controls params={data.params} positions={positions} scene={scene} refresh={refresh} commit={commit} /> : undefined} />}
       <div className="plate-foot">
         <span className="plate-from">{data.origin === 'paper' ? <>
           {before}{[...pages].map(([page, i]) => <button type="button" className="page-cite" key={page}
             onClick={() => open(i)}>p. {page}</button>)}{after}{data.approximate && ' · ' + w.approximate}
         </> : w.example}{edited && ' · ' + w.edited}</span>
         <span className="plate-tools" role="group" aria-label={w.tools}>
-          <IconButton label={show ? w.drawingBack : w.source} aria-pressed={show} onClick={() => setShow(!show)}><Code /></IconButton>
+          {!show && data.type === 'function' && data.params.length > 0 &&
+            <IconButton data-tool="reset" data-idle="" label={w.reset}><RotateCcw /></IconButton>}
+          <IconButton label={show ? w.drawingBack : w.source} aria-pressed={show} onClick={() => {
+            setDraft(undefined);
+            setPreview(show ? undefined : plate);
+          }}><Code /></IconButton>
         </span>
       </div>
     </>;
