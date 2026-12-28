@@ -5,7 +5,7 @@ import { applyWorkspaceSync, createWorkspaceBackup, parseWorkspaceBackup, restor
 import { deskLayoutsStorage, layoutSaveError, mergeDeskLayouts, sanitizeDeskLayout, sanitizeDeskLayouts } from '../src/core/storage/deskLayoutsStorage';
 import { openDB, type StoreNames } from 'idb';
 import { describe, expect, it } from 'vitest';
-import { DB_NAME, getDatabase, libraryPreferences, readerStorage, type LexiDatabase } from '../src/core/storage/db';
+import { DB_NAME, DB_VERSION, getDatabase, libraryPreferences, readerStorage, type LexiDatabase } from '../src/core/storage/db';
 import { paperLinksStorage } from '../src/core/storage/paperLinksStorage';
 import { LINKS_ALGORITHM, type PaperLinksRecord } from '../src/core/phase29Contracts';
 import { buildCards } from '../src/core/library/libraryModel';
@@ -34,7 +34,7 @@ it('preserves all nine populated v5 stores and their indexes when adding paperLi
   const rows = await Promise.all(names.map(name => old.getAll(name)));
   old.close();
   const db = await getDatabase();
-  expect(db.version).toBe(8);
+  expect(db.version).toBe(DB_VERSION);
   expect(db.transaction('paperLinks').store.keyPath).toBe('documentId');
   expect(await Promise.all(names.map(name => db.getAll(name as StoreNames<LexiDatabase>)))).toEqual(rows);
   expect(await db.getFromIndex('documents', 'byLastOpened', 1)).toEqual(doc('legacy'));

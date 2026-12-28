@@ -2,6 +2,8 @@
 
 Revision 3 · [Overview](32-37-ai-workspace.md) · Seven packages · Needs Phases 32 and 33
 
+**Ready to hand out (2026-12-28).** The design kit, tested reference and nine work orders are in [design/phase34](../design/phase34/README.md). Where its [brief](../design/phase34/brief.md#2-rulings) differs from this plan, the brief wins. The differences to confirm are listed in the [delegation guide](../design/phase34/delegation.md#1-decisions-to-confirm).
+
 ## 1. What it does
 
 - *Show me* on a selected passage, or a question that asks for a picture, gives a drawn plate in the answer or on the sheet.

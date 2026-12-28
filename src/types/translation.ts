@@ -86,6 +86,8 @@ export interface TranslationSettings {
   targetLang: string;
   autoPopupOnSelect: boolean;
   enableOnlineFallback: boolean;
+  /** Study sheets open when the AI starts one. On when absent, as in settings saved before there were sheets. */
+  openSheets?: boolean;
   ai: AiProviderConfig;
 }
 

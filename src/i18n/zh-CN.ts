@@ -424,6 +424,8 @@ export const zhCNMessages: Record<MessageKey, string> = {
   'assistant.askSelection': '向 AI 提问',
   'history.actionRevision': 'AI 修改',
   'history.revised': '已应用修改',
+  'sheet.closed': '研习稿已关闭',
+  'sheet.discarded': '研习稿已丢弃',
   'history.actionBatch': 'AI 建议',
   'history.batchAdded': '已应用建议',
   'history.annotationAdded': '已添加标注',

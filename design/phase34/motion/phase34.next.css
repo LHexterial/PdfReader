@@ -1,0 +1,34 @@
+/*
+ * Phase 34 · motion (motion/spec.md has a row for each). Ships at the end of plates.css. Tokens only.
+ * [data-print] is set for one run, on a plate that arrives while a reply is being written. A plate that was there before never plays.
+ */
+.plate[data-print]::before { transform-origin: 0 50%; animation: plate-rule var(--dur-3) var(--ease-enter) both; }
+.plate[data-print] :is(.plate-title, .plate-key, .plate-controls, .plate-foot) { animation: motion-fade-in var(--dur-3) var(--ease-enter) both; }
+/* Plotted from left to right. A wipe, not a dash offset, because the dashes are what tells the lines apart. */
+.plate[data-print] .plate-art .plate-line { animation: plate-plot var(--dur-4) var(--ease-standard) calc(var(--stagger) * (2 + 3 * var(--n, 0))) both; }
+.plate[data-print] .plate-art :is(.plate-area, .plate-dot, .plate-note-text) { animation: motion-fade-in var(--dur-3) var(--ease-enter) calc(var(--dur-4) + var(--stagger) * min(var(--n, 0), 8)) both; }
+/* A bar grows from zero, which is what its length means. */
+.plate[data-print] .plate-art .plate-bar { transform-box: fill-box; transform-origin: 50% 100%; animation: plate-bar var(--dur-3) var(--ease-enter) calc(var(--stagger) * (2 + min(var(--n, 0), 8))) both; }
+.plate[data-print] .plate-art .plate-bar[data-down] { transform-origin: 50% 0; }
+.plate[data-print] .plate-art[data-across] .plate-bar { transform-origin: 0 50%; animation-name: plate-bar-across; }
+.plate[data-print] .plate-art[data-across] .plate-bar[data-down] { transform-origin: 100% 50%; }
+@keyframes plate-rule { from { transform: scaleX(0); } }
+@keyframes plate-plot { from { clip-path: inset(-6px 100% -6px -6px); } to { clip-path: inset(-6px); } }
+@keyframes plate-bar { from { transform: scaleY(0); } }
+@keyframes plate-bar-across { from { transform: scaleX(0); } }
+
+/* The reading rule follows the pointer at once. Only its coming and going is soft. */
+:is(.plate-guide, .plate-guide-band, .plate-at) { transition: opacity var(--dur-1) var(--ease-standard); }
+
+/* Revised: the old state stays in pencil while the new one is plotted over it, then goes. */
+.plate-ghost { opacity: 0; transition: opacity var(--dur-4) var(--ease-standard) calc(var(--dur-4) * 2); }
+@starting-style { .plate-ghost { opacity: .6; } }
+
+/* Drawing for source, and back. */
+.plate-body { transition: opacity var(--dur-2) var(--ease-enter); }
+@starting-style { .plate-body[data-swapped] { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) :is(.plate, .plate::before, .plate *) { animation: none; transition: none; }
+}
+html[data-motion="reduced"] :is(.plate, .plate::before, .plate *) { animation: none; transition: none; }

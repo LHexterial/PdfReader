@@ -25,9 +25,9 @@ export function sanitizeChats(raw: unknown): SavedChat[] {
       const { documentId, drafts, messages } = row;
       if (typeof documentId !== 'string' || !Array.isArray(drafts) || !drafts.length
         || drafts.some(s => typeof s !== 'string') || drafts.length !== messages.length) return [];
-      return [{ documentId, drafts, messages: messages.map(turns => turns.map(({ question, answer, state, sources, attachment, read, suggestion, messageId, truncated, sizes }) => {
+      return [{ documentId, drafts, messages: messages.map(turns => turns.map(({ question, answer, state, sources, attachment, read, suggestion, messageId, truncated, sizes, sheet }) => {
         if (typeof question !== 'string' || typeof answer !== 'string') throw new Error('Invalid exchange');
-        return { question, answer, ...(sizes && { sizes: cleanSizes(sizes) }), ...(truncated === true && { truncated }), state: state === 'complete' || state === 'error' ? state : 'stopped' as const,
+        return { question, answer, ...(sizes && { sizes: cleanSizes(sizes) }), ...(truncated === true && { truncated }), ...(typeof sheet === 'string' && { sheet }), state: state === 'complete' || state === 'error' ? state : 'stopped' as const,
           messageId: typeof messageId === 'string' ? messageId : undefined,
           suggestion: typeof suggestion === 'string' ? suggestion : undefined,
           sources: sources?.map(cleanSource), read: read === true, attachment: attachment && cleanSource(attachment) };

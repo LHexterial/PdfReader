@@ -130,7 +130,8 @@ export const SplitWorkspace = memo(function SplitWorkspace({ immersive, focused,
 
   if (compactTouchUi || leafCount <= 1) {
     const leaf = findLeaf(windowTree, activeWindowId ?? '');
-    return leaf ? <>{renderNode(leaf, false)}<CaptureCancel /><NotebookOutlet /></> : null;
+    const tab = tabs.find(({ tabId }) => tabId === leaf?.tabId);
+    return leaf ? <>{renderNode(leaf, false)}<CaptureCancel />{tab && <NotebookOutlet documentId={tab.docMeta.id} />}</> : null;
   }
   return <><div className="split-workspace" ref={workspace}>{renderNode(windowTree, true)}</div><CaptureCancel /></>;
 });
@@ -258,7 +259,7 @@ const Pane = memo(function Pane({
       </div>
     </div>
     {viewer}
-    {notebook && <NotebookOutlet />}
+    <NotebookOutlet documentId={meta.id} docks={notebook} />
   </section>;
 });
 

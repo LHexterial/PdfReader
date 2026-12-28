@@ -4,6 +4,9 @@ import { Bookmark, Hash, ListTree, Search, Settings, X } from 'lucide-react';
 import { catalogue, commandsWithoutDocument, runCommand } from '../../core/commands/catalogue';
 import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
+import { isAiConfigured } from '../../core/translation/aiProvider';
+import { showSheet } from '../../core/notebook/storage';
+import { useOptionalTranslationActions } from '../../store/useTranslationStore';
 import { usePlaceholders } from '../../store/placeholdersView';
 import { useBookmarkStore } from '../../store/useBookmarkStore';
 import { useReaderStore } from '../../store/useReaderStore';
@@ -17,6 +20,8 @@ import { useFlipItems, useSlidingIndicator } from '../../utils/slidingIndicator'
 import { useModalDialog, usePresenceClosing } from '../../utils/presence';
 import { Collections, DeskSearch } from '../icons/library';
 import type { DeskControls, OpenFileToGo } from './DeskSearchResults';
+import { StudySheet } from '../icons/sheet';
+import { sheetLabels } from '../sheet/labels';
 import { MiniPage, MiniPageActive } from '../icons/phase17';
 import { useLayoutsMenu } from './layoutsMenu';
 import { commandIcons } from './commandIcons';
@@ -129,8 +134,9 @@ export default function CommandPalette({ onClose, openFileToGo }: {
   const closing = usePresenceClosing();
   const actions = useShellActions(false, paletteIcons);
   const commands = useShellCommands();
-  const { state, recents, openRecent, goToPage, switchTab } = useReaderStore();
+  const { state, recents, openRecent, goToPage, switchTab, setRightTab } = useReaderStore();
   const { bookmarks } = useBookmarkStore();
+  const ai = useOptionalTranslationActions()?.getSnapshot().settings.ai;
   const [recentIds] = useState(readRecentCommands);
   useModalDialog(dialog);
   const input = useRef<HTMLInputElement>(null);
@@ -231,6 +237,26 @@ export default function CommandPalette({ onClose, openFileToGo }: {
         } else all.push(row('next', { label: t('placeholder.next'), ...none }));
       } else all.push(row(undefined, command.name === 'clear_placeholders' ? none : {}));
     }
+    // Only with an AI service: without one, nothing leads to a new sheet.
+    if (reader && ai?.enabled && isAiConfigured(ai)) all.push({
+      id: 'sheet', group: 'actions', label: sheetLabels[locale].name, icon: <StudySheet aria-hidden="true" />,
+      recent: recentIds.includes('sheet'), run: () => showSheet(reader.docMeta.id, activeWindowId ?? undefined),
+    }, {
+      id: 'recent-sheets', group: 'actions', label: sheetLabels[locale].recent, icon: <StudySheet aria-hidden="true" />,
+      recent: recentIds.includes('recent-sheets'), run: () => {
+        const id = reader.docMeta.id;
+        void import('../../store/sheetSession').then(({ sheetSession }) => {
+          showSheet(id, activeWindowId ?? undefined);
+          sheetSession(id).list(true);
+        });
+      },
+    }, {
+      id: 'make-sheet', group: 'actions', label: sheetLabels[locale].make, icon: <StudySheet aria-hidden="true" />,
+      recent: recentIds.includes('make-sheet'), run: () => {
+        void import('../../store/sheetSession').then(({ sheetSession }) => sheetSession(reader.docMeta.id).ask('make'));
+        setRightTab('ask', true, true);
+      },
+    });
     for (const layout of layouts) {
       const id = 'command:open_layout:' + layout.id;
       const Icon = commandIcons.DeskLayout;
@@ -275,8 +301,8 @@ export default function CommandPalette({ onClose, openFileToGo }: {
       });
     }
     return all;
-  }, [layouts, collections, tabs, activeTabId, deskOpen, switchTab, actions, reader, bookmarks, recents, recentIds,
-    commands, goToPage, openRecent, t, locale, activeWindowId, placeholders]);
+  }, [layouts, collections, tabs, activeTabId, deskOpen, switchTab, setRightTab, actions, reader, bookmarks, recents, recentIds,
+    commands, goToPage, openRecent, t, locale, activeWindowId, placeholders, ai]);
 
   const groups = useMemo(() => {
     if (wide) return [];

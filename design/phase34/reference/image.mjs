@@ -1,0 +1,104 @@
+/*
+ * Phase 34 reference: a plate as a picture for a slide or a note. Port to src/core/plates/image.ts.
+ * It draws the same scene on a canvas with the app's own fonts. An SVG file loaded as an image could not use them, and
+ * the page's content policy stays as it is. Always on white paper in the light palette: it leaves the app.
+ */
+import { layout, measure, paramText, wrap, LINE } from './geometry.mjs';
+import { DASHES, HATCHES, MAIN, POINTS, TILE } from './marks.mjs';
+
+export const IMAGE = { width: 720, pad: 32, scale: 2 };
+const SERIF = '"Newsreader Variable", "Songti SC", "Noto Serif SC", Georgia, serif', SANS = '"DM Sans Variable", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif';
+
+/** The light tokens, read from the stylesheet, so no colour is written twice. */
+export function lightInks() {
+  const probe = document.createElement('div');
+  probe.className = 'app-shell'; probe.dataset.theme = 'light'; probe.hidden = true;
+  const swatch = probe.appendChild(document.createElement('i'));
+  document.body.append(probe);
+  const read = name => { swatch.style.color = `var(--${name})`; return getComputedStyle(swatch).color; };
+  const inks = Object.fromEntries(['sheet', 'ink', 'muted', 'quiet', 'accent', 'line', 'strong-line'].map(n => [n, read(n)]));
+  probe.remove();
+  return inks;
+}
+
+/** `foot` is the source line in words, pages and all. `positions` are the sliders as the reader sees them. */
+export function drawImage(plate, { positions = {}, foot, words, inks, canvas = document.createElement('canvas') }) {
+  const { width, pad, scale } = IMAGE, inner = width - 2 * pad;
+  const scene = layout({ ...plate, ...(plate.params && { params: plate.params.map(p => ({ ...p, at: positions[p.id] ?? p.at })) }) }, inner, words);
+  const title = wrap(plate.title, inner, 3, 20 * .92).lines, caption = plate.caption ? wrap(plate.caption, inner, 3, 13).lines : [];
+  const sliders = plate.params?.length ? wrap(plate.params.map(p => p.label + ' ' + paramText(positions[p.id] ?? p.at, p.step)).join('  ·  '), inner, 3).lines : [];
+  const feet = wrap(foot, inner, 3).lines;
+  const entries = scene.marks.length > 1 ? scene.marks : [], rows = [[]];
+  let used = 0;
+  for (const m of entries) { const w = 32 + measure(m.label) + 16; if (used + w > inner && rows.at(-1).length) { rows.push([]); used = 0; } rows.at(-1).push([m, used]); used += w; }
+  const keyHeight = entries.length ? rows.length * 20 + 4 : 0;
+  const height = pad + 16 + title.length * 26 + 8 + keyHeight + scene.height + 12 + caption.length * 18 + sliders.length * LINE + (caption.length + sliders.length ? 10 : 0) + feet.length * LINE + 14 + pad - 8;
+  canvas.width = width * scale; canvas.height = Math.ceil(height * scale);
+  const c = canvas.getContext('2d');
+  c.scale(scale, scale); c.fillStyle = inks.sheet; c.fillRect(0, 0, width, height); c.translate(pad, pad);
+  const rule = (y, w, ink) => { c.fillStyle = ink; c.fillRect(0, y, inner, w); };
+  const say = (text, x, y, { size = 12, ink = inks.muted, face = SANS, weight = 420, anchor = 'start' } = {}) => { c.font = `${weight} ${size}px ${face}`; c.fillStyle = ink; c.textAlign = anchor === 'middle' ? 'center' : anchor; c.fillText(text, x, y); };
+  const line = (d, i, main) => { const s = main ? MAIN : DASHES[i]; c.setLineDash(s.dash ? s.dash.split(' ').map(Number) : []); c.lineWidth = s.width; c.lineCap = c.lineJoin = 'round'; c.strokeStyle = main ? inks.accent : inks.muted; c.stroke(new Path2D(d)); c.setLineDash([]); };
+  const bar = (r, i, main) => {
+    c.fillStyle = c.strokeStyle = main ? inks.accent : inks.quiet; c.lineWidth = 1;
+    if (main || !i) c.fillRect(r.x, r.y, r.width, r.height);
+    else if (HATCHES[i]) {
+      c.save(); c.beginPath(); c.rect(r.x, r.y, r.width, r.height); c.clip(); c.lineWidth = i === 3 ? 2 : 1.25; c.lineCap = 'round';
+      const tile = new Path2D(HATCHES[i]), x0 = Math.floor(r.x / TILE) * TILE, y0 = Math.floor(r.y / TILE) * TILE;
+      for (let x = x0; x < r.x + r.width; x += TILE) for (let y = y0; y < r.y + r.height; y += TILE) { c.save(); c.translate(x, y); c.stroke(tile); c.restore(); }
+      c.restore();
+    }
+    c.strokeRect(r.x, r.y, r.width, r.height);
+  };
+  const dot = ([x, y], i, main, small) => { c.save(); c.translate(x, y); const p = new Path2D(POINTS[small ? 0 : i]); c.lineWidth = 1.5; c.fillStyle = main ? inks.accent : small ? inks.muted : inks.sheet; c.strokeStyle = small ? inks.sheet : main ? inks.accent : inks.muted; c.fill(p); c.stroke(p); c.restore(); };
+
+  rule(0, 1, inks['strong-line']); rule(3, 1, inks['strong-line']);
+  let y = 16;
+  for (const t of title) say(t, 0, (y += 26) - 6, { size: 20, ink: inks.ink, face: SERIF, weight: 500 });
+  y += 8;
+  for (const row of rows) for (const [m, x] of row) {
+    const at = y + rows.indexOf(row) * 20;
+    c.save(); c.translate(x, at);
+    if (m.kind === 'bars') bar({ x: 2, y: 1, width: 20, height: 10 }, m.i, m.main); else if (m.kind === 'points') dot([12, 6], m.i, m.main); else line('M1 6H23', m.i, m.main);
+    c.restore();
+    say(m.label, x + 32, at + 10, { ink: m.main ? inks.ink : inks.muted, weight: m.main ? 560 : 420 });
+  }
+  y += keyHeight;
+  c.save(); c.translate(0, y);
+  const { box } = scene;
+  c.lineWidth = 1; c.strokeStyle = inks.line; for (const g of scene.grid) c.stroke(new Path2D(`M${box.l} ${g}H${box.r}`));
+  for (const t of scene.yTicks) say(t.text, box.l - 8, t.y + 4, { anchor: 'end' });
+  for (const t of scene.xTicks) (t.lines ?? [t.text]).forEach((s, k) => say(s, t.x, scene.across ? t.y + k * LINE : box.b + 18 + k * LINE, { anchor: t.anchor }));
+  if (scene.labels.y) say(scene.labels.y, 0, 11);
+  if (scene.labels.x) say(scene.labels.x, (box.l + box.r) / 2, scene.height - 4, { anchor: 'middle' });
+  c.save(); if (!scene.across) { c.beginPath(); c.rect(box.l - 4, box.t - 4, box.r - box.l + 8, box.b - box.t + 8); c.clip(); }
+  for (const m of scene.marks) if (m.fill) { c.globalAlpha = m.main ? .14 : .1; c.fillStyle = m.main ? inks.accent : inks.quiet; c.fill(new Path2D(m.fill)); c.globalAlpha = 1; }
+  // The clay one last, so nothing crosses over it.
+  for (const m of [...scene.marks].sort((a, b) => a.main - b.main)) {
+    if (m.rects) m.rects.forEach(r => bar(r, m.i, r.main));
+    if (m.d) line(m.d, m.i, m.main);
+    m.dots?.forEach(p => dot(p, m.i, m.main, m.kind !== 'points'));
+  }
+  c.restore();
+  c.strokeStyle = inks.muted; c.lineWidth = 1; c.stroke(new Path2D(scene.axis));
+  for (const n of scene.notes) say(n.text, n.x, n.y, { anchor: n.anchor, ink: n.quiet ? inks.quiet : inks.muted });
+  c.restore();
+  y += scene.height + 12;
+  for (const t of caption) say(t, 0, (y += 18) - 5, { size: 13 });
+  for (const t of sliders) say(t, 0, (y += LINE) - 4, { ink: inks.ink });
+  if (caption.length + sliders.length) y += 10;
+  for (const t of feet) say(t, 0, (y += LINE) - 4);
+  rule(y + 6, 1, inks['strong-line']);
+  return canvas;
+}
+
+/** Waits for the app's fonts, 1.5 s at most, as the session image does. */
+export async function plateImage(plate, options) {
+  const text = JSON.stringify(plate) + options.foot;
+  const fonts = Promise.all([document.fonts.load(`500 20px ${SERIF}`, text), document.fonts.load(`420 12px ${SANS}`, text), document.fonts.load(`560 12px ${SANS}`, text)]).catch(() => {});
+  await Promise.race([fonts, new Promise(done => setTimeout(done, 1500))]);
+  const canvas = drawImage(plate, { ...options, inks: lightInks() });
+  const blob = await new Promise(done => canvas.toBlob(done, 'image/png'));
+  if (!blob) throw new Error('No image');
+  return blob;
+}

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PdfViewer } from '../src/components/viewer/PdfViewer';
 import { afterPaneZoom, PageSettle } from '../src/components/viewer/pageSettle';
 import { clearPaneZooming, isPaneZooming, markPaneZooming, resetScrollActivity, setSplitResizing } from '../src/components/viewer/scrollActivity';
+import { dockMoves } from '../src/core/notebook/layout';
 import pageRenderCache from '../src/core/pdf/pageRenderCache';
 import type { IndexedMatch } from '../src/core/pdf/search';
 import { DEFAULT_PREFERENCES } from '../src/store/readerState';
@@ -34,13 +35,15 @@ let wholePixels = false;
 const pane = { ...PANE };
 /** Room the shell's grid gives to open side panels; it changes with the shell's attribute, inside React's commit. */
 const docked = { left: 0, right: 0, top: 0 };
+/** Room the notebook or study sheet takes beside or below the pages. It opens and closes in a commit of its own. */
+const dockRoom = { right: 0, bottom: 0 };
 const shellPanels = () => (document.querySelector<HTMLElement>('.app-shell')?.dataset.panels ?? '').split(':');
 /** Focus mode: no panels, and the pane reaches up into the top bar's room. */
 const focusMode = () => shellPanels()[2] === 'true';
 const paneLeft = () => shellPanels()[0] === 'true' && !focusMode() ? docked.left : 0;
-const paneWidth = () => pane.width - paneLeft() - (shellPanels()[1] === 'true' && !focusMode() ? docked.right : 0);
+const paneWidth = () => pane.width - paneLeft() - (shellPanels()[1] === 'true' && !focusMode() ? docked.right : 0) - dockRoom.right;
 const paneTop = () => focusMode() ? 0 : docked.top;
-const paneHeight = () => pane.height - paneTop();
+const paneHeight = () => pane.height - paneTop() - dockRoom.bottom;
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -50,6 +53,7 @@ beforeEach(() => {
   wholePixels = false;
   Object.assign(pane, PANE);
   Object.assign(docked, { left: 0, right: 0, top: 0 });
+  Object.assign(dockRoom, { right: 0, bottom: 0 });
   vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} });
   vi.stubGlobal('ResizeObserver', class {
     constructor(callback: () => void) { this.callback = callback; }
@@ -684,5 +688,119 @@ it('glides the page pill, connected tabs and desk edge in step on panel close, a
   settle.startShell(scroll, settle.takeShell()!, DURATION[3], true);
   expect(chromePlayed.map((entry) => entry.el)).toEqual([pill, tabs]);
 
+  // A dock below closes: the desk's lower edge travels down with the page.
+  chromePlayed.length = 0;
+  let below = true;
+  desk.getBoundingClientRect = () => new DOMRect(52, 88, 900, below ? 440 : 764);
+  settle.capture(scroll, () => [page], true);
+  below = false;
+  settle.startShell(scroll, settle.takeShell()!, DURATION[3], false);
+  expect(chromePlayed.map((entry) => entry.el)).toEqual([desk]);
+  expect(chromePlayed[0].keyframes[0]).toEqual({ clipPath: 'inset(0px 0px 324px 0px round var(--radius-lg))' });
+
   host.remove();
+});
+
+/** The dock as it really behaves: it says it will move, then changes the room in the same commit. */
+const moveDock = (root: HTMLElement, room: Partial<typeof dockRoom>) => act(async () => {
+  dockMoves(root.closest<HTMLElement>('.app-shell')!);
+  Object.assign(dockRoom, room);
+});
+const onScreen = (element: HTMLElement, y: number) => {
+  const { top, height } = element.getBoundingClientRect();
+  return top + height * y;
+};
+
+it.each([
+  ['beside', 'fit-width', { right: 420 }], ['beside', 'manual', { right: 420 }],
+  ['below', 'fit-width', { bottom: 336 }], ['below', 'manual', { bottom: 336 }],
+] as const)('glides once for a dock opening and closing %s the page under %s, and holds the line', async (_side, fitMode, room) => {
+  const viewer = await openViewer({ fitMode, scale: .8 });
+  await viewer.scrollTo(1500);
+  const held = viewer.line()!;
+  const page = viewer.page(held.page);
+  for (const next of [room, { right: 0, bottom: 0 }]) {
+    played = [];
+    viewer.renders.mockClear();
+    const before = page.getBoundingClientRect();
+    await moveDock(viewer.root, next);
+    expect(Math.abs(onScreen(page, held.y) - LINE)).toBeLessThan(2);
+    const glides = played.filter(({ element }) => element.contains(page));
+    // A pane that only gets shorter leaves the page where it is, and there is nothing to glide.
+    if ('right' in room) {
+      expect(glides).toHaveLength(1);
+      expect(glides[0].options).toEqual({ duration: DURATION[3], easing: EASING.standard });
+      const drawn = drawnAtFirst(page, glides[0]);
+      expect(drawn.left).toBeCloseTo(before.left, 2);
+      expect(drawn.top).toBeCloseTo(before.top, 2);
+      expect(drawn.width).toBeCloseTo(before.width, 2);
+    } else expect(glides).toHaveLength(0);
+    // The observer's report of the same size changes nothing, and no page is drawn on the way.
+    const steps = played.length;
+    await act(async () => resizePane());
+    await wait(DURATION[2]);
+    expect(played).toHaveLength(steps);
+    if ('right' in room) expect(viewer.renders).not.toHaveBeenCalled();
+    await finish();
+    await wait(400);
+    const drawnPages = viewer.renders.mock.calls.map(([number]) => number);
+    expect(new Set(drawnPages).size).toBe(drawnPages.length);
+  }
+});
+
+it('brings the line back into view when a tall dock below covers it', async () => {
+  const viewer = await openViewer({ fitMode: 'fit-width' });
+  await viewer.scrollTo(1500);
+  const held = viewer.line()!;
+  await moveDock(viewer.root, { bottom: 560 });
+  expect(onScreen(viewer.page(held.page), held.y)).toBeCloseTo((PANE.height - 560) * .38, 4);
+});
+
+it('jumps to the same place for the dock without motion, and not at all when it covers the page', async () => {
+  reducedMotion = true;
+  const viewer = await openViewer({ fitMode: 'fit-width' });
+  await viewer.scrollTo(1500);
+  const held = viewer.line()!;
+  await moveDock(viewer.root, { right: 420 });
+  expect(viewer.page(1).getBoundingClientRect().width).toBeLessThan(PANE.width - 420);
+  expect(onScreen(viewer.page(held.page), held.y)).toBeCloseTo(LINE, 4);
+  expect(played).toHaveLength(0);
+  reducedMotion = false;
+  const { scrollTop } = viewer.root;
+  await moveDock(viewer.root, {});
+  expect(viewer.root.scrollTop).toBe(scrollTop);
+  expect(played).toHaveLength(0);
+  // Nor does the window resize that comes after it.
+  pane.width = 900;
+  await act(async () => resizePane());
+  expect(played).toHaveLength(0);
+});
+
+it('leaves the page where it is when the dock changes tabs, though the pane is wide for a moment between them', async () => {
+  dockRoom.right = 420;
+  const viewer = await openViewer({ scale: 1.2 });
+  await viewer.scrollTo(1500);
+  viewer.root.scrollLeft = 70;
+  await act(async () => {
+    dockMoves(viewer.root.closest<HTMLElement>('.app-shell')!);
+    // The browser takes back a sideways scroll that the wider pane has no use for.
+    viewer.root.scrollLeft = 0;
+  });
+  expect([viewer.root.scrollLeft, viewer.root.scrollTop]).toEqual([70, 1500]);
+  expect(played).toHaveLength(0);
+});
+
+it('goes on from the pages on screen when the dock closes halfway through opening', async () => {
+  const viewer = await openViewer({ fitMode: 'fit-width' });
+  await viewer.scrollTo(1500);
+  await moveDock(viewer.root, { right: 420 });
+  const [first] = played;
+  drawnShift = 9;
+  first.cancel.mockImplementation(() => { drawnShift = 0; });
+  const page = viewer.page(viewer.line()!.page);
+  const { top } = page.getBoundingClientRect();
+  played = [];
+  await moveDock(viewer.root, { right: 0 });
+  expect(first.cancel).toHaveBeenCalled();
+  expect(drawnAtFirst(page, played.find(({ element }) => element.contains(page))!).top).toBeCloseTo(top, 2);
 });

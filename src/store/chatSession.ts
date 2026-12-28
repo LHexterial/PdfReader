@@ -13,6 +13,7 @@ import { LocalizedError } from '../i18n/message';
 import type { LocalizedMessage } from '../i18n/message';
 import type { AiProviderConfig } from '../types';
 import { createExternalState } from './externalState';
+import { sheetSession, type SheetEnd } from './sheetSession';
 
 interface Thread {
   draft: string;
@@ -22,12 +23,33 @@ interface Thread {
   contextStart: number;
 }
 
+/** A question that may be answered on the paper's study sheet. */
+export interface SheetRequest {
+  ask?: Exchange['sheetAsk'];
+  /** The one block it may change. */
+  only?: string;
+  /** The question a button asks. The draft stays where it is. */
+  question?: string;
+  name: string;
+  /** The first words for the sheet have arrived, or the one a button asked for couldn't be started. */
+  onStart: () => void;
+}
+
+/** The last cutoff in any chat, and at first the start of the app. A sheet without a saved chat has no later one of its own. */
+let since = Date.now();
+/** Text on a sheet from before now stays on the device until the reader shares it. */
+const cutoff = () => { since = Date.now(); return since; };
+
 export function createChatSession(documentId?: string) {
   const { subscribe, getSnapshot, patch } = createExternalState<Thread & {
     readOnly: boolean; fullUntil?: number;
-    history: Thread[]; revision?: RevisionTarget; target?: string; attachment?: Attachment; loading: boolean; storageError?: boolean; allowed?: boolean;
+    /** Sheet text from before this moment stays on the device, like the messages before `contextStart`. */
+    sheetCutoff: number;
+    history: Thread[]; revision?: RevisionTarget;
+    /** The study sheet block the next question revises. */
+    block?: string; target?: string; attachment?: Attachment; loading: boolean; storageError?: boolean; allowed?: boolean;
   }>({
-    readOnly: false, draft: '', turns: [], history: [], contextStart: 0, loading: !!documentId,
+    readOnly: false, sheetCutoff: 0, draft: '', turns: [], history: [], contextStart: 0, loading: !!documentId,
   });
   let dirty = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -47,7 +69,7 @@ export function createChatSession(documentId?: string) {
     const threads = row?.messages.map((turns, i) => ({
       turns: turns.map(t => ({ ...t, messageId: t.messageId ?? createId() })), draft: row.drafts[i], contextStart: turns.length,
     }));
-    patch({ loading: false, allowed: false, error: undefined,
+    patch({ loading: false, allowed: false, error: undefined, sheetCutoff: row ? cutoff() : since,
       ...(threads?.[0] ?? { turns: [], draft: '', contextStart: 0 }), history: threads?.slice(1) ?? [] });
   }
   const loaded = restore().then(() => {
@@ -74,9 +96,16 @@ export function createChatSession(documentId?: string) {
   let textOnly: string | undefined;
   const connectionOf = (ai: AiProviderConfig, image = false) => ai.baseUrl + ' ' + (image ? ai.visionModel : ai.model);
   let partial = '';
+  let sheetReply: { end: (how: SheetEnd) => void } | undefined;
+  function endSheet(how: SheetEnd) {
+    const reply = sheetReply;
+    sheetReply = undefined;
+    reply?.end(how);
+  }
   function stop() {
     if (!active) return;
     active.abort();
+    endSheet('stopped');
     finish({ ...getSnapshot().turns.at(-1)!, answer: partial, state: 'stopped' });
   }
 
@@ -88,10 +117,10 @@ export function createChatSession(documentId?: string) {
     clearTimeout(expiry);
     stop();
     patch({ fullUntil: undefined, allowed: false,
-      ...(wasFull ? { contextStart: getSnapshot().turns.length } : {}) });
+      ...(wasFull ? { contextStart: getSnapshot().turns.length, sheetCutoff: cutoff() } : {}) });
   }
 
-  async function send(ai: AiProviderConfig, retry = false, reading?: Reading, doc?: OpenDocument, view?: ViewAccess, resuming = false, continuation?: string) {
+  async function send(ai: AiProviderConfig, retry = false, reading?: Reading, doc?: OpenDocument, view?: ViewAccess, resuming = false, continuation?: string, sheet?: SheetRequest) {
     const { turns, draft, contextStart, attachment, loading, revision } = getSnapshot();
     if (grant && Date.now() >= grant.until) { downgrade(); return; }
     const { readOnly } = getSnapshot();
@@ -100,12 +129,13 @@ export function createChatSession(documentId?: string) {
     if (retry && (turns.length <= contextStart || turns.at(-1)?.revisionTarget)) return;
     if (revision && (retry || reading || attachment || doc?.instance !== revision.instance || doc.docMeta.id !== revision.documentId)) return;
     const last = turns.at(-1);
-    if (continuation && (!last?.truncated || turns.length <= contextStart || retry || resuming || revision)) return;
+    const goesOn = sheet?.ask === 'continue';
+    if (continuation && ((!last?.truncated && !goesOn) || (turns.length <= contextStart && !goesOn) || retry || resuming || revision)) return;
     const resume = resuming ? last?.next : undefined;
     if (resuming && (!resume || turns.length <= contextStart || doc?.instance !== resume.instance)) return;
     // The PDF request picks up the same turn. Later steps get a turn of their own, so each card stays readable.
     const same = retry || resume?.access;
-    const question = continuation || (same ? last?.question : resume ? (view?.locale === 'zh-CN' ? '继续：' : 'Next: ') + resume.steps : draft.trim());
+    const question = continuation || (same ? last?.question : resume ? (view?.locale === 'zh-CN' ? '继续：' : 'Next: ') + resume.steps : sheet?.question ?? draft.trim());
     if (!question || active || !canChat(ai)) return;
     if (readOnly && !grant && (revision || (reading?.navigationOnly && !isViewQuery(question)))) return;
     // Keep the latest crop in memory. Earlier crops can be reconstructed from their source.
@@ -117,17 +147,31 @@ export function createChatSession(documentId?: string) {
     const authorization = grant;
     const sent = retry ? last?.attachment : resume || continuation ? undefined : attachment;
     const connection = connectionOf(ai, !!sent?.image);
+    const { block } = getSnapshot();
     const pending: Exchange = {
       task: resume ? last?.task : createId(),
       // Steps already taken stay on record, and one Restore still takes them all back.
-      ...(resume && { restoreView: last?.restoreView, ...(resume.access && { receipts: last?.receipts, sizes: last?.sizes?.slice(), viewReview: last?.viewReview, undoReview: last?.undoReview }) }),
+      ...(resume && { restoreView: last?.restoreView, ...(resume.access && { receipts: last?.receipts, sheet: last?.sheet, sizes: last?.sizes?.slice(), viewReview: last?.viewReview, undoReview: last?.undoReview }) }),
       // Neither a new attempt nor a later step may undo twice.
       ...((retry || resume) && { undid: last?.undid }),
-      readOnly: readOnly && !grant, revisionTarget: revision, messageId: createId(), question, read: !!reading && !reading.navigationOnly, attachment: sent, answer: '', state: 'pending' };
-    const keepDraft = retry || resume || continuation;
-    patch({ revision: undefined, attachment: keepDraft ? attachment : undefined, draft: keepDraft ? draft : '',
+      sheetAsk: sheet?.ask, sheetBlock: sheet?.only, readOnly: readOnly && !grant, revisionTarget: revision, messageId: createId(), question, read: !!reading && !reading.navigationOnly, attachment: sent, answer: '', state: 'pending' };
+    const keepDraft = retry || resume || continuation || sheet?.question;
+    patch({ revision: undefined, block: keepDraft ? block : undefined, attachment: keepDraft ? attachment : undefined, draft: keepDraft ? draft : '',
       turns: [...history, pending], error: undefined });
     try {
+      const { sheetCutoff } = getSnapshot();
+      const reply = sheet && documentId && !revision ? await sheetSession(documentId).begin({
+        messageId: pending.messageId!, instead: retry || resume ? last?.messageId : undefined, name: sheet.name, question, ask: sheet.ask, only: sheet.only,
+        // A conversation is known by its first message.
+        conversationId: turns[0]?.messageId ?? pending.messageId, cutoff: sheetCutoff, stop,
+        onStart(id) {
+          pending.sheet = id;
+          patch({ turns: [...history, { ...pending, answer: partial }] });
+          sheet.onStart();
+        },
+      }) : undefined;
+      if (active !== controller) { reply?.end('stopped'); return; }
+      sheetReply = reply;
       const answer = await requestReply(ai, history.slice(contextStart), pending, controller.signal, text => {
         if (active !== controller) return;
         partial = text;
@@ -135,7 +179,7 @@ export function createChatSession(documentId?: string) {
           frame = undefined;
           if (active === controller) patch({ turns: [...history, { ...pending, answer: partial }] });
         });
-      }, reading, doc, undefined, textOnly === connection ? undefined : view, resume);
+      }, reading, doc, undefined, textOnly === connection ? undefined : view, resume, reply);
       if (pending.receipts?.some(r => r.state === 'fallback')) textOnly = connection;
       const batch = pending.batch;
       const live = () => authorization && grant === authorization && Date.now() < authorization.until
@@ -153,9 +197,13 @@ export function createChatSession(documentId?: string) {
         pending.appliedBatch = selected.size;
         pending.autoApplied = true;
       }
-      if (active === controller) finish({ ...pending, answer, state: 'complete' });
+      if (active !== controller) return;
+      endSheet(pending.truncated ? 'tooLong' : pending.next ? 'paused' : 'done');
+      finish({ ...pending, answer, state: 'complete' });
     } catch (error) {
       if (active !== controller) return;
+      endSheet('failed');
+      if (sheet?.ask === 'make' && !pending.sheet) sheet.onStart();
       finish({ ...pending, answer: partial, state: 'error' },
         error instanceof LocalizedError ? error.localizedMessage : { key: 'phase7.studyFailed' });
     }
@@ -169,11 +217,13 @@ export function createChatSession(documentId?: string) {
 
   function open(index?: number) {
     downgrade();
+    // Another conversation knows nothing of what this one wrote.
+    patch({ sheetCutoff: cutoff() });
     const { turns, draft, error, history, contextStart } = getSnapshot();
     const next = index === undefined ? undefined : history[index];
     const rest = history.filter((_, i) => i !== index);
     if (turns.length || draft) rest.unshift({ turns: releaseTargets(turns), draft, error, contextStart });
-    patch({ revision: undefined, attachment: undefined, allowed: false, history: rest, contextStart: next?.contextStart ?? 0, turns: next?.turns ?? [], draft: next?.draft ?? '', error: next?.error });
+    patch({ revision: undefined, block: undefined, attachment: undefined, allowed: false, history: rest, contextStart: next?.contextStart ?? 0, turns: next?.turns ?? [], draft: next?.draft ?? '', error: next?.error });
   }
 
   return {
@@ -221,7 +271,7 @@ export function createChatSession(documentId?: string) {
     withoutTools: (ai: AiProviderConfig) => textOnly === connectionOf(ai),
     setReadOnly(readOnly: boolean) {
       downgrade();
-      patch({ readOnly, revision: undefined, contextStart: getSnapshot().turns.length });
+      patch({ readOnly, revision: undefined, block: undefined, contextStart: getSnapshot().turns.length, sheetCutoff: cutoff() });
     },
     enableHighlights(doc: OpenDocument, ai: AiProviderConfig) {
       if (doc.docMeta.id !== documentId || !canChat(ai) || active || getSnapshot().loading) return false;
@@ -237,10 +287,11 @@ export function createChatSession(documentId?: string) {
       downgrade();
       clearTimeout(timer);
       dirty = false;
-      patch({ loading: true, revision: undefined, attachment: undefined });
+      patch({ loading: true, revision: undefined, block: undefined, attachment: undefined });
       try { await restore(); } finally { patch({ loading: false }); }
     },
-    revise: (revision?: RevisionTarget) => patch({ revision, attachment: undefined }),
+    revise: (revision?: RevisionTarget) => patch({ revision, block: undefined, attachment: undefined }),
+    reviseBlock: (block?: string) => patch({ block, revision: undefined, attachment: undefined }),
     revisionStatus(id: string, revisionStatus: Exchange['revisionStatus']) {
       const update = (thread: Thread) => thread.turns.map(turn => turn.messageId === id
         ? { ...turn, revisionStatus } : turn);
@@ -267,13 +318,13 @@ export function createChatSession(documentId?: string) {
       void flush();
     },
     locate: (target?: string) => patch({ target }),
-    attach: (attachment?: Attachment) => patch({ revision: undefined, attachment }),
+    attach: (attachment?: Attachment) => patch({ revision: undefined, block: undefined, attachment }),
     allow: () => patch({ allowed: true }),
-    resume: () => patch({ contextStart: 0 }),
+    resume: () => patch({ contextStart: 0, sheetCutoff: 0 }),
     revoke() {
       downgrade();
       const { turns } = getSnapshot();
-      patch({ turns: releaseTargets(turns), revision: undefined, allowed: false, contextStart: turns.length });
+      patch({ turns: releaseTargets(turns), revision: undefined, block: undefined, allowed: false, contextStart: turns.length, sheetCutoff: cutoff() });
     },
     setDraft: (draft: string) => patch({ draft }),
     open,
@@ -283,7 +334,7 @@ export function createChatSession(documentId?: string) {
       downgrade();
       const { turns, history } = getSnapshot();
       patch({
-        turns: releaseTargets(turns), revision: undefined, allowed: false, contextStart: turns.length,
+        turns: releaseTargets(turns), revision: undefined, block: undefined, allowed: false, contextStart: turns.length, sheetCutoff: cutoff(),
         history: history.map(thread => ({ ...thread, contextStart: thread.turns.length })),
       });
     },

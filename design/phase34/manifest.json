@@ -1,0 +1,36 @@
+{
+  "$comment": "Phase 34 assets, the machine-readable twin of ASSETS.md. file is relative to design/phase34/, target to the repository. integrate is the work order that copies or ports it, wo those that use it. Brief §3 decides who owns a file.",
+  "phase": 34,
+  "requires": "Phase 33 committed to main",
+  "icons": [
+    { "name": "Plate", "source": "src/components/icons/sheet.tsx", "new": false, "wo": ["WP6", "WP7"] },
+    { "name": "RotateCcw", "source": "lucide-react", "new": false, "wo": ["WP2"] },
+    { "name": "Code", "source": "lucide-react", "new": false, "wo": ["WP2"] },
+    { "name": "ImageDown", "source": "lucide-react", "new": false, "wo": ["WP2", "WP7"] }
+  ],
+  "artwork": [
+    { "file": "assets/artwork/loop-drafting.svg", "target": "src/components/ornaments/art/loop-drafting.svg", "new": false, "integrate": "WP0", "wo": ["WP2"] },
+    { "file": "assets/artwork/spot-misprint.svg", "target": "src/components/ornaments/art/spot-misprint.svg", "new": true, "integrate": "WP0", "wo": ["WP2"] }
+  ],
+  "specimens": [
+    { "file": "assets/glyphs/plate-anatomy.svg", "target": null, "generator": "tools/build-specimens.mjs" },
+    { "file": "assets/patterns/marks.svg", "target": null, "generator": "tools/build-specimens.mjs" }
+  ],
+  "styles": [
+    { "file": "components/phase34.next.css", "target": "src/components/plates/plates.css", "integrate": "WP2" },
+    { "file": "motion/phase34.next.css", "target": "src/components/plates/plates.css", "integrate": "WP2" }
+  ],
+  "copy": [
+    { "file": "copy/strings.md", "target": "src/components/plates/labels.ts", "integrate": "WP0" },
+    { "file": "copy/strings.md", "target": "src/components/translation/showMe.ts", "integrate": "WP0" }
+  ],
+  "reference": [
+    { "file": "../phase32/reference/expr.mjs", "target": "src/core/plates/expr.ts", "integrate": "WP1" },
+    { "file": "reference/schema.mjs", "target": "src/core/plates/schema.ts", "integrate": "WP1" },
+    { "file": "reference/geometry.mjs", "target": "src/core/plates/geometry.ts", "integrate": "WP1" },
+    { "file": "reference/marks.mjs", "target": "src/core/plates/marks.ts", "integrate": "WP1" },
+    { "file": "reference/instructions.mjs", "target": "src/core/plates/instructions.ts", "integrate": "WP1" },
+    { "file": "reference/fences.mjs", "target": "src/core/sheet/fences.ts", "integrate": "WP1" },
+    { "file": "reference/image.mjs", "target": "src/core/plates/image.ts", "integrate": "WP7" }
+  ]
+}

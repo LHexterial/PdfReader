@@ -1,0 +1,213 @@
+/*
+ * Phase 34 reference: the plate format as Phase 34 ships it. Port to src/core/plates/schema.ts.
+ *
+ * It narrows design/phase32/reference/plate.mjs to the two types this phase draws, and adds what drawing them needed:
+ *   - `later`: a plate from a newer version, or of a type a later phase draws. Not an error, so no correction is asked for.
+ *   - `at`: where the reader left a slider. `value` stays the author's default, so Reset works for good.
+ *   - `approximate`: values were read off a picture.
+ *   - page references in `cites` ("p. 6"), the form citations take once the request that numbered them is over.
+ *
+ * readPlate(source, sources) returns exactly one of { plate }, { problems } or { later }. It never throws.
+ * `sources` is the list the block's citations count from: this answer's sources, or the block's anchors. s1 is the first.
+ */
+import { compile, reserved } from '../../phase32/reference/expr.mjs';
+
+export const PLATE_LIMITS = { source: 16000, points: 600, series: 6, curves: 5, params: 4, text: 160, name: 60, cites: 8, categories: 40 };
+export const SAMPLES = 241;
+const LATER = ['flow', 'concept', 'timeline', 'compare'];
+const MARKS = ['line', 'bar', 'scatter', 'area'];
+const ID = /^[a-z][a-z0-9_]{0,23}$/i;
+const isObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
+
+export const sampleX = ({ min, max, log }, t) => log ? Math.exp(Math.log(min) * (1 - t) + Math.log(max) * t) : min * (1 - t) + max * t;
+
+/** `s2` or `p. 6` to the position of a supplied source, or -1. */
+export function sourceIndex(cite, sources) {
+  const id = /^s(\d{1,4})$/.exec(cite), page = /^p\. ?(\d{1,6})$/.exec(cite);
+  if (id) return sources[id[1] - 1] ? id[1] - 1 : -1;
+  return page ? sources.findIndex(s => s.page === +page[1]) : -1;
+}
+
+// The same bounded grid that is drawn. A curve that only touches the frame has nothing to show, and a slider that moves nothing is a promise broken.
+function probe({ x, y, params, curves }, functions, bad) {
+  const defaults = Object.fromEntries(params.map(p => [p.id, p.value]));
+  const xs = Array.from({ length: SAMPLES }, (_, i) => sampleX(x, i / (SAMPLES - 1)));
+  const drawable = v => Number.isFinite(v) && (!y.log || v > 0);
+  const inside = v => drawable(v) && v > (y.min ?? -Infinity) && v < (y.max ?? Infinity);
+  const samples = functions.map((fn, index) => {
+    const values = xs.map(at => fn(at, defaults));
+    if (!values.some((v, i) => i && drawable(values[i - 1]) && drawable(v) && (inside(v) || inside(values[i - 1]))))
+      bad('curves.' + index + '.expr', 'no visible segment inside the default axes. Check the formula, its offset and the ranges');
+    return values;
+  });
+  params.forEach((p, index) => {
+    const steps = Math.floor((p.max - p.min) / p.step + 1e-9);
+    const ticks = new Set([0, 1, Math.round(steps / 3), Math.round(steps / 2), steps - 1, steps]);
+    const changes = [...ticks].some(tick => {
+      const varied = { ...defaults, [p.id]: Math.min(p.max, p.min + tick * p.step) };
+      return curves.some((_, j) => xs.some((at, i) => {
+        const a = samples[j][i], b = functions[j](at, varied);
+        if (!drawable(a) && !drawable(b)) return false;
+        return !drawable(a) || !drawable(b) || Math.abs(a - b) > 1e-10 * Math.max(Math.abs(a), Math.abs(b));
+      }));
+    });
+    if (!changes) bad('params.' + index, p.id + ' has no effect on the sampled curves. Use it in the formula or remove the slider');
+  });
+}
+
+export function readPlate(source, sources = []) {
+  if (typeof source !== 'string' || source.length > PLATE_LIMITS.source) return { problems: ['plate: too large'] };
+  let raw;
+  try { raw = JSON.parse(source); } catch { return { problems: ['plate: not valid JSON'] }; }
+  if (!isObject(raw)) return { problems: ['plate: expected an object'] };
+  if (Number.isInteger(raw.v) && raw.v > 1) return { later: 'version' };
+  if (raw.v !== 1) return { problems: ['v: expected 1'] };
+  if (LATER.includes(raw.type)) return { later: 'type' };
+  if (raw.type !== 'function' && raw.type !== 'chart') return { problems: ['type: expected function or chart'] };
+
+  const problems = [];
+  const bad = (path, why) => { problems.push(path + ': ' + why); };
+  const text = (v, path, required, limit = PLATE_LIMITS.text) => {
+    if (typeof v === 'string' && v.trim() && v.length <= limit) return v.trim();
+    if (v !== undefined || required) bad(path, 'expected 1 to ' + limit + ' characters');
+  };
+  const number = (v, path, fallback) => {
+    if (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e12) return v;
+    if (v === undefined && fallback !== undefined) return fallback;
+    bad(path, 'expected a number');
+    return 0;
+  };
+  const array = (v, path, max, min = 1) => {
+    if (Array.isArray(v) && v.length >= min && v.length <= max) return v;
+    bad(path, 'expected ' + min + ' to ' + max + ' items');
+    return [];
+  };
+  const ids = new Set();
+  const id = (v, path) => {
+    if (typeof v !== 'string' || !ID.test(v)) bad(path, 'expected a short name');
+    else if (ids.has(v)) bad(path, 'used twice');
+    ids.add(v);
+    return v;
+  };
+  const axis = (v, path) => {
+    const a = isObject(v) ? v : {};
+    const out = { label: text(a.label, path + '.label', false, PLATE_LIMITS.name), log: a.log === true,
+      min: a.min === undefined ? undefined : number(a.min, path + '.min'), max: a.max === undefined ? undefined : number(a.max, path + '.max') };
+    if (out.min >= out.max) bad(path, 'needs min below max');
+    if (out.log && (out.min <= 0 || out.max <= 0)) bad(path, 'a log axis needs bounds above 0');
+    return out;
+  };
+
+  const cites = [...new Set((Array.isArray(raw.cites) ? raw.cites : []).filter(c => typeof c === 'string').map(c => sourceIndex(c, sources)).filter(i => i >= 0))]
+    .slice(0, PLATE_LIMITS.cites);
+  const plate = { v: 1, type: raw.type, title: text(raw.title, 'title', true), caption: text(raw.caption, 'caption'),
+    // "Paper" needs a source that was really supplied. Anything else is an illustration, whatever it says.
+    origin: raw.origin === 'paper' && cites.length ? 'paper' : 'illustration', cites, approximate: raw.approximate === true,
+    x: axis(raw.x, 'x'), y: axis(raw.y, 'y') };
+
+  if (raw.type === 'function') {
+    if (plate.x.min === undefined || plate.x.max === undefined) bad('x', 'needs min and max');
+    plate.params = (raw.params === undefined ? [] : array(raw.params, 'params', PLATE_LIMITS.params, 0)).map((p, i) => {
+      const at = 'params.' + i, q = isObject(p) ? p : {};
+      const out = { id: id(q.id, at + '.id'), label: text(q.label, at + '.label', true, PLATE_LIMITS.name), min: number(q.min, at + '.min'), max: number(q.max, at + '.max'), step: number(q.step, at + '.step', 0) };
+      if (reserved.has(out.id)) bad(at + '.id', 'is a reserved name');
+      if (out.min >= out.max) bad(at, 'needs min below max');
+      if (!(out.step > 0) || (out.max - out.min) / out.step > 1000) out.step = (out.max - out.min) / 100;
+      if (out.step > out.max - out.min) bad(at + '.step', 'exceeds slider range');
+      const within = v => Math.min(out.max, Math.max(out.min, v));
+      out.value = within(number(q.value, at + '.value', (out.min + out.max) / 2));
+      out.at = typeof q.at === 'number' && Number.isFinite(q.at) ? within(q.at) : out.value;
+      return out;
+    });
+    const names = plate.params.map(p => p.id), functions = [];
+    plate.curves = array(raw.curves, 'curves', PLATE_LIMITS.curves).map((c, i) => {
+      const at = 'curves.' + i, q = isObject(c) ? c : {};
+      try { functions.push(compile(q.expr, names)); } catch (e) {
+        bad(at + '.expr', typeof q.expr === 'string' && /\berf\s*\^\s*-1\s*\(/.test(q.expr) ? 'inverse erf is unsupported. Use a numeric cutoff for a fixed level' : e.message);
+      }
+      return { id: id(q.id, at + '.id'), label: text(q.label, at + '.label', true, PLATE_LIMITS.name), expr: q.expr, main: q.main === true };
+    });
+    if (!problems.length) probe(plate, functions, bad);
+    else if (functions.length !== plate.curves.length) {
+      // Still name unused sliders when a formula can't be read, so one correction can fix both.
+      const used = new Set(plate.curves.flatMap(c => typeof c.expr === 'string' ? c.expr.match(/[a-z][a-z0-9_]*/gi) ?? [] : []));
+      names.forEach((name, i) => { if (typeof name === 'string' && ID.test(name) && !used.has(name)) bad('params.' + i, name + ' is unused. Remove it or use it directly'); });
+    }
+  } else {
+    if (!MARKS.includes(raw.mark)) bad('mark', 'expected line, bar, scatter or area');
+    plate.mark = raw.mark;
+    const named = raw.mark === 'bar', filled = named || raw.mark === 'area';
+    // A bar's length is its value. On a log axis, or cut off below, it would say something else.
+    if (filled && plate.y.log) bad('y.log', 'bars and areas are measured from 0, which a log axis does not have. Use line or scatter');
+    if (filled && plate.y.min > 0) plate.y.min = 0;
+    if (filled && plate.y.max < 0) plate.y.max = 0;
+    let total = 0;
+    plate.series = array(raw.series, 'series', PLATE_LIMITS.series).map((s, i) => {
+      const at = 'series.' + i, q = isObject(s) ? s : {}, seen = new Set();
+      const points = array(q.points, at + '.points', PLATE_LIMITS.points).flatMap((p, j) => {
+        const path = at + '.points.' + j;
+        if (!Array.isArray(p) || p.length < 2) { bad(path, 'expected [x, y]'); return []; }
+        // A missing value is a gap. It is never drawn as zero.
+        const y = p[1] === null ? null : number(p[1], path);
+        if (y !== null && plate.y.log && y <= 0) bad(path, 'a log axis needs values above 0');
+        const x = named ? text(typeof p[0] === 'number' ? String(p[0]) : p[0], path, true) : number(p[0], path);
+        if (!named && plate.x.log && x <= 0) bad(path, 'a log axis needs values above 0');
+        if (raw.mark !== 'scatter' && seen.has(x)) bad(path, 'the same x twice in one series');
+        seen.add(x);
+        return [[x, y]];
+      });
+      if (points.length && points.every(p => p[1] === null)) bad(at + '.points', 'has no values');
+      total += points.length;
+      // Lines and areas run left to right, whatever order they were listed in.
+      if (raw.mark === 'line' || raw.mark === 'area') points.sort((a, b) => a[0] - b[0]);
+      return { id: id(q.id, at + '.id'), label: text(q.label, at + '.label', true, PLATE_LIMITS.name), main: q.main === true, points };
+    });
+    if (named) {
+      const names = new Set(plate.series.flatMap(s => s.points.map(p => p[0])));
+      if (names.size > PLATE_LIMITS.categories) bad('series', 'more than ' + PLATE_LIMITS.categories + ' bars in a row');
+      if (raw.highlight !== undefined) {
+        plate.highlight = text(raw.highlight, 'highlight');
+        if (!names.has(plate.highlight)) bad('highlight', 'is not one of the bars');
+      }
+    }
+    if (total > PLATE_LIMITS.points) bad('series', 'more than ' + PLATE_LIMITS.points + ' points');
+    if (!problems.length && !named) {
+      const inside = (v, a) => v >= (a.min ?? -Infinity) && v <= (a.max ?? Infinity);
+      plate.series.forEach((s, i) => { if (!s.points.some(([x, y]) => y !== null && inside(x, plate.x) && inside(y, plate.y))) bad('series.' + i, 'nothing inside the axes. Check the ranges'); });
+    }
+  }
+  // One clay mark at most: the first that asks for it. A picked-out bar takes it from the series.
+  let clay = plate.highlight !== undefined;
+  for (const item of plate.curves ?? plate.series ?? []) { if (clay) item.main = false; clay ||= item.main; }
+  return problems.length ? { problems: problems.slice(0, 6) } : { plate };
+}
+
+/** The source with the sliders where the reader left them. Everything else, its spacing included, reads the same after a round trip through JSON. */
+export function withPositions(source, positions) {
+  const raw = JSON.parse(source);
+  for (const p of raw.params ?? []) {
+    const at = positions[p.id];
+    if (at === undefined || at === p.value) delete p.at;
+    else p.at = at;
+  }
+  return JSON.stringify(raw, null, /\n/.test(source.trim()) ? 2 : undefined);
+}
+
+/** The source as a person reads it: whatever fits on one line stays on one. Text that isn't JSON comes back as it is. */
+export function formatSource(source, width = 72) {
+  let raw;
+  try { raw = JSON.parse(source); } catch { return source; }
+  const set = (v, indent) => {
+    const flat = JSON.stringify(v, null, 1)?.replace(/\n\s*/g, ' ');
+    if (v === null || typeof v !== 'object' || (indent && flat.length + indent.length <= width)) return v === null || typeof v !== 'object' ? JSON.stringify(v) : flat;
+    const inner = indent + '  ', list = Array.isArray(v);
+    const lines = list ? v.map(x => inner + set(x, inner)) : Object.entries(v).map(([k, x]) => inner + JSON.stringify(k) + ': ' + set(x, inner));
+    return (list ? '[' : '{') + '\n' + lines.join(',\n') + '\n' + indent + (list ? ']' : '}');
+  };
+  return set(raw, '');
+}
+
+/** What an older plate costs in the conversation: one line instead of its source. */
+export function summarise(plate) {
+  return `[${plate.type === 'chart' ? plate.mark + ' chart' : 'function plot'} “${plate.title}”: ${(plate.curves ?? plate.series).map(p => p.label).join(', ').slice(0, 160)}]`;
+}

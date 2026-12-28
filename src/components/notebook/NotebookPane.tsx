@@ -1,17 +1,21 @@
 import { RevisionButton } from '../assistant/RevisionButton';
+import { BlockList, retype, type BlockExtras } from './BlockList';
 import { DockControls, DockDivider } from './DockControls';
+import { dockPanel } from './DockTabs';
+import { useJump } from './useJump';
+import { useKeepFocus } from './useKeepFocus';
+import { useLeaving } from './useLeaving';
+import { usePlace } from './usePlace';
 import { QUOTE_MIME } from '../../core/phase28Contracts';
 import { quoteContent } from './NotebookButton';
 import { block } from '../../core/notebook/model';
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Download, FileArchive, GripVertical, Plus, Search, Sparkles, TableOfContents, Trash2, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Download, FileArchive, Plus, Search, TableOfContents, Trash2, X } from 'lucide-react';
 import { Commonplace } from '../icons/commonplace';
 import { Ornament } from '../ornaments/Ornament';
 import openBook from '../ornaments/art/spot-commonplace.svg?raw';
-import { markdownBlocks } from '../../core/assistant/setText';
-import { PageCiteContext, StudyResponse } from '../translation/StudyResult';
 import { active, newPage, removePage, revise, textBlock, visible } from '../../core/notebook/model';
-import type { Anchor, Block } from '../../core/notebook/model';
+import type { Block } from '../../core/notebook/model';
 import { book, editPage, flushNotebook, showPage } from '../../core/notebook/storage';
 import { readerStorage, annotationStorage, vocabStorage } from '../../core/storage/db';
 import { useI18n } from '../../i18n';
@@ -39,35 +43,9 @@ function pageLinks(text: string) {
   return [...text.matchAll(/\[\[([^\]]+)\]\]/g)].map(m => m[1]);
 }
 
-/** Model answers and imported text keep their Markdown; show it set, and give back the source while it is edited. */
-function isRich({ kind, text }: Block) {
-  if (!text || kind === 'heading') return false;
-  if (kind === 'answer' || /\*\*\S|`[^`\n]+`|\[p\. ?\d|^\s*(?:[-*+]|\d+\.|#{1,6})[ \t]+\S|\[[^\[\]\n]+\]\(#[^\s()]+\)/m.test(text)) return true;
-  return text.includes('|') && text.includes('\n') && markdownBlocks(text).some(block => block.kind === 'table');
-}
-
-/** One reference per page, in page order, for the margin. */
-function pageRefs(anchors: Anchor[] = []) {
-  return [...new Map(anchors.map(a => [a.documentId + ':' + a.page, a])).values()].sort((a, b) => a.page - b.page);
-}
-
-/** Where a click on the set text falls in its Markdown: markup only adds characters, so the shown ones are matched in order. */
-function sourceOffset(source: string, set: Element, x: number, y: number) {
-  const spot = document.caretPositionFromPoint?.(x, y);
-  if (!spot || !set.contains(spot.offsetNode)) return source.length;
-  const range = document.createRange();
-  range.setStart(set, 0);
-  range.setEnd(spot.offsetNode, spot.offset);
-  let at = 0;
-  for (const char of range.toString().replace(/\s/g, '')) {
-    const next = source.indexOf(char, at);
-    if (next >= 0) at = next + 1;
-  }
-  return at;
-}
-
-export default function NotebookPane({ id }: { id: string }) {
-  const { locale, t } = useI18n();
+/** `tabs` stand in for the title when the paper can have a study sheet too. */
+export default function NotebookPane({ id, tabs }: { id: string; tabs?: ReactNode }) {
+  const { locale } = useI18n();
   const copy = { ...words[locale], ...pageWords[locale] };
   const reader = useReaderActions();
   const translations = useTranslationActions();
@@ -89,7 +67,6 @@ export default function NotebookPane({ id }: { id: string }) {
   const localVersion = useRef<{ id: string; updatedAt: number } | undefined>(undefined);
   const undo = useRef<Snapshot[]>([]);
   const redo = useRef<Snapshot[]>([]);
-  const drag = useRef('');
   const root = useRef<HTMLElement>(null);
   const live = pages.filter(active);
   const page = live.find(p => p.id === id);
@@ -101,6 +78,10 @@ export default function NotebookPane({ id }: { id: string }) {
     }
   }, [page?.id, page?.updatedAt]);
   const items = page ? visible(page) : [];
+  const jump = useJump(showPage, () => setNotice(copy.missing));
+  usePlace(id, root);
+  useLeaving(root);
+  useKeepFocus(root);
   const notes = new Map([...other.filter(n => n.documentId !== documentId), ...annotations].map(n => [n.id, n]));
   const vocabById = new Map(entries.map(v => [v.id, v]));
 
@@ -130,19 +111,12 @@ export default function NotebookPane({ id }: { id: string }) {
     editPage(updated);
   }
   function change(b: Block, text: string) {
-    const shortcut = b.kind === 'paragraph' && /^(#{1,2}|-|>) $/.test(text) ? textBlock(text).kind : undefined;
-    const next = { ...b, assistantAdded: undefined, kind: shortcut ?? (b.kind === 'answer' ? 'paragraph' : b.kind), text: shortcut ? '' : text };
     setLinking(text.endsWith('[[') ? b.id : '');
-    update(items.map(item => item === b ? next : item));
+    update(items.map(item => item === b ? retype(b, text) : item));
   }
   function insert(at: number, blocks = [textBlock('')]) {
     update(items.toSpliced(at, 0, ...blocks));
     book.patch({ focusId: blocks.at(-1)?.id });
-  }
-  function move(from: number, to: number) {
-    if (from < 0 || to < 0 || to >= items.length || from === to) return;
-    update(items.toSpliced(from, 1).toSpliced(to, 0, items[from]));
-    book.patch({ focusId: items[from].id });
   }
   function fresh() {
     const next = newPage(copy.free + ' ' + (live.length + 1));
@@ -151,16 +125,6 @@ export default function NotebookPane({ id }: { id: string }) {
   }
   function panel() {
     if (isMobileViewport()) showPage();
-  }
-  async function jump(anchor: Anchor) {
-    const { page, rect, documentId: target } = anchor;
-    if (reader.getOpenedDocument()?.docMeta.id === target) reader.goToPage(page, rect, true);
-    else {
-      const meta = await readerStorage.getDocument(target);
-      if (!meta || !await reader.openRecent(meta, { page, rect })) return setNotice(copy.missing);
-    }
-    panel();
-    if (isMobileViewport()) reader.setPreferences({ rightInspectorOpen: false });
   }
   async function conversation(b: Block) {
     if (!b.origin || !b.messageId) return;
@@ -200,11 +164,44 @@ export default function NotebookPane({ id }: { id: string }) {
     } catch { setNotice(copy.exportFailed); }
     finally { setExporting(false); }
   }
+  const focus = (focusId?: string) => book.patch({ focusId });
+  function quotation(text: string) {
+    const matches = annotations.filter(n => n.quote && n.quote === text.trim());
+    return matches.length === 1 ? block(quoteContent(matches[0], reader.getOpenedDocument()?.docMeta.name ?? '')) : undefined;
+  }
+  /** What only the notebook knows about a block: its annotation, word, conversation and page links. */
+  function extras(b: Block): BlockExtras {
+    const note = notes.get(b.annotationId ?? '');
+    const word = vocabById.get(b.vocabId ?? '');
+    const own = note?.documentId === documentId;
+    const linked = linking === b.id ? live : live.filter(p => pageLinks(b.text).includes(p.title));
+    return {
+      color: note?.color,
+      content: b.kind === 'word' ? <button type="button" className="nb-word" disabled={!word} onClick={() => {
+        if (word) vocab.focus(word.id);
+        reader.setRightTab('vocab', true, true); panel();
+      }}><strong>{word?.word ?? b.text}</strong> · {word?.summaryZh ?? b.detail}</button>
+        : b.annotationId ? <>
+          <blockquote dir="auto">{note?.quote || b.text}</blockquote>
+          {note && own ? <div className="nb-comment">
+            <NoteCommentField note={note} autoGrow label={copy.comment} placeholder={copy.comment} />
+          </div> : <p>{note?.comment ?? b.detail}</p>}
+        </> : undefined,
+      status: ((b.annotationId && !note) || (b.vocabId && !word)) && <small>{copy.gone}</small>,
+      links: <>
+        {unavailable.has(b.id) ? <small>{copy.missing}</small> : b.messageId && <button className="nb-link" type="button" onClick={() => void conversation(b)}>{copy.link}</button>}
+        {linked.map(p => <button key={p.id} type="button" className="nb-link"
+          onClick={() => linking === b.id ? change(b, b.text + p.title + ']]') : showPage(p.id)}>{p.title}</button>)}
+      </>,
+      tools: b.annotationId ? note && own && <RevisionButton note={note} onOpen={panel} />
+        : page && (!page.documentId || page.documentId === documentId) && <RevisionButton page={page} block={b} onOpen={panel} />,
+    };
+  }
   const filtered = live.filter(p => !query || [p.title, ...p.blocks.filter(b => !b.deleted).map(b => b.text + ' ' + (b.detail ?? ''))]
     .some(s => s.toLowerCase().includes(query.toLowerCase())));
   const backlinks = page && live.filter(p => p.id !== id && p.blocks.some(b => !b.deleted && pageLinks(b.text).includes(page.title)));
 
-  return <section className="notebook" ref={root} aria-label={page?.title || copy.book}
+  return <section className="notebook" ref={root} tabIndex={-1} aria-label={page?.title || copy.book}
     onDragOver={e => { if (e.dataTransfer.types.includes(QUOTE_MIME)) e.preventDefault(); }}
     onDrop={e => {
       const data = e.dataTransfer.getData(QUOTE_MIME);
@@ -236,15 +233,16 @@ export default function NotebookPane({ id }: { id: string }) {
     }}>
     <DockDivider />
     <header className="nb-head">
+      {tabs}
       <IconButton label={copy.search} aria-expanded={index} onClick={() => setIndex(!index)}><TableOfContents /></IconButton>
-      <strong><Commonplace aria-hidden="true" />{copy.book}</strong>
+      {!tabs && <strong><Commonplace aria-hidden="true" />{copy.book}</strong>}
       <DockControls />
       <IconButton label={copy.create} onClick={fresh}><Plus /></IconButton>
       <IconButton label={copy.close} onClick={() => showPage()}><X /></IconButton>
     </header>
     {error && <button type="button" className="nb-notice" data-error="" onClick={() => void flushNotebook().catch(() => {})}>{copy.failed}</button>}
     {notice && <button type="button" className="nb-notice" onClick={() => setNotice('')}><span role="status">{notice}</span><X aria-hidden="true" /></button>}
-    <div className="nb-body scroll-area" key={index || !page ? 'contents' : 'page'}>
+    <div className="nb-body scroll-area" key={index || !page ? 'contents' : 'page'} {...tabs ? dockPanel : undefined}>
       {index || !page ? <div className="nb-contents">
         <h3>{copy.contents}</h3>
         <label className="nb-search"><Search aria-hidden="true" />
@@ -268,96 +266,8 @@ export default function NotebookPane({ id }: { id: string }) {
           <h3>{copy.blank}</h3>
           <p>{copy.hint}</p>
         </div>}
-        <ol>{items.map((b, i) => {
-          const note = notes.get(b.annotationId ?? '');
-          const word = vocabById.get(b.vocabId ?? '');
-          const links = live.filter(p => pageLinks(b.text).includes(p.title));
-          const refs = pageRefs(b.anchors);
-          const folios = refs.map((a, j) => <button className="nb-folio" key={j} type="button" data-tip={a.name}
-            aria-label={a.name + ', p. ' + a.page} onClick={() => void jump(a)}>p. {a.page}</button>);
-          const rich = !b.annotationId && b.kind !== 'word' && isRich(b);
-          const byAi = b.kind === 'answer' || b.assistantAdded;
-          return <li key={b.id} data-block={b.id} data-kind={b.kind} data-color={note?.color}
-            onDragOver={e => { if (drag.current) { e.preventDefault(); e.currentTarget.dataset.over = ''; } }}
-            onDragLeave={e => { delete e.currentTarget.dataset.over; }}
-            onDrop={e => {
-              delete e.currentTarget.dataset.over;
-              if (!drag.current) return;
-              e.preventDefault(); move(items.findIndex(item => item.id === drag.current), i); drag.current = '';
-            }}
-            onKeyDown={e => {
-              if (e.altKey && e.shiftKey && ['ArrowUp', 'ArrowDown'].includes(e.key)) {
-                e.preventDefault(); e.stopPropagation(); move(i, i + (e.key === 'ArrowUp' ? -1 : 1));
-              }
-            }}>
-            <div className="nb-margin">
-              <button type="button" className="nb-handle" draggable aria-label={copy.move}
-                onDragStart={() => { drag.current = b.id; }} onDragEnd={() => { drag.current = ''; }}><GripVertical /></button>
-              {byAi && <Sparkles className="nb-ai" role="img" aria-label={b.assistantAdded ? t('assistant.added') : copy.answer} />}
-              {refs.length <= 4 && folios}
-            </div>
-            <div className="nb-content">
-              {b.kind === 'word' ? <button type="button" className="nb-word" disabled={!word} onClick={() => {
-                if (word) vocab.focus(word.id);
-                reader.setRightTab('vocab', true, true); panel();
-              }}><strong>{word?.word ?? b.text}</strong> · {word?.summaryZh ?? b.detail}</button>
-                : b.annotationId ? <>
-                  <blockquote dir="auto">{note?.quote || b.text}</blockquote>
-                  {note && note.documentId === documentId ? <div className="nb-comment">
-                    <NoteCommentField note={note} autoGrow label={copy.comment} placeholder={copy.comment} />
-                  </div> : <p>{note?.comment ?? b.detail}</p>}
-                </> : <div className="nb-text" data-rich={rich || undefined}>
-                  <textarea rows={1} value={b.text} dir="auto" placeholder={copy.placeholder}
-                    aria-label={copy[b.kind]} onChange={e => change(b, e.target.value)}
-                    onPaste={e => {
-                      const text = e.clipboardData.getData('text/plain');
-                      if (b.text) return;
-                      const matches = annotations.filter(n => n.quote && n.quote === text.trim());
-                      if (matches.length === 1) {
-                        e.preventDefault();
-                        update(items.toSpliced(i, 1, block(quoteContent(matches[0], reader.getOpenedDocument()?.docMeta.name ?? ''))));
-                        return;
-                      }
-                      if (!text.includes('\n') && !/^(#{1,2}|-|>) /.test(text)) return;
-                      e.preventDefault();
-                      const blocks = text.split(/\r?\n/).filter(Boolean).map(textBlock);
-                      update(items.toSpliced(i, 1, ...blocks));
-                    }}
-                    onKeyDown={e => {
-                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                      if (e.key === 'Enter' && !e.shiftKey) {
-                        e.preventDefault();
-                        const { selectionStart, selectionEnd } = e.currentTarget;
-                        const next = textBlock(b.text.slice(selectionEnd));
-                        update(items.toSpliced(i, 1, { ...b, assistantAdded: undefined, text: b.text.slice(0, selectionStart) }, next));
-                        book.patch({ focusId: next.id });
-                      }
-                      if (e.key === 'Backspace' && !b.text) {
-                        e.preventDefault(); update(items.toSpliced(i, 1)); book.patch({ focusId: items[i - 1]?.id });
-                      }
-                    }} />
-                  {rich && <div className="nb-set" onClick={e => {
-                    if ((e.target as HTMLElement).closest('button, a') || !window.getSelection()?.isCollapsed) return;
-                    const field = e.currentTarget.parentElement?.querySelector('textarea');
-                    const at = sourceOffset(b.text, e.currentTarget, e.clientX, e.clientY);
-                    field?.focus({ preventScroll: true });
-                    field?.setSelectionRange(at, at);
-                  }}><PageCiteContext value={n => { const a = refs.find(ref => ref.page === n); if (a) void jump(a); }}>
-                    <StudyResponse content={b.text} /></PageCiteContext></div>}
-                </div>}
-              {((b.annotationId && !note) || (b.vocabId && !word)) && <small>{copy.gone}</small>}
-              {refs.length > 4 && folios}
-              {unavailable.has(b.id) ? <small>{copy.missing}</small> : b.messageId && <button className="nb-link" type="button" onClick={() => void conversation(b)}>{copy.link}</button>}
-              {(linking === b.id ? live : links).map(p => <button key={p.id} type="button" className="nb-link"
-                onClick={() => linking === b.id ? change(b, b.text + p.title + ']]') : showPage(p.id)}>{p.title}</button>)}
-            </div>
-            <div className="nb-tools">
-              {b.annotationId ? note && note.documentId === documentId && <RevisionButton note={note} onOpen={panel} />
-                : (!page.documentId || page.documentId === documentId) && <RevisionButton page={page} block={b} onOpen={panel} />}
-              <IconButton label={copy.deleteBlock} onClick={() => update(items.toSpliced(i, 1))}><Trash2 /></IconButton>
-            </div>
-          </li>;
-        })}</ol>
+        <BlockList items={items} onChange={update} onType={change} onFocus={focus} onJump={a => void jump(a)}
+          fromPaste={quotation} extras={extras} />
         <button type="button" className="nb-add" onClick={() => insert(items.length)}><Plus aria-hidden="true" />{copy.addBlock}</button>
         {!!backlinks?.length && <p className="nb-backlinks">{copy.backlinks} {backlinks.map(p =>
           <button key={p.id} className="nb-link" type="button" onClick={() => showPage(p.id)}>{p.title}</button>)}</p>}

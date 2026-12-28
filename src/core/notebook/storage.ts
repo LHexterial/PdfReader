@@ -1,4 +1,4 @@
-import { dock, saveDock } from './layout';
+import { dock, readDock, saveDock, setAside } from './layout';
 import { getDatabase } from '../storage/db';
 import { createExternalState } from '../../store/externalState';
 import { active, block, mergePages, newPage, revise, visible, type Content, type NotebookPage } from './model';
@@ -57,7 +57,8 @@ export async function restoreNotebook(pages: NotebookPage[], replace: boolean) {
   if (replace) await tx.store.clear();
   await Promise.all([...result.map(p => tx.store.put(p)), tx.done]);
   book.patch({ pages: result });
-  if (!result.some(p => active(p) && p.id === book.getSnapshot().pageId)) showPage();
+  const { pageId } = book.getSnapshot();
+  if (pageId && !result.some(p => active(p) && p.id === pageId)) showPage();
 }
 
 export function showPage(pageId?: string, focusId?: string) {
@@ -65,8 +66,33 @@ export function showPage(pageId?: string, focusId?: string) {
     saveDock();
     dock.patch({ host: undefined });
   }
+  dock.patch({ sheets: undefined });
   book.patch({ pageId, focusId, scrollOnly: false });
   if (!pageId) void flushNotebook().catch(() => {});
+}
+
+/** Shows a paper's study sheet in the dock, in place of a notebook page. Focus goes with it when the reader asked. */
+export function showSheet(documentId: string, host = dock.getSnapshot().host, focus = true) {
+  const { host: from, sheets = [] } = dock.getSnapshot();
+  dock.patch({ host, sheets: host === from ? [...sheets.filter(id => id !== documentId), documentId] : [documentId] });
+  setAside(documentId, false);
+  book.patch({ pageId: undefined, focusId: focus ? documentId : undefined });
+  void flushNotebook().catch(() => {});
+}
+
+export const sheetShown = (documentId: string) => !book.getSnapshot().pageId && !!dock.getSnapshot().sheets?.includes(documentId);
+
+/** How often each paper's sheet was taken off the table. A reply under way doesn't put it back. */
+export const dismissed = new Map<string, number>();
+
+/** Closes the dock on this paper. Its sheet is kept, and comes back with `showSheet`. */
+export function hideSheet(documentId: string) {
+  const { host, sheets } = dock.getSnapshot();
+  if (!sheets?.includes(documentId)) return;
+  dismissed.set(documentId, (dismissed.get(documentId) ?? 0) + 1);
+  const rest = sheets.filter(id => id !== documentId);
+  if (readDock()?.documentId === documentId) saveDock();
+  dock.patch({ sheets: rest, host: rest.length ? host : undefined });
 }
 
 export async function notebookFor(documentId: string, title: string) {

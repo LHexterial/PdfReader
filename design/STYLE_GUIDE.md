@@ -1,6 +1,6 @@
 # LexiPDF UI style guide and visual design specification
 
-**Version** 2.2 · 2026-12-28 · covers Phases 25–27 and 31 (Ask, suggestions, permissions and the notebook)
+**Version** 2.3 · 2026-12-28 · covers Phase 33 (the study sheet)
 **For:** designers, illustrators, front-end contributors and AI agents creating LexiPDF interfaces or visual assets.
 **Language:** English. All interface copy is bilingual (English and Simplified Chinese); §13 has the rules.
 **Shareable copy:** the "LexiPDF Design System" artifact (https://claude.ai/artifact/FPHvZCQMjBct8WLXHXb52T) holds this guide plus the tokens, fonts, logo, icons and illustrations in browsable form. It is private until you share it; keep it in step when this file changes.
@@ -406,12 +406,13 @@ Use these shared tokens for `z-index` across component boundaries. Local stackin
 
 ### 7.3 LexiPDF's own icons
 
-Thirty concept icons for features lucide doesn't cover:
+Thirty-one concept icons for features lucide doesn't cover:
 - Phase 16 (12): Reading lamp, Reading ruler, Inline gloss, Link peek, Margin map, Auto-scroll, Focus mode, Parallel text, Region recognition, Fit column, Trim margins, Auto outline.
 - Phase 22 (6): Cloze (`Cloze` 挖空卡), Word contexts (`WordContexts` 语境), Suggested gloss (`GlossSuggest` 建议注音), Known word (`WordKnown` 我认识), Reading level (`ReadingLevel` 阅读难度), Glossary (`Glossary` 术语表).
 - Phase 28 (4): Second pass (`SecondPass` 回看批注), Placeholder (`Placeholder` 夹页条), Colour meanings (`ColorMeanings` 颜色含义), Drag out as a quote (`DragQuote` 拖出引文).
 - Phase 29 (3): On your desk (`OnDesk` 已在书桌上), Connections (`Cites` 引用关系), Desk layout (`DeskLayout` 书桌布局).
 - Phases 25–31 (5): Ask (`AskPage`), Revise (`Revise`), Notebook (`Commonplace`), Add to notebook (`CommonplaceAdd`), In notebook (`CommonplaceKept`).
+- Phase 33 (1): Study sheet (`StudySheet` 研习稿), for the dock's tab, the slips and the palette. Its generator is `design/phase32/tools/build-icons.mjs`, into `src/components/icons/sheet.tsx`. Two icons for Phase 34 wait in the same file.
 - There are also four **state-morph** icons: bookmark (off/on), sidebar toggle (closed/open), theme (light/sepia/dark) and play/pause.
 
 - Sources of truth: `design/phase16/icons/icons.mjs` and `design/phase22/icons/icons.mjs` (lucide IconNode data, compiled into `src/components/icons/index.tsx` with `/* @__PURE__ */` annotations). Phase 28's come from `design/phase28/tools/build-icons.mjs` into `src/components/icons/craft.tsx`, and Phase 29's from `design/phase29/icons/icons.mjs` into `src/components/icons/desk.tsx`. Phase 31's come from `design/phase31/icons/icons.mjs` into `ask.tsx` and `commonplace.tsx`, so an icon is bundled only where it is used.
@@ -523,6 +524,8 @@ Composition, top to bottom: the illustration (about 132 × 99 on screen), a **ti
 | Ask | No questions yet | `spot-ask`, drawn once per session, above three starter questions |
 | Ask | No AI service | `spot-letter` with one **Connect** action |
 | Notebook | Empty page | `spot-commonplace` |
+| Study sheet | Nothing on it yet | `spot-study-sheet` above *Room to work it out* |
+| Study sheet | The reply couldn't start | `spot-unfinished` with *Try again* |
 | Local backup | At rest | `spot-backup` |
 | Local backup | Restore succeeded | `papers-settle` plays once and holds until tab change or close |
 
@@ -782,6 +785,21 @@ The assistant writes in the margin, its suggestions arrive as proofs, and the no
 - **Notebook.** A margin column holds page numbers, Sparkles on AI text and the drag handle. The title sits over a double rule. Markdown is typeset until the reader clicks in, and the caret lands where they clicked. Block tools float at the top right on hover; on touch they take a line under the tapped paragraph. *Contents* lists pages with dot leaders.
 - **AI marks elsewhere.** An annotation the AI added carries `AddedByAi` (Sparkles) in the lists. Nothing else about it differs from the reader's own.
 
+### 10.20 Study sheet (Phase 33)
+
+A longer answer opens as a loose sheet beside the paper. It is temporary until the reader keeps it. Plates join this section with Phase 34.
+
+- **A sheet is loose paper; the notebook is bound.** A sheet has no margin column. Its page references stand in the text, and the drag handle lies in the paper's edge. Kept, it gains the 52px margin and its folios. That column is the only difference a reader needs to see.
+- **One dock.** Study sheet and Notebook are two tabs of the same dock, beside or below the PDF. Never a third panel, a floating window or a modal. A narrow dock names only the tab in front, a very narrow one neither.
+- **A sheet asks before it takes room, when it must.** It opens by itself at most once per answer, and only if the PDF keeps 480px and the reader isn't in the middle of something. Otherwise the slip in the chat carries *Open*. It never takes the focus. A sheet the reader opens does.
+- **Writing.** A 2px clay pen stroke marks the place being written. Text from before a lookup is dimmed to 55% until the checked version replaces it. A break is a dashed rule across the sheet with one sentence and *Continue*.
+- **The reader's words are safe.** A change to them waits as a proof sheet (§10.19) under its block, and the footer counts them: *1 change to check*.
+- **Footer.** One status on the left, one action on the right: *Stop* while writing, *Keep in notebook* at rest, *Show in notebook* once kept. *Undo change* stands beside it only while nothing has changed since the reply.
+- **Slip at the edge.** *Put aside* leaves a paper slip at the PDF's edge: 32px wide, 44px on touch, clear of the scrollbar and the margin map. Its rule is `--strong-line`, and clay while a reply is still writing. The title is cut to fit; the tooltip and the accessible name have all of it.
+- **Recent study sheets** takes the sheet's place in the dock, like the notebook's *Contents*. Each row says until when it is kept.
+- **Focus stays where the work is.** When a pressed control goes away with what it did, focus goes to the next row, or to the control that follows from it. After a click it goes to the pane, so no caret or phone keyboard appears (`useKeepFocus`).
+- **Long lists.** A block's text comes first, its tools right after. While a reply is written, only rows with something new are drawn again.
+
 ---
 
 ## 11. States and interaction
@@ -882,7 +900,19 @@ The **reading lamp** glides between targets over `--dur-2` with `--ease-enter`, 
 | Closed tab | It fades 4px down; the other tabs close the gap over it | `--dur-1` exit; the gap, `--dur-2` standard |
 | Note and passage | The one not pointed at gets a little more of its own ink, after 80ms. It goes dark at once | `--dur-1` |
 
-Only what the reader asks for glides: window resizes, dragged edges and fits that correct themselves do not. The layout changes once, before the first frame; transforms do the rest, and pages are redrawn after the glide.
+**Phase 33 rows.** All are instant under reduced motion.
+
+| Motion | What moves | Timing |
+| --- | --- | --- |
+| Dock opens | The pane fades in from its own edge, the notebook 16px and the sheet 24px, while the page glides | `--dur-3` enter |
+| Dock closes | It leaves by the same edge and fades | `--dur-3` × `--exit-factor` exit |
+| Tab of the dock | Its clay line slides to the other tab | `--dur-2` standard |
+| Block that arrives whole | Fades in 4px up, once. The line being written doesn't move | `--dur-3` enter |
+| Pen | A short clay stroke draws and fades while text is on its way | `--dur-spin` × 2, repeating |
+| Slip at the edge | Fades in 12px from the edge | `--dur-2` enter |
+| *Kept in your notebook* | Rises 6px as it fades in | `--dur-2` fade, `--dur-3` travel, enter |
+
+The dock beside or below the page (notebook, study sheet) moves it the same way when it opens, closes or changes sides. Only what the reader asks for glides: window resizes, dragged edges and fits that correct themselves do not. The layout changes once, before the first frame; transforms do the rest, and pages are redrawn after the glide.
 
 **The shell's changing values stop at `.page-stack`.** An inherited custom property that changes on `.app-shell` restyles every page of the document, on each frame if it is animated. Reset any new one there. For the same reason, never write `:has(…) .page-folio`: use a sibling selector instead.
 
@@ -974,6 +1004,8 @@ Calm, plain, helpful, a little warm. We speak like a good librarian: brief, spec
 | Desk layout | 书桌布局 | Saved windows, with their documents and places |
 | Shelf (view) | 书脊 | The Library is already 书架, so the view is named after the spines |
 | Not on this device | 不在本机 | The record is here, the file isn't |
+| Study sheet | 研习稿 | A temporary sheet beside the paper. *Page* 页面 stays the word for the notebook's |
+| Recent study sheets | 最近的研习稿 | |
 
 When a term is missing, search `src/i18n/en.ts` and `src/i18n/zh-CN.ts` before inventing one. Every new key must exist in both files.
 
@@ -1101,6 +1133,7 @@ A design or asset is done when it passes the checklist above, has been viewed at
 | Phase 16 design kit (tokens, 41 refinement details, icons, logo, copy, review board) | `design/phase16/` (start with `README.md` and `details.md`) |
 | Phase 17 kit (layered desk tokens, board, illustrations, icons, textures) | `design/phase17/README.md` |
 | Phase 21 placements, triggers and reserved artwork | [Design brief and asset inventory](phase21/README.md) |
+| Phase 33 study sheet | [Plan and evidence](../plans/33-phase33-study-sheet.md), [design kit](phase32/README.md), [copy](phase32/copy/strings.md), [motion](phase32/motion/spec.md) |
 | Phases 25–27 and 31 Ask, suggestions, permissions and notebook | [Design kit](phase31/README.md) |
 | Phase 30 page and panel glides, list rows, markers, sections, closing tabs, note and passage | [Proposal](../plans/proposal-motion-and-interaction.md), [pages and panels](../plans/30-phase30-continuity.md), [lists and markers](../plans/30-phase30-wave-b-lists-and-markers.md), [evidence](phase30/evidence/), [resolution](../resolutions/30-phase30-resolution.md) |
 | Phase 29 references on your desk, connections, layouts, shelf, calendar and transitions | [Brief](phase29/brief.md), [work orders](phase29/work-orders.md), [copy](phase29/copy/strings.md), [motion](phase29/motion/spec.md), [evidence](phase29/evidence/), [resolution](../resolutions/29-phase29-resolution.md) |
@@ -1116,6 +1149,7 @@ A design or asset is done when it passes the checklist above, has been viewed at
 
 ## Changelog
 
+- **v2.3 (2026-12-28, Phase 33):** Added the study sheet (§10.20), its icon (§7.3), two empty-state drawings (§9.3), its motion (§12.2) and two terminology rows (§13.5).
 - **v2.2 (2026-12-28, Phases 25–27 and 31):** Added the assistant and the notebook (§10.19), five icons (§7.3) and three empty-state drawings (§9.3).
 - **v2.1 (2026-12-24 · app v0.18.0, Phase 30):** Things already on screen move from where they were (§12): pages, panels, list rows, markers, sections and closed tabs. Added three rules: change first, then move; a row that passes over another is opaque and has a corner; pointing never scrolls. Tabs and switchers draw one sliding edge or underline (§10.3, §10.10).
 - **v2.0 (2026-12-23 · app v0.17.0, Phase 29):** Added page flags as data (§2.4), the desk icons (§7.3), the shelf's laid paper and spine label with two more surfaces (§9.7), the Phase 29 surfaces (§10.18), their motion and the rule that a transition never holds the reader up (§12), and six terminology rows (§13.5).

@@ -1,0 +1,131 @@
+/*
+ * Phase 34 · plates (style guide §10.21, proposed). Ships as src/components/plates/plates.css and replaces the .plate rows of
+ * design/phase32/components/phase32.next.css. Tokens only, no new hues. Loads with the first plate, never at startup.
+ */
+
+/* ── The printed form: double rule, serif title, drawing, source line, hairline. No card, no shadow, no tint ── */
+.plate { position: relative; margin: var(--space-5) 0; padding-block: var(--space-3) var(--space-1); border-block-end: var(--rule); color: var(--ink); font-family: var(--sans); text-align: start; }
+.plate::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; border-block: 1px solid var(--strong-line); }
+.plate-title { margin: 0 0 var(--space-2); font: var(--weight-serif-strong) var(--text-lg)/1.35 var(--serif); text-wrap: balance; overflow-wrap: anywhere; }
+.plate-key { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-2); padding: 0; list-style: none; color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-xs); }
+.plate-key li { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; }
+.plate-key li[data-main] { color: var(--ink); font-weight: var(--weight-sans-strong); }
+.plate-key svg { flex: none; width: 24px; height: 12px; }
+
+/* ── The drawing. 1 unit of its viewBox is 1px, so 12px text is 12px ── */
+.plate-stage { position: relative; border-radius: var(--radius-xs); cursor: crosshair; touch-action: pan-y; }
+.plate-art { display: block; width: 100%; overflow: visible; }
+.plate-art text { fill: var(--muted); font: var(--text-xs)/1 var(--sans); font-variant-numeric: tabular-nums lining-nums; }
+.plate-art text[data-quiet] { fill: var(--quiet); }
+.plate-axis { fill: none; stroke: var(--muted); stroke-width: 1; }
+.plate-grid { fill: none; stroke: var(--line); stroke-width: 1; }
+/* Lines are told apart by dash and by name (reference/marks.mjs). Clay is only ever the one the plate is about. */
+.plate-line { fill: none; stroke: var(--muted); stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; }
+.plate-line[data-i="1"] { stroke-dasharray: 7 4; }
+.plate-line[data-i="2"] { stroke-dasharray: 1.5 4; }
+.plate-line[data-i="3"] { stroke-dasharray: 9 3 1.5 3; }
+.plate-line[data-i="4"] { stroke-width: 1; }
+.plate-line[data-i="5"] { stroke-width: 1; stroke-dasharray: 14 4; }
+.plate-line[data-main] { stroke: var(--accent); stroke-width: 2.25; stroke-dasharray: none; }
+.plate-area { fill: var(--quiet); fill-opacity: .1; stroke: none; }
+.plate-area[data-main] { fill: var(--accent); fill-opacity: .14; }
+/* Bars by hatching. Each keeps an outline in its own ink, so its end is exact. */
+.plate-bar { stroke: var(--quiet); stroke-width: 1; }
+.plate-bar[data-i="0"] { fill: var(--quiet); }
+.plate-bar[data-i="5"] { fill: var(--sheet); }
+.plate-bar[data-main] { fill: var(--accent); stroke: var(--accent); }
+.plate-hatch { fill: none; stroke: var(--quiet); stroke-width: 1.25; stroke-linecap: round; }
+.plate-hatch[data-dot] { stroke-width: 2; }
+.plate-dot { fill: var(--sheet); stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.plate-dot[data-main] { fill: var(--accent); stroke: var(--accent); }
+/* A dot on a line keeps a rim of paper, so two crossing lines stay two. */
+.plate-dot[data-on-line] { stroke: var(--sheet); fill: var(--muted); }
+.plate-dot[data-on-line][data-main] { fill: var(--accent); }
+
+/* ── Reading a value: a rule through the drawing and one line of text under it ── */
+.plate-probe { position: absolute; inset-block-start: 0; inset-inline-start: 0; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.plate-stage:has(.plate-probe:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 4px; }
+.plate-guide { stroke: var(--muted); stroke-width: 1; opacity: 0; }
+.plate-guide-band { fill: var(--hover); opacity: 0; }
+.plate-at { fill: var(--sheet); stroke: var(--ink); stroke-width: 1.5; opacity: 0; }
+.plate-stage[data-reading] :is(.plate-guide, .plate-guide-band, .plate-at[data-shown]) { opacity: 1; }
+/* Its room is kept, so nothing moves when it fills. --lines comes from the scene's readingLines. */
+.plate-reading { min-height: calc(var(--leading-xs) * var(--lines, 1)); margin: 0; color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-xs); font-variant-numeric: tabular-nums lining-nums; }
+.plate-reading b { color: var(--ink); font-weight: var(--weight-sans-strong); }
+.plate-caption { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--text-sm); line-height: var(--leading-sm); text-wrap: pretty; }
+
+/* ── Sliders: under the drawing they change, the value beside the hand. Graphite, because clay is taken ── */
+.plate-controls { display: grid; margin-block-start: var(--space-1); }
+.plate-control { display: grid; grid-template-columns: minmax(72px, 30%) 1fr 6ch; align-items: center; gap: var(--space-3); min-height: var(--control-md); color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-xs); }
+.plate-control > span { overflow-wrap: anywhere; }
+.plate-control output { color: var(--ink); font-size: var(--text-sm); font-variant-numeric: tabular-nums lining-nums; text-align: end; }
+.plate-control input { appearance: none; width: 100%; height: var(--control-md); margin: 0; background: transparent; cursor: pointer; }
+.plate-control input::-webkit-slider-runnable-track { height: 4px; border-radius: var(--radius-full); background: linear-gradient(to right, var(--quiet) var(--at, 50%), var(--well) var(--at, 50%)); }
+.plate-control input::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: var(--sheet); box-shadow: inset 0 0 0 1.5px var(--muted); }
+.plate-control input::-moz-range-track { height: 4px; border-radius: var(--radius-full); background: var(--well); }
+.plate-control input::-moz-range-progress { height: 4px; border-radius: var(--radius-full); background: var(--quiet); }
+.plate-control input::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--sheet); box-shadow: inset 0 0 0 1.5px var(--muted); }
+.plate-control input:hover::-webkit-slider-thumb { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.plate-control input:focus-visible { outline: none; }
+.plate-control input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--focus-ring); }
+.plate-control input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--focus-ring); }
+
+/* ── The source line, always there, and the tools ── */
+.plate-foot { display: flex; align-items: center; gap: var(--space-1) var(--space-2); min-height: var(--control-md); color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-sm); }
+.plate-from { flex: 1; min-width: 0; }
+.plate-tools { display: flex; flex: none; margin-inline-end: calc(-1 * var(--space-2)); }
+.plate-tools .icon-button { width: var(--control-md); height: var(--control-md); }
+/* Nothing to reset yet. Its place is kept, so the other two don't move under the pointer. */
+.plate-tools [data-idle] { visibility: hidden; }
+
+/* ── Not drawn: being drafted, damaged, or from a later version ── */
+.plate-wait { display: grid; justify-items: center; align-content: center; gap: var(--space-2); aspect-ratio: 16 / 9; max-height: 340px; width: 100%; color: var(--muted); font-size: var(--text-xs); }
+.plate-wait > :is(.ornament, [data-art]) { width: 160px; }
+.plate-failed { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: var(--space-3) var(--space-4); padding-block: var(--space-2) var(--space-3); color: var(--muted); font-size: var(--text-sm); line-height: var(--leading-md); }
+.plate-failed > :is(.ornament, [data-art]) { width: 96px; }
+.plate-failed p { margin: 0; color: var(--ink); text-wrap: pretty; }
+.plate-failed .button { margin-block-start: var(--space-2); }
+.plate-more { margin-block-end: var(--space-2); color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-sm); }
+.plate-more summary { width: fit-content; line-height: var(--control-md); cursor: pointer; }
+.plate-more ul { margin: 0 0 var(--space-2); padding-inline-start: var(--space-4); }
+.plate-note { margin: 0; padding-block: var(--space-1) var(--space-2); color: var(--muted); font-size: var(--text-sm); line-height: var(--leading-md); }
+
+/* Its source, in place of the drawing. Editable on the sheet and in the notebook, to read in the chat. */
+.plate-source { display: block; box-sizing: border-box; width: 100%; max-height: 22lh; margin: 0; padding: var(--space-3); overflow: auto; field-sizing: content; border: 0; border-radius: var(--radius-xs); background: var(--inset); color: var(--ink); font: var(--text-xs)/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
+textarea.plate-source { min-height: 8lh; resize: vertical; }
+.plate-source:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.plate-problems { margin: var(--space-2) 0 0; padding: 0; list-style: none; color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-sm); }
+
+/* ── Revised: the old lines lie in pencil under the new ones, once ── */
+.plate-ghost { pointer-events: none; }
+.plate-ghost :is(.plate-line, .plate-bar, .plate-dot) { fill: none; stroke: var(--quiet); stroke-width: 1; stroke-dasharray: 3 3; }
+
+/* On a proof sheet both drawings stand, one under the other, with nothing to press but the two answers. */
+.plate-proof { margin: 0 var(--space-4) var(--space-3); }
+.plate-proof .plate { margin: 0; padding-block-end: var(--space-2); }
+
+/* ── Where it stands ── */
+/* A chat or a sheet can hold many. What is off-screen isn't laid out, and keeps the height it had. */
+:is(.study-response, .sheet-page) .plate { content-visibility: auto; contain-intrinsic-block-size: auto 380px; }
+.plate:has(:focus-visible), .plate[data-reading] { content-visibility: visible; }
+.nb-set .plate { cursor: default; }
+
+@media (pointer: coarse) {
+  .plate-control input::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -9px; }
+  .plate-control input::-moz-range-thumb { width: 22px; height: 22px; }
+}
+@media (forced-colors: active) {
+  .plate::before { border-color: CanvasText; }
+  .plate-art { forced-color-adjust: none; }
+  .plate-art text, .plate-art text[data-quiet] { fill: CanvasText; }
+  :is(.plate-line, .plate-axis, .plate-hatch, .plate-guide, .plate-dot, .plate-at) { stroke: CanvasText; }
+  .plate-grid { stroke: CanvasText; opacity: .35; }
+  .plate-bar { stroke: CanvasText; }
+  .plate-bar[data-i="0"], .plate-dot[data-on-line] { fill: CanvasText; }
+  .plate-bar[data-i="5"], .plate-dot, .plate-at { fill: Canvas; }
+  :is(.plate-line, .plate-bar, .plate-dot)[data-main] { stroke: Highlight; }
+  :is(.plate-bar, .plate-dot, .plate-area)[data-main] { fill: Highlight; }
+  .plate-control input::-webkit-slider-runnable-track { background: CanvasText; }
+  .plate-control input::-webkit-slider-thumb { background: Canvas; border: 2px solid CanvasText; }
+}
+@media print { .plate { break-inside: avoid; } .plate-tools, .plate-reading { display: none; } }

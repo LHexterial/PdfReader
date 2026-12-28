@@ -9,6 +9,7 @@ Rules: style guide §13. English sentence case. Chinese never ends in `。`. Pla
 | `sheet.name` | Study sheet | 研习稿 | Dock tab, slip, palette |
 | `sheet.make` | Make a study sheet | 撰写研习稿 | Composer menu, palette |
 | `sheet.continue` | Continue on a study sheet | 在研习稿中展开 | Under an answer |
+| `sheet.block` | Study sheet · 1 block | 研习稿 · 1 个内容块 | Chat slip |
 | `sheet.blocks` | Study sheet · {n} blocks | 研习稿 · {n} 个内容块 | Chat slip |
 | `sheet.open` | Open | 打开 | Chat slip, when it didn’t open itself. Always in read-only mode |
 | `sheet.lookup` | Looking this up in the PDF… | 正在查阅 PDF… | Footer, while a draft waits |
@@ -16,6 +17,10 @@ Rules: style guide §13. English sentence case. Chinese never ends in `。`. Pla
 | `sheet.restore` | Bring back the study sheet: {title} | 恢复研习稿：{title} | Edge slip |
 | `sheet.close` | Close study sheet | 关闭研习稿 | Dock header |
 | `sheet.closed` | Study sheet closed | 研习稿已关闭 | Toast, with Undo |
+| `sheet.below` | Move study sheet below PDF | 移到 PDF 下方 | Dock header |
+| `sheet.beside` | Move study sheet beside PDF | 移到 PDF 右侧 | Dock header |
+| `sheet.moveHere` | Move study sheet to another pane | 移到其他阅读窗格 | Dock header, one paper in two panes |
+| `sheet.resize` | Resize study sheet | 调整研习稿大小 | Dock divider |
 | `sheet.temporary` | Temporary. Only on this device. | 临时内容，仅保存在本机 | Footer |
 | `sheet.until` | Temporary. Kept until {date}. | 临时内容，保留至 {date} | Recent sheets |
 | `sheet.keep` | Keep in notebook | 保留到笔记本 | Footer |
@@ -40,7 +45,14 @@ Rules: style guide §13. English sentence case. Chinese never ends in `。`. Pla
 | `sheet.changed` | You edited this block, so check the change first. | 你编辑过此内容，请先核对修改 | Proof sheet |
 | `sheet.auto` | Open study sheets when the AI starts one | AI 开始撰写时自动打开研习稿 | AI chat settings, on by default |
 | `sheet.autoHint` | When off, or in read-only mode, a link to the sheet appears in the chat. | 关闭后或处于只读模式时，对话中会显示研习稿的打开入口 | Under the setting |
+| `sheet.withheld` | Earlier text on the study sheet is excluded. | 研习稿中之前的内容不会发送 | In the chat, after a cutoff |
+| `sheet.share` | Share the study sheet with this service | 向当前服务分享研习稿 | Beside it, when there is no earlier chat to share |
 | `sheet.shareBlock` | Send this block and your instruction to {service} | 将此内容块和你的指令发送给 {service} | Revising a block from before a cutoff |
+| `sheet.undo` | Undo change | 撤销修改 | Footer, after a reply changed the sheet |
+| `sheet.check` | 1 change to check | 1 处修改待核对 | Footer, chat slip |
+| `sheet.checks` | {n} changes to check | {n} 处修改待核对 | Footer, chat slip |
+| `sheet.discarded` | Study sheet discarded | 研习稿已丢弃 | Toast, with Undo |
+| `sheet.none` | No study sheets yet | 还没有研习稿 | Recent sheets |
 | `plate.name` | Plate | 图版 | Lists |
 | `plate.show` | Show me | 画给我看 | Selection popover |
 | `plate.drawing` | Drawing a plate… | 正在绘制图版… | Loading |

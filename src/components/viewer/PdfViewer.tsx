@@ -5,6 +5,7 @@ import { usePassing, usePassStop } from '../../store/passView';
 import { useSkimming } from '../../store/skimView';
 import { lazy, Suspense, memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
+import { flushSync } from 'react-dom';
 import { DURATION, EASING, motionDuration } from '../../utils/motionTokens';
 import { groupMatches } from '../../core/pdf/search';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
@@ -54,6 +55,7 @@ import { ReadingRuler } from './ReadingRuler';
 import { effectiveLampMode, useAmbienceRuntime } from '../../store/ambienceRuntime';
 import { useCleanCopy } from './useCleanCopy';
 import { FIT_COLUMN_EVENT, useColumnView } from './useColumnView';
+import { watchDock } from '../../core/notebook/layout';
 import { loadContentBoxes } from '../../core/pdf/contentBox';
 import type { ContentBoxes } from '../../core/pdf/contentBox';
 import { loadPageDrawings, scanPageLayout } from '../../core/pdf/paragraphCache';
@@ -750,9 +752,8 @@ export const PdfViewer = memo(function PdfViewer({
   // out before anything is painted, so no frame shows the new width with the old page size.
   const shellKey = `${openPanels}:${focused}`;
   const lastShell = useRef(shellKey);
-  useLayoutEffect(() => {
-    if (lastShell.current === shellKey) return;
-    lastShell.current = shellKey;
+  const takeRoom = useRef(() => {});
+  takeRoom.current = () => {
     const node = root.current!;
     const ignoreHorizontalBar = fitMode !== 'manual' && !fitBox && !columnView.view;
     const width = node.clientWidth;
@@ -762,7 +763,12 @@ export const PdfViewer = memo(function PdfViewer({
     if (!width || (width === view.width && height === view.height) || deskOpen || isSplitResizing()) return;
     shellPane.current = { width, height };
     measurePane.current?.(ignoreHorizontalBar);
-  }, [shellKey, view.width, view.height, deskOpen, fitMode, fitBox, columnView.view]);
+  };
+  useLayoutEffect(() => {
+    if (lastShell.current === shellKey) return;
+    lastShell.current = shellKey;
+    takeRoom.current();
+  }, [shellKey]);
 
   useLayoutEffect(() => {
     const node = root.current!;
@@ -1167,6 +1173,25 @@ export const PdfViewer = memo(function PdfViewer({
       pageSettle.capture(node, () => pageLocator.rowPagesAt(node.clientHeight * READING_LINE_RATIO).map(pageLocator.getPageElement), activeWindow);
     }
   }, [pageSettle, pageLocator, activeWindow]);
+  // The dock beside the page glides it as a side panel does, from its own commit. A page not drawn yet just takes its place.
+  const beforeDock = useRef<{ width: number; height: number; left: number; top: number }>(undefined);
+  useLayoutEffect(() => {
+    const node = root.current!;
+    return watchDock(node, {
+      before() {
+        if (!node.querySelector('.pdf-canvas-stage[data-painted]')) return;
+        beforeDock.current = { width: node.clientWidth, height: node.clientHeight, left: node.scrollLeft, top: node.scrollTop };
+        captureLayout();
+      },
+      after() {
+        const from = beforeDock.current;
+        beforeDock.current = undefined;
+        // Between two tabs the dock is gone for a moment, and the wider pane can lose its sideways scroll.
+        if (from && from.width === node.clientWidth && from.height === node.clientHeight) node.scrollTo({ ...from, behavior: 'instant' });
+        else flushSync(() => from ? takeRoom.current() : measurePane.current?.());
+      },
+    });
+  }, [captureLayout]);
   const readingPageMark = useRef<HTMLElement | undefined>(undefined);
   /** Marks the page under the reading line for the paper-depth shadow (a DOM attribute, no React render). */
   const markReadingPage = (pageNumber: number) => {

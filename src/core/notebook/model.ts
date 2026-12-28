@@ -7,7 +7,10 @@ export interface Anchor {
   page: number;
   rect?: NormalizedRect;
   rotation?: number;
+  /** The exact words cited. Versions before Phase 33 drop it and keep the page. */
+  quote?: string;
 }
+export const QUOTE_LIMIT = 1400;
 
 export interface Content {
   assistantAdded?: boolean;
@@ -53,12 +56,12 @@ export function textBlock(text: string) {
 }
 
 const compare = (a: Block, b: Block) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-export function visible(page: NotebookPage) {
+export function visible<B extends Block>(page: { blocks: B[] }) {
   return page.blocks.filter(b => !b.deleted).sort(compare);
 }
 
 // Unchanged blocks keep their own clocks. Deletions travel with the page, including through old backups.
-export function revise(page: NotebookPage, items: Block[], title = page.title): NotebookPage {
+export function revise<P extends NotebookPage>(page: P, items: P['blocks'], title = page.title): P {
   if (items.length > 2000) throw new RangeError('Notebook page full');
   const now = Math.max(Date.now(), page.updatedAt + 1);
   const old = new Map(page.blocks.map(b => [b.id, b]));
@@ -88,7 +91,9 @@ function anchors(raw: unknown): Anchor[] | undefined {
     const r = a.rect;
     const rect = r && [r.x, r.y, r.width, r.height].every(v => Number.isFinite(v) && v >= 0 && v <= 1)
       ? { x: r.x, y: r.y, width: r.width, height: r.height } : undefined;
-    return [{ documentId: a.documentId, name: a.name, page: a.page, rect,
+    // The quote comes first: between equal clocks mergeBlocks keeps the greater JSON, so a copy that lost it never wins.
+    const quote = str(a.quote) ? a.quote.slice(0, QUOTE_LIMIT).replace(/[\uD800-\uDBFF]$/, '') : '';
+    return [{ ...(quote && { quote }), documentId: a.documentId, name: a.name, page: a.page, rect,
       rotation: [0, 90, 180, 270].includes(a.rotation) ? a.rotation : undefined }];
   });
 }
@@ -113,22 +118,27 @@ export function cleanPages(raw: unknown): NotebookPage[] {
   });
 }
 
+/** The latest version of each block, in order. */
+export function mergeBlocks<B extends Block>(items: B[]): B[] {
+  const blocks = new Map<string, B>();
+  for (const item of items) {
+    const prev = blocks.get(item.id);
+    if (!prev || item.updatedAt > prev.updatedAt || (item.updatedAt === prev.updatedAt &&
+      (item.deleted !== prev.deleted ? item.deleted : JSON.stringify(item) > JSON.stringify(prev)))) blocks.set(item.id, item);
+  }
+  return [...blocks.values()].sort(compare);
+}
+
 export function mergePages(a: NotebookPage[], b: NotebookPage[]) {
   const merged = new Map<string, NotebookPage>();
   for (const page of cleanPages([...a, ...b])) {
     const other = merged.get(page.id);
     const deletedAt = Math.max(page.deletedAt ?? 0, other?.deletedAt ?? 0);
-    const blocks = new Map<string, Block>();
-    for (const item of [...(other?.blocks ?? []), ...page.blocks]) {
-      if (item.updatedAt <= deletedAt) continue;
-      const prev = blocks.get(item.id);
-      if (!prev || item.updatedAt > prev.updatedAt || (item.updatedAt === prev.updatedAt &&
-        (item.deleted !== prev.deleted ? item.deleted : JSON.stringify(item) > JSON.stringify(prev)))) blocks.set(item.id, item);
-    }
+    const blocks = mergeBlocks([...(other?.blocks ?? []), ...page.blocks].filter(item => item.updatedAt > deletedAt));
     const title = other && (other.titleAt > page.titleAt || (other.titleAt === page.titleAt && other.title > page.title)) ? other : page;
     const updatedAt = Math.max(page.updatedAt, other?.updatedAt ?? 0);
     merged.set(page.id, { ...title, title: deletedAt >= updatedAt ? '' : title.title, updatedAt,
-      deletedAt: deletedAt || undefined, blocks: [...blocks.values()].sort(compare) });
+      deletedAt: deletedAt || undefined, blocks });
   }
   return [...merged.values()].sort((x, y) => x.id < y.id ? -1 : x.id > y.id ? 1 : 0);
 }

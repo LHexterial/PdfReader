@@ -25,12 +25,12 @@ export interface HeldPoint {
 /** `pane` is where the pane itself was on screen: a side panel moves it sideways, Focus mode also up. */
 export interface BeforeZoom { held: HeldPoint; box: Box; pane: { left: number; top: number }; atTop: boolean }
 
-/** Visual edges of the shell chrome and desk just before a side panel or Focus mode changes the grid. */
+/** Visual edges of the shell chrome and desk just before a side panel, the dock or Focus mode changes the grid. */
 export interface BeforeShell {
   focused: boolean;
   pill?: { element: HTMLElement; left: number };
   tabs?: { element: HTMLElement; left: number };
-  desk?: { element: HTMLElement; left: number; right: number };
+  desk?: { element: HTMLElement; left: number; right: number; bottom: number };
 }
 
 /** Beyond this change of size, either way, a glide would only show a large blur. */
@@ -58,22 +58,29 @@ function boxOf(element: Element, root: HTMLElement): Box {
   return { left: left - pane.left, top: top - pane.top, width, height };
 }
 
-/** The held point, kept where it is on screen even when the pane has moved. */
+/** Below this share of the pane a held line would be cut off by its lower edge. */
+const LOWEST_LINE = .8;
+
+/** The held point, kept where it is on screen even when the pane has moved, unless a dock below now covers that place. */
 export function heldOnScreen(root: HTMLElement, { held, pane }: BeforeZoom): HeldPoint {
   const { left, top } = viewportBounds(root);
-  return { ...held, screenX: held.screenX + pane.left - left, screenY: held.screenY + pane.top - top };
+  const screenY = held.screenY + pane.top - top;
+  return {
+    ...held, screenX: held.screenX + pane.left - left,
+    screenY: screenY > root.clientHeight * LOWEST_LINE ? root.clientHeight * READING_LINE_RATIO : screenY,
+  };
 }
 
 const clampUnit = (value: number) => Math.min(1, Math.max(0, value));
 
-function clipInsets(element: HTMLElement): { right: number; left: number } {
+function clipInsets(element: HTMLElement): { right: number; bottom: number; left: number } {
   const raw = getComputedStyle(element).clipPath;
   const match = raw?.match(/^inset\(([^)]+)\)/);
-  if (!match) return { right: 0, left: 0 };
+  if (!match) return { right: 0, bottom: 0, left: 0 };
   const parts = match[1].split(/\s+round\b/)[0].trim().split(/\s+/).map((value) => Number.parseFloat(value) || 0);
   const right = parts.length >= 2 ? parts[1] : parts[0] ?? 0;
   const left = parts.length >= 4 ? parts[3] : right;
-  return { right, left };
+  return { right, bottom: parts.length >= 3 ? parts[2] : parts[0] ?? 0, left };
 }
 
 interface Glide { paneKey: string; elements: HTMLElement[]; animations: Animation[] }
@@ -127,7 +134,9 @@ export class PageSettle {
         focused: appShell.dataset.focusMode === 'true',
         pill: pill && pillBox && pillBox.width > 0 ? { element: pill, left: pillBox.left } : undefined,
         tabs: tabs && tabsBox && tabsBox.width > 0 ? { element: tabs, left: tabsBox.left } : undefined,
-        desk: deskBox.width > 0 ? { element: desk, left: deskBox.left + insets.left, right: deskBox.right - insets.right } : undefined,
+        desk: deskBox.width > 0 ? {
+          element: desk, left: deskBox.left + insets.left, right: deskBox.right - insets.right, bottom: deskBox.bottom - insets.bottom,
+        } : undefined,
       } : undefined;
     }
   }
@@ -194,9 +203,10 @@ export class PageSettle {
         const after = desk.getBoundingClientRect();
         const growLeft = Math.max(0, before.desk.left - after.left);
         const growRight = Math.max(0, after.right - before.desk.right);
-        if (growLeft >= 1 || growRight >= 1) {
+        const growBottom = Math.max(0, after.bottom - before.desk.bottom);
+        if (growLeft >= 1 || growRight >= 1 || growBottom >= 1) {
           track(desk.animate([
-            { clipPath: `inset(0px ${growRight}px 0px ${growLeft}px round var(--radius-lg))` },
+            { clipPath: `inset(0px ${growRight}px ${growBottom}px ${growLeft}px round var(--radius-lg))` },
             { clipPath: 'inset(0px 0px 0px 0px round var(--radius-lg))' },
           ], timing));
         }

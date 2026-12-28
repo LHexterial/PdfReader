@@ -9,10 +9,20 @@ import { useTransientState } from '../../utils/useTransientState';
 import { MathFormula } from './MathFormula';
 import { CopyStateIcon, useCopyConfirmation } from '../layout/controls';
 
-const inlineToken = /\\([\\`*$])|`([^`\n]+)`|(?<!\$)\$(?![\s$])([^$\n]*?[^\s$])\$(?![\d$])|\*\*(\S(?:[^\n]*?\S)?)\*\*|\*(?!\*)([^*\s](?:[^*\n]*?[^*\s])?)\*(?!\*)|\[p\. ?(\d+)\]|\[([^\[\]\n]+)\]\(#[^\s()]+\)/g;
+const inlineToken = /\\([\\`*$])|`([^`\n]+)`|(?<!\$)\$(?![\s$])([^$\n]*?[^\s$])\$(?![\d$])|\*\*(\S(?:[^\n]*?\S)?)\*\*|\*(?!\*)([^*\s](?:[^*\n]*?[^*\s])?)\*(?!\*)|\[p\. ?(\d+)\]|\[([^\[\]\n]+)\]\(#[^\s()]+\)|\[(s\d+(?:\s*[,;，；、]\s*s\d+)*)\]/g;
 
 /** Set by the chat and the notebook: a `[p. N]` citation opens that page. Elsewhere it stays plain text. */
 export const PageCiteContext = createContext<((page: number) => void) | null>(null);
+
+/** Set where the sources are known: `[s2]` is the second, and opens its exact passage. An id nobody supplied is left out. */
+export const SourceCiteContext = createContext<{ sources: readonly { page: number }[]; open: (index: number) => void } | null>(null);
+
+function SourceCites({ children }: { children: string }) {
+  const cited = useContext(SourceCiteContext);
+  if (!cited) return `[${children}]`;
+  return children.match(/\d+/g)!.map(id => Number(id) - 1).map((n, i) => cited.sources[n] &&
+    <button key={i} type="button" className="page-cite" onClick={() => cited.open(n)}>p. {cited.sources[n].page}</button>);
+}
 
 function PageCite({ page, children }: { page: number; children: string }) {
   const open = useContext(PageCiteContext);
@@ -24,7 +34,7 @@ function inline(text: string, inCell = false): ReactNode[] {
   const plain = (value: string) => inCell ? value.replaceAll('\\|', '|') : value;
   let end = 0;
   for (const match of text.matchAll(inlineToken)) {
-    const [token, escaped, code, latex, bold, italic, page, label] = match;
+    const [token, escaped, code, latex, bold, italic, page, label, sources] = match;
     const key = match.index;
     parts.push(plain(text.slice(end, key)));
     if (escaped) parts.push(escaped);
@@ -32,6 +42,7 @@ function inline(text: string, inCell = false): ReactNode[] {
     else if (latex) parts.push(<MathFormula key={key} latex={latex} />);
     else if (bold) parts.push(<strong key={key}>{inline(bold, inCell)}</strong>);
     else if (label) parts.push(label);
+    else if (sources) parts.push(<SourceCites key={key}>{sources}</SourceCites>);
     else if (page) parts.push(<PageCite key={key} page={Number(page)}>{token}</PageCite>);
     else parts.push(<em key={key}>{inline(italic, inCell)}</em>);
     end = key + token.length;

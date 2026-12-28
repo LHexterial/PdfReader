@@ -1,19 +1,24 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { Columns2, Rows2 } from 'lucide-react';
-import { clampRatio, dock } from '../../core/notebook/layout';
+import { clampRatio, dock, dockMoves } from '../../core/notebook/layout';
 import { useI18n } from '../../i18n';
 import { useReaderActions, useReaderSelector } from '../../store/useReaderStore';
 import { listLeaves } from '../../store/windowTree';
 import { IconButton } from '../layout/controls';
 import { words } from './labels';
 
-export function DockControls() {
+type DockWords = Record<'below' | 'beside' | 'moveHere', string>;
+
+/** `documentId` limits the windows it can move to: a study sheet stays with its paper. */
+export function DockControls({ labels, documentId }: { labels?: DockWords; documentId?: string }) {
   const { locale } = useI18n();
-  const copy = words[locale];
+  const copy = labels ?? words[locale];
   const reader = useReaderActions();
   const { host, direction } = useSyncExternalStore(dock.subscribe, dock.getSnapshot);
   const tree = useReaderSelector(({ state }) => state.windowTree);
-  const panes = listLeaves(tree);
+  const { tabs } = reader.getReaderState();
+  const named = listLeaves(tree).map((pane, i) => ({ ...pane, n: i + 1, meta: tabs.find(tab => tab.tabId === pane.tabId)?.docMeta }));
+  const panes = documentId ? named.filter(({ meta }) => meta?.id === documentId) : named;
   const vertical = direction === 'vertical';
   return <div className="nb-controls">
     {panes.length > 1 && <select value={host} aria-label={copy.moveHere} onChange={e => {
@@ -21,8 +26,8 @@ export function DockControls() {
       reader.focusWindow(target);
       dock.patch({ host: target });
     }}>
-      {panes.map((pane, i) => <option key={pane.id} value={pane.id}>
-        {i + 1} · {reader.getReaderState().tabs.find(tab => tab.tabId === pane.tabId)?.docMeta.name}
+      {panes.map(({ id, n, meta }) => <option key={id} value={id}>
+        {n} · {meta?.name}
       </option>)}
     </select>}
     <IconButton label={vertical ? copy.below : copy.beside}
@@ -32,7 +37,7 @@ export function DockControls() {
   </div>;
 }
 
-export function DockDivider() {
+export function DockDivider({ label }: { label?: string }) {
   const { locale } = useI18n();
   const { ratio, direction } = useSyncExternalStore(dock.subscribe, dock.getSnapshot);
   const vertical = direction === 'vertical';
@@ -41,14 +46,20 @@ export function DockDivider() {
   useLayoutEffect(() => {
     const container = ref.current?.parentElement?.parentElement;
     if (!container) return;
-    container.style.setProperty('--nb-share', ratio * 100 + '%');
+    dockMoves(container);
     container.dataset.notebookDock = direction;
     return () => {
+      dockMoves(container);
       delete container.dataset.notebookDock;
-      container.style.removeProperty('--nb-share');
     };
-  }, [ratio, direction]);
-  return <div className="nb-divider" ref={ref} role="separator" aria-label={words[locale].resize} tabIndex={0}
+  }, [direction]);
+  // Dragging or stepping the divider is not a move: the page follows it as it follows the window's edge.
+  useLayoutEffect(() => {
+    const container = ref.current?.parentElement?.parentElement;
+    container?.style.setProperty('--nb-share', ratio * 100 + '%');
+    return () => { container?.style.removeProperty('--nb-share'); };
+  }, [ratio]);
+  return <div className="nb-divider" ref={ref} role="separator" aria-label={label ?? words[locale].resize} tabIndex={0}
     aria-orientation={direction} aria-valuemin={25} aria-valuemax={70} aria-valuenow={Math.round(ratio * 100)}
     onKeyDown={e => {
       const grow = vertical ? 'ArrowLeft' : 'ArrowUp';

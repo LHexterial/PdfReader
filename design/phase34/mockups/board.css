@@ -1,0 +1,33 @@
+/* Board scaffolding only: stand-ins for the app's shell around a plate. None of this ships. */
+.app-shell { --ornament-paper: var(--sheet); --ornament-accent: var(--accent); --ornament-shadow: var(--line); padding: var(--space-4); box-sizing: border-box; }
+.app-shell *, .app-shell *::before { box-sizing: border-box; }
+.app-shell [data-art] svg { display: block; width: 100%; height: auto; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.icon-button { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); cursor: pointer; }
+.icon-button:hover, .icon-button[aria-pressed="true"] { background: var(--hover); color: var(--ink); }
+.app-shell .button { min-height: 32px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: none; font: var(--weight-sans) var(--text-sm)/1.4 var(--sans); cursor: pointer; }
+.app-shell .button.primary { background: var(--primary); color: var(--primary-text); }
+.app-shell .button.secondary { box-shadow: inset 0 0 0 1px var(--strong-line); }
+.app-shell .button.secondary:hover { background: var(--hover); }
+.app-shell .page-cite { border: 0; background: none; font: inherit; color: var(--accent-ink); cursor: pointer; }
+:is(.icon-button, .button, .page-cite):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.paper { padding: var(--space-3) var(--space-5) var(--space-5); border-radius: var(--radius-md); background: var(--sheet); box-shadow: var(--elev-1); font: var(--text-lg)/1.6 var(--serif); }
+.paper p { margin: var(--space-3) 0; }
+.pair { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
+.small { margin: var(--space-3) 0 var(--space-1); color: var(--muted); font: var(--weight-sans) var(--text-xs)/var(--leading-xs) var(--sans); }
+.pop { display: inline-flex; gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-md); background: var(--float-solid); box-shadow: var(--elev-3); }
+.slip { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--inset); font-size: var(--text-sm); }
+.slip strong { display: block; font-weight: 560; } .slip span { color: var(--muted); font-family: var(--serif); }
+.ask-line { margin: var(--space-3) 0; padding-inline-start: var(--space-3); border-inline-start: 2px solid var(--accent); font: var(--text-lg)/1.5 var(--serif); }
+.kept { display: grid; grid-template-columns: 52px minmax(0, 1fr); }
+.kept > i { border-inline-end: var(--rule); padding: var(--space-6) var(--space-2); color: var(--accent-ink); font: var(--weight-sans) var(--text-xs)/1 var(--sans); text-align: end; }
+.kept > div { padding-inline-start: var(--space-4); }
+.shot { display: block; width: 100%; height: auto; box-shadow: var(--elev-2); }
+.arts { display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: center; }
+.arts > div { width: 160px; text-align: center; color: var(--muted); }
+.icons { display: flex; flex-wrap: wrap; gap: var(--space-5); color: var(--muted); font-size: var(--text-xs); }
+.icons span { display: grid; justify-items: center; gap: var(--space-2); }
+.proof { padding-block: var(--space-3); border-radius: var(--radius-xs); background: var(--sheet); box-shadow: var(--elev-2); }
+.proof h4.head { margin: 0 var(--space-4) var(--space-2); font: 560 var(--text-sm)/1.4 var(--sans); } .proof h5 { margin: 0; padding: var(--space-1) var(--space-4); color: var(--quiet); font: 560 var(--text-xs)/1.4 var(--sans); }
+.proof footer { display: flex; justify-content: end; gap: var(--space-2); padding: 0 var(--space-4); }
+.anatomy { position: relative; }

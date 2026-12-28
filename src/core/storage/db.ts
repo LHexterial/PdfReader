@@ -38,6 +38,8 @@ export interface LexiDatabase extends DBSchema {
   assistantProposals: { key: string; value: { id: string; documentId: string; annotationId?: string; itemIds?: string[]; autoHighlights?: boolean; revision?: number; appliedAt: number };
     indexes: { byDocumentId: string } };
   notebookPages: { key: string; value: import('../notebook/model').NotebookPage };
+  /** Temporary study sheets. Only on this device: backup and sync never list this store. */
+  studySheets: { key: string; value: import('../sheet/model').Sheet; indexes: { byDocumentId: string } };
   paperLinks: { key: string; value: PaperLinksRecord };
   textIndex: { key: string; value: TextIndexRecord };
   documentBlobs: { key: string; value: Uint8Array<ArrayBuffer> };
@@ -56,7 +58,7 @@ export interface LexiDatabase extends DBSchema {
 }
 
 export const DB_NAME = 'lexipdf-db';
-export const DB_VERSION = 8;
+export const DB_VERSION = 9;
 export const MAX_CACHED_PDF_SIZE = 40 * 1024 * 1024;
 export const MAX_TOTAL_CACHED_PDF_BYTES = 250 * 1024 * 1024;
 let connection: Promise<IDBPDatabase<LexiDatabase>> | undefined;
@@ -71,6 +73,8 @@ export const defaultSyncSettings: LocalSyncSettings = {
 export function getDatabase() {
   connection ??= openDB<LexiDatabase>(DB_NAME, DB_VERSION, {
     upgrade(db, oldVersion, _newVersion, tx) {
+      const perDocument = (name: 'assistantProposals' | 'studySheets') =>
+        db.createObjectStore(name, { keyPath: 'id' }).createIndex('byDocumentId', 'documentId');
       if (oldVersion < 1) {
         db.createObjectStore('documents', { keyPath: 'id' })
           .createIndex('byLastOpened', 'lastOpenedAt');
@@ -91,8 +95,8 @@ export function getDatabase() {
         if (!vocab.indexNames.contains('byNormalized')) vocab.createIndex('byNormalized', 'normalized');
       }
       if (oldVersion < 5) db.createObjectStore('textIndex', { keyPath: 'documentId' });
-      if (oldVersion < 8) db.createObjectStore('assistantProposals', { keyPath: 'id' })
-        .createIndex('byDocumentId', 'documentId');
+      if (oldVersion < 9) perDocument('studySheets');
+      if (oldVersion < 8) perDocument('assistantProposals');
       if (oldVersion < 7) {
         db.createObjectStore('conversations', { keyPath: 'documentId' });
         db.createObjectStore('conversationMessages');
@@ -743,7 +747,9 @@ export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
 
   async removeDocument(id) {
     const db = await getDatabase();
-    const tx = db.transaction(['documents', 'documentBlobs', 'textIndex', 'paperLinks', 'vocab', 'conversations', 'conversationMessages', 'assistantProposals'], 'readwrite');
+    const keyed = ['documents', 'documentBlobs', 'textIndex', 'paperLinks', 'conversations', 'conversationMessages'] as const;
+    const indexed = ['assistantProposals', 'studySheets'] as const;
+    const tx = db.transaction([...keyed, ...indexed, 'vocab'] as const, 'readwrite');
     const unlink = async () => {
       for (let cursor = await tx.objectStore('vocab').openCursor(); cursor; cursor = await cursor.continue()) {
         const entry = cursor.value;
@@ -753,14 +759,11 @@ export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
     };
     await Promise.all([
       unlink(),
-      tx.objectStore('documents').delete(id),
-      tx.objectStore('documentBlobs').delete(id),
-      tx.objectStore('textIndex').delete(id),
-      tx.objectStore('assistantProposals').index('byDocumentId').getAllKeys(id)
-        .then(keys => Promise.all(keys.map(key => tx.objectStore('assistantProposals').delete(key)))),
-      tx.objectStore('conversations').delete(id),
-      tx.objectStore('conversationMessages').delete(id),
-      tx.objectStore('paperLinks').delete(id),
+      ...keyed.map(name => tx.objectStore(name).delete(id)),
+      ...indexed.map(async name => {
+        const store = tx.objectStore(name);
+        await Promise.all((await store.index('byDocumentId').getAllKeys(id)).map(key => store.delete(key)));
+      }),
       tx.done,
     ]);
     forgetGeometry(id);

@@ -1,6 +1,6 @@
 # Phases 32–37 · The study sheet, its plates and experiments
 
-2026-12-28 · **Revision 3** · **31-B5 accepted · Phase 32 engineering complete · Phase 33 WP1 ready** · [Closeout](../reports/phase32/closeout.md) · Release versions unassigned
+2026-12-28 · **Revision 3** · **31-B5 accepted · Phase 32 engineering complete · Phase 33 complete (uncommitted), Phase 34 next** · [Closeout](../reports/phase32/closeout.md) · Release versions unassigned
 
 A reader asks something bigger than a chat bubble. The answer opens as a loose sheet beside the paper: prose, equations, tables and drawings they can handle. They change it by asking or by typing. What's worth keeping goes into the notebook; the rest expires.
 
@@ -94,11 +94,11 @@ A tool call in a reply that was cut off never runs. *Continue* is a new question
 
 ### 7. Database versions
 
-The number is given when a package merges, not when it is planned. Version 8 is the newest today and isn't committed yet.
+The number is given when a package merges, not when it is planned. Version 9 is the newest, from 33 WP3.
 
 | Store | From | Version |
 | --- | --- | --- |
-| `studySheets` | 33 WP3 | Next free at merge |
+| `studySheets` | 33 WP3 | 9 |
 | Recovery records, tasks, memory, study cards | 31-C, E, K, M | Next free at merge |
 
 Each migration adds only its own store, runs from any earlier version, and is tested from every released version and from 8. Two unmerged migrations never exist at once.

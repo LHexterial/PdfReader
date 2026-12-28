@@ -215,8 +215,20 @@ test('a ```sheet fence around directives is a wrapper; any other fence is text',
     const s = createSheetStream({ has }); s.push(text); s.end(); assert.deepEqual(s.read(), { ops: [], chat: text, problems: [] });
   }
 });
-test('an empty replacement removes nothing', () => {
-  assert.deepEqual(applySheet(sheet(), ops('@@replace b1\n@@end'), { newId: ids() }).blocks, sheet().blocks);
+test('an empty replacement removes nothing, and doesn’t offer to delete the reader’s own block', () => {
+  for (const id of ['b1', 'b2']) assert.deepEqual(applySheet(sheet(), ops(`@@replace ${id}\n@@end`), { newId: ids() }), { blocks: sheet().blocks, title: undefined, held: [] });
+});
+test('a reply stopped at any character never acts on half a directive', () => {
+  const text = 'Hi\n@@replace b12\nNew\n```\n@@remove b1\n```\n@@add after b12\nMore\n@@remove b12\n@@end\nBye';
+  for (let cut = 0; cut <= text.length; cut++) {
+    const s = createSheetStream({ has: id => ['b1', 'b12'].includes(id) }); s.push(text.slice(0, cut)); s.end(false);
+    const { ops, chat } = s.read();
+    assert.ok(ops.every(op => op.op !== 'remove' || op.id === 'b12'), 'removed the wrong block at ' + cut);
+    assert.ok(ops.every(op => op.op !== 'replace' || op.id === 'b12' || !op.text), 'replaced the wrong block at ' + cut);
+    const shown = [chat, ...ops.map(op => op.text ?? '')].map(part => part.replace(/```[\s\S]*/, ''));
+    for (const part of shown) assert.doesNotMatch(part, /@@/, 'half a directive shown at ' + cut);
+  }
+  const s = createSheetStream(); s.push('@smith'); s.end(false); assert.equal(s.read().chat, '@smith');
 });
 test('the sheet examples the model is shown do what they say', () => {
   for (const example of Object.values(sheetExamples)) assert.ok(formatInstructions.includes(example));

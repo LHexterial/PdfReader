@@ -1,4 +1,5 @@
 import { AssistantPermissions } from '../assistant/AssistantPermissions';
+import { sheetLabels } from '../sheet/labels';
 import { useEffect, useRef, useState } from 'react';
 import { testAiConnection } from '../../core/translation/testConnection';
 import { aiConfigIssue } from '../../core/translation/aiProvider';
@@ -23,7 +24,8 @@ export function TranslationSettingsContent({ onClose }: { onClose: () => void })
 }
 
 function TranslationSettingsForm({ onClose }: { onClose: () => void }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const sheets = sheetLabels[locale];
   const store = useTranslationActions();
   const { customCount, settings } = useTranslationState();
   const [draft, setDraft] = useState(settings);
@@ -129,6 +131,12 @@ function TranslationSettingsForm({ onClose }: { onClose: () => void }) {
           <input type="checkbox" checked={draft.ai.streaming !== false}
             onChange={(event) => editAi({ streaming: event.target.checked })} />
         </label>
+        <label className="translation-setting-toggle">
+          <span>{sheets.auto}</span>
+          <input type="checkbox" checked={draft.openSheets !== false} aria-describedby="open-sheets-hint"
+            onChange={(event) => setDraft({ ...draft, openSheets: event.target.checked })} />
+        </label>
+        <p id="open-sheets-hint">{sheets.autoHint}</p>
         <div className="provider-presets">
           {Object.entries(providerPresets).map(([name, preset]) => <button type="button" key={name}
             onClick={() => editAi({ ...preset, apiKey: draft.ai.baseUrl === preset.baseUrl ? draft.ai.apiKey : '' })}>{name}</button>)}

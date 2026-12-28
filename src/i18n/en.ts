@@ -422,6 +422,8 @@ export const enMessages = {
   'assistant.askSelection': 'Ask AI about this',
   'history.actionRevision': 'AI revision',
   'history.revised': 'Revision applied',
+  'sheet.closed': 'Study sheet closed',
+  'sheet.discarded': 'Study sheet discarded',
   'history.actionBatch': 'assistant suggestions',
   'history.batchAdded': 'Suggestions applied',
   'history.annotationAdded': 'Annotation added',

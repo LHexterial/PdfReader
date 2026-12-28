@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { openDB } from 'idb';
 import { expect, it, vi } from 'vitest';
 import {
-  DB_NAME, getDatabase, MAX_CACHED_PDF_SIZE, onCacheSkipped, onKeptEvicted, readerStorage,
+  DB_NAME, DB_VERSION, getDatabase, MAX_CACHED_PDF_SIZE, onCacheSkipped, onKeptEvicted, readerStorage,
 } from '../src/core/storage/db';
 import { textIndexStorage } from '../src/core/storage/textIndexStorage';
 import type { TextIndexRecord } from '../src/types';
@@ -31,7 +31,7 @@ it('upgrades all eight populated v4 stores and retains their indexes', async () 
   const rows = await Promise.all(names.map(name => old.getAll(name)));
   old.close();
   const db = await getDatabase();
-  expect(db.version).toBe(8);
+  expect(db.version).toBe(DB_VERSION);
   expect(db.transaction('textIndex').store.keyPath).toBe('documentId');
   expect(await Promise.all(names.map(name => db.getAll(name as 'documents')))).toEqual(rows);
   expect(await db.getFromIndex('documents', 'byLastOpened', 0)).toEqual(meta('0'));

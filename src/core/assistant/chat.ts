@@ -6,6 +6,9 @@ import {
 import { isQuery, isViewQuery, matchesViewPlan, maxPercent, minPercent, readStep, readUndo, viewPlan, type Operation, type UndoPlan, type ViewAccess } from './tools/view';
 import { assistantTools, toolNames } from './tools/registry';
 import { readToolText, shownText } from './toolText';
+import { draftNote, type SheetSink } from './sheetPrompt';
+import { createSheetStream } from '../sheet/stream';
+import { withoutOpenCite } from '../sheet/cites';
 import { createId } from '../../utils/id';
 import { checkRound, executeDocumentTool } from './tools/execute';
 import { asksForTaskUndo, sheetOnlyUndo, budget, declines, mayRun, navigationPage, newPanePage, runsDirectly, type ToolScope } from './tools/policy';
@@ -51,6 +54,12 @@ export interface Continuation {
 
 export interface Exchange {
   truncated?: boolean;
+  /** The study sheet this reply wrote on. Its text stays with the sheet, so nothing of it is in the chat, a backup or sync. */
+  sheet?: string;
+  /** Asked for with a button, so another attempt asks again. In memory only. */
+  sheetAsk?: SheetSink['ask'];
+  /** The sheet block it revises. Another attempt revises the same one. In memory only. */
+  sheetBlock?: string;
   sizes?: RequestSize[];
   // The request this turn belongs to. Steps after a confirmation keep it. In memory only.
   task?: string;
@@ -156,11 +165,31 @@ type Definitions = ReturnType<typeof assistantTools.definitions>;
 
 // Every model reply comes through here, so a call means the same whichever way the service sent it.
 async function converse(turn: Exchange, complete: Completion, messages: ChatMessage[], tools: Definitions,
-  options: { signal: AbortSignal; modelOverride?: string }, update: (text: string) => void) {
+  options: { signal: AbortSignal; modelOverride?: string }, update: (text: string) => void, sheet?: SheetSink) {
   const calls: ChatCall[] = [];
   let truncated = false;
+  const live = sheet && createSheetStream(sheet);
+  let read = 0;
+  const show = (text: string) => {
+    if (!live) { update(text); return; }
+    if (text.length > read) live.push(text.slice(read));
+    read = Math.max(read, text.length);
+    const { ops, chat } = live.read();
+    sheet.write(ops, turn.sources ?? []);
+    update(withoutOpenCite(chat));
+  };
+  // The finished text is read afresh: only now is it certain what was a tool call. Half a reply never acts on half a line.
+  const settle = (prose: string) => {
+    if (!sheet) return { answer: prose, wrote: false };
+    const whole = createSheetStream(sheet);
+    whole.push(prose);
+    whole.end(!truncated);
+    const { ops, chat } = whole.read();
+    sheet.write(ops, turn.sources ?? []);
+    return { answer: truncated ? withoutOpenCite(chat) : chat, wrote: !!ops.length };
+  };
   const answer = await complete(messages, { ...options, onEnd: reason => { truncated ||= reason === 'length'; },
-    onDelta: (_, text) => update(shownText(text)),
+    onDelta: (_, text) => show(shownText(text)),
     ...(tools.length && { tools, onCalls: value => collectCalls(calls, value) }) });
   options.signal.throwIfAborted();
   if (truncated) {
@@ -172,14 +201,14 @@ async function converse(turn: Exchange, complete: Completion, messages: ChatMess
     }));
     if (!skipped.length && prose !== answer) skipped.push({ name: '', state: 'skipped' });
     if (skipped.length) turn.receipts = [...(turn.receipts ?? []), ...skipped];
-    return { answer: prose, calls: [], recovered: false, unread: false };
+    return { ...settle(prose), calls: [], recovered: false, unread: false };
   }
   const { prose, written, calls: found } = readToolText(answer, tools, messages, toolNames);
   // Real calls win. The text beside them is the same call again, or a fragment of it.
   const recovered = !calls.length && !!found;
   if (recovered) calls.push(...found.map(call => ({ ...call, id: createId() })));
   for (const call of calls) if (call && !call.id.trim()) call.id = createId();
-  return { answer: prose, calls, recovered, unread: !calls.length && !!written };
+  return { ...settle(prose), calls, recovered, unread: !calls.length && !!written };
 }
 
 const unreadNote = (zh: boolean) => zh ? 'AI 服务返回的操作指令无法识别，这一步没有执行。请重试；若反复出现，请换用支持工具调用的模型或服务'
@@ -199,7 +228,7 @@ function alreadyRun(messages: readonly ChatMessage[]) {
 
 export async function requestReply(config: AiProviderConfig, history: readonly Exchange[], turn: Exchange,
   signal: AbortSignal, update: (text: string) => void, reading?: Reading, doc: OpenDocument | undefined = reading?.doc,
-  complete: Completion = (messages, options) => streamChatCompletion(config, messages, options), view?: ViewAccess, resume?: Continuation) {
+  complete: Completion = (messages, options) => streamChatCompletion(config, messages, options), view?: ViewAccess, resume?: Continuation, sheet?: SheetSink) {
   // Charge only time spent on the transport. No timer or authority survives a review.
   const prompt: PromptState = { historyPairs: 0, shortened: false, ...resume?.prompt };
   let remaining = resume?.remainingMs ?? 600_000;
@@ -236,7 +265,7 @@ export async function requestReply(config: AiProviderConfig, history: readonly E
     }
   };
   const result = await runReply(config, history, turn, signal, update, reading, doc, timed, prompt, view,
-    resume?.messages.length ? resume : undefined);
+    resume?.messages.length ? resume : undefined, sheet);
   if (turn.next) {
     turn.next.remainingMs = Math.max(0, remaining);
     turn.next.prompt = prompt;
@@ -246,7 +275,7 @@ export async function requestReply(config: AiProviderConfig, history: readonly E
 
 async function runReply(config: AiProviderConfig, history: readonly Exchange[], turn: Exchange,
   signal: AbortSignal, update: (text: string) => void, reading: Reading | undefined, doc: OpenDocument | undefined,
-  complete: Completion, prompt: PromptState, view?: ViewAccess, resume?: Continuation) {
+  complete: Completion, prompt: PromptState, view?: ViewAccess, resume?: Continuation, sheet?: SheetSink) {
   signal.throwIfAborted();
   const { question, attachment } = turn;
   const record = (...entries: ToolReceipt[]) => {
@@ -271,8 +300,8 @@ async function runReply(config: AiProviderConfig, history: readonly Exchange[], 
     } else if (calls.length) record({ name: '', state: 'rejected' });
     return answer;
   }
-  const navigation = !turn.readOnly && reading && !attachment ? navigationPage(question) : undefined;
-  const plan = reading && !attachment && (!turn.readOnly || isViewQuery(question)) ? viewPlan(question) : undefined;
+  const navigation = !turn.readOnly && reading && !attachment && !sheet?.ask && !sheet?.only ? navigationPage(question) : undefined;
+  const plan = reading && !attachment && !sheet?.ask && !sheet?.only && (!turn.readOnly || isViewQuery(question)) ? viewPlan(question) : undefined;
   if (reading?.navigationOnly && !plan) throw new Error('Navigation scope mismatch');
   if (reading && plan) {
     const locale = reading.locale ?? 'en';
@@ -313,7 +342,7 @@ async function runReply(config: AiProviderConfig, history: readonly Exchange[], 
     ...(view && { control: turn.readOnly ? 'query' as const : 'change' as const, desktop: view.desktop }) };
   const panePage = newPanePage(asked);
   const undoTask = scope.control === 'change' && asksForTaskUndo(asked);
-  const { messages, instruct, fallback } = await buildContext(history, turn, signal, paper, view, resume);
+  const { messages, instruct, fallback } = await buildContext(history, turn, signal, paper, view, resume, sheet);
   if (!resume) prompt.historyPairs = (messages.length - 2) / 2;
   const seen = new Set<string>(resume?.seen);
   const moved: string[] = [];
@@ -323,6 +352,8 @@ async function runReply(config: AiProviderConfig, history: readonly Exchange[], 
   let repaired = false;
   let split = false;
   let redundantFocus = false;
+  // Any round of this reply wrote on the sheet. A receipt or a card then stands beside it, not in its place.
+  let wrote = false;
   let queriedForUndo = false;
   const zhView = view?.locale === 'zh-CN';
   const missingJump = zhView ? '已分屏，未完成跳页。' : 'Split view opened, but the page did not change.';
@@ -366,17 +397,19 @@ async function runReply(config: AiProviderConfig, history: readonly Exchange[], 
     const model = { signal, modelOverride: image ? config.visionModel : undefined };
     let reply;
     try {
-      reply = await converse(turn, complete, messages, useTools ? available : [], model, update);
+      reply = await converse(turn, complete, messages, useTools ? available : [], model, update, sheet);
     } catch (error) {
       if (held && !signal.aborted && reading?.isCurrent?.() !== false) { presentHeld(held); return ''; }
+      const empty = error instanceof LocalizedError && error.localizedMessage.key === 'translate.aiEmptyResponse';
+      // The sheet was written beside the action, and there was nothing more to say.
+      if (empty && wrote && moved.length && !signal.aborted) return moved.join(' ');
       // Recover an empty follow-up once, using existing evidence only. No
       // tools on this request, even if the service prints a command in text.
-      if (error instanceof LocalizedError && error.localizedMessage.key === 'translate.aiEmptyResponse'
-        && !resume && !signal.aborted && reading?.isCurrent?.() !== false && view?.isCurrent() !== false
+      if (empty && !resume && !signal.aborted && reading?.isCurrent?.() !== false && view?.isCurrent() !== false
         && turn.receipts?.some(r => r.state === 'found') && turn.receipts.every(r => r.state === 'found')) {
         record({ name: '', state: 'emptyRetry' });
         instruct(scope, false, false, false, false);
-        const last = await converse(turn, complete, messages, [], model, update);
+        const last = await converse(turn, complete, messages, [], model, update, sheet);
         if (reading?.isCurrent?.() === false) throw new Error('Stale reading context');
         return last.unread ? [last.answer, unreadNote(view?.locale === 'zh-CN')].filter(Boolean).join('\n\n') : last.answer;
       }
@@ -392,18 +425,23 @@ async function runReply(config: AiProviderConfig, history: readonly Exchange[], 
       // Without tools the reader can't be operated, so nothing may promise that.
       scope = { propose: scope.propose };
       fallback(scope);
-      const plainReply = await converse(turn, complete, messages, [], model, update);
+      const plainReply = await converse(turn, complete, messages, [], model, update, sheet);
       return plainReply.unread ? [plainReply.answer, unreadNote(view?.locale === 'zh-CN')].filter(Boolean).join('\n\n') : plainReply.answer;
     }
     signal.throwIfAborted();
-    if (reading?.isCurrent?.() === false) throw new Error('Stale reading context');
     const { answer, calls } = reply;
+    wrote ||= reply.wrote;
+    // What the model finds of this round in the next one.
+    const spoken = reply.wrote ? [answer, draftNote].filter(Boolean).join('\n\n') : answer;
+    // Reading on elsewhere while a sheet is written is the point of it. Only what acts on the paper needs it in front.
+    if (reading?.isCurrent?.() === false && !(wrote && !calls.length && !reply.unread)) throw new Error('Stale reading context');
     if (turn.truncated) return answer;
     if (reply.unread) {
       // Nothing ran. Guessing at a damaged or doubtful call could do the wrong thing, so the model sends it again.
       if (!resent) {
         resent = true;
-        requestRepair(messages, answer, !!useTools);
+        requestRepair(messages, spoken, !!useTools);
+        sheet?.round('view');
         update('');
         round--;
         continue;
@@ -421,7 +459,7 @@ async function runReply(config: AiProviderConfig, history: readonly Exchange[], 
       }
       if (held) { presentHeld(held); return answer; }
       if (!answer.trim()) return moved.join(' ');
-      turn.unbacked = !moved.length && !resume && claimsChange(answer) || undefined;
+      turn.unbacked = !moved.length && !resume && !wrote && claimsChange(answer) || undefined;
       return answer;
     }
     if (finishJump && (calls.length !== 1 || calls[0]?.function.name !== 'go_to'))
@@ -494,15 +532,16 @@ async function runReply(config: AiProviderConfig, history: readonly Exchange[], 
       update('');
       if (!view?.isCurrent()) {
         skip(calls.filter(c => !results.has(c)), 'The view moved to another document.');
-        turn.viewOnly = true;
-        return text;
+        turn.viewOnly = !wrote || undefined;
+        return wrote ? [answer, text].filter(Boolean).join('\n\n') : text;
       }
     }
     const actions = open('view', 'navigation');
     const proposals = open('propose');
     // Local text ends the turn when nothing else depends on it.
     const only = actions.length === calls.length;
-    const local = (text: string) => { turn.viewOnly = !moved.length || undefined; update(''); return text; };
+    const beside = (text: string) => wrote ? [answer, text].filter(Boolean).join('\n\n') : text;
+    const local = (text: string) => { turn.viewOnly = (!moved.length && !wrote) || undefined; update(''); return beside(text); };
     if (actions.length && view) {
       if (queries.length) skip(actions, 'Not run. Send it again now that you have the lookup result.');
       else if (!view.isCurrent()) {
@@ -636,17 +675,18 @@ async function runReply(config: AiProviderConfig, history: readonly Exchange[], 
     // Unless the rest depends on it, a setting waits on its own and holds nothing up.
     if (!steps) for (const call of open('view', 'undo')) results.set(call, { ok: true, status: 'Waiting for the user to confirm. Not applied yet.' });
     const waiting = calls.filter(c => !results.has(c)).map(c => c.id);
-    addResults(messages, answer, calls, results);
+    addResults(messages, spoken, calls, results);
     if ((access.length || steps) && doc) turn.next = { question: asked, steps, access: !steps && !!access.length || undefined, instance: doc.instance,
       messages, waiting, outcomes: [], seen: [...seen], round: steps ? round + 1 : round, sources: turn.sources ?? [] };
     if (turn.batch || turn.proposal || (turn.undoReview && !correcting) || (turn.viewReview && !correcting && !reads.length && !queries.length && !access.length)) {
       // The card speaks for a setting. The model can't have seen the outcome yet.
       if (!turn.viewReview && !turn.undoReview) return answer;
-      turn.viewOnly = !turn.batch && !turn.proposal && !moved.length || undefined;
+      turn.viewOnly = !turn.batch && !turn.proposal && !moved.length && !wrote || undefined;
       update('');
-      return zh ? '请确认以下操作' : 'Review this change';
+      return beside(zh ? '请确认以下操作' : 'Review this change');
     }
     if (access.length) return answer;
+    sheet?.round(reads.length ? 'read' : 'view');
     update('');
   }
 }

@@ -128,6 +128,8 @@
 .nb-handle:active { cursor: grabbing; }
 .nb-handle svg { width: var(--icon-sm); height: var(--icon-sm); }
 .nb-content { max-width: 72ch; min-width: 0; overflow-wrap: anywhere; }
+/* Room for what reaches out of a formula's own box, which otherwise brings up a scrollbar of a pixel or two. */
+.nb-content .math-block { padding-block: var(--space-1); }
 .nb-content > small, .nb-content > p { color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-sm); }
 .nb-content > small { display: block; }
 .nb-content blockquote {
@@ -227,7 +229,8 @@
 .notebook { transition: opacity var(--dur-3) var(--ease-enter), translate var(--dur-3) var(--ease-enter); }
 @starting-style {
   .notebook { opacity: 0; translate: 16px 0; }
-  [data-notebook-dock="horizontal"] > .notebook { translate: 0 16px; }
+  /* Read from the divider: the page is measured, and this style with it, before the dock is marked on its container. */
+  .notebook:has(> .nb-divider[aria-orientation="horizontal"]) { translate: 0 16px; }
 }
 @media (width <= 760px) {
   .notebook { --nb-margin: 44px; position: fixed; inset: 0; z-index: var(--z-float); padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom); }

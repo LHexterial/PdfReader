@@ -12,9 +12,12 @@
  *
  * Real models vary the form, and no text of theirs may be lost for it. Text on the same line as a directive is the
  * block's first line. A bare @@sheet before a change to the open sheet changes nothing. A ```sheet fence around the
- * directives is only a wrapper. An empty @@replace is not a removal.
+ * directives is only a wrapper. An empty @@replace is not a removal. A directive cut off by a stop is dropped, because
+ * `@@remove b1` may have been `@@remove b12`.
  */
 const DIRECTIVE = /^@@(sheet|add|replace|remove|end)\b[ \t]*(.*)$/;
+const WORDS = ['@@sheet', '@@add', '@@replace', '@@remove', '@@end'];
+const cutOff = line => /^@@remove\b/.test(line) || (line !== '@@end' && WORDS.some(word => word.startsWith(line)));
 const WRAPPER = /^ {0,3}(`{3,})[ \t]*sheet[ \t]*$/i;
 
 /** Splits set text into blocks: a heading, a fence, a display formula, a table, a list or a paragraph each. */
@@ -88,7 +91,7 @@ export function createSheetStream({ has = () => false } = {}) {
     /** `complete` is false when the reply was stopped or cut off: the last block stays, marked unfinished. */
     end(complete = true) {
       if (ended) return;
-      if (buffer) line(buffer);
+      if (buffer && (complete || fence || !cutOff(buffer))) line(buffer);
       buffer = '';
       if (held !== undefined) { const start = held; held = undefined; text(start); }
       ended = true;

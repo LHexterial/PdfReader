@@ -275,6 +275,7 @@ function sanitizeTranslationSettings(raw: unknown): TranslationSettings | undefi
       ? raw.enableOnlineFallback : defaultTranslationSettings.enableOnlineFallback,
     targetLang: typeof raw.targetLang === 'string' && raw.targetLang
       ? raw.targetLang : defaultTranslationSettings.targetLang,
+    ...(typeof raw.openSheets === 'boolean' ? { openSheets: raw.openSheets } : {}),
     ai: {
       enabled: typeof aiRaw.enabled === 'boolean' ? aiRaw.enabled : defaultTranslationSettings.ai.enabled,
       baseUrl: typeof aiRaw.baseUrl === 'string' ? aiRaw.baseUrl : defaultTranslationSettings.ai.baseUrl,

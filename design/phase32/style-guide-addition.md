@@ -1,6 +1,6 @@
 # Proposed §10.20 · Study sheet and plates
 
-Add to `design/STYLE_GUIDE.md` when Phase 33 ships. Rows for plates arrive with Phase 34.
+The rows for sheets are in `design/STYLE_GUIDE.md` §10.20 since Phase 33 WP9, with what the build settled. The rows for plates join them with Phase 34.
 
 - **A sheet is loose paper; the notebook is bound.** A sheet has no margin column. Kept, it gains the 52px margin and its folios. That column is the only difference a reader needs to see.
 - **A sheet asks before it takes room, when it must.** In read-only mode, or with self-opening off, the chat slip carries *Open*. Otherwise it may open itself, once per answer.

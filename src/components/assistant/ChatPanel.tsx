@@ -31,10 +31,20 @@ import letterArt from '../ornaments/art/spot-letter.svg?raw';
 import { chatSetupIssue } from '../../core/assistant/chat';
 import type { Exchange } from '../../core/assistant/chat';
 import { formatLocalizedMessage, useI18n } from '../../i18n';
-import { createChatSession } from '../../store/chatSession';
+import { createChatSession, type SheetRequest } from '../../store/chatSession';
+import { sheetSession } from '../../store/sheetSession';
+import { citePages } from '../../core/sheet/cites';
+import { sourceText } from '../../core/sheet/model';
+import { shareable } from '../../core/sheet/apply';
+import { visible } from '../../core/notebook/model';
+import { dismissed, sheetShown, showPage, showSheet } from '../../core/notebook/storage';
+import { StudySheet } from '../icons/sheet';
+import { SheetCard } from '../sheet/SheetCard';
+import { mayOpen } from '../sheet/opening';
+import { sheetLabels } from '../sheet/labels';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
 import { IconButton, Popover } from '../layout/controls';
-import { PageCiteContext, StudyResponse, StudyResultActions } from '../translation/StudyResult';
+import { PageCiteContext, SourceCiteContext, StudyResponse, StudyResultActions } from '../translation/StudyResult';
 import { FullControlBand } from './FullControlBand';
 import { Outcome } from './ProofSheet';
 import { chatLabels } from './labels';
@@ -47,14 +57,26 @@ let drawn = false;
 export default function ChatPanel({ documentId }: { documentId: string }) {
   const { t, locale } = useI18n();
   const copy = chatLabels[locale];
+  const sheets = sheetLabels[locale];
   const reader = useReaderActions();
   const annotations = useAnnotationActions();
   const translations = useTranslationActions();
   const { settings: { ai }, settingsReady, activeSelection } = useTranslationState();
   const [chat] = useState(() => translations.chats.get(documentId) ?? createChatSession(documentId));
-  const { readOnly, fullUntil, turns, draft, error, history, contextStart, attachment, revision, allowed, loading, storageError, target } = useSyncExternalStore(chat.subscribe, chat.getSnapshot);
+  const { readOnly, fullUntil, turns, draft, error, history, contextStart, attachment, revision, block, allowed, loading, storageError, target, sheetCutoff } = useSyncExternalStore(chat.subscribe, chat.getSnapshot);
+  const session = sheetSession(documentId);
+  const asked = useSyncExternalStore(session.subscribe, () => session.getSnapshot().asked);
+  const withheld = useSyncExternalStore(session.subscribe, () => {
+    const sheet = session.current();
+    const blocks = sheet ? visible(sheet) : [];
+    return shareable({ blocks }, sheetCutoff).length < blocks.length;
+  });
+  // The sheet block to revise, as it reads now. Gone with the block.
+  const front = useSyncExternalStore(session.subscribe, session.current);
+  const piece = block && front && visible(front).find(b => b.id === block) || undefined;
   const [play] = useState(() => !drawn);
-  const [permission, setPermission] = useState(false);
+  /** The PDF is asked for before anything is sent. It keeps what a button wanted. */
+  const [permission, setPermission] = useState<false | { sheet?: 'make'; under?: boolean; question?: string }>(false);
   const [notice, setNotice] = useState('');
   const [deleting, setDeleting] = useState<number>();
   const [showHistory, setShowHistory] = useState(false);
@@ -66,8 +88,9 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
   const meta = reader.getOpenedDocument()?.docMeta;
   const last = turns.at(-1);
   const restricted = readOnly && !fullUntil;
-  const blocked = restricted && !!(revision || (viewPlan(draft) && !isViewQuery(draft)) || wantsMark(draft));
+  const blocked = restricted && !piece && !!(revision || (viewPlan(draft) && !isViewQuery(draft)) || wantsMark(draft));
   const toolHint = !draft.trim() ? undefined
+    : piece ? undefined
     : revision ? copy.reviseHint
     : !attachment && viewPlan(draft) !== undefined ? copy.navigateHint
     : fullUntil && !attachment && requestsAutoHighlight(draft)
@@ -78,7 +101,7 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
   const reviewing = !restricted && last?.state === 'complete' && turns.length > contextStart && !!last.next?.steps && waits(last);
   const stop = () => reviewing ? chat.stopReview(last) : chat.stop();
   // The model asked for the PDF, or the wording did before anything was sent.
-  const asking = permission || !!(last?.next?.access && !pending && turns.length > contextStart);
+  const asking = !!permission || !!(last?.next?.access && !pending && turns.length > contextStart);
   const connect = !turns.length && !!issue && issue !== 'settings.loading';
   const openPage = (page: number, rect?: NormalizedRect) => {
     reader.goToPage(page, rect, true);
@@ -100,13 +123,13 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
   }, [turns, showHistory]);
 
   useLayoutEffect(() => {
-    if (attachment || revision) {
+    if (attachment || revision || block) {
       setShowHistory(false);
       setPermission(false);
       input.current?.focus();
     }
     setNotice('');
-  }, [attachment, revision]);
+  }, [attachment, revision, block]);
 
   useLayoutEffect(() => {
     if (!target) return;
@@ -117,6 +140,34 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
     article.scrollIntoView?.({ block: 'center' });
     chat.locate();
   }, [chat, target, showHistory, turns]);
+
+  // For the slips, and to say what of it isn't sent.
+  useLayoutEffect(() => { if (!session.getSnapshot().sheet) void session.load(); }, [session]);
+
+  // Pressed on the sheet or in the palette, and asked here.
+  useLayoutEffect(() => {
+    if (!asked || loading || !settingsReady) return;
+    session.ask();
+    if (pending || !ready) return;
+    setShowHistory(false);
+    if (asked === 'retry' && last && turns.length <= contextStart) {
+      // The service was changed since, perhaps for this very reason. The question is asked anew, with nothing from before.
+      chat.attach(last.attachment ?? attachment);
+      submit({ sheet: 'make', question: last.question });
+      chat.attach(attachment);
+    } else if (asked === 'retry') void again();
+    else submit({ sheet: asked });
+  }, [asked, loading, settingsReady]);
+
+  function openSheet(focus = true) {
+    showSheet(documentId, reader.getReaderState().activeWindowId ?? undefined, focus);
+    if (focus && isNarrowReaderViewport()) reader.setPreferences({ rightInspectorOpen: false });
+  }
+
+  function openKept(pageId: string) {
+    showPage(pageId);
+    if (isNarrowReaderViewport()) reader.setPreferences({ rightInspectorOpen: false });
+  }
 
   function capture() {
     const doc = reader.getOpenedDocument();
@@ -149,22 +200,46 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
     setShowHistory(false);
     input.current?.focus();
   }
-  function submit({ retry = false, resume = false, search, declined = false, continuing = false }: {
+  function submit({ retry = false, resume = false, search, declined = false, continuing = false, sheet, under = false, question }: {
     retry?: boolean; resume?: boolean; search?: boolean; declined?: boolean; continuing?: boolean;
+    sheet?: 'make' | 'continue'; /** The sheet is about the answer above it. */ under?: boolean; question?: string;
   } = {}) {
-    const instruction = continuing ? copy.continuePrompt : retry ? last?.question ?? '' : resume ? last?.next?.question ?? '' : draft;
-    const attached = retry ? last?.attachment : resume || continuing ? undefined : attachment;
-    const navigationOnly = !resume && !revision && !attached && viewPlan(instruction) !== undefined;
-    if (restricted && !isViewQuery(instruction) && (navigationOnly || revision || wantsMark(instruction))) return;
+    // Closed counts here: an answer that broke off still goes on where it was.
+    const front = session.getSnapshot().kept ? undefined : session.getSnapshot().sheet;
+    let only = !retry && !resume && !sheet && !question ? piece?.id : undefined;
+    // The reader's own press opens a sheet wherever they are. One the AI starts keeps to the opening rules.
+    let pressed = !!sheet;
+    // The same question again, or with the PDF it asked for.
+    if (retry || (resume && last?.next?.access)) {
+      sheet = last?.sheetAsk;
+      only = last?.sheetBlock;
+      pressed = sheet === 'make';
+    }
+    // A sheet that broke off with the answer goes on with it.
+    else if (continuing && last?.sheet && last.sheet === front?.id && front?.unfinished) sheet = 'continue';
+    if (sheet === 'continue' && !retry && !resume) {
+      const end = front && visible(front).at(-1);
+      if (end && !shareable({ blocks: [end] }, chat.getSnapshot().sheetCutoff).length) {
+        // What it would go on from stays on the device until the reader shares it again, right beside this line.
+        setNotice(sheets.withheld);
+        return;
+      }
+      continuing = true;
+    }
+    const button = question ?? (sheet === 'make' && !retry && !resume ? under ? sheets.continue : draft.trim() ? undefined : sheets.make : undefined);
+    const instruction = button || (continuing ? copy.continuePrompt : retry ? last?.question ?? '' : resume ? last?.next?.question ?? '' : draft);
+    const attached = retry ? last?.attachment : resume || continuing || under || only ? undefined : attachment;
+    const navigationOnly = !resume && !revision && !attached && !sheet && !only && viewPlan(instruction) !== undefined;
+    if (restricted && !only && !isViewQuery(instruction) && (navigationOnly || revision || wantsMark(instruction))) return;
     const plain = chat.withoutTools(ai);
     const about = !revision && !attached && !navigationOnly && !declined && !asksForTaskUndo(instruction);
     const pageReference = mentionsPaper(instruction) && newPanePage(instruction) === undefined;
-    const direct = about && (search ?? (pageReference || wantsMark(instruction) || (retry && !!last?.sources?.length)));
+    const direct = about && (search ?? (pageReference || (!only && wantsMark(instruction)) || (retry && !!last?.sources?.length)));
     if (!chat.getSnapshot().allowed && direct && !resume
       // Anything less clear goes to the model, which can ask for the PDF itself.
-      && (search || plain || namesPaper(instruction) || wantsMark(instruction))) {
+      && (search || plain || namesPaper(instruction) || (!only && wantsMark(instruction)))) {
       if (retry) chat.setDraft(instruction);
-      setPermission(true);
+      setPermission({ sheet: sheet === 'make' ? sheet : undefined, under, question });
       return;
     }
     setPermission(false);
@@ -190,6 +265,23 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
       if (undo) logStep(reader, chat.getSnapshot().turns.at(-1)?.task, { kind: 'view', label: undo.label, undo: () => ({ undone: undo.run() ? 1 : 0 }) });
       return result;
     };
+    const wasShown = sheetShown(documentId);
+    const wasDismissed = dismissed.get(documentId);
+    const begun = resume && !!last?.sheet;
+    const request: SheetRequest | undefined = !revision && !navigationOnly && meta ? {
+      ask: sheet, only, question: button || undefined, name: meta.name,
+      onStart() {
+        // Another paper is in front, so its page keeps its room. The slip in the chat leads to the sheet.
+        if (reader.getOpenedDocument()?.docMeta.id !== documentId) return;
+        if (!pressed) {
+          const { readOnly, fullUntil } = chat.getSnapshot();
+          if ((readOnly && !fullUntil) || translations.getSnapshot().settings.openSheets === false) return;
+          // Closed or put aside since the question, or in an earlier part of this answer: the reader wants the room.
+          if (begun || wasDismissed !== dismissed.get(documentId) || (wasShown && !sheetShown(documentId)) || !mayOpen()) return;
+        }
+        openSheet(false);
+      },
+    } : undefined;
     const read = about && allowed && (direct || resume || !plain);
     const sent = chat.send(ai, retry, (read || navigationOnly) && doc ? {
       navigationOnly, locale, controlView: navigationOnly ? control : undefined, isCurrent, lazy: read && !direct,
@@ -214,7 +306,7 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
       },
       desktop: !!window.lexipdfDesktop?.setZoomFactor,
       askForPdf: !allowed && !declined && !attached,
-    } : undefined, resume, continuing ? instruction : undefined);
+    } : undefined, resume, continuing ? instruction : undefined, request);
     void sent.then(() => {
       const { batch, autoApplied, task } = chat.getSnapshot().turns.at(-1) ?? {};
       if (!batch || !autoApplied) return;
@@ -242,6 +334,14 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
     if (restoreView && await Promise.resolve(restoreView()).catch(() => false)) markRestored(reader, task);
     submit({ retry: true });
   }
+
+  function share() {
+    setNotice('');
+    chat.resume();
+  }
+  // The line under the last message covers the sheet as well. Without one, a new conversation says it here.
+  const unshared = withheld && !(contextStart && turns.length >= contextStart) && <p className="chat-boundary">
+    <span>{sheets.withheld}</span> <button type="button" disabled={pending} onClick={share}>{sheets.share}</button></p>;
 
   // Even a text-only fallback shares the request budget across the permission prompt.
   const answerAccess = () => ({ resume: true, search: last?.next?.messages.length ? undefined : true });
@@ -297,13 +397,15 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
           <h3>{connect ? copy.connectTitle : copy.welcome}</h3>
           <p role={connect ? 'status' : undefined}>{connect ? t(issue) : copy.privacy}</p>
           {connect ? <button type="button" className="button primary" onClick={translations.openSettings}>{copy.setup}</button>
-            : !attachment && !revision && <ul className="chat-starters">
+            : !attachment && !revision && !piece && <ul className="chat-starters">
               {!restricted && <li><button type="button" onClick={() => fill(copy.pagePrompt)}>
                 <span className="annotation-color-dot" data-color="amber" aria-hidden="true" />{copy.markPage}</button></li>}
               <li><button type="button" onClick={() => fill(copy.argue)}><MessageCircle aria-hidden="true" />{copy.argue}</button></li>
               <li><button type="button" onClick={capture}><Scan aria-hidden="true" />{copy.figure}</button></li>
             </ul>}
+          {!connect && unshared}
         </div>}
+        {!!turns.length && unshared}
         {turns.map(({ question, answer: rawAnswer, state, sources, suggestion, receipts, attachment: sent }, index) => {
           const answer = displayAnswer(rawAnswer, locale === 'zh-CN');
           const latest = index === turns.length - 1 && index >= contextStart;
@@ -326,9 +428,12 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
             {!latest && turns[index].appliedBatch !== undefined && <Outcome done={!!turns[index].appliedBatch}
               text={turns[index].appliedBatch ? `${t('history.batchAdded')} · ${turns[index].appliedBatch}` : copy.batchUndo} />}
             {!!receipts?.length && <ToolReceipts items={receipts} stopped={state === 'stopped'} />}
-            {answer && <PageCiteContext value={page => openPage(page, sources?.find(s => s.page === page)?.rect)}>
-              <StudyResponse content={answer} />
-            </PageCiteContext>}
+            {answer && <SourceCiteContext value={sources?.length ? { sources, open: n => openPage(sources[n].page, sources[n].rect) } : null}>
+              <PageCiteContext value={page => openPage(page, sources?.find(s => s.page === page)?.rect)}>
+                <StudyResponse content={answer} />
+              </PageCiteContext>
+            </SourceCiteContext>}
+            {turns[index].sheet && <SheetCard documentId={documentId} id={turns[index].sheet} onOpen={openSheet} onKept={openKept} />}
             {!!sources?.length && <Sources sources={sources} label={copy.sources} open={openPage} />}
             {!restricted && !turns[index].truncated && state === 'complete' && latest &&
               (turns[index].undoReview ? <UndoCard key={turns[index].messageId} chat={chat} turn={turns[index]} settled={settled} />
@@ -337,7 +442,7 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
                 : <ProposalCard chat={chat} turn={turns[index]} settled={settled} />)}
             {!restricted && state === 'complete' && latest && turns[index].next?.steps && waits(turns[index]) &&
               <p className="chat-aside" dir="auto">{copy.then} · {turns[index].next.steps}</p>}
-            {state === 'pending' && !answer && <p className="translation-pending">{t('phase7.generating')}</p>}
+            {state === 'pending' && !answer && !turns[index].sheet && <p className="translation-pending">{t('phase7.generating')}</p>}
             {state === 'complete' && turns[index].truncated && <Outcome text={copy.cutoff}>
               {latest && !revision && <button type="button" className="chat-link"
                 disabled={!ready} onClick={() => submit({ continuing: true })}>{copy.resumeText}</button>}
@@ -347,8 +452,10 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
               {index === turns.length - 1 && error ? formatLocalizedMessage(t, error) : t('phase7.studyFailed')}
             </p>}
             {state !== 'pending' && <footer className="chat-actions">
-              {answer && state === 'complete' && meta && <NotebookButton doc={meta} turn={turns[index]} />}
-              {answer && <StudyResultActions content={answer} />}
+              {answer && state === 'complete' && meta && <NotebookButton doc={meta} turn={{ ...turns[index], answer: citePages(rawAnswer, sources) }} />}
+              {answer && state === 'complete' && latest && !turns[index].sheet && !revision && !turns[index].viewOnly && !turns[index].next && !turns[index].revisionTarget && meta &&
+                <button type="button" className="button secondary" disabled={!ready} onClick={() => submit({ sheet: 'make', under: true })}><StudySheet />{sheets.continue}</button>}
+              {answer && <StudyResultActions content={citePages(answer, sources)} />}
               {!revision && !turns[index].revisionTarget && !turns[index].next?.access && latest && (!sent || sent.text || sent.image) && <button type="button" className="button secondary"
                 disabled={!ready || (restricted && (wantsMark(question) || (viewPlan(question) !== undefined && !isViewQuery(question))))} onClick={() => void again()}><RefreshCw />
                 {state === 'complete' ? copy.regenerate : t('phase7.retry')}
@@ -361,7 +468,7 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
                 }}><Undo2 />{copy.restore}</button>}
             </footer>}
             {index + 1 === contextStart && <p className="chat-boundary"><span>{copy.boundary}</span> <button type="button" disabled={pending}
-              onClick={chat.resume}>{copy.resume}</button></p>}
+              onClick={share}>{copy.resume}</button></p>}
           </article>;
         })}
       </div>
@@ -371,11 +478,11 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
           <IconButton label={copy.cancel} onClick={() => { if (permission) setPermission(false); else chat.dropNext(); }}><X /></IconButton></h4>
         <p>{copy.permissionBody} <strong>{ai.baseUrl}</strong></p>
         <div>
-          <button type="button" className="button primary" onClick={() => { chat.allow(); submit(permission ? { search: true } : answerAccess()); }}>{copy.allow}</button>
-          <button type="button" className="button chat-quiet" onClick={() => submit({ ...(!permission && answerAccess()), declined: true })}>{copy.skip}</button>
+          <button type="button" className="button primary" onClick={() => { chat.allow(); submit(permission ? { ...permission, search: true } : answerAccess()); }}>{copy.allow}</button>
+          <button type="button" className="button chat-quiet" onClick={() => submit({ ...(permission || answerAccess()), declined: true })}>{copy.skip}</button>
         </div>
       </section>}
-      {!!turns.length && !restricted && !draft.trim() && !pending && !revision && !asking && !attachment &&
+      {!!turns.length && !restricted && !draft.trim() && !pending && !revision && !piece && !asking && !attachment &&
         <button type="button" className="study-chip chat-quick" onClick={() => fill(copy.pagePrompt)}>
           <span className="annotation-color-dot" data-color="amber" aria-hidden="true" />{copy.markPage}</button>}
       <form className="chat-composer" onSubmit={event => {
@@ -390,6 +497,14 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
           </div>
           <IconButton label={copy.remove} onClick={() => chat.revise()}><X /></IconButton>
         </div>}
+        {piece && <div className="chat-slip">
+          <div>
+            <p className="chat-slip-note">{sheets.revise}</p>
+            <blockquote dir="auto" className="chat-excerpt scroll-area">{citePages(sourceText(piece), piece.anchors)}</blockquote>
+            {!shareable({ blocks: [piece] }, sheetCutoff).length && <p className="chat-slip-note">{sheets.shareBlock.replace('{service}', () => ai.baseUrl)}</p>}
+          </div>
+          <IconButton label={copy.remove} onClick={() => chat.reviseBlock()}><X /></IconButton>
+        </div>}
         {attachment && <div className="chat-slip">
           <div>
             {attachment.image ? <img src={attachment.image} alt={copy.area} />
@@ -403,7 +518,7 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
           <IconButton label={copy.remove} onClick={() => chat.attach()}><X /></IconButton>
         </div>}
         <textarea ref={input} dir="auto" rows={1} maxLength={16000} value={draft}
-          aria-label={copy.prompt} placeholder={revision ? copy.instruction : copy.prompt}
+          aria-label={copy.prompt} placeholder={revision || piece ? copy.instruction : copy.prompt}
           onChange={e => { setPermission(false); chat.setDraft(e.target.value); }}
           onKeyDown={e => {
             if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
@@ -416,7 +531,7 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
             }
           }} />
         <div className="chat-composer-tools">
-          {revision ? <IconButton label={copy.add} disabled><Plus /></IconButton>
+          {revision || piece ? <IconButton label={copy.add} disabled><Plus /></IconButton>
             : <Popover label={copy.add} trigger={<Plus />} align="start" className="chat-attach">{dismiss => <>
               <button type="button" onClick={() => { dismiss(); setPermission(false); capture(); }}><Scan aria-hidden="true" />{copy.area}</button>
               {activeSelection && <button type="button" onClick={() => {
@@ -428,6 +543,8 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
               }}><Paperclip aria-hidden="true" /><span className="chat-attach-text" dir="auto">{activeSelection.cleanedText.slice(0, 48)}</span></button>}
               {!attachment && <button type="button" disabled={!ready || blocked || !draft.trim() || pending}
                 onClick={() => { dismiss(); submit({ search: true }); }}><Search aria-hidden="true" />{copy.paper}</button>}
+              {meta && <button type="button" disabled={!ready || pending || (restricted && blocked)}
+                onClick={() => { dismiss(); submit({ sheet: 'make' }); }}><StudySheet aria-hidden="true" />{sheets.make}</button>}
               {!draft.trim() && !attachment && !pending && <label className="chat-commands"><Settings2 aria-hidden="true" />
                 <select aria-label={copy.readerActions} tabIndex={0} value="" onChange={event => {
                   dismiss();
