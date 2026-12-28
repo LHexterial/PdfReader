@@ -1,4 +1,4 @@
-import { createContext, memo, useContext, useState } from 'react';
+import { createContext, lazy, memo, Suspense, useContext, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Check, StickyNote } from 'lucide-react';
 import { useI18n } from '../../i18n';
@@ -7,7 +7,8 @@ import type { MessageKey } from '../../i18n';
 import { copyToClipboard } from '../../utils/clipboard';
 import { useTransientState } from '../../utils/useTransientState';
 import { MathFormula } from './MathFormula';
-import { CopyStateIcon, useCopyConfirmation } from '../layout/controls';
+import { Ornament } from '../ornaments/Ornament';
+import { IconButton, CopyStateIcon, useCopyConfirmation } from '../layout/controls';
 
 const inlineToken = /\\([\\`*$])|`([^`\n]+)`|(?<!\$)\$(?![\s$])([^$\n]*?[^\s$])\$(?![\d$])|\*\*(\S(?:[^\n]*?\S)?)\*\*|\*(?!\*)([^*\s](?:[^*\n]*?[^*\s])?)\*(?!\*)|\[p\. ?(\d+)\]|\[([^\[\]\n]+)\]\(#[^\s()]+\)|\[(s\d+(?:\s*[,;，；、]\s*s\d+)*)\]/g;
 
@@ -51,8 +52,16 @@ function inline(text: string, inCell = false): ReactNode[] {
   return parts;
 }
 
-function renderBlock(block: TextBlock): ReactNode {
+// Keep the shell's already-loaded dependencies out of the lazy import's preload list.
+const plateUI = { SourceCiteContext, IconButton, Ornament, useI18n };
+export type PlateUI = typeof plateUI;
+const Plate = lazy(() => import('../plates/Plate'));
+
+function renderBlock(block: TextBlock, n = 0): ReactNode {
   const { key, kind } = block;
+  if (kind === 'plate') return <Suspense fallback={<div aria-hidden="true" style={{ aspectRatio: '16 / 9', maxHeight: 340 }} />}>
+    <Plate source={block.text} closed={block.closed} n={n} ui={plateUI} />
+  </Suspense>;
   if (kind === 'math') return <MathFormula key={key} latex={block.text} displayMode />;
   if (kind === 'code') return <pre key={key} className="scroll-area"><code>{block.text}</code></pre>;
   if (kind === 'table') {
@@ -70,15 +79,15 @@ function renderBlock(block: TextBlock): ReactNode {
   if (kind === 'list') {
     const List = block.start === undefined ? 'ul' : 'ol';
     return <List key={key} start={block.start}>
-      {block.items.map((item, offset) => <li key={offset}>{inline(item.text)}{item.children.map(renderBlock)}</li>)}
+      {block.items.map((item, offset) => <li key={offset}>{inline(item.text)}{item.children.map(child => renderBlock(child))}</li>)}
     </List>;
   }
   const Tag = kind;
   return <Tag key={key}>{inline(block.text)}</Tag>;
 }
 
-const AnswerBlock = memo(function AnswerBlock({ block }: { block: TextBlock }) {
-  return renderBlock(block);
+const AnswerBlock = memo(function AnswerBlock({ block, n }: { block: TextBlock; n?: number }) {
+  return renderBlock(block, n);
 });
 
 export function StudyResponse({ content }: { content: string }) {
@@ -88,8 +97,9 @@ export function StudyResponse({ content }: { content: string }) {
     setParsed(readBlocks(content, parsed));
     return null;
   }
+  let n = 0;
   return <div className="study-response" dir="auto">
-    {parsed.blocks.map(block => <AnswerBlock key={block.key} block={block} />)}
+    {parsed.blocks.map(block => <AnswerBlock key={block.key} block={block} n={block.kind === 'plate' ? n++ : undefined} />)}
   </div>;
 }
 

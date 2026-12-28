@@ -7,6 +7,7 @@ type ListBlock = {
 
 export type TextBlock =
   | { key: string | number; kind: 'p' | 'blockquote' | 'h1' | 'h2' | 'h3' | 'code' | 'math'; text: string }
+  | { key: number; kind: 'plate'; text: string; closed: boolean }
   | ListBlock
   | { key: number; kind: 'table'; header: string[]; rows: string[][]; numeric: boolean[] };
 
@@ -139,7 +140,9 @@ export function readBlocks(content: string, previous?: ParsedText): ParsedText {
       while (index < lines.length && !closingFence.test(lines[index])) index++;
       const source = lines.slice(first, index).join('\n');
       const closed = index < lines.length;
-      if (closed && /^(latex|tex)$/i.test(openingFence[2])) {
+      if (openingFence[2] === 'plate') {
+        blocks.push({ key, kind: 'plate', text: source, closed });
+      } else if (closed && /^(latex|tex)$/i.test(openingFence[2])) {
         blocks.push({ key, kind: 'math', text: source.trim() });
       } else blocks.push({ key, kind: 'code', text: source });
       if (closed) index++;

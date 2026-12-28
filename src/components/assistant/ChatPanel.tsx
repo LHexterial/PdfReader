@@ -44,6 +44,7 @@ import { mayOpen } from '../sheet/opening';
 import { sheetLabels } from '../sheet/labels';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
 import { IconButton, Popover } from '../layout/controls';
+import { PlateHostContext } from '../plates/host';
 import { PageCiteContext, SourceCiteContext, StudyResponse, StudyResultActions } from '../translation/StudyResult';
 import { FullControlBand } from './FullControlBand';
 import { Outcome } from './ProofSheet';
@@ -430,7 +431,7 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
             {!!receipts?.length && <ToolReceipts items={receipts} stopped={state === 'stopped'} />}
             {answer && <SourceCiteContext value={sources?.length ? { sources, open: n => openPage(sources[n].page, sources[n].rect) } : null}>
               <PageCiteContext value={page => openPage(page, sources?.find(s => s.page === page)?.rect)}>
-                <StudyResponse content={answer} />
+                <PlateHostContext value={{ live: state === 'pending' }}><StudyResponse content={answer} /></PlateHostContext>
               </PageCiteContext>
             </SourceCiteContext>}
             {turns[index].sheet && <SheetCard documentId={documentId} id={turns[index].sheet} onOpen={openSheet} onKept={openKept} />}
