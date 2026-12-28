@@ -1,9 +1,12 @@
+import { words } from '../notebook/labels';
+import { quoteContent } from '../notebook/NotebookButton';
 import { registerSelectionNote, requestMarginEditor } from '../../store/marginNotesView';
 import { useOptionalHistoryActions } from '../../store/useHistoryStore';
 import { useOnceHint } from '../../store/onceHints';
 import { getActiveReader, getSelectionReader } from '../../utils/readerDom';
 import { useEffect, useRef, useState } from 'react';
 import { Bookmark, ClipboardType, MessageSquarePlus, Strikethrough, TextQuote, Underline } from 'lucide-react';
+import { CommonplaceAdd } from '../icons/commonplace';
 import { annotationColorOptions } from '../../core/pdf/annotationStyles';
 import { wordQuery } from '../../core/text/cleanPdfText';
 import { cleanCopiedText, linesFromText } from '../../core/text/cleanCopy';
@@ -101,7 +104,7 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
     return true;
   }));
 
-  async function mark(kind: AnnotationKind, color: AnnotationColor, withComment = false) {
+  async function mark(kind: AnnotationKind, color: AnnotationColor, withComment = false, notebook = false) {
     if (!canAnnotate || saving.current) return;
     saving.current = true;
     setBusy(true);
@@ -121,6 +124,14 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
     if (translations.getSnapshot().activeSelection === selection) {
       window.getSelection()?.removeAllRanges();
       dismiss();
+    }
+    if (notebook) {
+      const { addEntry, showPage } = await import('../../core/notebook/storage');
+      try {
+        const result = await addEntry(documentMeta.id, words[locale].page + documentMeta.name.replace(/\.pdf$/i, ''),
+          quoteContent(note, documentMeta.name));
+        showPage(result.pageId, result.focusId);
+      } catch { history?.showToast({ key: 'annot.saveError' }); }
     }
     if (withComment && margin) {
       if (history?.getSnapshot().toast?.key === 'margin.hint') history.dismissToast();
@@ -182,6 +193,9 @@ export function SelectionAnnotationActions({ selection, document: documentMeta, 
     {canAddNote && <IconButton label={t('annot.addNoteSelection')} disabled={!canAnnotate} onClick={() => void mark('highlight', activeColor, true)}>
       <MessageSquarePlus />
     </IconButton>}
+    <IconButton label={words[locale].add} disabled={!canAnnotate} onClick={() => void mark('highlight', activeColor, false, true)}>
+      <CommonplaceAdd />
+    </IconButton>
     <IconButton label={saved ? t('annot.removeWord') : t('annot.saveWord')} aria-pressed={saved}
       disabled={!selection.isSingleWord || !vocabReady || wordBusy || (!saved && pending && !result)}
       onClick={(event) => void bookmark(event.currentTarget)}><Bookmark fill={saved ? 'currentColor' : 'none'} /></IconButton>

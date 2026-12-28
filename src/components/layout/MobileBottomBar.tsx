@@ -1,5 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { BookOpen, Languages, ListTree, Maximize, NotebookPen } from 'lucide-react';
+import { AskPage } from '../icons/ask';
 import { useI18n } from '../../i18n';
 import { useReaderStore } from '../../store/useReaderStore';
 import { useVocabActions } from '../../store/useVocabStore';
@@ -10,6 +11,7 @@ const inspectorTabs = [
   { tab: 'translate', label: 'inspector.tabTranslate', icon: Languages },
   { tab: 'annotations', label: 'inspector.tabNotes', icon: NotebookPen },
   { tab: 'vocab', label: 'inspector.tabVocab', icon: BookOpen },
+  { tab: 'ask', label: 'inspector.tabAsk', icon: AskPage },
 ] as const;
 
 export function MobileBottomBar({ immersive, onToggleImmersive }: {

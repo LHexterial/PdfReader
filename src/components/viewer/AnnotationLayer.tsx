@@ -1,4 +1,5 @@
-import { memo, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { chatCapture, proposalPreview } from '../../store/chatCapture';
+import { useSyncExternalStore, memo, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { MessageSquare } from 'lucide-react';
 import { denormalizeRect } from '../../core/pdf/annotationCoords';
@@ -75,7 +76,10 @@ export const AnnotationLayer = memo(function AnnotationLayer({ documentId, pageN
   const actions = useAnnotationActions();
   const edit = useAnnotationEditor();
   const recognizeArea = useAreaRecognition();
-  const placementKind = activeTool === 'area-ai' ? 'area' : activeTool;
+  const { draft, marks } = useSyncExternalStore(proposalPreview.subscribe, proposalPreview.getSnapshot);
+  const { current } = useSyncExternalStore(chatCapture.subscribe, chatCapture.getSnapshot);
+  const capture = current?.documentId === documentId ? current : undefined;
+  const placementKind = capture || activeTool === 'area-ai' ? 'area' : activeTool;
   const layer = useRef<HTMLDivElement>(null);
   const notes = useMemo(() => currentId === documentId ? annotations.filter((note) => note.pageNumber === pageNumber) : [],
     [annotations, currentId, documentId, pageNumber]);
@@ -150,6 +154,9 @@ export const AnnotationLayer = memo(function AnnotationLayer({ documentId, pageN
   if (currentId !== documentId) return null;
   return <>
     <div ref={layer} className="annotation-layer" data-rotation={rotation} aria-hidden="true">
+      {marks?.map(mark => mark.documentId === documentId && mark.pageNumber === pageNumber && mark.rects.map((rect, i) =>
+        <div key={mark.quote + i} className="chat-mark-preview" data-quiet={mark !== draft || undefined} data-kind={mark.kind}
+          data-color={mark.color} style={rectStyle(denormalizeRect(rect, rotation))} />))}
       {inks.flatMap(({ note, color, state }) => note.rects.map((rect, i) => {
         const box = denormalizeRect(rect, rotation);
         const recoloured = !state && recolouredAnnotations.some(({ id }) => id === note.id);
@@ -190,8 +197,9 @@ export const AnnotationLayer = memo(function AnnotationLayer({ documentId, pageN
         </IconButton>;
       })}
     </div>
-    {ready && placementKind !== 'select' && <PagePlacement key={activeTool} tool={placementKind} color={activeColor}
+    {ready && placementKind !== 'select' && <PagePlacement key={capture ? 'chat' : activeTool} tool={placementKind} color={activeColor}
       rotation={rotation} onPlace={(rect, anchor) => {
+        if (capture) return capture.finish({ page: pageNumber, rect, rotation });
         const { toolLocked } = actions.getSnapshot();
         if (!toolLocked) actions.setTool('select');
         void actions.create({

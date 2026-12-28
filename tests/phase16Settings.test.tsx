@@ -199,3 +199,19 @@ describe('Phase 16 unified settings', () => {
     }
   });
 });
+
+it('runs desktop subscription checks only on click with no settings payload', async () => {
+  const check = vi.fn(async () => ({ responses: true, acp: false }));
+  window.lexipdfDesktop = { setConsumer: vi.fn(), checkSubscriptionProtocols: check };
+  try {
+    render(<App />);
+    const dialog = within(await openSettings());
+    fireEvent.click(dialog.getByRole('tab', { name: 'Translation & AI' }));
+    const button = await dialog.findByRole('button', { name: 'Run offline check' });
+    expect(check).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(await dialog.findByText('ChatGPT · Sample stream · Passed')).toBeVisible();
+    expect(dialog.getByText('Google ACP · Reject file request · Failed')).toBeVisible();
+    expect(check.mock.calls).toEqual([[]]);
+  } finally { delete window.lexipdfDesktop; }
+});

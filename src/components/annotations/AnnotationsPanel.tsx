@@ -1,4 +1,6 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { NotebookButton } from '../notebook/NotebookButton';
+import { AddedByAi } from '../assistant/AddedByAi';
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Check, Copy, Download, FileDown, FileText, ListFilter, Search, Trash2, X } from 'lucide-react';
 import { RegionRecognize } from '../icons';
 import { EmptyNotesIllustration, EmptyState } from '../icons/EmptyIllustrations';
@@ -53,6 +55,8 @@ function readSavedPreset(): MarkdownExportPreset {
 function readSavedGrouping() {
   try { return window.localStorage.getItem(MD_GROUP_KEY) === 'true'; } catch { return false; }
 }
+
+const RevisionButton = lazy(() => import('../assistant/RevisionButton').then(m => ({ default: m.RevisionButton })));
 
 export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
   const { goToPage, updateOpenedDocMeta, setPreferences } = useReaderActions();
@@ -176,6 +180,7 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
             searchInput.current?.focus();
           }}><X /></IconButton>}
         </div>
+        <NotebookButton doc={opened.docMeta} />
         {annotations.length > 0 && <IconButton className="hit" label={t('pass.start')} shortcutHint="Shift + H" aria-pressed={Boolean(paneId) && passing}
           onClick={() => void walk()}><SecondPass /></IconButton>}
         <Popover className={`note-filter-menu${color || kind ? ' is-filtered' : ''}`}
@@ -284,6 +289,7 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
                 aria-label={t('notes.jumpAria', { kind: kindLower, page: pageNumber })}>
                 {kindText} <ArrowUpRight />
               </button>
+              {note.assistantAdded && <AddedByAi />}
               {meanings[note.color] && <span className="meaning-tag">{meanings[note.color]}</span>}
               {drag && <QuoteGrip />}
               <select aria-label={t('notes.colorSelectAria', { kind: kindLower })} value={note.color}
@@ -292,6 +298,8 @@ export function AnnotationsPanel({ opened }: { opened: OpenDocument }) {
               </select>
               {note.kind === 'area' && note.rects.length > 0 && <IconButton label={t('phase7.recognizeArea')}
                 className="recognize-area" onClick={() => recognizeArea(note)}><RegionRecognize /></IconButton>}
+              <Suspense fallback={null}><RevisionButton note={note} /></Suspense>
+              <NotebookButton doc={opened.docMeta} note={note} />
               <IconButton label={t('notes.deleteAria', { kind: kindLower })}
                 onClick={() => {
                   void actions.flushComments(note.documentId);

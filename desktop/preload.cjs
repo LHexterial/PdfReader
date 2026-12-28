@@ -85,6 +85,7 @@ ipcRenderer.on('lexipdf:zoom-changed', (_event, factor, notify) => {
 });
 
 contextBridge.exposeInMainWorld('lexipdfDesktop', {
+  checkSubscriptionProtocols: () => ipcRenderer.invoke('lexipdf:subscription-offline-check'),
   async beginProviderRequest(url, method) {
     const id = await ipcRenderer.invoke('lexipdf:begin-provider', url, method);
     return () => ipcRenderer.send('lexipdf:end-provider', id);

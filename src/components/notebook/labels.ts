@@ -1,0 +1,26 @@
+export const words = {
+  en: {
+    book: 'Notebook', add: 'Add to notebook', open: 'Show in notebook', title: 'Page title', page: 'Notes on ',
+    search: 'Search notebook', create: 'New page', free: 'Untitled', remove: 'Delete page', confirm: 'Confirm deletion',
+    addBlock: 'Add paragraph', deleteBlock: 'Delete block', move: 'Move block', comment: 'Comment',
+    link: 'Open original conversation', missing: 'Source unavailable', gone: 'Source deleted', failed: 'Could not save. Retry',
+    archive: 'Export all pages as ZIP', exportFailed: 'Export failed. Please try again.',
+    below: 'Move notebook below PDF', beside: 'Move notebook beside PDF', resize: 'Resize notebook',
+    moveHere: 'Move notebook to active pane',
+    export: 'Export page', backlinks: 'Linked from', full: 'This page has reached 2,000 blocks.', retry: 'Finish the current reply first',
+    paragraph: 'Paragraph', list: 'List item', heading: 'Heading', quote: 'Quotation', answer: 'AI answer',
+    placeholder: 'Start writing…', close: 'Close notebook', hint: 'Type # for a heading, - for a list or [[ to link a page.',
+  },
+  'zh-CN': {
+    book: '笔记本', add: '加入笔记本', open: '在笔记本中查看', title: '页面标题', page: '阅读笔记 · ',
+    search: '搜索笔记本', create: '新建页面', free: '未命名', remove: '删除页面', confirm: '确认删除',
+    addBlock: '添加段落', deleteBlock: '删除内容块', move: '移动内容块', comment: '评论',
+    link: '打开原对话', missing: '来源不可用', gone: '来源已删除', failed: '保存失败，重试',
+    archive: '导出全部页面为 ZIP', exportFailed: '导出失败，请重试',
+    below: '移到 PDF 下方', beside: '移到 PDF 右侧', resize: '调整笔记本大小',
+    moveHere: '移到当前阅读窗格',
+    export: '导出本页', backlinks: '引用本页', full: '每页最多 2000 个内容块', retry: '请先等待当前回答结束',
+    paragraph: '段落', list: '列表项', heading: '标题', quote: '引文', answer: 'AI 回答',
+    placeholder: '写下你的想法…', close: '关闭笔记本', hint: '输入 # 创建标题，- 创建列表，[[ 链接其他页面',
+  },
+};

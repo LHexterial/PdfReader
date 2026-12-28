@@ -75,7 +75,7 @@ const segmentSelectors = '.segments, .locale-segments, .paper-segments, .sliding
 describe('Phase 19 panel navigation and mode choice', () => {
   it.each([
     ['#navigation-sidebar', 'Navigation', 'navigation', ['Outline', 'Pages', 'Bookmarks', 'Search']],
-    ['#reader-inspector', 'Inspector', 'inspector', ['Translate', 'Notes', 'Vocabulary']],
+    ['#reader-inspector', 'Inspector', 'inspector', ['Translate', 'Notes', 'Vocabulary', 'AI']],
   ] as const)('uses sheet tabs with roving keyboard focus in %s', async (selector, label, name, labels) => {
     const { container } = render(<App />);
     await openPdf();

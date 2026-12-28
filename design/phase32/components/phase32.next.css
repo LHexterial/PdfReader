@@ -1,0 +1,141 @@
+/*
+ * Phases 32–37 · the study sheet and its plates (style guide §10.20, proposed). Tokens only, no new hues. Loads with the
+ * sheet, never at startup. The sheet lives in the notebook's dock, so .notebook's docking rules place it; nothing here
+ * positions the panel itself.
+ */
+
+/* ── The dock's two tabs ── */
+.dock-tabs { display: flex; align-self: stretch; gap: var(--space-1); min-width: 0; margin-inline-end: auto; }
+.dock-tab {
+  position: relative; display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0;
+  min-height: var(--control-md); padding-inline: var(--space-2); border-radius: var(--radius-sm);
+  color: var(--muted); font-size: var(--text-sm); white-space: nowrap;
+}
+.dock-tab:hover { color: var(--ink); background: var(--hover); }
+.dock-tab[aria-selected="true"] { color: var(--ink); font-weight: 560; }
+.dock-tab[aria-selected="true"]::after { content: ""; position: absolute; inset: auto var(--space-2) calc(-1 * var(--space-2)); height: 2px; border-radius: 1px; background: var(--accent); }
+.dock-tab svg { flex: none; width: var(--icon-md); height: var(--icon-md); }
+
+/* ── A sheet ── */
+.sheet-page { flex: 1 0 auto; padding: var(--space-6) var(--space-5) var(--space-8); }
+.sheet-title { padding-bottom: var(--space-3); border-bottom: 3px double var(--strong-line); font: 500 var(--text-2xl)/1.2 var(--serif); letter-spacing: var(--tracking-title); text-wrap: balance; overflow-wrap: anywhere; }
+.sheet-block { position: relative; max-width: 72ch; margin-block-start: var(--space-4); font: var(--text-lg)/1.6 var(--serif); overflow-wrap: anywhere; }
+.sheet-block h2 { margin-block: var(--space-5) calc(-1 * var(--space-2)); font: 500 var(--text-xl)/var(--leading-xl) var(--serif); }
+.sheet-block p { margin: 0; }
+.sheet-tools {
+  position: absolute; inset: calc(-1 * var(--space-2)) 0 auto auto; display: flex; border-radius: var(--radius-sm);
+  background: var(--sheet); box-shadow: var(--elev-1); opacity: 0; transition: opacity var(--dur-1) var(--ease-standard);
+}
+.sheet-block:is(:hover, :focus-within) > .sheet-tools { opacity: 1; }
+@media (hover: none) { .sheet-tools { position: static; justify-content: end; box-shadow: none; opacity: 1; } }
+/* The pen: where the writing has got to. A short clay rule under the last line, never a blinking caret. */
+.sheet-pen { display: block; width: 44px; height: 2px; margin-block-start: var(--space-3); border-radius: 1px; background: var(--accent); transform-origin: left; }
+/* Where the writing stopped before it was finished. */
+.sheet-break { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin-block-start: var(--space-4); padding-block: var(--space-3); border-block: 1px dashed var(--strong-line); color: var(--muted); font-size: var(--text-sm); line-height: var(--leading-sm); }
+.sheet-break > span:first-of-type { flex: 1; min-width: 16ch; }
+.sheet-empty { display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-9) var(--space-4); text-align: center; }
+.sheet-empty > [data-art] { width: 148px; color: var(--muted); }
+.sheet-empty h3 { font: 500 var(--text-xl)/var(--leading-xl) var(--serif); }
+.sheet-empty p { max-width: 32ch; color: var(--muted); font-size: var(--text-sm); line-height: var(--leading-md); text-wrap: balance; }
+/* What the sheet is for now, and the one decision it ever asks for. */
+.sheet-foot { display: flex; flex: none; align-items: center; gap: var(--space-2); min-height: var(--control-lg); padding: var(--space-2) var(--space-3); border-top: var(--rule); color: var(--muted); font-size: var(--text-xs); }
+.sheet-foot > span { flex: 1; min-width: 0; }
+
+/* ── The slip: the sheet put aside, at the edge it left by ── */
+.sheet-slip {
+  position: absolute; inset: 96px 0 auto auto; z-index: var(--z-desk-chrome); display: grid; justify-items: center; gap: var(--space-2);
+  width: 32px; min-height: 44px; padding: var(--space-3) 0; border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+  background: var(--sheet); box-shadow: var(--elev-2); color: var(--muted); font-size: var(--text-xs);
+}
+.sheet-slip:hover { color: var(--ink); }
+.sheet-slip::before { content: ""; position: absolute; inset: var(--space-2) auto var(--space-2) 0; width: 2px; border-radius: 1px; background: var(--accent); }
+.sheet-slip > span { max-height: 160px; overflow: hidden; writing-mode: vertical-rl; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-slip svg { width: var(--icon-md); height: var(--icon-md); }
+/* The same sheet mentioned in the conversation. */
+.sheet-card { display: flex; align-items: center; gap: var(--space-3); width: calc(100% - var(--space-4)); margin-inline-start: var(--space-4); padding: var(--space-3); border-top: 3px double var(--strong-line); border-bottom: var(--rule); text-align: start; }
+.sheet-card:hover { background: var(--hover); }
+.sheet-card svg { flex: none; width: var(--icon-lg); height: var(--icon-lg); color: var(--muted); }
+.sheet-card strong { display: block; font: 500 var(--text-lg)/1.3 var(--serif); overflow-wrap: anywhere; }
+.sheet-card b { flex: none; margin-inline-start: auto; padding: var(--space-1) var(--space-3); border: 1px solid var(--strong-line); border-radius: var(--radius-sm); font-size: var(--text-sm); font-weight: 560; }
+/* Text written before a lookup finished. The next round replaces it. */
+.sheet-block[data-draft] { opacity: .55; }
+.sheet-card small { color: var(--muted); font-size: var(--text-xs); }
+
+/* ── A plate: double rule above, hairline below, serif title ── */
+.plate { position: relative; margin: var(--space-5) 0; padding-block: var(--space-3); border-top: 3px double var(--strong-line); border-bottom: var(--rule); font-family: var(--sans); }
+.plate-title { margin: 0 0 var(--space-2); font: 500 var(--text-lg)/1.35 var(--serif); text-wrap: balance; }
+.plate-key { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin-block-end: var(--space-2); padding: 0; list-style: none; color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-xs); }
+.plate-key li { display: inline-flex; align-items: center; gap: var(--space-2); }
+.plate-key li[data-main] { color: var(--ink); font-weight: 560; }
+.plate-key svg { width: 24px; height: 8px; }
+.plate-art { display: block; width: 100%; overflow: visible; }
+.plate-art text { fill: var(--muted); font: var(--text-xs)/1 var(--sans); font-variant-numeric: tabular-nums; }
+.plate-axis { stroke: var(--strong-line); fill: none; }
+.plate-grid { stroke: var(--line); fill: none; }
+/* Lines are told apart by dash and by name. Clay is only ever the line the plate is about. */
+.plate-line { fill: none; stroke: var(--muted); stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; }
+.plate-line[data-i="1"] { stroke-dasharray: 7 4; }
+.plate-line[data-i="2"] { stroke-dasharray: 1.5 4; }
+.plate-line[data-i="3"] { stroke-dasharray: 9 3 1.5 3; }
+.plate-line[data-i="4"] { stroke-width: 1; }
+.plate-line[data-main] { stroke: var(--accent); stroke-width: 2.25; stroke-dasharray: none; }
+.plate-area { fill: var(--accent); fill-opacity: .12; stroke: none; }
+.plate-bar { fill: var(--quiet); }
+.plate-bar[data-main] { fill: var(--accent); }
+.plate-dot { fill: var(--sheet); stroke: var(--muted); stroke-width: 1.5; }
+.plate-dot[data-main] { fill: var(--accent); stroke: var(--accent); }
+.plate-node rect, .plate-node path { fill: var(--sheet); stroke: var(--muted); stroke-width: 1.25; }
+.plate-node[data-main] :is(rect, path) { stroke: var(--accent); stroke-width: 2; }
+.plate .plate-node text { fill: var(--ink); font-size: var(--text-sm); }
+.plate-node[role="button"] { cursor: pointer; outline: none; }
+.plate-node[role="button"]:is(:hover, :focus-visible) :is(rect, path) { fill: var(--accent-fill); }
+.plate-node:focus-visible :is(rect, path) { stroke: var(--focus-ring); stroke-width: 2.5; }
+.plate-edge { fill: none; stroke: var(--muted); stroke-width: 1.25; }
+.plate-edge[data-dashed] { stroke-dasharray: 4 4; }
+.plate-arrow { fill: var(--muted); stroke: none; }
+.plate-edge-label { paint-order: stroke; stroke: var(--sheet); stroke-width: 5px; stroke-linejoin: round; }
+/* Controls sit under the drawing they change, with the value beside the hand. */
+.plate-controls { display: grid; gap: var(--space-1); margin-block-start: var(--space-2); }
+.plate-control { display: grid; grid-template-columns: minmax(72px, auto) 1fr 6ch; align-items: center; gap: var(--space-3); min-height: var(--control-md); color: var(--muted); font-size: var(--text-xs); }
+.plate-control output { color: var(--ink); font-size: var(--text-sm); font-variant-numeric: tabular-nums lining-nums; text-align: end; }
+.plate-control input { appearance: none; width: 100%; height: var(--control-md); margin: 0; background: transparent; cursor: pointer; }
+.plate-control input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--at, 50%), var(--well) var(--at, 50%)); }
+.plate-control input::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: var(--sheet); box-shadow: inset 0 0 0 1.5px var(--muted); }
+.plate-control input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--well); }
+.plate-control input::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--accent); }
+.plate-control input::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--sheet); box-shadow: inset 0 0 0 1.5px var(--muted); }
+.plate-control input:focus-visible { outline: none; }
+.plate-control input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--focus-ring); }
+.plate-control input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--focus-ring); }
+.plate-foot { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin-block-start: var(--space-2); color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-sm); }
+.plate-foot > span:first-child { flex: 1; min-width: 22ch; }
+.plate-foot .icon-button { width: var(--control-md); height: var(--control-md); }
+.plate-wait { display: grid; justify-items: center; align-content: center; gap: var(--space-2); aspect-ratio: 16 / 9; color: var(--muted); font-size: var(--text-xs); }
+.plate-wait > [data-art] { width: 160px; }
+.plate-failed { display: grid; gap: var(--space-2); color: var(--muted); font-size: var(--text-sm); line-height: var(--leading-md); }
+.plate-failed pre { max-height: 9lh; margin: 0; padding: var(--space-3); overflow: auto; border-radius: var(--radius-xs); background: var(--inset); font-size: var(--text-xs); line-height: 1.5; white-space: pre-wrap; }
+
+/* Comparison: a printed table. Rules across, none down. Missing is said, never left blank. */
+.plate-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); line-height: var(--leading-sm); }
+.plate-table :is(th, td) { padding: var(--space-2); border-bottom: var(--rule); text-align: start; vertical-align: top; }
+.plate-table thead th { border-bottom: 1px solid var(--strong-line); color: var(--muted); font-weight: 560; font-size: var(--text-xs); }
+.plate-table tbody th { font-weight: 560; }
+.plate-table [data-missing] { color: var(--quiet); }
+.plate-scroll { overflow-x: auto; }
+
+/* Words that point into a plate. The dotted line is the cue; the plate answers on hover, focus and press. */
+.plate-word { min-height: 0; padding: 0; border-bottom: 1.5px dotted var(--accent); color: inherit; font: inherit; }
+.plate-word:is(:hover, :focus-visible, [aria-pressed="true"]) { background: var(--accent-fill); }
+.plate[data-lit] [data-part] { transition: opacity var(--dur-2) var(--ease-standard); }
+.plate[data-lit] [data-part]:not([data-on]) { opacity: .25; }
+
+/* Experiment: closed until the reader runs it. */
+.experiment-gate { display: grid; justify-items: center; align-content: center; gap: var(--space-2); min-height: 260px; padding: var(--space-5); background: var(--inset); text-align: center; }
+.experiment-gate > [data-art] { width: 132px; color: var(--muted); --ornament-paper: var(--sheet); }
+.experiment-gate p { max-width: 38ch; color: var(--muted); font-size: var(--text-sm); line-height: var(--leading-md); text-wrap: balance; }
+
+@media (forced-colors: active) {
+  .plate-line, .plate-edge, .plate-axis { stroke: CanvasText; }
+  .plate-line[data-main], .plate-node[data-main] :is(rect, path) { stroke: Highlight; }
+  .sheet-tools, .sheet-slip { border: 1px solid; }
+}

@@ -573,7 +573,7 @@ html[data-motion="reduced"] :is(.known-tick,.gloss-suggest[data-state="known"],.
   z-index: var(--z-desk-chrome);
   align-self: end;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   height: 56px;
   margin: 0 calc(var(--space-3) + var(--safe-right)) calc(var(--space-3) + var(--safe-bottom)) calc(var(--space-3) + var(--safe-left));
   padding: 0 var(--space-1);

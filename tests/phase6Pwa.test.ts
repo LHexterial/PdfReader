@@ -212,6 +212,9 @@ it('limits the complete first-load JavaScript set against v0.13 (R38)', async ()
     // their exit (design/phase30/evidence/WP4/notes.md). Raised by one 256 B step.
     // WP13 and the v0.18.0 release measured 765,980 B (+52 B over the phase's start) and lock the next 256 B step
     // (design/phase30/evidence/WP13/notes.md).
-    expect(sizes.reduce((sum, bytes) => sum + bytes, 0)).toBeLessThanOrEqual(766208);
+    // The Phase 25-31 redesign measured 766,272 B against 766,201 B before it (+71 B): the startup names two more shared lazy
+    // files, the ask icons and the answer renderer the notebook now uses too (design/phase31/README.md, "Size").
+    // Raised by one 256 B step.
+    expect(sizes.reduce((sum, bytes) => sum + bytes, 0)).toBeLessThanOrEqual(766464);
   }
 }, 40_000);

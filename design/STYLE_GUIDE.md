@@ -1,6 +1,6 @@
 # LexiPDF UI style guide and visual design specification
 
-**Version** 2.1 · 2026-12-24 · matches app v0.18.0 (Phase 30 "continuity")
+**Version** 2.2 · 2026-12-28 · covers Phases 25–27 and 31 (Ask, suggestions, permissions and the notebook)
 **For:** designers, illustrators, front-end contributors and AI agents creating LexiPDF interfaces or visual assets.
 **Language:** English. All interface copy is bilingual (English and Simplified Chinese); §13 has the rules.
 **Shareable copy:** the "LexiPDF Design System" artifact (https://claude.ai/artifact/FPHvZCQMjBct8WLXHXb52T) holds this guide plus the tokens, fonts, logo, icons and illustrations in browsable form. It is private until you share it; keep it in step when this file changes.
@@ -406,14 +406,15 @@ Use these shared tokens for `z-index` across component boundaries. Local stackin
 
 ### 7.3 LexiPDF's own icons
 
-Twenty-five concept icons for features lucide doesn't cover:
+Thirty concept icons for features lucide doesn't cover:
 - Phase 16 (12): Reading lamp, Reading ruler, Inline gloss, Link peek, Margin map, Auto-scroll, Focus mode, Parallel text, Region recognition, Fit column, Trim margins, Auto outline.
 - Phase 22 (6): Cloze (`Cloze` 挖空卡), Word contexts (`WordContexts` 语境), Suggested gloss (`GlossSuggest` 建议注音), Known word (`WordKnown` 我认识), Reading level (`ReadingLevel` 阅读难度), Glossary (`Glossary` 术语表).
 - Phase 28 (4): Second pass (`SecondPass` 回看批注), Placeholder (`Placeholder` 夹页条), Colour meanings (`ColorMeanings` 颜色含义), Drag out as a quote (`DragQuote` 拖出引文).
 - Phase 29 (3): On your desk (`OnDesk` 已在书桌上), Connections (`Cites` 引用关系), Desk layout (`DeskLayout` 书桌布局).
+- Phases 25–31 (5): Ask (`AskPage`), Revise (`Revise`), Notebook (`Commonplace`), Add to notebook (`CommonplaceAdd`), In notebook (`CommonplaceKept`).
 - There are also four **state-morph** icons: bookmark (off/on), sidebar toggle (closed/open), theme (light/sepia/dark) and play/pause.
 
-- Sources of truth: `design/phase16/icons/icons.mjs` and `design/phase22/icons/icons.mjs` (lucide IconNode data, compiled into `src/components/icons/index.tsx` with `/* @__PURE__ */` annotations). Phase 28's come from `design/phase28/tools/build-icons.mjs` into `src/components/icons/craft.tsx`, and Phase 29's from `design/phase29/icons/icons.mjs` into `src/components/icons/desk.tsx`, so an icon is bundled only where it is used.
+- Sources of truth: `design/phase16/icons/icons.mjs` and `design/phase22/icons/icons.mjs` (lucide IconNode data, compiled into `src/components/icons/index.tsx` with `/* @__PURE__ */` annotations). Phase 28's come from `design/phase28/tools/build-icons.mjs` into `src/components/icons/craft.tsx`, and Phase 29's from `design/phase29/icons/icons.mjs` into `src/components/icons/desk.tsx`. Phase 31's come from `design/phase31/icons/icons.mjs` into `ask.tsx` and `commonplace.tsx`, so an icon is bundled only where it is used.
 - Phase 17 icon references (buffers, mini page, customize toolbar, drag grip, add to toolbar, resize handle, menu switch) live in `design/phase17/assets/icons/`.
 
 ### 7.4 Drawing a new icon
@@ -519,6 +520,9 @@ Composition, top to bottom: the illustration (about 132 × 99 on screen), a **ti
 | Cloud sync | No provider | `spot-local` with the sync-off caption |
 | Cloud sync | Configured and idle | `spot-sync` |
 | Cloud sync | Sync in progress | `loop-sync` only while work runs |
+| Ask | No questions yet | `spot-ask`, drawn once per session, above three starter questions |
+| Ask | No AI service | `spot-letter` with one **Connect** action |
+| Notebook | Empty page | `spot-commonplace` |
 | Local backup | At rest | `spot-backup` |
 | Local backup | Restore succeeded | `papers-settle` plays once and holds until tab change or close |
 
@@ -765,6 +769,18 @@ These surfaces show what the reader already has: papers that cite each other, wi
   - **Dark** gets its depth from light: a slight rounding (`--engrave-light`, `--engrave-dark`), clearer laid lines, `--elev-2` and a lip on the shelf. There is no panel behind it.
 - **Desk layouts.** A diagram of the split at its true ratios: sheets on `--inset`, the active pane with a 2px clay edge, a missing file dashed. The float is 440px, with one row per layout; its tools show on hover or focus, and always on touch. Opening a layout never closes a tab, and *Undo* brings the old windows back.
 - **Reading calendar.** One month, always six weeks tall, in 40px cells. A dot in 4, 8, 12 or 16px steps stands for the time read, a clay ring for today. The chosen day is a small sheet, with a `--strong-line` edge in Dark. **No streaks, no targets, no comparison with other days.**
+
+### 10.19 Ask and the notebook (Phases 25–27 and 31)
+
+The assistant writes in the margin, its suggestions arrive as proofs, and the notebook is a commonplace book.
+
+- **Exchange.** The question has the margin bracket; the answer is serif text under it. A dinkus separates exchanges. Page references are small `--accent-fill` chips, sources are footnotes under a short rule, and tool receipts are one line each with dot leaders. There are no chat bubbles or avatars.
+- **Composer.** One field with an attach menu, *Stop PDF access* while access is on, and one status line underneath. A selection, figure or text to revise is clipped above the field as a slip. **When a card shows a primary button, Send steps down to the tint**, so there is one solid clay area at a time.
+- **Proof sheet.** Every change that needs approval uses it: crop marks at the corners, a serif title, pencil ticks, then *Cancel* and one primary button. Ticked marks show on the page with a dashed pencil line **under** the words, never through them. Unticking an item fades it on the sheet and the page. A revision strikes the old text and underlines the new. Afterwards one ticked line says what was applied.
+- **PDF access.** A slip above the composer names the service that receives the excerpts. The close button cancels.
+- **Permissions.** A segmented choice with one sentence saying what it allows. Full control needs its own dialog, naming the service and the document, with a tick before the button unlocks. While it is on, a band under the header says until when and offers *Stop and downgrade*.
+- **Notebook.** A margin column holds page numbers, Sparkles on AI text and the drag handle. The title sits over a double rule. Markdown is typeset until the reader clicks in, and the caret lands where they clicked. Block tools float at the top right on hover; on touch they take a line under the tapped paragraph. *Contents* lists pages with dot leaders.
+- **AI marks elsewhere.** An annotation the AI added carries `AddedByAi` (Sparkles) in the lists. Nothing else about it differs from the reader's own.
 
 ---
 
@@ -1085,6 +1101,7 @@ A design or asset is done when it passes the checklist above, has been viewed at
 | Phase 16 design kit (tokens, 41 refinement details, icons, logo, copy, review board) | `design/phase16/` (start with `README.md` and `details.md`) |
 | Phase 17 kit (layered desk tokens, board, illustrations, icons, textures) | `design/phase17/README.md` |
 | Phase 21 placements, triggers and reserved artwork | [Design brief and asset inventory](phase21/README.md) |
+| Phases 25–27 and 31 Ask, suggestions, permissions and notebook | [Design kit](phase31/README.md) |
 | Phase 30 page and panel glides, list rows, markers, sections, closing tabs, note and passage | [Proposal](../plans/proposal-motion-and-interaction.md), [pages and panels](../plans/30-phase30-continuity.md), [lists and markers](../plans/30-phase30-wave-b-lists-and-markers.md), [evidence](phase30/evidence/), [resolution](../resolutions/30-phase30-resolution.md) |
 | Phase 29 references on your desk, connections, layouts, shelf, calendar and transitions | [Brief](phase29/brief.md), [work orders](phase29/work-orders.md), [copy](phase29/copy/strings.md), [motion](phase29/motion/spec.md), [evidence](phase29/evidence/), [resolution](../resolutions/29-phase29-resolution.md) |
 | Phase 28 tooltips, selection, scrub, second pass, meanings, lookups, placeholders and review stack | [Brief](phase28/brief.md), [work orders](phase28/work-orders.md), [copy](phase28/copy/strings.md), [motion](phase28/motion/spec.md), [evidence](phase28/evidence/), [resolution](../resolutions/28-phase28-resolution.md) |
@@ -1099,6 +1116,7 @@ A design or asset is done when it passes the checklist above, has been viewed at
 
 ## Changelog
 
+- **v2.2 (2026-12-28, Phases 25–27 and 31):** Added the assistant and the notebook (§10.19), five icons (§7.3) and three empty-state drawings (§9.3).
 - **v2.1 (2026-12-24 · app v0.18.0, Phase 30):** Things already on screen move from where they were (§12): pages, panels, list rows, markers, sections and closed tabs. Added three rules: change first, then move; a row that passes over another is opaque and has a corner; pointing never scrolls. Tabs and switchers draw one sliding edge or underline (§10.3, §10.10).
 - **v2.0 (2026-12-23 · app v0.17.0, Phase 29):** Added page flags as data (§2.4), the desk icons (§7.3), the shelf's laid paper and spine label with two more surfaces (§9.7), the Phase 29 surfaces (§10.18), their motion and the rule that a transition never holds the reader up (§12), and six terminology rows (§13.5).
 - **v1.9 (2026-12-22 · app v0.16.0, Phase 28):** Drawn tooltips replace native ones (§10.12 rewritten). Added four concept icons (§7.3), the placeholder slip and three drawings (§9.7), the Phase 28 surfaces (§10.17), their motion and the rule that anything interruptible is a transition (§12), and four terminology rows (§13.5).

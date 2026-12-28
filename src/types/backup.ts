@@ -20,6 +20,7 @@ export interface WorkspaceBackupV1 {
   includesApiKey: boolean;
   data: {
     collections?: LibraryCollection[];
+    notebookPages?: import('../core/notebook/model').NotebookPage[];
     deskLayouts?: DeskLayoutsSync;
     documents: PdfDocumentMeta[];
     annotations: AnnotationRecord[];
@@ -32,6 +33,7 @@ export interface WorkspaceBackupV1 {
     /** Phase 28 (R17): synced, merged by its own `updatedAt`. Absent means no meanings, or a pre-v0.16 writer. */
     colorMeanings?: ColorMeaningsRecord;
     /** Device-local reading statistics; only present when the reader opted in. Never part of sync snapshots. */
+    chats?: import('../core/storage/chats').SavedChat[];
     readingStats?: ReadingStatsBackup;
   };
 }

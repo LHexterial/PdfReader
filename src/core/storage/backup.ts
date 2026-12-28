@@ -1,3 +1,6 @@
+import { cleanPages } from '../notebook/model';
+import { flushNotebook, refreshNotebook, restoreNotebook } from '../notebook/storage';
+import { loadChats, saveChats, sanitizeChats } from './chats';
 import { deskLayoutsStorage, sanitizeDeskLayouts } from './deskLayoutsStorage';
 import { mergeCollections } from '../library/mergeLibrary';
 import type { DocumentGlossary, KnownWordRecord, PdfDocumentMeta, VocabContext, VocabEntry } from '../../types';
@@ -26,7 +29,7 @@ import { pruneTombstones } from './tombstones';
 import { announceColorMeanings, mergeColorMeanings, sanitizeColorMeanings } from './colorMeanings';
 import { lookupHistory, sanitizeLookups } from './lookupHistory';
 
-const workspaceStores = ['documents', 'annotations', 'vocab', 'bookmarks', 'settings'] as const;
+const workspaceStores = ['documents', 'annotations', 'vocab', 'bookmarks', 'settings', 'notebookPages'] as const;
 
 function snapshotDocument(meta: PdfDocumentMeta): PdfDocumentMeta {
   const { level: _, keepCached: _keep, glossary, ...doc } = sanitizeDocumentMeta(meta);
@@ -89,9 +92,10 @@ function importedWords(raw: unknown): KnownWordRecord[] {
 }
 
 async function readWorkspace(now: number, sync: boolean) {
+  await flushNotebook();
   const tx = (await getDatabase()).transaction(workspaceStores, 'readwrite');
   const settings = tx.objectStore('settings');
-  const [documents, annotations, vocab, bookmarks, reader, translation, tombstones, config, known, collections, meanings, layouts] = await Promise.all([
+  const [documents, annotations, vocab, bookmarks, reader, translation, tombstones, config, known, collections, meanings, layouts, pages] = await Promise.all([
     tx.objectStore('documents').getAll(),
     tx.objectStore('annotations').getAll(),
     tx.objectStore('vocab').getAll(),
@@ -104,6 +108,7 @@ async function readWorkspace(now: number, sync: boolean) {
     settings.get('libraryCollections'),
     settings.get('colorMeanings'),
     settings.get('deskLayouts'),
+    tx.objectStore('notebookPages').getAll(),
   ]);
   const colorMeanings = sanitizeColorMeanings(meanings);
   const cleanReader = reader ? sanitizeReaderPreferences(reader) : undefined;
@@ -115,6 +120,7 @@ async function readWorkspace(now: number, sync: boolean) {
     includesApiKey: Boolean(translation?.ai.apiKey),
     data: {
       documents: documents.filter(isDocumentMeta).map(snapshotDocument),
+      ...(pages.length ? { notebookPages: cleanPages(pages) } : {}),
       ...(layouts ? { deskLayouts: sanitizeDeskLayouts(layouts) } : {}),
       ...(collections ? { collections: Object.values(sanitizeCollections(collections)) } : {}),
       ...(known ? { knownWords: mergeKnownWords(Object.values(sanitizeKnownWords(known)), []) } : {}),
@@ -169,9 +175,10 @@ export async function getWorkspaceStats(): Promise<WorkspaceStats> {
 }
 
 export async function createWorkspaceBackup(
-  options: { includeApiKey?: boolean; includeReadingStats?: boolean } = {},
+  options: { includeApiKey?: boolean; includeReadingStats?: boolean; includeChats?: boolean } = {},
 ): Promise<WorkspaceBackupV1> {
   const includeApiKey = Boolean(options.includeApiKey);
+  const chats = options.includeChats ? await loadChats() : undefined;
   const readingStats = options.includeReadingStats ? await readReadingStats() : undefined;
   const { tx, snapshot, tombstones } = await readWorkspace(Date.now(), false);
   const { data } = snapshot;
@@ -194,6 +201,7 @@ export async function createWorkspaceBackup(
       ...(data.translationSettings ? {
         translationSettings: withApiKey(data.translationSettings, includeApiKey ? data.translationSettings.ai.apiKey ?? '' : ''),
       } : {}),
+      ...(chats?.length ? { chats } : {}),
       ...(readingStats ? { readingStats } : {}),
     },
   };
@@ -301,6 +309,7 @@ export function parseWorkspaceBackup(rawText: string): WorkspaceBackupV1 {
   const readerPreferences = sanitizeReaderPreferences(data.readerPreferences);
   const translationSettings = sanitizeTranslationSettings(data.translationSettings);
   const tombstones = isObject(data.tombstones) ? pruneTombstones(data.tombstones, -Infinity) : undefined;
+  const chats = sanitizeChats(data.chats);
   const readingStats = sanitizeReadingStats(data.readingStats);
   const colorMeanings = sanitizeColorMeanings(data.colorMeanings);
 
@@ -314,6 +323,7 @@ export function parseWorkspaceBackup(rawText: string): WorkspaceBackupV1 {
       documents,
       annotations,
       vocab,
+      ...(Array.isArray(data.notebookPages) ? { notebookPages: cleanPages(data.notebookPages) } : {}),
       ...(isObject(data.deskLayouts) ? { deskLayouts: sanitizeDeskLayouts(data.deskLayouts) } : {}),
       ...(Array.isArray(data.collections) ? { collections: Object.values(collectionMap(data.collections)) } : {}),
       ...(Array.isArray(data.knownWords) ? { knownWords: importedWords(data.knownWords) } : {}),
@@ -322,6 +332,7 @@ export function parseWorkspaceBackup(rawText: string): WorkspaceBackupV1 {
       ...(readerPreferences ? { readerPreferences } : {}),
       ...(translationSettings ? { translationSettings } : {}),
       ...(colorMeanings ? { colorMeanings } : {}),
+      ...(chats?.length ? { chats } : {}),
       ...(readingStats ? { readingStats } : {}),
     },
   };
@@ -377,12 +388,15 @@ export async function applyWorkspaceSync(remote: WorkspaceBackupV1 | null, now: 
     }
     const meaningsChanged = Boolean(after.colorMeanings) && stableJson(before.colorMeanings) !== stableJson(after.colorMeanings);
     if (meaningsChanged) writes.push(settings.put(after.colorMeanings!, 'colorMeanings'));
+    const notebooksChanged = stableJson(before.notebookPages) !== stableJson(after.notebookPages);
+    if (notebooksChanged) writes.push(...(after.notebookPages ?? []).map(page => tx.objectStore('notebookPages').put(page)));
     const localChanged = writes.length > 0;
     if (stableJson(tombstones) !== stableJson(after.tombstones)) writes.push(settings.put(after.tombstones!, 'tombstones'));
     if (snapshot.exportedAt !== local.exportedAt) {
       writes.push(settings.put({ ...(config ?? defaultSyncSettings), workspaceSettingsUpdatedAt: snapshot.exportedAt }, 'sync'));
     }
     await Promise.all([...writes, tx.done]);
+    if (notebooksChanged) await refreshNotebook();
     if (meaningsChanged) announceColorMeanings(after.colorMeanings);
     return { snapshot, localChanged };
   } catch (error) {
@@ -469,6 +483,8 @@ export async function restoreWorkspaceBackup(
   }
 
   let readingSessions: number | undefined;
+  if (backup.data.notebookPages || mode === 'replace') await restoreNotebook(backup.data.notebookPages ?? [], mode === 'replace');
+  if (backup.data.chats || mode === 'replace') await saveChats(backup.data.chats ?? [], mode);
   if (backup.data.readingStats) {
     const { sessions, goal } = backup.data.readingStats;
     if (mode === 'replace') await readingStatsStorage.writeSessions(sessions);

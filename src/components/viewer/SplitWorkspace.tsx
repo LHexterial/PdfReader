@@ -1,3 +1,5 @@
+import { NotebookOutlet, useNotebookHost } from '../notebook/NotebookOutlet';
+import { chatCapture } from '../../store/chatCapture';
 import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Columns2, FileText, Rows2, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
@@ -53,6 +55,7 @@ export const SplitWorkspace = memo(function SplitWorkspace({ immersive, focused,
         && tab.docMeta.name === next.docMeta.name && tab.docMeta.numPages === next.docMeta.numPages;
     })
   ));
+  const notebookHost = useNotebookHost(windowTree, tabs, activeWindowId);
   const paneIds = useRef<Set<string>>(null);
   useEffect(() => connectOpenBeside(openBeside), [openBeside]);
   const workspace = useRef<HTMLDivElement>(null);
@@ -121,19 +124,19 @@ export const SplitWorkspace = memo(function SplitWorkspace({ immersive, focused,
     return tab && <Pane key={node.id} leaf={node} runtime={tab.runtime} meta={tab.docMeta}
       created={showWinbar && !node.entering && paneIds.current !== null && !paneIds.current.has(node.id)}
       numPages={tab.docMeta.numPages} isActive={node.id === activeWindowId}
-      showWinbar={showWinbar} splitDisabled={leafCount >= MAX_WINDOWS} windowCount={leafCount} immersive={immersive} focused={focused}
+      showWinbar={showWinbar} splitDisabled={leafCount >= MAX_WINDOWS} windowCount={leafCount} notebook={showWinbar && notebookHost === node.id} immersive={immersive} focused={focused}
       onImmersiveTap={onImmersiveTap} pillShown={pillShown} />;
   }
 
   if (compactTouchUi || leafCount <= 1) {
     const leaf = findLeaf(windowTree, activeWindowId ?? '');
-    return leaf ? renderNode(leaf, false) : null;
+    return leaf ? <>{renderNode(leaf, false)}<CaptureCancel /><NotebookOutlet /></> : null;
   }
-  return <div className="split-workspace" ref={workspace}>{renderNode(windowTree, true)}</div>;
+  return <><div className="split-workspace" ref={workspace}>{renderNode(windowTree, true)}</div><CaptureCancel /></>;
 });
 
 const Pane = memo(function Pane({
-  leaf, runtime, created, meta, numPages, isActive, showWinbar, splitDisabled, windowCount, immersive, focused, onImmersiveTap, pillShown,
+  leaf, runtime, created, meta, numPages, isActive, showWinbar, notebook, splitDisabled, windowCount, immersive, focused, onImmersiveTap, pillShown,
 }: ViewerChrome & {
   leaf: WindowLeaf;
   created: boolean;
@@ -142,6 +145,7 @@ const Pane = memo(function Pane({
   numPages: number;
   isActive: boolean;
   showWinbar: boolean;
+  notebook: boolean;
   splitDisabled: boolean;
   windowCount: number;
 }) {
@@ -254,6 +258,7 @@ const Pane = memo(function Pane({
       </div>
     </div>
     {viewer}
+    {notebook && <NotebookOutlet />}
   </section>;
 });
 
@@ -344,4 +349,15 @@ function SplitDivider({ node, resizeSplit }: { node: WindowSplit; resizeSplit: (
       event.preventDefault();
       resizeSplit(node.id, ratio);
     }} />;
+}
+
+const CaptureChip = lazy(() => import('../assistant/CaptureChip'));
+function CaptureCancel() {
+  const { current } = useSyncExternalStore(chatCapture.subscribe, chatCapture.getSnapshot);
+  const active = useReaderSelector(({ state }) => !state.deskOpen && state.opened?.docMeta.id);
+  useEffect(() => {
+    if (current && current.documentId !== active) current.finish();
+  }, [current, active]);
+  useEffect(() => () => chatCapture.getSnapshot().current?.finish(), []);
+  return current && <Suspense fallback={null}><CaptureChip cancel={() => current.finish()} /></Suspense>;
 }

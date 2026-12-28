@@ -1,0 +1,186 @@
+{
+  "en": {
+    "original": "The survey included twelve sites.",
+    "replacement": "The survey included nine sites.",
+    "sourceHash": "815f2e445152625feea0bdd89509f6922c8c1b471cca5af6446a52efc66bb22f",
+    "outputHash": "57152f2b7ed3d3c0edee7c0c75ce22265a210e9ba576bf9aca3fa4b85db4a4df",
+    "comparisons": [
+      {
+        "page": 1,
+        "dpi": 144,
+        "changed": 1547,
+        "outside": 0,
+        "bounds": [
+          332,
+          313,
+          478,
+          334
+        ]
+      },
+      {
+        "page": 2,
+        "dpi": 144,
+        "changed": 0,
+        "outside": 0,
+        "bounds": null
+      },
+      {
+        "page": 1,
+        "dpi": 288,
+        "changed": 4837,
+        "outside": 0,
+        "bounds": [
+          664,
+          626,
+          957,
+          668
+        ]
+      },
+      {
+        "page": 2,
+        "dpi": 288,
+        "changed": 0,
+        "outside": 0,
+        "bounds": null
+      }
+    ]
+  },
+  "zh": {
+    "original": "这项调查覆盖十二个站点。",
+    "replacement": "这项调查覆盖九个站点。",
+    "sourceHash": "768ccaec3601503b67c616871903f404d21e1625435f4f7df428e67d544a1b8e",
+    "outputHash": "143686af98cb594568eeba0419457244e91df7eb87828b3548c9d8f26a224fe9",
+    "comparisons": [
+      {
+        "page": 1,
+        "dpi": 144,
+        "changed": 2242,
+        "outside": 0,
+        "bounds": [
+          300,
+          308,
+          489,
+          336
+        ]
+      },
+      {
+        "page": 2,
+        "dpi": 144,
+        "changed": 0,
+        "outside": 0,
+        "bounds": null
+      },
+      {
+        "page": 1,
+        "dpi": 288,
+        "changed": 7393,
+        "outside": 0,
+        "bounds": [
+          601,
+          617,
+          978,
+          672
+        ]
+      },
+      {
+        "page": 2,
+        "dpi": 288,
+        "changed": 0,
+        "outside": 0,
+        "bounds": null
+      }
+    ]
+  },
+  "cid": {
+    "original": "这项调查覆盖十二个站点。",
+    "replacement": "这项调查覆盖九个站点。",
+    "sourceHash": "0924b205c8ccbe352d242b114748bbfce43aea6300604e155daa6b6da2dd85c4",
+    "outputHash": "460b9bf0fb3db6f700b37584a4c5dcd1918ec7eca17a37ca189fa22d88679607",
+    "comparisons": [
+      {
+        "page": 1,
+        "dpi": 144,
+        "changed": 2354,
+        "outside": 0,
+        "bounds": [
+          301,
+          308,
+          490,
+          336
+        ]
+      },
+      {
+        "page": 2,
+        "dpi": 144,
+        "changed": 0,
+        "outside": 0,
+        "bounds": null
+      },
+      {
+        "page": 1,
+        "dpi": 288,
+        "changed": 7962,
+        "outside": 0,
+        "bounds": [
+          603,
+          617,
+          981,
+          673
+        ]
+      },
+      {
+        "page": 2,
+        "dpi": 288,
+        "changed": 0,
+        "outside": 0,
+        "bounds": null
+      }
+    ]
+  },
+  "mixed": {
+    "original": "样区A覆盖十二个站点。",
+    "replacement": "样区A覆盖九个站点。",
+    "sourceHash": "57bc7102d32d009537daebca228405d65884caed2a0f04dd19c5ec8b62b91b40",
+    "outputHash": "77abfa33ef71f89901242fcada5c8818345704be8b8aa05f47bb22bb4a6a4ea1",
+    "comparisons": [
+      {
+        "page": 1,
+        "dpi": 144,
+        "changed": 2354,
+        "outside": 0,
+        "bounds": [
+          249,
+          308,
+          438,
+          336
+        ]
+      },
+      {
+        "page": 2,
+        "dpi": 144,
+        "changed": 0,
+        "outside": 0,
+        "bounds": null
+      },
+      {
+        "page": 1,
+        "dpi": 288,
+        "changed": 7962,
+        "outside": 0,
+        "bounds": [
+          500,
+          617,
+          878,
+          673
+        ]
+      },
+      {
+        "page": 2,
+        "dpi": 288,
+        "changed": 0,
+        "outside": 0,
+        "bounds": null
+      }
+    ]
+  }
+}

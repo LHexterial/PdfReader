@@ -381,21 +381,22 @@ export function createAnnotationStore(history?: HistoryActions) {
     edit(id?: string) {
       patch({ editingId: id });
     },
-    async create(draft: NewAnnotation) {
+    async create(draft: NewAnnotation, commit?: (record: AnnotationRecord) => Promise<AnnotationRecord | undefined>) {
       const recordHistory = history?.captureRecord(draft.documentId);
       const now = Date.now();
       const record = { ...draft, id: createId(), createdAt: now, updatedAt: now };
       let saved: AnnotationRecord | undefined;
       const ok = await write(draft.documentId, async () => {
-        saved = await annotationStorage.save(record);
+        saved = await (commit ?? annotationStorage.save)(record);
         if (!saved || disposed) return;
         upsertRecord(saved);
         if (getSnapshot().documentId === saved.documentId) markFresh(saved.id);
         recordHistory?.({
           labelKey: 'history.actionCreateAnnotation',
+          subject: record.id,
           undo: () => enqueue(() => removeById(record.id, record.documentId)),
           redo: () => enqueue(() => restoreRecord(record)),
-        });
+        }, commit ? { toast: { key: 'history.annotationAdded', undoable: true } } : undefined);
       });
       return ok ? saved : undefined;
     },

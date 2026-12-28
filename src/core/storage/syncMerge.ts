@@ -1,3 +1,4 @@
+import { mergePages } from '../notebook/model';
 import { mergeDeskLayouts } from './deskLayoutsStorage';
 import { mergeCitation, mergeCollections, mergeLibraryMeta } from '../library/mergeLibrary';
 import { mergeEntryContexts, mergeGlossary, mergeKnownWords } from '../vocab/mergePhase22';
@@ -156,6 +157,7 @@ export function mergeWorkspaceSnapshots(
       tombstones,
       ...(readerPreferences ? { readerPreferences } : {}),
       ...(translationSettings ? { translationSettings } : {}),
+      ...(a.notebookPages || b.notebookPages ? { notebookPages: mergePages(a.notebookPages ?? [], b.notebookPages ?? []) } : {}),
       ...(deskLayouts ? { deskLayouts } : {}),
       ...(colorMeanings ? { colorMeanings } : {}),
     },

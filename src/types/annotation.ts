@@ -5,6 +5,7 @@ export type AnnotationColor = 'amber' | 'mint' | 'sky' | 'rose' | 'violet';
 export type AnnotationTool = 'select' | 'area' | 'note' | 'area-ai';
 
 export interface AnnotationRecord {
+  assistantAdded?: boolean;
   id: string;
   documentId: string;
   /** One-based page index. */

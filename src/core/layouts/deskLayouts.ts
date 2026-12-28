@@ -194,7 +194,7 @@ export function captureLayout(reader: LayoutReader): LayoutDraft | undefined {
 
 type Panels = { leftSidebarOpen: boolean; rightInspectorOpen: boolean; leftTab: LeftTab; rightTab: RightTab };
 const leftTabs: readonly string[] = ['outline', 'thumbnails', 'bookmarks', 'search'] satisfies LeftTab[];
-const rightTabs: readonly string[] = ['translate', 'annotations', 'vocab'] satisfies RightTab[];
+const rightTabs: readonly string[] = ['translate', 'annotations', 'vocab', 'ask'] satisfies RightTab[];
 
 function showPanels(reader: LayoutReader, { leftTab, rightTab, ...open }: Panels) {
   // Choosing a sidebar tab opens the sidebar, so whether it is open comes last.

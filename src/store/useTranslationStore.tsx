@@ -1,4 +1,5 @@
-import { useOptionalReaderActions } from './useReaderStore';
+import type { ChatSession } from './chatSession';
+import { ReaderStoreApiContext, useOptionalReaderActions } from './useReaderStore';
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import type { PDFPageProxy } from 'pdfjs-dist';
@@ -66,6 +67,7 @@ export function createTranslationStore(getDocumentId?: () => string | undefined,
     history: [], settings: defaultTranslationSettings, studyTurns: [], studyPending: false,
     ...initialBilingualState,
   };
+  const chats = new Map<string, ChatSession>();
   let requestId = 0;
   let historyClearedThrough = 0;
   let dictionaryRevision = 0;
@@ -81,6 +83,8 @@ export function createTranslationStore(getDocumentId?: () => string | undefined,
   const router = new TranslationRouter();
 
   const patch = (change: Partial<TranslationState>) => {
+    const ai = change.settings?.ai;
+    if (ai) chats.forEach(chat => chat.configure(state.settings.ai, ai));
     state = { ...state, ...change };
     listeners.forEach((listener) => listener());
   };
@@ -298,7 +302,7 @@ export function createTranslationStore(getDocumentId?: () => string | undefined,
   };
 
   return {
-    ...bilingual,
+    ...bilingual, chats,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
@@ -308,6 +312,7 @@ export function createTranslationStore(getDocumentId?: () => string | undefined,
       void load();
       return () => {
         stop();
+        chats.forEach(chat => { chat.downgrade(); void chat.flush(); });
         bilingual.stopBilingual();
       };
     },
@@ -446,6 +451,17 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
   const [store] = useState(() => createTranslationStore(
     () => reader?.getReaderState().opened?.docMeta.id, () => reader?.getReaderState().opened?.docMeta.name));
   useEffect(() => store.initialize(), [store]);
+  const api = useContext(ReaderStoreApiContext);
+  useEffect(() => api?.subscribe(() => {
+    if (!store.chats.size) return;
+    const { tabs } = api.getSnapshot().state;
+    for (const [id, chat] of store.chats) {
+      if (tabs.some(tab => tab.documentId === id)) continue;
+      chat.downgrade();
+      void chat.flush();
+      store.chats.delete(id);
+    }
+  }), [api, store]);
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
 }
 

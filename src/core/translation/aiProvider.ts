@@ -32,14 +32,21 @@ export function aiEndpoint(baseUrl: string) {
 
 const keyedHosts = new Set(['api.openai.com', 'api.deepseek.com', 'openrouter.ai']);
 
-export function isAiConfigured(config: AiProviderConfig) {
-  if (!config.model.trim()) return false;
+export function aiConfigIssue(config: AiProviderConfig) {
+  if (!config.baseUrl.trim()) return 'settings.aiMissingUrl';
+  let hostname: string;
   try {
-    const { hostname } = new URL(aiEndpoint(config.baseUrl));
-    return !keyedHosts.has(hostname) || Boolean(config.apiKey.trim());
+    hostname = new URL(aiEndpoint(config.baseUrl)).hostname;
   } catch {
-    return false;
+    return 'translate.aiInvalidUrl';
   }
+  if (!config.model.trim()) return 'settings.aiMissingModel';
+  if (keyedHosts.has(hostname) && !config.apiKey.trim()) return 'settings.aiMissingKey';
+  return null;
+}
+
+export function isAiConfigured(config: AiProviderConfig) {
+  return aiConfigIssue(config) === null;
 }
 
 export function parseAiResponse(content: string): AiTranslation {
@@ -70,8 +77,15 @@ export function parseAiResponse(content: string): AiTranslation {
   };
 }
 
-type ChatMessage = {
-  role: 'system' | 'user' | 'assistant';
+export interface ChatCall {
+  id: string;
+  type: 'function';
+  function: { name: string; arguments: string };
+}
+export type ChatMessage = {
+  tool_calls?: ChatCall[];
+  tool_call_id?: string;
+  role: 'system' | 'user' | 'assistant' | 'tool';
   content: string | Array<{ type: 'text'; text: string }
     | { type: 'image_url'; image_url: { url: string; detail?: 'high' | 'auto' } }>;
 };
@@ -90,7 +104,7 @@ function textContent(value: unknown): string {
 }
 
 export async function readSseDeltaStream(
-  response: Response, onDelta: (chunk: string) => void, signal?: AbortSignal,
+  response: Response, onDelta: (chunk: string) => void, signal?: AbortSignal, onCalls?: (value: unknown) => void,
 ): Promise<string> {
   signal?.throwIfAborted();
   const reader = response.body?.getReader();
@@ -108,6 +122,10 @@ export async function readSseDeltaStream(
     if (!text) return;
     result += text;
     onDelta(text);
+  };
+  const accept = (message: Record<string, unknown>) => {
+    if (message.tool_calls) onCalls?.(message.tool_calls);
+    append(textContent(message.content));
   };
   const handleLine = (line: string) => {
     if (!line.trim()) {
@@ -132,7 +150,7 @@ export async function readSseDeltaStream(
     eventData = '';
     const error = nonempty(object(object(payload).error).message);
     if (error) throw new Error(error);
-    append(textContent(object(choice(payload).delta).content));
+    accept(object(choice(payload).delta));
   };
   const abort = () => { void reader.cancel().catch(() => {}); };
   signal?.addEventListener('abort', abort, { once: true });
@@ -155,7 +173,7 @@ export async function readSseDeltaStream(
       }
       if (done) break;
     }
-    if (format === 'json' && buffer.trim()) append(textContent(object(choice(JSON.parse(buffer)).message).content));
+    if (format === 'json' && buffer.trim()) accept(object(choice(JSON.parse(buffer)).message));
     else if (!ended && buffer) handleLine(buffer);
     return result;
   } finally {
@@ -168,7 +186,8 @@ export async function readSseDeltaStream(
 export async function streamChatCompletion(
   config: AiProviderConfig,
   messages: ChatMessage[],
-  { timeoutMs = 60_000, modelOverride, onDelta, signal }: {
+  { timeoutMs = 60_000, modelOverride, onDelta, signal, tools, onCalls }: {
+    tools?: unknown[]; onCalls?: (value: unknown) => boolean;
     timeoutMs?: number; modelOverride?: string; onDelta?: StreamDelta; signal?: AbortSignal;
   } = {},
 ) {
@@ -181,7 +200,7 @@ export async function streamChatCompletion(
   return withTimeout(signal, timeoutMs, async (requestSignal) => {
     const request = (stream: boolean) => providerFetch(endpoint, {
       method: 'POST', headers, signal: requestSignal,
-      body: JSON.stringify({ model, messages, stream, ...options }),
+      body: JSON.stringify({ model, messages, stream, tools, ...options }),
     });
     const streaming = config.streaming !== false;
     let response = await request(streaming);
@@ -200,8 +219,10 @@ export async function streamChatCompletion(
       accumulated += delta;
       onDelta?.(delta, accumulated);
     };
-    const content = await readSseDeltaStream(response, append, requestSignal);
-    if (!content.trim()) throw new LocalizedError({ key: 'translate.aiEmptyResponse' });
+    let called = false;
+    const content = await readSseDeltaStream(response, append, requestSignal,
+      value => { called = !!onCalls?.(value); });
+    if (!content.trim() && !called) throw new LocalizedError({ key: 'translate.aiEmptyResponse' });
     return content.trim();
   });
 }
@@ -289,9 +310,4 @@ export function analyzePdfAreaWithVision(
 export function extractLatexBlock(markdown: string): string | undefined {
   const match = /\x60{3}(?:latex|tex)[\t ]*\r?\n([\s\S]*?)\x60{3}|\$\$([\s\S]*?)\$\$/i.exec(markdown);
   return (match?.[1] ?? match?.[2])?.trim() || undefined;
-}
-
-export async function testAiConnection(config: AiProviderConfig, signal?: AbortSignal) {
-  await streamChatCompletion({ ...config, streaming: false },
-    [{ role: 'user', content: 'Reply with just OK.' }], { timeoutMs: 10_000, signal });
 }

@@ -1,5 +1,6 @@
+import { testAiConnection } from '../src/core/translation/testConnection';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { aiEndpoint, isAiConfigured, parseAiResponse, testAiConnection, translateWithAi } from '../src/core/translation/aiProvider';
+import { aiEndpoint, isAiConfigured, parseAiResponse, translateWithAi } from '../src/core/translation/aiProvider';
 import { fetchMachineTranslation, fetchOnlineDictionary, myMemoryChunks } from '../src/core/translation/onlineProviders';
 
 const config = { enabled: true, baseUrl: 'https://provider.example/v1/', model: 'reading-model', apiKey: 'example-key' };

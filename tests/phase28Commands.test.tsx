@@ -34,6 +34,7 @@ vi.mock('../src/components/viewer/PdfViewer', () => ({
 
 /** Plan §4, plus WP1's two selection steps. */
 const planned = [
+  'add_notebook_entry', 'link_notebook_quote',
   'sentence_at', 'paragraph_at', 'span_for_quote', 'resolve_location', 'drop_placeholder', 'lift_placeholder',
   'go_to_placeholder', 'clear_placeholders', 'get_color_meanings', 'plan_annotation_pass', 'start_second_pass',
   'recent_lookups', 'format_quote', 'page_preview', 'open_lookup_history', 'edit_meanings',

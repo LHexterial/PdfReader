@@ -10,6 +10,10 @@ import type { CommandContext, CommandDescriptor, CommandName } from './types';
 type Descriptor = CommandDescriptor & { name: CommandName };
 
 export const catalogue: readonly Descriptor[] = [
+  { name: 'add_notebook_entry', labelKey: 'notebook.add', effect: 'write', palette: false,
+    load: () => import('./notebook').then(module => module.addNotebookEntry) },
+  { name: 'link_notebook_quote', labelKey: 'notebook.add', effect: 'write', palette: false,
+    load: () => import('./notebook').then(module => module.linkNotebookQuote) },
   // Selection units (WP3)
   { name: 'sentence_at', labelKey: 'select.unitSentence', effect: 'read', palette: false,
     load: () => import('./selection').then((module) => module.sentenceAt) },

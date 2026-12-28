@@ -20,7 +20,7 @@ import {
 import type { FocusDirection, SplitDirection, ViewportAnchor, WindowLeaf, WindowNode } from './windowTree';
 
 export type LeftTab = 'outline' | 'thumbnails' | 'bookmarks' | 'search';
-export type RightTab = 'translate' | 'annotations' | 'vocab';
+export type RightTab = 'ask' | 'translate' | 'annotations' | 'vocab';
 
 export interface PageTarget {
   page: number;

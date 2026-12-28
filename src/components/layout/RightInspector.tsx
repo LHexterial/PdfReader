@@ -1,4 +1,4 @@
-import { memo, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, memo, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
@@ -17,6 +17,7 @@ import { preloadable } from '../../utils/preloadable';
 import { usePresence } from '../../utils/presence';
 import { useRisingFoot } from './useRisingFoot';
 
+const ChatPanel = lazy(() => import('../assistant/ChatPanel'));
 const overview = preloadable(() => import('./PaperOverview'));
 
 export const RightInspector = memo(function RightInspector({ opened, hidden, overlay, resizeHandle }: {
@@ -43,6 +44,7 @@ export const RightInspector = memo(function RightInspector({ opened, hidden, ove
         ? <span className="vocab-count-badge" aria-hidden="true">{vocabCount > 99 ? '99+' : vocabCount}</span>
         : undefined,
     },
+    { id: 'ask', label: t('inspector.tabAsk') },
   ] as const;
 
   return (
@@ -60,11 +62,14 @@ export const RightInspector = memo(function RightInspector({ opened, hidden, ove
       </div>
       <div id="inspector-panel" role="tabpanel" aria-labelledby={`inspector-tab-${rightTab}`}
         className="inspector-body sidebar-content scroll-area" key={rightTab}>
+        {rightTab === 'ask' && <Suspense fallback={null}>
+          <ChatPanel key={opened.docMeta.id} documentId={opened.docMeta.id} />
+        </Suspense>}
         {rightTab === 'translate' && <TranslatePanel opened={opened} />}
         {rightTab === 'annotations' && <AnnotationsPanel opened={opened} />}
         {rightTab === 'vocab' && <VocabPanel document={opened.docMeta} />}
       </div>
-      <DocumentDetails opened={opened} />
+      {rightTab !== 'ask' && <DocumentDetails opened={opened} />}
       {resizeHandle}
     </aside>
   );

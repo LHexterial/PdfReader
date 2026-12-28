@@ -9,6 +9,7 @@ export type CommandRun = Command['run'];
 
 /** Reading craft and research desk command names. */
 export type CommandName =
+  | 'add_notebook_entry' | 'link_notebook_quote'
   | 'sentence_at' | 'paragraph_at' | 'span_for_quote' | 'grow_selection' | 'shrink_selection'
   | 'resolve_location'
   | 'drop_placeholder' | 'lift_placeholder' | 'go_to_placeholder' | 'clear_placeholders'

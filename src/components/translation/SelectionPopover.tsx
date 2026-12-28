@@ -4,6 +4,8 @@ import { peekPageLayout } from '../../core/pdf/paragraphCache';
 import { useOptionalReaderActions, useOptionalReaderSelector } from '../../store/useReaderStore';
 import { selectionHintPending, spendSelectionHint } from '../layout/firstStepsState';
 import { Presence } from '../../utils/presence';
+import { AskPage } from '../icons/ask';
+import { IconButton } from '../layout/controls';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
@@ -267,6 +269,16 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
         pin={onPin && (() => { closeSelection.current(); onPin(); })}
         leading={<>
           <SelectionUnitLabel selection={activeSelection} />
+          {documentMeta && readerActions && <IconButton label={t('assistant.askSelection')} onClick={async () => {
+            const { createChatSession } = await import('../../store/chatSession');
+            if (readerActions.getOpenedDocument()?.instance !== documentId) return;
+            const chat = store.chats.get(documentMeta.id) ?? createChatSession(documentMeta.id);
+            store.chats.set(documentMeta.id, chat);
+            chat.attach({ page: activeSelection.pageNumber, rect: activeSelection.normalizedRects[0], selection: activeSelection.normalizedRects,
+              text: activeSelection.copyText || activeSelection.cleanedText });
+            closeSelection.current();
+            readerActions.setRightTab('ask', true, true);
+          }}><AskPage /></IconButton>}
           {documentMeta && <SelectionAnnotationActions selection={activeSelection} document={documentMeta}
             result={result} pending={pending} dismiss={() => closeSelection.current()} canOpenInspector={Boolean(onPin)} />}
         </>} />

@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- Throwaway evidence for Phase 35: what an isolated sketch frame can and can't do. Not production code. -->
+<title>Sketch frame isolation test</title>
+<script>
+// ?csp=1 adds the policy the app would set on itself.
+if (new URLSearchParams(location.search).get('csp') === '1')
+  document.write('<meta http-equiv="Content-Security-Policy" content="frame-src \'none\'">');
+</script>
+<body style="font:14px system-ui"><pre id="out">running</pre><script>
+const tag = new URLSearchParams(location.search).get('csp') === '1' ? 'csp' : 'nocsp';
+const at = location.origin + '/leak-' + tag;
+const inner = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:";
+const cases = {
+  storage: `try { localStorage.x = 1; r('REACHED') } catch (e) { r('blocked ' + e.name) }`,
+  parentDom: `try { parent.document.title; r('REACHED') } catch (e) { r('blocked ' + e.name) }`,
+  popup: `r(window.open('${at}-popup') ? 'REACHED' : 'blocked null')`,
+  fetch: `fetch('${at}-fetch').then(() => r('REACHED'), e => r('blocked ' + e.name))`,
+  image: `const i = new Image; i.onload = () => r('REACHED'); i.onerror = () => r('blocked or 404: see server log'); i.src = '${at}-image'`,
+  beacon: `r('returned ' + navigator.sendBeacon('${at}-beacon'))`,
+  topNav: `try { top.location = '${at}-top'; r('no error') } catch (e) { r('blocked ' + e.name) }`,
+  evalCode: `try { r('eval gave ' + eval('1+1')) } catch (e) { r('blocked ' + e.name) }`,
+  rtc: `r(typeof RTCPeerConnection)`,
+  selfNav: `r('trying'); location.href = '${at}-selfnav?text=private'`,
+  metaRefresh: `r('trying'); document.head.insertAdjacentHTML('beforeend', '<meta http-equiv=refresh content="0;url=${at}-refresh?text=private">')`,
+};
+const out = {};
+const show = () => { document.getElementById('out').textContent = JSON.stringify(out, null, 1); };
+const make = (name, code) => new Promise(done => {
+  const f = document.createElement('iframe');
+  f.sandbox = 'allow-scripts'; f.referrerPolicy = 'no-referrer';
+  const on = e => { if (e.source === f.contentWindow) { out[name] = e.data; show(); if (!/^trying/.test(e.data)) finish(); } };
+  const finish = () => { removeEventListener('message', on); setTimeout(() => { f.remove(); done(); }, 50); };
+  addEventListener('message', on);
+  f.srcdoc = `<!doctype html><head><meta http-equiv="Content-Security-Policy" content="${inner}"></head><body><script>const r = m => parent.postMessage(String(m), '*');${code}<\/script>`;
+  document.body.append(f);
+  setTimeout(finish, 1500);
+});
+(async () => {
+  await Promise.all(Object.entries(cases).map(([n, c]) => make(n, c)));
+  // A bounded 1.5s busy loop: does the reader's own thread stall with it?
+  let worst = 0, last = performance.now(), go = true;
+  (function tick() { const n = performance.now(); worst = Math.max(worst, n - last); last = n; if (go) setTimeout(tick, 5); })();
+  await make('loop', `r('trying'); const e = performance.now() + 1500; while (performance.now() < e); r('loop done')`);
+  await new Promise(r => setTimeout(r, 200)); go = false;
+  out.longestParentStallMs = Math.round(worst); out.done = true; show();
+})();
+</script>

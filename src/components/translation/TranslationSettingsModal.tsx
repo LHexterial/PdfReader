@@ -1,11 +1,14 @@
+import { AssistantPermissions } from '../assistant/AssistantPermissions';
 import { useEffect, useRef, useState } from 'react';
-import { isAiConfigured, testAiConnection } from '../../core/translation/aiProvider';
+import { testAiConnection } from '../../core/translation/testConnection';
+import { aiConfigIssue } from '../../core/translation/aiProvider';
 import { providerPresets, targetLanguages } from '../../core/translation/settings';
 import { formatLocalizedMessage, useI18n } from '../../i18n';
 import type { LocalizedMessage } from '../../i18n';
 import { messageFromError } from '../../i18n/message';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
 import type { AiProviderConfig } from '../../types';
+import { SubscriptionCheck } from '../assistant/SubscriptionCheck';
 import { SecretInput } from '../layout/controls';
 
 /** The "Translation & AI" pane of the settings dialog. Saving or cancelling closes the dialog. */
@@ -29,14 +32,21 @@ function TranslationSettingsForm({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
   const [dictionaryMessage, setDictionaryMessage] = useState('');
+  const issue = aiConfigIssue(draft.ai);
+  const connected = typeof connection === 'object' && connection?.key === 'settings.connectionOk';
+  const needsSave = draft.ai.enabled !== settings.ai.enabled || draft.ai.baseUrl !== settings.ai.baseUrl ||
+    draft.ai.apiKey !== settings.ai.apiKey || draft.ai.model !== settings.ai.model;
   const connectionRequest = useRef<AbortController | null>(null);
 
   useEffect(() => () => connectionRequest.current?.abort(), []);
 
   function editAi(patch: Partial<AiProviderConfig>) {
-    connectionRequest.current?.abort();
-    setTesting(false);
-    setConnection(undefined);
+    // Enabling chat does not change the endpoint or credentials used by the test.
+    if (patch.enabled === undefined) {
+      connectionRequest.current?.abort();
+      setTesting(false);
+      setConnection(undefined);
+    }
     setSaveMessage('');
     setDraft((value) => ({ ...value, ai: { ...value.ai, ...patch } }));
   }
@@ -72,8 +82,8 @@ function TranslationSettingsForm({ onClose }: { onClose: () => void }) {
   return <div className="settings-pane translation-settings">
     <form onSubmit={async (event) => {
       event.preventDefault();
-      if (draft.ai.enabled && !isAiConfigured(draft.ai)) {
-        setSaveMessage(t('settings.aiInvalid'));
+      if (draft.ai.enabled && issue) {
+        setSaveMessage(t(issue));
         return;
       }
       setBusy(true);
@@ -134,11 +144,17 @@ function TranslationSettingsForm({ onClose }: { onClose: () => void }) {
             onChange={(event) => editAi({ apiKey: event.target.value })} />
         </div>
         <div className="translation-setting-actions">
-          <button type="button" className="button secondary" disabled={testing || !draft.ai.baseUrl || !draft.ai.model}
+          <button type="button" className="button secondary" disabled={testing || !!issue}
             onClick={() => void checkConnection()}>{t('settings.testConnection')}</button>
-          {connection && <span role="status">{formatLocalizedMessage(t, connection)}</span>}
+          {issue && (draft.ai.enabled || draft.ai.baseUrl) && <span role="status">{t(issue)}</span>}
+          {connection && <span role="status">{formatLocalizedMessage(t, connection)}
+            {connected && !draft.ai.enabled && <> {t('settings.aiDisabled')}</>}
+            {connected && draft.ai.enabled && needsSave && <> {t('settings.aiSaveReminder')}</>}
+          </span>}
         </div>
       </section>
+      <AssistantPermissions ai={settings.ai} disabled={busy || needsSave || !!issue || !settings.ai.enabled || draft.ai.visionModel !== settings.ai.visionModel} />
+      <SubscriptionCheck />
       <section className="translation-setting-section" aria-labelledby="dictionary-settings-heading">
         <h3 id="dictionary-settings-heading">{t('settings.customDictHeading')}</h3>
         <p>{customCount === undefined ? t('settings.checkingDict') : t('settings.importedEntries', { count: customCount.toLocaleString() })}</p>

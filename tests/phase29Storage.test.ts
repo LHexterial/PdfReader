@@ -34,7 +34,7 @@ it('preserves all nine populated v5 stores and their indexes when adding paperLi
   const rows = await Promise.all(names.map(name => old.getAll(name)));
   old.close();
   const db = await getDatabase();
-  expect(db.version).toBe(6);
+  expect(db.version).toBe(8);
   expect(db.transaction('paperLinks').store.keyPath).toBe('documentId');
   expect(await Promise.all(names.map(name => db.getAll(name as StoreNames<LexiDatabase>)))).toEqual(rows);
   expect(await db.getFromIndex('documents', 'byLastOpened', 1)).toEqual(doc('legacy'));

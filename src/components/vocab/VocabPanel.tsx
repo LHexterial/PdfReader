@@ -1,3 +1,4 @@
+import { NotebookButton } from '../notebook/NotebookButton';
 import { VocabContexts } from './VocabContexts';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Check, Download, Pencil, Search, Trash2, Volume2, X } from 'lucide-react';
@@ -152,6 +153,7 @@ export function VocabPanel({ document }: { document: PdfDocumentMeta }) {
           void pronounce(entry.lemma ?? entry.word, entry.audioUrl)
             .catch(() => setFeedback({ key: 'translate.speechUnavailable' }));
         }}><Volume2 /></IconButton>
+        <NotebookButton doc={document} word={entry} />
         <IconButton label={t('vocab.edit', { word: entry.word })} aria-expanded={editingId === entry.id}
           onClick={() => setEditingId(editingId === entry.id ? undefined : entry.id)}><Pencil /></IconButton>
         <IconButton label={t('vocab.delete', { word: entry.word })} onClick={() => void actions.remove(entry)}><Trash2 /></IconButton>

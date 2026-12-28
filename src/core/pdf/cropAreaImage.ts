@@ -3,10 +3,10 @@ import type { NormalizedRect } from '../../types';
 
 export async function cropPdfAreaToDataUrl(
   page: PDFPageProxy, rect: NormalizedRect,
-  { scale = 2, maxEdge = 1600, signal }: { scale?: number; maxEdge?: number; signal?: AbortSignal } = {},
+  { scale = 2, maxEdge = 1600, signal, rotation = 0 }: { rotation?: number; scale?: number; maxEdge?: number; signal?: AbortSignal } = {},
 ): Promise<string> {
   signal?.throwIfAborted();
-  const viewport = page.getViewport({ scale: 1, rotation: 0 });
+  const viewport = page.getViewport({ scale: 1, rotation });
   const clamp = (fraction: number) => Math.max(0, Math.min(1, fraction));
   const left = clamp(rect.x) * viewport.width;
   const top = clamp(rect.y) * viewport.height;

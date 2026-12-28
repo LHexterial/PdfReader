@@ -147,6 +147,7 @@ export interface InferredOutline {
 }
 
 export interface BookmarkRecord {
+  assistantAdded?: boolean;
   id: string;
   documentId: string;
   /** One-based page index. */

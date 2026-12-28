@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Check, StickyNote } from 'lucide-react';
 import { useI18n } from '../../i18n';
@@ -8,19 +8,28 @@ import { useTransientState } from '../../utils/useTransientState';
 import { MathFormula } from './MathFormula';
 import { CopyStateIcon, useCopyConfirmation } from '../layout/controls';
 
-const inlineToken = /\\([\\`*$])|`([^`\n]+)`|(?<!\$)\$(?![\s$])([^$\n]*?[^\s$])\$(?![\d$])|\*\*(\S(?:[^\n]*?\S)?)\*\*|\*(?!\*)([^*\s](?:[^*\n]*?[^*\s])?)\*(?!\*)/g;
+const inlineToken = /\\([\\`*$])|`([^`\n]+)`|(?<!\$)\$(?![\s$])([^$\n]*?[^\s$])\$(?![\d$])|\*\*(\S(?:[^\n]*?\S)?)\*\*|\*(?!\*)([^*\s](?:[^*\n]*?[^*\s])?)\*(?!\*)|\[p\. ?(\d+)\]/g;
+
+/** Set by the chat and the notebook: a `[p. N]` citation opens that page. Elsewhere it stays plain text. */
+export const PageCiteContext = createContext<((page: number) => void) | null>(null);
+
+function PageCite({ page, children }: { page: number; children: string }) {
+  const open = useContext(PageCiteContext);
+  return open ? <button type="button" className="page-cite" onClick={() => open(page)}>p. {page}</button> : children;
+}
 
 function inline(text: string): ReactNode[] {
   const parts: ReactNode[] = [];
   let end = 0;
   for (const match of text.matchAll(inlineToken)) {
-    const [token, escaped, code, latex, bold, italic] = match;
+    const [token, escaped, code, latex, bold, italic, page] = match;
     const key = match.index;
     parts.push(text.slice(end, key));
     if (escaped) parts.push(escaped);
     else if (code) parts.push(<code key={key}>{code}</code>);
     else if (latex) parts.push(<MathFormula key={key} latex={latex} />);
     else if (bold) parts.push(<strong key={key}>{inline(bold)}</strong>);
+    else if (page) parts.push(<PageCite key={key} page={Number(page)}>{token}</PageCite>);
     else parts.push(<em key={key}>{inline(italic)}</em>);
     end = key + token.length;
   }

@@ -563,6 +563,11 @@ let trustedOrigin;
 const isMainSender = (event) => Boolean(mainWindow && !mainWindow.isDestroyed() &&
   isTrustedFrame(event, mainWindow.webContents, trustedOrigin));
 
+ipcMain.handle('lexipdf:subscription-offline-check', (event, ...args) => {
+  if (!isMainSender(event) || args.length) return null;
+  return require('./subscriptions/offline.cjs').offlineCheck();
+});
+
 ipcMain.handle('lexipdf:take-launch-files', (event) => (isMainSender(event) ? pendingLaunchEntries.splice(0) : []));
 
 ipcMain.handle('lexipdf:read-launch-file', async (event, token) => {

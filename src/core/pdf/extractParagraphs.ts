@@ -129,14 +129,56 @@ function clusterRows(runs: readonly TextRun[]): Row[] {
 
 const byLeft = (a: TextRun, b: TextRun) => a.left - b.left || a.baseline - b.baseline || a.order - b.order;
 
+// A default LaTeX column gap is just under the usual minimum. A gap that narrow needs a long run of rows as proof.
 function detectColumnGutters(rows: readonly Row[], width: number, bodyHeight: number): Bounds[] {
-  const gutters: Bounds[] = [];
-  const minimum = width * .018;
+  const wide = findGutters(rows, width, bodyHeight, width * .018);
+  if (wide.length) return extendGutters(wide, rows);
+  const narrow = findGutters(rows, width, bodyHeight, width * .0125);
+  // Headings split the run, so segments on the same strip count together.
+  return extendGutters(narrow.filter((gutter) => narrow.reduce((sum, other) =>
+    Math.abs(other.left - gutter.left) < 1 && Math.abs(other.right - gutter.right) < 1 ? sum + other.paired : sum, 0) >= 8), rows);
+}
+
+/** Punctuation may hang a few points into the gutter. A full-width row with a wide word space there reaches further. */
+function clearsGutter({ left, right }: Bounds, before: number, after: number) {
+  const hang = (right - left) * .3;
+  return before <= left + hang && after >= right - hang;
+}
+
+/** A heading or a short row interrupts the evidence for a gutter, not the gutter. It runs on until a row crosses it. */
+function extendGutters(gutters: readonly Bounds[], rows: readonly Row[]) {
+  const ordered = [...rows].sort((a, b) => a.coreBaseline - b.coreBaseline);
+  const result: Bounds[] = [];
+  for (const gutter of gutters) {
+    const { left, right } = gutter;
+    const crosses = (row: Row) => !clearsGutter(gutter, Math.max(...row.runs.map((run) => run.left < (left + right) / 2 ? run.right : -Infinity)),
+      Math.min(...row.runs.map((run) => run.left < (left + right) / 2 ? Infinity : run.left)));
+    let { top, bottom } = gutter;
+    for (const row of ordered.filter((row) => row.coreBaseline < gutter.top).reverse()) {
+      if (crosses(row)) break;
+      top = row.coreTop;
+    }
+    for (const row of ordered.filter((row) => row.coreBaseline > gutter.bottom)) {
+      if (crosses(row)) break;
+      bottom = row.coreBottom;
+    }
+    const previous = result.at(-1);
+    if (previous && top <= previous.bottom && left < previous.right && right > previous.left) {
+      previous.left = Math.max(previous.left, left);
+      previous.right = Math.min(previous.right, right);
+      previous.bottom = Math.max(previous.bottom, bottom);
+    } else result.push({ left, right, top, bottom });
+  }
+  return result;
+}
+
+function findGutters(rows: readonly Row[], width: number, bodyHeight: number, minimum: number) {
+  const gutters: (Bounds & { paired: number })[] = [];
   let span: Bounds | undefined;
   let paired = 0;
   let last = -Infinity;
   const finish = () => {
-    if (span && paired >= 3) gutters.push(span);
+    if (span && paired >= 3) gutters.push({ ...span, paired });
     span = undefined;
     paired = 0;
   };
@@ -248,7 +290,7 @@ function splitRow(row: Row, gutters: readonly Bounds[]): Line[] {
     const next = runs[index];
     const nextMath = looksMathLike(next, index);
     const gap = next.left - box.right;
-    const crossesGutter = gutter && box.right <= gutter.left && next.left >= gutter.right;
+    const crossesGutter = gutter && clearsGutter(gutter, box.right, next.left);
     if (crossesGutter || gap > Math.max(previous.height, next.height, row.coreHeight)
       * (looksMathLike(previous, index - 1) || nextMath ? 5 : 3.5)) {
       finish(index);

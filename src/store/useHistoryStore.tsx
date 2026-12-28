@@ -33,6 +33,8 @@ export interface HistoryCommand {
   labelParams?: Record<string, string | number>;
   undo: () => Promise<void> | void;
   redo: () => Promise<void> | void;
+  /** Names the change, so it can be undone on its own and not only from the top. */
+  subject?: string;
 }
 
 interface HistoryEntry extends HistoryCommand {
@@ -228,6 +230,9 @@ export function createHistoryStore() {
     },
     undo: (documentId?: string) => replay('undo', documentId),
     redo: (documentId?: string) => replay('redo', documentId),
+    // For historyEntry.ts, which undoes one change out of order.
+    stacksOf: (documentId: string) => documents.get(documentId),
+    enqueue, refresh,
     clearDocument(documentId: string) {
       documents.delete(documentId);
       if (toastDocumentId === documentId) dismissToast();

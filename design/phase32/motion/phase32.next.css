@@ -1,0 +1,33 @@
+/* Phases 32–37 · motion. See spec.md for each row. Tokens only. Anything a reader can interrupt is a transition. */
+.sheet-dock { transition: opacity var(--dur-3) var(--ease-enter), translate var(--dur-3) var(--ease-enter); }
+@starting-style { .sheet-dock { opacity: 0; translate: 24px 0; } }
+.sheet-dock[data-leaving] { opacity: 0; translate: 24px 0; transition: opacity calc(var(--dur-3) * var(--exit-factor)) var(--ease-exit), translate calc(var(--dur-3) * var(--exit-factor)) var(--ease-exit); }
+
+.sheet-slip { transition: opacity var(--dur-2) var(--ease-enter), translate var(--dur-2) var(--ease-enter); }
+@starting-style { .sheet-slip { opacity: 0; translate: 12px 0; } }
+
+.sheet-block[data-draft] { transition: opacity var(--dur-2) var(--ease-standard); }
+/* A finished block settles in once. The line being written doesn't move. */
+.sheet-block[data-new], .plate[data-new] { transition: opacity var(--dur-3) var(--ease-enter), translate var(--dur-3) var(--ease-enter); }
+@starting-style { .sheet-block[data-new] { opacity: 0; translate: 0 4px; } }
+.sheet-pen { animation: pen-write calc(var(--dur-spin) * 2) var(--ease-standard) infinite; }
+@keyframes pen-write { 0% { transform: scaleX(0); } 45%, 70% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
+
+/* A plate is printed: its rule, then its lines, then its names. */
+.plate[data-print] .plate-line { stroke-dasharray: 1; animation: m-draw var(--dur-4) var(--ease-enter) calc(var(--stagger) * 3 * var(--n, 0)) both; }
+.plate[data-print] :is(.plate-area, .plate-dot, .plate-bar, .plate-node, .plate-edge, .plate-arrow, .plate-edge-label) { animation: motion-fade-in var(--dur-3) var(--ease-enter) calc(var(--stagger) * min(var(--n, 0), 8)) both; }
+
+/* Revised: the old state stays as a pencil ghost while the new one is drawn over it, then goes. */
+.plate-ghost { opacity: 0; transition: opacity var(--dur-4) var(--ease-standard) var(--dur-4); pointer-events: none; }
+@starting-style { .plate-ghost { opacity: .45; } }
+.plate-ghost .plate-line { stroke: var(--quiet); stroke-dasharray: 3 3; }
+
+.kept-mark { transition: opacity var(--dur-2) var(--ease-enter), translate var(--dur-3) var(--ease-enter); }
+@starting-style { .kept-mark { opacity: 0; translate: 0 6px; } }
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) :is(.sheet-dock, .sheet-slip, .sheet-block, .plate, .plate-ghost, .kept-mark, .sheet-tools, .plate [data-part]) { transition: none; }
+  html:not([data-motion="full"]) :is(.sheet-pen, .plate *) { animation: none; }
+}
+html[data-motion="reduced"] :is(.sheet-dock, .sheet-slip, .sheet-block, .plate, .plate-ghost, .kept-mark, .sheet-tools, .plate [data-part]) { transition: none; }
+html[data-motion="reduced"] :is(.sheet-pen, .plate *) { animation: none; }

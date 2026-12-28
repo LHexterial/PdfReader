@@ -7,6 +7,7 @@ interface LaunchQueueLike {
 }
 
 export interface DesktopBridge extends LaunchQueueLike {
+  checkSubscriptionProtocols?: () => Promise<{ responses: boolean; acp: boolean } | null>;
   beginProviderRequest?: (url: string, method: string) => Promise<() => void>;
   getZoomFactor?: () => Promise<number>;
   setZoomFactor?: (factor: number) => Promise<number>;

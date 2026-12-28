@@ -27,6 +27,7 @@
       "main.cjs",
       "lib.cjs",
       "preload.cjs",
+      "subscriptions/*.cjs",
       "icon.ico",
       {
         "from": "../dist",

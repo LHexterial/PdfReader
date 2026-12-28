@@ -40,7 +40,9 @@ export function validateSyncUrl(value: string): URL {
 
 export function parseSyncSnapshot(text: string): WorkspaceBackupV1 {
   try {
-    return parseWorkspaceBackup(text);
+    const snapshot = parseWorkspaceBackup(text);
+    delete snapshot.data.chats;
+    return snapshot;
   } catch {
     throw new SyncError('sync.errorSnapshot');
   }

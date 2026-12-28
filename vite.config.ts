@@ -152,6 +152,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     setupFiles: ['./tests/setup.ts'],
-    exclude: [...configDefaults.exclude, 'android-port/**', '.claude/**'],
+    // Design kits carry their own checks for Node's runner (npm run test:design).
+    exclude: [...configDefaults.exclude, 'android-port/**', '.claude/**', 'design/**'],
   },
 });

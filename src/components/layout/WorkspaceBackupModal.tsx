@@ -1,3 +1,4 @@
+import { useOptionalTranslationActions } from '../../store/useTranslationStore';
 import { useEffect, useRef, useState } from 'react';
 import { Download, TriangleAlert, Upload } from 'lucide-react';
 import {
@@ -29,11 +30,13 @@ export function WorkspaceBackupContent({
   syncing: boolean;
 }) {
   const { locale, t } = useI18n();
+  const translations = useOptionalTranslationActions();
   const { flushProgress } = useReaderStore();
   const root = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<typeof tabs[number]>('cloud');
   const [stats, setStats] = useState<WorkspaceStats>();
   const [includeApiKey, setIncludeApiKey] = useState(false);
+  const [includeChats, setIncludeChats] = useState(false);
   const [includeReadingStats, setIncludeReadingStats] = useState(false);
   const [exportMessage, setExportMessage] = useState('');
   const [preview, setPreview] = useState<WorkspaceBackupV1>();
@@ -63,7 +66,8 @@ export function WorkspaceBackupContent({
     setExportMessage('');
     try {
       await flushProgress();
-      const snapshot = await createWorkspaceBackup({ includeApiKey, includeReadingStats });
+      if (includeChats) await Promise.all(Array.from(translations?.chats.values() ?? [], chat => chat.flush()));
+      const snapshot = await createWorkspaceBackup({ includeApiKey, includeReadingStats, includeChats });
       const stamp = new Date(snapshot.exportedAt).toISOString().slice(0, 10);
       const result = await shareOrDownloadFile(
         `lexipdf-backup-${stamp}.lexipdf.json`,
@@ -97,7 +101,10 @@ export function WorkspaceBackupContent({
     setImportError('');
     try {
       await flushProgress();
+      const chats = mode === 'replace' || preview.data.chats ? Array.from(translations?.chats.values() ?? []) : [];
+      await Promise.all(chats.map(chat => { chat.stop(); return chat.flush(); }));
       const summary = await restoreWorkspaceBackup(preview, mode);
+      await Promise.all(chats.map(chat => chat.reload()));
       await onRestored();
       setStats(await getWorkspaceStats().catch(() => stats));
       setImportMessage(t('backup.restoreDone', {
@@ -173,6 +180,10 @@ export function WorkspaceBackupContent({
                 checked={includeApiKey}
                 onChange={(event) => setIncludeApiKey(event.target.checked)}
               />
+            </label>
+            <label className="translation-setting-toggle">
+              <span>{locale === 'zh-CN' ? '包含 AI 对话、引用和草稿' : 'Include AI chats, sources and drafts'}</span>
+              <input type="checkbox" checked={includeChats} onChange={e => setIncludeChats(e.target.checked)} />
             </label>
             <label className="translation-setting-toggle">
               <span>{t('backup.includeReadingStats')}</span>

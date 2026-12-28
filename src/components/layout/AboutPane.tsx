@@ -21,6 +21,7 @@ const fonts: Credit[] = [
 
 const software: Credit[] = [
   { name: '@formatjs/intl-segmenter', license: 'MIT' },
+  { name: 'fflate', license: 'MIT' },
   { name: 'idb', license: 'ISC' },
   { name: 'katex', license: 'MIT' },
   { name: 'lucide-react', license: 'ISC' },

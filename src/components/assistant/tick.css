@@ -1,0 +1,37 @@
+/* The reader's tick on a proof: a pencilled mark in a small square, used where an AI change needs approval. */
+input.pencil-tick {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex: none;
+  width: var(--icon-md);
+  aspect-ratio: 1;
+  margin: 0;
+  padding: 0;
+  border: 1.5px solid var(--quiet);
+  border-radius: var(--radius-xs);
+  background: var(--sheet);
+  cursor: pointer;
+}
+input.pencil-tick::before {
+  content: "";
+  width: 13px;
+  height: 11px;
+  background: var(--accent-ink);
+  clip-path: polygon(6% 46%, 0 62%, 40% 100%, 100% 8%, 92% 0, 38% 74%);
+  opacity: 0;
+  scale: .5;
+  transform-origin: 40% 100%;
+  transition: scale var(--dur-2) var(--ease-spring), opacity var(--dur-1) var(--ease-standard);
+}
+input.pencil-tick:checked { border-color: var(--accent-ink); }
+input.pencil-tick:checked::before { opacity: 1; scale: 1.15; }
+input.pencil-tick:disabled { opacity: .45; cursor: default; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) input.pencil-tick::before { transition: none; }
+}
+html[data-motion="reduced"] input.pencil-tick::before { transition: none; }
+@media (forced-colors: active) {
+  input.pencil-tick { appearance: auto; }
+  input.pencil-tick::before { content: none; }
+}

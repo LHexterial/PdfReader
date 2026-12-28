@@ -22,6 +22,7 @@ import type { BookmarkRecord, OutlineItem } from '../../types';
 import { getActiveReader } from '../../utils/readerDom';
 import { EmptyBookmarksIllustration, EmptyOutlineIllustration, EmptySearchIllustration, EmptyState } from '../icons/EmptyIllustrations';
 import { Thumbnails } from '../viewer/Thumbnails';
+import { AddedByAi } from '../assistant/AddedByAi';
 import { IconButton } from './controls';
 import { IndexTabs, TextSwitcher, usePanelTurn } from './switchers';
 import searchSweep from '../ornaments/art/search-sweep.svg?raw';
@@ -259,7 +260,9 @@ function BookmarksPanel({ opened, goToPage }: { opened: OpenDocument; goToPage: 
                         onClick={() => goToPage(item.pageNumber)}
                         onDoubleClick={() => startEdit(item)}
                       >
-                        <span className="outline-label">{item.title}</span>
+                        <span className="outline-label">
+                          {item.assistantAdded && <><AddedByAi /> </>}{item.title}
+                        </span>
                         <span className="outline-page">{item.pageNumber}</span>
                       </button>
                       <IconButton label={t('bookmarks.rename')} onClick={() => startEdit(item)}><Pencil /></IconButton>

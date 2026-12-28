@@ -33,6 +33,11 @@ export interface LexiDatabase extends DBSchema {
     value: PdfDocumentMeta;
     indexes: { byLastOpened: number };
   };
+  conversations: { key: string; value: { documentId: string; drafts: string[] } };
+  conversationMessages: { key: string; value: import('../assistant/chat').Exchange[][] };
+  assistantProposals: { key: string; value: { id: string; documentId: string; annotationId?: string; itemIds?: string[]; autoHighlights?: boolean; revision?: number; appliedAt: number };
+    indexes: { byDocumentId: string } };
+  notebookPages: { key: string; value: import('../notebook/model').NotebookPage };
   paperLinks: { key: string; value: PaperLinksRecord };
   textIndex: { key: string; value: TextIndexRecord };
   documentBlobs: { key: string; value: Uint8Array<ArrayBuffer> };
@@ -51,7 +56,7 @@ export interface LexiDatabase extends DBSchema {
 }
 
 export const DB_NAME = 'lexipdf-db';
-export const DB_VERSION = 6;
+export const DB_VERSION = 8;
 export const MAX_CACHED_PDF_SIZE = 40 * 1024 * 1024;
 export const MAX_TOTAL_CACHED_PDF_BYTES = 250 * 1024 * 1024;
 let connection: Promise<IDBPDatabase<LexiDatabase>> | undefined;
@@ -86,6 +91,13 @@ export function getDatabase() {
         if (!vocab.indexNames.contains('byNormalized')) vocab.createIndex('byNormalized', 'normalized');
       }
       if (oldVersion < 5) db.createObjectStore('textIndex', { keyPath: 'documentId' });
+      if (oldVersion < 8) db.createObjectStore('assistantProposals', { keyPath: 'id' })
+        .createIndex('byDocumentId', 'documentId');
+      if (oldVersion < 7) {
+        db.createObjectStore('conversations', { keyPath: 'documentId' });
+        db.createObjectStore('conversationMessages');
+        db.createObjectStore('notebookPages', { keyPath: 'id' });
+      }
       if (oldVersion < 6) db.createObjectStore('paperLinks', { keyPath: 'documentId' });
     },
     blocking() {
@@ -731,7 +743,7 @@ export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
 
   async removeDocument(id) {
     const db = await getDatabase();
-    const tx = db.transaction(['documents', 'documentBlobs', 'textIndex', 'paperLinks', 'vocab'], 'readwrite');
+    const tx = db.transaction(['documents', 'documentBlobs', 'textIndex', 'paperLinks', 'vocab', 'conversations', 'conversationMessages', 'assistantProposals'], 'readwrite');
     const unlink = async () => {
       for (let cursor = await tx.objectStore('vocab').openCursor(); cursor; cursor = await cursor.continue()) {
         const entry = cursor.value;
@@ -744,6 +756,10 @@ export const readerStorage: Omit<StorageAdapter, 'updateDocumentMeta'> & {
       tx.objectStore('documents').delete(id),
       tx.objectStore('documentBlobs').delete(id),
       tx.objectStore('textIndex').delete(id),
+      tx.objectStore('assistantProposals').index('byDocumentId').getAllKeys(id)
+        .then(keys => Promise.all(keys.map(key => tx.objectStore('assistantProposals').delete(key)))),
+      tx.objectStore('conversations').delete(id),
+      tx.objectStore('conversationMessages').delete(id),
       tx.objectStore('paperLinks').delete(id),
       tx.done,
     ]);
@@ -890,7 +906,7 @@ export const annotationStorage = {
     const store = tx.objectStore('annotations');
     const record = await store.get(id);
     const change = isAnnotationRecord(record) ? (typeof patch === 'function' ? patch(record) : patch) : undefined;
-    const updated = record && change ? { ...record, ...change, updatedAt: Math.max(Date.now(), record.updatedAt + 1) } : undefined;
+    const updated = record && change ? { ...record, ...change, assistantAdded: undefined, updatedAt: Math.max(Date.now(), record.updatedAt + 1) } : undefined;
     if (updated) await Promise.all([
       updateTombstones(tx.objectStore('settings'), 'annotations', (group) => {
         updated.updatedAt = reviveRecord(group, id, updated.updatedAt);
@@ -1061,7 +1077,7 @@ export const bookmarkStorage = {
     const store = tx.objectStore('bookmarks');
     const record = await store.get(id);
     const updated = isBookmarkRecord(record) ? {
-      ...record, title: title.trim() || record.title, updatedAt: Math.max(Date.now(), record.updatedAt + 1),
+      ...record, assistantAdded: undefined, title: title.trim() || record.title, updatedAt: Math.max(Date.now(), record.updatedAt + 1),
     } : undefined;
     if (updated) await Promise.all([
       updateTombstones(tx.objectStore('settings'), 'bookmarks', (group) => {

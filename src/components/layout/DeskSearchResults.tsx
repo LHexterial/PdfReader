@@ -1,4 +1,8 @@
-import { useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { active as pageActive } from '../../core/notebook/model';
+import { book, addEntry, loadNotebookIndex, showPage } from '../../core/notebook/storage';
+import { words } from '../notebook/labels';
+import { Commonplace } from '../icons/commonplace';
+import { useSyncExternalStore, useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import type { ContextType, CSSProperties, ReactNode, Ref } from 'react';
 import { Bookmark, BookOpen, FileText, ListTree, Search, StickyNote } from 'lucide-react';
 import { flattenSections, sectionAt } from '../../core/pdf/outlineSections';
@@ -21,7 +25,7 @@ import { Ornament } from '../ornaments/Ornament';
 import loopWritingSvg from '../ornaments/art/loop-writing.svg?raw';
 import './deskSearch.css';
 
-type Modifiers = { altKey: boolean; shiftKey: boolean };
+type Modifiers = { ctrlKey?: boolean; metaKey?: boolean; altKey: boolean; shiftKey: boolean };
 export interface DeskControls { run(event: Modifiers): void }
 export type OpenFileToGo = (
   meta: PdfDocumentMeta, target: { page: number; rect?: DeskResult['rect'] },
@@ -214,6 +218,12 @@ export default function DeskSearchResults({
   const [partial, setPartial] = useState(new Map<string, number>());
   const initialCounts = useRef(new Map<DeskGroup['id'], number>());
   const idle = !query.trim();
+  const pages = useSyncExternalStore(book.subscribe, () => book.getSnapshot().pages);
+  useEffect(() => { void loadNotebookIndex(); }, []);
+  const needle = query.trim().toLowerCase();
+  const matches = !idle && (scope === 'notes' || scope === 'everything') ? pages.filter(p => pageActive(p) &&
+    (p.title.toLowerCase().includes(needle) || p.blocks.some(b => !b.deleted &&
+      (b.text + ' ' + (b.detail ?? '')).toLowerCase().includes(needle)))).slice(0, 8) : [];
   const includesText = scope === 'everything' || scope === 'full-text';
   const left = progress.total - progress.done;
   const fullText = groups.find(g => g.id === 'full-text');
@@ -235,7 +245,7 @@ export default function DeskSearchResults({
   }, [fullText, progress.partial]);
 
   const tabFor = (row: DeskResult) => state.tabs.find(tab => tab.documentId === row.documentId && tab.runtime);
-  const activate = async (row: DeskResult, { altKey, shiftKey }: Modifiers) => {
+  const activate = async (row: DeskResult, { altKey, shiftKey, ctrlKey, metaKey }: Modifiers) => {
     const tab = tabFor(row);
     if (altKey) {
       const page = row.page ?? 1;
@@ -252,6 +262,17 @@ export default function DeskSearchResults({
     const meta = tab?.docMeta ?? recents.find(doc => doc.id === row.documentId)
       ?? (reader?.docMeta.id === row.documentId ? reader?.docMeta : undefined);
     if (!meta) return;
+    if ((ctrlKey || metaKey) && row.page && row.snippet) {
+      try {
+        const result = await addEntry(meta.id, words[locale].page + meta.name.replace(/\.pdf$/i, ''), {
+          kind: 'quote', text: row.snippet, anchors: [{ documentId: meta.id, name: meta.name, page: row.page, rect: toPageTarget(row)?.rect }],
+        });
+        onClose();
+        if (!reader) await openRecent(meta, toPageTarget(row));
+        showPage(result.pageId, result.focusId);
+      } catch { history?.showToast({ key: 'annot.saveError' }); }
+      return;
+    }
     remember(query, scope);
     onClose();
     // The same callback runs after a successful file reattachment. A cancelled
@@ -325,6 +346,14 @@ export default function DeskSearchResults({
     </div>;
   });
 
+  const notebooks = matches.map(p => <div key={p.id} className="desk-row" {...option(async () => {
+    if (!reader) {
+      const meta = recents.find(doc => doc.id === p.documentId) ?? recents[0];
+      if (!meta || !await openRecent(meta)) return;
+    }
+    onClose();
+    showPage(p.id);
+  })}><Commonplace aria-hidden="true" /><span className="desk-row-main">{p.title}</span></div>);
   const current = options[active];
   const tab = current?.row && tabFor(current.row);
   useLayoutEffect(() => setCount(options.length), [options.length, setCount]);
@@ -332,9 +361,12 @@ export default function DeskSearchResults({
   return <div key={scope} className="desk-search-body">
     <div className="palette-results scroll-area" role="listbox" id={listId} aria-label={t('palette.results')} data-scope-changed="">
       {results}
+      {!!notebooks.length && <div className="desk-group" role="group" aria-label={words[locale].book}>
+        <div className="desk-group-head">{words[locale].book}</div>{notebooks}
+      </div>}
       {includesText && !!groups.length && !fullText && (!progress.enabled || progress.running) &&
         <div className="desk-group-head">{t('search.group.fullText')}{indexStatus}</div>}
-      {status === 'done' && !idle && !groups.length && <div className="desk-empty" role="status">
+      {status === 'done' && !idle && !groups.length && !notebooks.length && <div className="desk-empty" role="status">
         <p>{t('search.nothingFound', { query: query.trim() })}</p>
         {includesText && (!progress.enabled ? <><p>{t('search.whyOff')}</p>{turnOn}</>
           : left > 0 && <p>{t(left === 1 ? 'search.whyIndexingOne' : 'search.whyIndexing', { count: number(left) })}</p>)}

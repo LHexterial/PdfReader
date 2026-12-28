@@ -1,5 +1,7 @@
 # Phase 26 plan: the commonplace book — one place to think across what you've read (v0.20.0)
 
+> **2026-12-26 Development Entry Point.** Prioritize delivery according to the [Phase 25–27 Primary Delivery Plan](25-27-ai-first.md). See [Delivery Order and Acceptance](25-27-ai-first.md#delivery) for scheduling, and the [Architecture Overview](26-27-architecture.md) for modules and storage. Implement 26-A (API Q&A, read-only tools, and conversations) first, then implement 26-B (the offline notebook) as specified below. Conversation and notebook tables are created together in the same DB v7 upgrade. The original plan and historical version numbers are preserved below.
+
 > **Postponed, 2026-12-19.** At the owner's request, the reading-first work comes first: [Phase 28 · Reading craft](28-phase28-reading-craft.md) (0.16.0) and [Phase 29 · Research desk](29-phase29-research-desk.md) (0.17.0). This plan stays approved as written. Only its release moves, from v0.17.0 to **v0.19.0**, and its style guide version from v2.0 to v2.2 (owner decision R6 in [the reading-first roadmap](28-29-reading-first-roadmap.md), confirmed 2026-12-20). Version numbers below have been updated to match. Before its delegation package is written, check the plan against what Phases 28–29 built. Add the notebook's operations (add an entry, link a quotation) to the command layer (`src/core/commands/`, roadmap §4), so that Phase 27 can expose them as tools without new plumbing.
 >
 > **Moved again, 2026-12-24.** [Phase 30 · Continuity](30-phase30-continuity.md) is v0.18.0 and style guide v2.1, so this phase becomes **v0.20.0** and style guide v2.3. Version numbers outside these notes have been updated.
@@ -65,6 +67,12 @@ LexiPDF already has a home for each kind of thing. The notebook **references** t
 
 ## 3. Architecture
 
+### 3.0 Saving from the unified chat
+
+- **Add to notebook** saves the chosen answer without opening another chat or stealing focus. Offer *Show in notebook* after saving. Preserve the active draft, scroll position and ongoing reply.
+- A general explanation has no page reference. Keep its text and a link to the local message. A sourced answer keeps verified citations. A region answer keeps the page, normalized rectangle and rotation for a return jump. No image bytes, provider session data or tool approvals enter the notebook.
+- **Pin to page** requires a verified anchor. A source link from a notebook opens the cited message in the original conversation, preserving any draft. Deleted conversations leave a readable snapshot.
+
 ### 3.1 Module map
 
 ```
@@ -102,7 +110,8 @@ export type NotebookBlock = Base & (
   | { kind: 'quote'; source: QuoteSource; snapshot: string; comment?: string }   // comment only when unlinked
   | { kind: 'word'; vocabId: string; snapshot: { word: string; meaning: string } }
   | { kind: 'answer'; text: string; citations: { page: number; snippet: string }[];
-      conversationId?: string; documentId: string }
+      conversationId?: string; messageSeq?: number; documentId: string;
+      region?: { page: number; rect: NormalizedRect; rotation: number } }
 );
 export interface QuoteSource {
   documentId: string; documentName: string; page: number; rects?: NormalizedRect[];
@@ -229,10 +238,12 @@ export interface QuoteSource {
 
 ## 6. Order of work
 
+This is step 10. Reuse the notebook store created with conversations in v7, including on installations already upgraded to v8.
+
 | PR | Contents | Depends on | Size |
 | --- | --- | --- | --- |
 | WP0 | Strings, guards, mockup sign-off | Phase 25 merged | S |
-| WP1 | Model, operations, undo, links and backlinks, Markdown, merge and tombstones, DB v7, backup | WP0 | M |
+| WP1 | Model, operations, undo, links and backlinks, Markdown, merge and tombstones, existing notebook store, backup | WP0 | M |
 | WP2 | Window-tree leaf kind, split commands, the sheet at `≤ 760px` | WP0 | M |
 | WP3 | Pane, blocks, block editor, quote / word / answer blocks, shared comments, index and search | WP1, WP2 | L |
 | WP4 | Every way in, notebook marks in Notes and Words, *Pin to page* / *Add to notebook* in Ask, export | WP3 | M |
@@ -250,7 +261,8 @@ export interface QuoteSource {
 6. Notebook pages sync between two profiles with per-block merge and deletions honoured; backups round-trip; conversation links degrade cleanly on a device without the conversation.
 7. Exports match fixtures in Markdown, Obsidian and Outline formats.
 8. The notebook works fully with no AI service configured.
-9. Three themes pass contrast; en / zh-CN aligned; no `android-port/` changes; no sound or speech; Sparkles only on answer blocks.
+9. Save an unsourced answer, a passage explanation and a region answer from one conversation. Verify no invented page, no duplicate crop data and no lost draft.
+10. Three themes pass contrast; en / zh-CN aligned; no `android-port/` changes; no sound or speech; Sparkles only on answer blocks.
 
 ## 8. Tests
 

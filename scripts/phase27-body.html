@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>正文替换实验 · LexiPDF</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0 auto; max-width: 1140px; padding: clamp(16px, 4vw, 50px); background: #f5f5f1; color: #182f32; font: 15px/1.6 system-ui, sans-serif }
+header, footer, .grid { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; justify-content: space-between }
+header { padding-bottom: 18px; border-bottom: 1px solid #c3d0c7 }
+small { font: 600 12px/1.6 system-ui; color: #206254; letter-spacing: .09em }
+h1 { font-size: 26px; margin: 4px 0 }
+p { margin: 0; color: #536666 }
+select, input, button { font: inherit; padding: 10px 14px; border-radius: 7px; background: white; border: 1px solid #a6b8ae; color: inherit; max-width: 100% }
+button { background: #155c50; border-color: #155c50; color: white; cursor: pointer }
+button:disabled { opacity: .46; cursor: default }
+label, figure { flex: 1 1 330px; min-width: 0; margin: 0 }
+input { display: block; width: 100%; margin-top: 5px }
+input:read-only { background: transparent }
+.grid { align-items: stretch; margin: 24px 0 }
+figcaption { margin: 0 0 9px; font-weight: 600 }
+.sheet { aspect-ratio: 4 / 3; background: white; box-shadow: 0 2px 12px #16302c10; border: 1px solid #d7dfdb }
+canvas { display: block; width: 100%; height: auto }
+footer { margin-top: 16px }
+#status { flex: 1 1 260px }
+</style>
+<header>
+<div><small>LEXIPDF &nbsp; / &nbsp; 本地实验</small><h1>正文替换与副本预览</h1>
+<p>仅使用内置模拟样本。选择原页已有的字，保持原字体和行宽。</p></div>
+<select id="sample" aria-label="选择样本">
+<option value="mixed">中英混排 · 三个内容流</option>
+<option value="cid">中文 · 分段与字距</option>
+<option value="zh">中文 · 单字节编码</option>
+<option value="en">英文 · 单字节编码</option>
+</select>
+</header>
+<main>
+<div class="grid">
+<label>原句<input id="original" readonly></label>
+<label>替换为<input id="replacement" maxlength="120" disabled></label>
+</div>
+<div class="grid">
+<figure><figcaption>原件 · 第 1 页</figcaption><div id="before" class="sheet"></div></figure>
+<figure><figcaption>副本 · 第 1 页</figcaption><div id="after" class="sheet"></div></figure>
+</div>
+</main>
+<footer>
+<p role="status" id="status">正在加载样本…</p>
+<button id="save" disabled>导出 PDF 副本</button>
+</footer>
+<script type="module" src="/src/experiments/bodyLab.ts"></script>
+</html>

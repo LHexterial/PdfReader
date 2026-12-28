@@ -221,7 +221,7 @@ describe('Phase 9 mobile reading workspace', () => {
     expect(outline).toHaveAttribute('aria-expanded', 'true');
     expect(await screen.findByRole('complementary', { name: 'Document navigation' })).toBeVisible();
 
-    for (const label of ['Translate', 'Notes', 'Vocabulary']) {
+    for (const label of ['Translate', 'Notes', 'Vocabulary', 'AI']) {
       const button = bar.getByRole('button', { name: label });
       fireEvent.click(button);
       expect(button).toHaveAttribute('aria-expanded', 'true');

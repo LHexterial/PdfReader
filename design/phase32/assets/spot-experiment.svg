@@ -1,0 +1,14 @@
+<svg viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <title>A small working model inside trim marks</title>
+  <ellipse cx="80" cy="108" rx="54" ry="5" style="fill: var(--ornament-shadow, rgb(70 55 35 / .08))" stroke="none"/>
+  <path d="M34 20h-8M40 14V6M126 20h8M120 14V6M34 94h-8M126 94h8" opacity=".6"/>
+  <path class="m-rise" style="--i: 0; fill: var(--ornament-paper, #fdfcf9)" d="M40 20h80v74H40z"/>
+  <g class="m-rise" style="--i: 1">
+    <path d="M58 32h44"/>
+    <path d="M80 32L66 68"/>
+    <path d="M58 84h44" opacity=".5"/>
+    <path d="M80 32v40" stroke-dasharray="1 4" opacity=".6"/>
+    <path d="M69 74c7 3.5 15 3.5 22 0" opacity=".5"/>
+  </g>
+  <circle class="m-pop" style="--i: 4; fill: var(--ornament-accent, #c0603c); stroke: var(--ornament-accent, #c0603c)" cx="64.5" cy="71.5" r="4.5"/>
+</svg>
