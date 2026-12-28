@@ -1,8 +1,8 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, memo, useContext, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Check, StickyNote } from 'lucide-react';
 import { useI18n } from '../../i18n';
-import { markdownBlocks, type TextBlock } from '../../core/assistant/setText';
+import { readBlocks, type TextBlock } from '../../core/assistant/setText';
 import type { MessageKey } from '../../i18n';
 import { copyToClipboard } from '../../utils/clipboard';
 import { useTransientState } from '../../utils/useTransientState';
@@ -66,8 +66,20 @@ function renderBlock(block: TextBlock): ReactNode {
   return <Tag key={key}>{inline(block.text)}</Tag>;
 }
 
+const AnswerBlock = memo(function AnswerBlock({ block }: { block: TextBlock }) {
+  return renderBlock(block);
+});
+
 export function StudyResponse({ content }: { content: string }) {
-  return <div className="study-response" dir="auto">{markdownBlocks(content).map(renderBlock)}</div>;
+  const [parsed, setParsed] = useState(() => readBlocks(content));
+  if (parsed.content !== content) {
+    // Keep the snapshot local to this render, including interrupted or retried streams.
+    setParsed(readBlocks(content, parsed));
+    return null;
+  }
+  return <div className="study-response" dir="auto">
+    {parsed.blocks.map(block => <AnswerBlock key={block.key} block={block} />)}
+  </div>;
 }
 
 export function StudyResultActions({ content, latex, save, saveLabel, copyLabel = 'app.copy' }: {

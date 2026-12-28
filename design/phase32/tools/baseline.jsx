@@ -11,6 +11,7 @@ const paragraph = '**Result**: the *second* group scored higher. Compare `n=12` 
 const answer = (paragraph.padEnd(98, '.') + '\n\n').repeat(200);
 const host = document.querySelector('#root');
 const root = createRoot(host);
+window.renderedBlocks = 0;
 function render(content) {
   flushSync(() => root.render(<StudyResponse content={content} />));
   return host.offsetHeight;
@@ -19,13 +20,11 @@ function render(content) {
 function redraw(length) {
   const before = answer.slice(0, length - 32);
   const after = answer.slice(0, length);
-  // This pure B5 component exposes the parsed block elements. Keep the probe outside timing.
-  const previous = StudyResponse({ content: before }).props.children;
-  const next = StudyResponse({ content: after }).props.children;
   render(before);
   const container = host.firstElementChild;
   const observer = new MutationObserver(() => {});
   observer.observe(container, { subtree: true, childList: true, characterData: true, attributes: true });
+  window.renderedBlocks = 0;
   render(after);
   const changed = new Set();
   for (const record of observer.takeRecords()) {
@@ -38,7 +37,27 @@ function redraw(length) {
     }
   }
   observer.disconnect();
-  return { elementsRebuilt: next.filter((block, i) => block !== previous[i]).length, domBlocks: changed.size };
+  return { blockRenders: window.renderedBlocks, domBlocks: changed.size };
+}
+
+async function checkFrames() {
+  render(answer.slice(0, -320));
+  const node = host.querySelector('strong').firstChild;
+  const selection = window.getSelection();
+  selection.setBaseAndExtent(node, 0, node, 6);
+  const frames = [];
+  for (let i = 9; i >= 0; i--) {
+    await new Promise(requestAnimationFrame);
+    const content = answer.slice(0, answer.length - i * 32);
+    window.renderedBlocks = 0;
+    const start = performance.now();
+    render(content);
+    const ms = Number((performance.now() - start).toFixed(2));
+    if (selection.anchorNode !== node || selection.toString() !== 'Result') throw Error('Selection lost');
+    frames.push({ ms, blockRenders: window.renderedBlocks });
+  }
+  selection.removeAllRanges();
+  return frames;
 }
 
 function batch(length) {
@@ -105,5 +124,5 @@ window.runBench = async () => {
   }
   const runs = samples.map(times => Object.fromEntries(lengths.map(n =>
     [n, Number(times[n].sort((a, b) => a - b)[7].toFixed(3))])));
-  return { requests, blocks, runs };
+  return { requests, blocks, runs, frames: await checkFrames() };
 };

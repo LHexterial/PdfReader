@@ -15,10 +15,20 @@ if (paths.size < 2) throw Error('Missing first-load scripts');
 const scripts = [...paths].map(path => ({ path, bytes: statSync(join('dist', path)).size }));
 const firstLoad = scripts.filter(({ path }) => !/\/(en|message)-[\w-]{8}\.js$/.test(path))
   .reduce((sum, file) => sum + file.bytes, 0);
+// Count actual top-level memoized view executions only in this disposable build.
+const countBlocks = {
+  name: 'count-answer-blocks', enforce: 'pre',
+  transform(source, id) {
+    if (!id.endsWith('/translation/StudyResult.tsx')) return;
+    const marker = 'return renderBlock(block);';
+    if (!source.includes(marker)) throw Error('Update the AnswerBlock probe');
+    return source.replace(marker, 'window.renderedBlocks++; ' + marker);
+  },
+};
 const temp = mkdtempSync(join(tmpdir(), 'lexi-wp1-'));
 try {
   const outDir = join(temp, 'bundle');
-  await build({ configFile: false, base: './', publicDir: false, logLevel: 'error', plugins: [react()],
+  await build({ configFile: false, base: './', publicDir: false, logLevel: 'error', plugins: [countBlocks, react()],
     build: { outDir, cssCodeSplit: false, rollupOptions: { input: resolve('design/phase32/tools/baseline.jsx'),
       output: { entryFileNames: 'entry.js' } } } });
   const css = readdirSync(join(outDir, 'assets')).find(file => file.endsWith('.css'));

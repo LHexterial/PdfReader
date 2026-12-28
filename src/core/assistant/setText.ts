@@ -85,7 +85,7 @@ function readDisplay(lines: string[], index: number, start: number) {
   const source: string[] = [];
   for (let lineNumber = index; lineNumber < lines.length; lineNumber++) {
     const line = lineNumber === index ? lines[index].slice(start + 2) : lines[lineNumber];
-    if (lineNumber > index && fence.test(line)) return;
+    if (lineNumber > index && fence.test(line)) return { blockedAt: lineNumber };
     const close = line.indexOf('$$');
     if (close >= 0) {
       source.push(line.slice(0, close));
@@ -95,10 +95,24 @@ function readDisplay(lines: string[], index: number, start: number) {
   }
 }
 
-export function markdownBlocks(content: string): TextBlock[] {
+// A parser step can emit several blocks (lead, formula, tail) and look past its last line.
+// Keep the whole step only while every line it depended on is unchanged.
+type Checkpoint = { next: number; through: number; count: number };
+type ParsedText = { content: string; lines: string[]; blocks: TextBlock[]; steps: Checkpoint[] };
+
+export function readBlocks(content: string, previous?: ParsedText): ParsedText {
+  if (previous?.content === content) return previous;
   const lines = content.split(/\r\n?|\n/);
-  const blocks: TextBlock[] = [];
-  let index = 0;
+  let keep = 0;
+  if (previous) {
+    let changed = 0;
+    while (changed < lines.length && previous.lines[changed] === lines[changed]) changed++;
+    while (keep < previous.steps.length && previous.steps[keep].through < changed) keep++;
+  }
+  const steps = previous?.steps.slice(0, keep) ?? [];
+  const resume = steps.at(-1);
+  const blocks = previous?.blocks.slice(0, resume?.count ?? 0) ?? [];
+  let index = resume?.next ?? 0;
   const takeQuote = () => {
     const items: string[] = [];
     while (index < lines.length) {
@@ -112,12 +126,13 @@ export function markdownBlocks(content: string): TextBlock[] {
 
   while (index < lines.length) {
     const key = index;
+    let through = index;
     const line = lines[index];
     const openingFence = fence.exec(line);
     const title = heading.exec(line);
     const item = listItem.exec(line);
     const header = tableHeader(lines, index);
-    if (!line.trim()) index++;
+    if (!line.trim()) { index++; continue; }
     else if (openingFence) {
       const closingFence = new RegExp(`^ {0,3}\u0060{${openingFence[1].length},}[ \\t]*$`);
       const first = ++index;
@@ -128,6 +143,7 @@ export function markdownBlocks(content: string): TextBlock[] {
         blocks.push({ key, kind: 'math', text: source.trim() });
       } else blocks.push({ key, kind: 'code', text: source });
       if (closed) index++;
+      else through = index;
     } else if (title) {
       const kind = (['h1', 'h2', 'h3'] as const)[Math.min(title[1].length, 3) - 1];
       blocks.push({ key, kind, text: title[2] });
@@ -135,32 +151,43 @@ export function markdownBlocks(content: string): TextBlock[] {
     } else if (item) {
       const { list, next } = readList(lines, index, item);
       blocks.push(list);
-      index = next;
+      through = index = next;
     } else if (header) {
       const { table, next } = readTable(lines, index, header);
       blocks.push(table);
-      index = next;
+      through = index = next;
     } else if (quote.test(line)) {
       blocks.push({ key, kind: 'blockquote', text: takeQuote().join('\n') });
+      through = index;
     } else {
       const start = displayOpening(line);
       const formula = start < 0 ? undefined : readDisplay(lines, index, start);
-      if (formula) {
+      if (formula && !('blockedAt' in formula)) {
         const lead = line.slice(0, start).trim();
         if (lead) blocks.push({ key: `${key}:lead`, kind: 'p', text: lead });
         blocks.push({ key, kind: 'math', text: formula.latex });
         if (formula.tail) blocks.push({ key: `${key}:tail`, kind: 'p', text: formula.tail });
         index = formula.next;
-        continue;
+        if (line.includes('|')) through = key + 1;
+      } else {
+        const paragraph = [line];
+        index++;
+        while (index < lines.length && lines[index].trim() && displayOpening(lines[index]) < 0
+          && !tableHeader(lines, index) && !blockPatterns.some((pattern) => pattern.test(lines[index]))) {
+          paragraph.push(lines[index++]);
+        }
+        blocks.push({ key, kind: 'p', text: paragraph.join('\n') });
+        // A divider can turn the next line into a table header. An unmatched $$ may
+        // close even after blank lines, but never crosses a fenced code block.
+        through = lines[index]?.includes('|') ? index + 1 : index;
+        if (start >= 0) through = Math.max(through, formula?.blockedAt ?? lines.length);
       }
-      const paragraph = [line];
-      index++;
-      while (index < lines.length && lines[index].trim() && displayOpening(lines[index]) < 0
-        && !tableHeader(lines, index) && !blockPatterns.some((pattern) => pattern.test(lines[index]))) {
-        paragraph.push(lines[index++]);
-      }
-      blocks.push({ key, kind: 'p', text: paragraph.join('\n') });
     }
+    steps.push({ next: index, through: Math.max(through, index - 1), count: blocks.length });
   }
-  return blocks;
+  return { content, lines, blocks, steps };
+}
+
+export function markdownBlocks(content: string): TextBlock[] {
+  return readBlocks(content).blocks;
 }

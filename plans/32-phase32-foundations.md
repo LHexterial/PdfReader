@@ -1,6 +1,6 @@
 # Phase 32 · Foundations
 
-Revision 2 · [Overview](32-37-ai-workspace.md) · Six packages · Adds no new surface · **31-B5 accepted · [WP1 baseline](../design/phase32/evidence/baseline.md) recorded · WP2 complete · Next WP3**
+Revision 2 · [Overview](32-37-ai-workspace.md) · Six packages · Adds no new surface · **31-B5 accepted · [WP1 baseline](../design/phase32/evidence/baseline.md) recorded · WP2 and [WP3](../design/phase32/evidence/incremental.md) complete · Next WP4**
 
 ## 1. What it does
 
@@ -25,7 +25,7 @@ Revision 2 · [Overview](32-37-ai-workspace.md) · Six packages · Adds no new s
 | Part | Change |
 | --- | --- |
 | [StudyResult.tsx](../src/components/translation/StudyResult.tsx) | Move `markdownBlocks` to `src/core/assistant/setText.ts`. Add tables, nested lists, h4–h6 (set as h3), `[words](#part)` as plain text until Phase 36 |
-| Incremental blocks | `readBlocks(text, previous)` keeps every block that ends before the first changed character, except the last. Blocks have stable keys and a memoised view |
+| Incremental blocks | `readBlocks(text, previous)` keeps the prefix whose parser dependencies precede the first changed line. Blocks have stable keys and a memoised view |
 | [aiProvider.ts](../src/core/translation/aiProvider.ts) | A new `onEnd(reason)` option beside `onDelta` and `onCalls`: `'stop' \| 'length' \| 'tools' \| 'unknown'`. **The function still returns a string**, so B5's `Completion` type, its loop and its test transport keep their shape |
 | [providerHttp.ts](../src/core/translation/providerHttp.ts) | `withTimeout` accepts `{ first, silence }` and hands the request a `touch()`. Dictionaries, connection tests and non-streaming requests keep a plain total |
 | [chat.ts](../src/core/assistant/chat.ts) | One clock per question, passed to each round. It pauses while the reader is asked to confirm. If a round ends with `'length'`, its calls are recorded as skipped and never run |
@@ -57,7 +57,7 @@ First load unchanged. Answer rendering: at most 4 ms per frame at 20,000 charact
 | --- | --- | --- | --- |
 | 1 | **Fresh baseline**, taken after B5: render time by answer length, redraws, first load, request size by part. Save as `design/phase32/evidence/baseline.md` | No | Numbers repeat within 10% |
 | 2 | Extract the parser unchanged, then tables, lists, headings | No | 79 existing checks passed before adding [12 parser and rendering cases](../tests/phase32SetText.test.tsx) |
-| 3 | Incremental blocks | No | Any chunking gives the same blocks as parsing at once |
+| 3 | Incremental blocks | No | [200 chunkings, selection retention and timing](../design/phase32/evidence/incremental.md) |
 | 4 | `onEnd`, first response, silence, one clock per question | Yes | Fake clock: 5 minutes of slow text succeeds, 60 s of silence fails, four rounds share 10 minutes, time spent confirming is free |
 | 5 | The prompt builder, then fuller pages, search and history | Yes | First commit gives byte-identical requests. Then quality is compared on fixed questions |
 | 6 | Security policy, report-only first, then enforced | No | Every feature below with zero violations |
