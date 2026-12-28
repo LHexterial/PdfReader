@@ -8,6 +8,7 @@ import { Download, FileArchive, GripVertical, Plus, Search, Sparkles, TableOfCon
 import { Commonplace } from '../icons/commonplace';
 import { Ornament } from '../ornaments/Ornament';
 import openBook from '../ornaments/art/spot-commonplace.svg?raw';
+import { markdownBlocks } from '../../core/assistant/setText';
 import { PageCiteContext, StudyResponse } from '../translation/StudyResult';
 import { active, newPage, removePage, revise, textBlock, visible } from '../../core/notebook/model';
 import type { Anchor, Block } from '../../core/notebook/model';
@@ -40,7 +41,9 @@ function pageLinks(text: string) {
 
 /** Model answers and imported text keep their Markdown; show it set, and give back the source while it is edited. */
 function isRich({ kind, text }: Block) {
-  return !!text && (kind === 'answer' || (kind !== 'heading' && /\*\*\S|`[^`\n]+`|\[p\. ?\d|^\s*(?:[-*]|\d+\.) \S/m.test(text)));
+  if (!text || kind === 'heading') return false;
+  if (kind === 'answer' || /\*\*\S|`[^`\n]+`|\[p\. ?\d|^\s*(?:[-*+]|\d+\.|#{1,6})[ \t]+\S|\[[^\[\]\n]+\]\(#[^\s()]+\)/m.test(text)) return true;
+  return text.includes('|') && text.includes('\n') && markdownBlocks(text).some(block => block.kind === 'table');
 }
 
 /** One reference per page, in page order, for the margin. */

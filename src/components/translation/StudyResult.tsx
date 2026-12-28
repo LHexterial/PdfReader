@@ -2,13 +2,14 @@ import { createContext, useContext, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Check, StickyNote } from 'lucide-react';
 import { useI18n } from '../../i18n';
+import { markdownBlocks, type TextBlock } from '../../core/assistant/setText';
 import type { MessageKey } from '../../i18n';
 import { copyToClipboard } from '../../utils/clipboard';
 import { useTransientState } from '../../utils/useTransientState';
 import { MathFormula } from './MathFormula';
 import { CopyStateIcon, useCopyConfirmation } from '../layout/controls';
 
-const inlineToken = /\\([\\`*$])|`([^`\n]+)`|(?<!\$)\$(?![\s$])([^$\n]*?[^\s$])\$(?![\d$])|\*\*(\S(?:[^\n]*?\S)?)\*\*|\*(?!\*)([^*\s](?:[^*\n]*?[^*\s])?)\*(?!\*)|\[p\. ?(\d+)\]/g;
+const inlineToken = /\\([\\`*$])|`([^`\n]+)`|(?<!\$)\$(?![\s$])([^$\n]*?[^\s$])\$(?![\d$])|\*\*(\S(?:[^\n]*?\S)?)\*\*|\*(?!\*)([^*\s](?:[^*\n]*?[^*\s])?)\*(?!\*)|\[p\. ?(\d+)\]|\[([^\[\]\n]+)\]\(#[^\s()]+\)/g;
 
 /** Set by the chat and the notebook: a `[p. N]` citation opens that page. Elsewhere it stays plain text. */
 export const PageCiteContext = createContext<((page: number) => void) | null>(null);
@@ -18,122 +19,55 @@ function PageCite({ page, children }: { page: number; children: string }) {
   return open ? <button type="button" className="page-cite" onClick={() => open(page)}>p. {page}</button> : children;
 }
 
-function inline(text: string): ReactNode[] {
+function inline(text: string, inCell = false): ReactNode[] {
   const parts: ReactNode[] = [];
+  const plain = (value: string) => inCell ? value.replaceAll('\\|', '|') : value;
   let end = 0;
   for (const match of text.matchAll(inlineToken)) {
-    const [token, escaped, code, latex, bold, italic, page] = match;
+    const [token, escaped, code, latex, bold, italic, page, label] = match;
     const key = match.index;
-    parts.push(text.slice(end, key));
+    parts.push(plain(text.slice(end, key)));
     if (escaped) parts.push(escaped);
     else if (code) parts.push(<code key={key}>{code}</code>);
     else if (latex) parts.push(<MathFormula key={key} latex={latex} />);
-    else if (bold) parts.push(<strong key={key}>{inline(bold)}</strong>);
+    else if (bold) parts.push(<strong key={key}>{inline(bold, inCell)}</strong>);
+    else if (label) parts.push(label);
     else if (page) parts.push(<PageCite key={key} page={Number(page)}>{token}</PageCite>);
-    else parts.push(<em key={key}>{inline(italic)}</em>);
+    else parts.push(<em key={key}>{inline(italic, inCell)}</em>);
     end = key + token.length;
   }
-  parts.push(text.slice(end));
+  parts.push(plain(text.slice(end)));
   return parts;
 }
 
-const fence = /^ {0,3}(`{3,})[ \t]*([^\s`]*)[ \t]*$/;
-const heading = /^ {0,3}(#{1,3})[ \t]+(.+)$/;
-const bullet = /^ {0,3}[-*][ \t]+(.*)$/;
-const numbered = /^ {0,3}(\d+)\.[ \t]+(.*)$/;
-const quote = /^ {0,3}>[ \t]?(.*)$/;
-const blockPatterns = [fence, heading, bullet, numbered, quote];
-
-function displayOpening(line: string) {
-  for (const match of line.matchAll(/`[^`\n]*`|\\[\\$]|\$\$/g)) {
-    if (match[0] === '$$') return match.index;
+function renderBlock(block: TextBlock): ReactNode {
+  const { key, kind } = block;
+  if (kind === 'math') return <MathFormula key={key} latex={block.text} displayMode />;
+  if (kind === 'code') return <pre key={key} className="scroll-area"><code>{block.text}</code></pre>;
+  if (kind === 'table') {
+    const cell = (text: string, column: number, Tag: 'th' | 'td') =>
+      <Tag key={column} scope={Tag === 'th' ? 'col' : undefined} className={block.numeric[column] ? 'numeric' : undefined}>
+        {inline(text, true)}
+      </Tag>;
+    return <div key={key} className="study-table scroll-area" tabIndex={0}>
+      <table>
+        <thead><tr>{block.header.map((text, i) => cell(text, i, 'th'))}</tr></thead>
+        <tbody>{block.rows.map((row, j) => <tr key={j}>{row.map((text, i) => cell(text, i, 'td'))}</tr>)}</tbody>
+      </table>
+    </div>;
   }
-  return -1;
-}
-
-function readDisplay(lines: string[], index: number, start: number) {
-  const source: string[] = [];
-  for (let lineNumber = index; lineNumber < lines.length; lineNumber++) {
-    const line = lineNumber === index ? lines[index].slice(start + 2) : lines[lineNumber];
-    if (lineNumber > index && fence.test(line)) return;
-    const close = line.indexOf('$$');
-    if (close >= 0) {
-      source.push(line.slice(0, close));
-      return { latex: source.join('\n').trim(), tail: line.slice(close + 2).trim(), next: lineNumber + 1 };
-    }
-    source.push(line);
+  if (kind === 'list') {
+    const List = block.start === undefined ? 'ul' : 'ol';
+    return <List key={key} start={block.start}>
+      {block.items.map((item, offset) => <li key={offset}>{inline(item.text)}{item.children.map(renderBlock)}</li>)}
+    </List>;
   }
-}
-
-function markdownBlocks(content: string): ReactNode[] {
-  const lines = content.split(/\r\n?|\n/);
-  const blocks: ReactNode[] = [];
-  let index = 0;
-  const take = (pattern: RegExp, group = 1) => {
-    const items: string[] = [];
-    while (index < lines.length) {
-      const match = pattern.exec(lines[index]);
-      if (!match) break;
-      items.push(match[group]);
-      index++;
-    }
-    return items;
-  };
-
-  while (index < lines.length) {
-    const key = index;
-    const line = lines[index];
-    const openingFence = fence.exec(line);
-    const title = heading.exec(line);
-    const order = numbered.exec(line);
-    if (!line.trim()) index++;
-    else if (openingFence) {
-      const closingFence = new RegExp(`^ {0,3}\u0060{${openingFence[1].length},}[ \\t]*$`);
-      const first = ++index;
-      while (index < lines.length && !closingFence.test(lines[index])) index++;
-      const source = lines.slice(first, index).join('\n');
-      const closed = index < lines.length;
-      if (closed && /^(latex|tex)$/i.test(openingFence[2])) {
-        blocks.push(<MathFormula key={key} latex={source.trim()} displayMode />);
-      } else blocks.push(<pre key={key} className="scroll-area"><code>{source}</code></pre>);
-      if (closed) index++;
-    } else if (title) {
-      const Heading = (['h1', 'h2', 'h3'] as const)[title[1].length - 1];
-      blocks.push(<Heading key={key}>{inline(title[2])}</Heading>);
-      index++;
-    } else if (bullet.test(line) || order) {
-      const List = order ? 'ol' : 'ul';
-      const items = order ? take(numbered, 2) : take(bullet);
-      blocks.push(<List key={key} start={order ? Number(order[1]) : undefined}>
-        {items.map((item, offset) => <li key={offset}>{inline(item)}</li>)}
-      </List>);
-    } else if (quote.test(line)) {
-      blocks.push(<blockquote key={key}>{inline(take(quote).join('\n'))}</blockquote>);
-    } else {
-      const start = displayOpening(line);
-      const formula = start < 0 ? undefined : readDisplay(lines, index, start);
-      if (formula) {
-        const lead = line.slice(0, start).trim();
-        if (lead) blocks.push(<p key={`${key}:lead`}>{inline(lead)}</p>);
-        blocks.push(<MathFormula key={key} latex={formula.latex} displayMode />);
-        if (formula.tail) blocks.push(<p key={`${key}:tail`}>{inline(formula.tail)}</p>);
-        index = formula.next;
-        continue;
-      }
-      const paragraph = [line];
-      index++;
-      while (index < lines.length && lines[index].trim() && displayOpening(lines[index]) < 0
-        && !blockPatterns.some((pattern) => pattern.test(lines[index]))) {
-        paragraph.push(lines[index++]);
-      }
-      blocks.push(<p key={key}>{inline(paragraph.join('\n'))}</p>);
-    }
-  }
-  return blocks;
+  const Tag = kind;
+  return <Tag key={key}>{inline(block.text)}</Tag>;
 }
 
 export function StudyResponse({ content }: { content: string }) {
-  return <div className="study-response" dir="auto">{markdownBlocks(content)}</div>;
+  return <div className="study-response" dir="auto">{markdownBlocks(content).map(renderBlock)}</div>;
 }
 
 export function StudyResultActions({ content, latex, save, saveLabel, copyLabel = 'app.copy' }: {

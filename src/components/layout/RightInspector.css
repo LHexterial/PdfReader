@@ -1,3 +1,4 @@
+@import '../translation/StudyResult.css';
 .inspector-body { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow-y: auto; background: var(--sheet); --focus-gap: var(--sheet); }
 .right-inspector .sidebar-head { flex: none; }
 .document-details { position: relative; flex: none; border-top: var(--rule); background: var(--sheet); }
@@ -121,30 +122,7 @@
 .study-turns > li[data-role="user"] { background: var(--surface); }
 .study-turn-role { font-size: var(--text-xs); color: var(--muted); font-weight: 560; }
 /* Phase 16 · answers read as text on the panel: serif, one size up, a comfortable measure. */
-.study-response, .paragraph-translation { max-width: 62ch; font: var(--text-lg)/1.55 var(--serif); overflow-wrap: anywhere; white-space: pre-wrap; }
-.study-response > * + * { margin-block-start: .5em; }
-.study-response :is(h1, h2, h3) { font-weight: 560; line-height: 1.25; }
-.study-response h1 { font-size: 1.25em; }
-.study-response h2 { font-size: 1.13em; }
-.study-response :is(ul, ol) { padding-inline-start: 1.55em; }
-.study-response ul { list-style: disc; }
-.study-response ol { list-style: decimal; }
-.study-response blockquote { border-inline-start: 2px solid var(--strong-line); padding-inline-start: .7em; color: var(--muted); }
-.study-response :not(pre) > code { padding: .08em .28em; border-radius: var(--radius-xs); background: var(--inset); }
-.study-response .math-block { max-width: 100%; overflow: auto; padding: 0; }
-.study-response .math-block .katex-display { margin: .35em 0; }
-.study-response .katex { white-space: nowrap; overflow-wrap: normal; }
-.study-response pre {
-  margin-block: var(--space-1);
-  max-width: 100%;
-  overflow-x: auto;
-  white-space: pre;
-  padding: var(--space-2);
-  border: var(--rule);
-  border-radius: var(--radius-xs);
-  background: var(--inset);
-  font-size: var(--text-sm);
-}
+.paragraph-translation { max-width: 62ch; font: var(--text-lg)/1.55 var(--serif); overflow-wrap: anywhere; white-space: pre-wrap; }
 .follow-up-input { margin: 0; }
 .follow-up-input textarea { min-height: var(--control-md); }
 .bilingual-paragraphs > li { cursor: pointer; }

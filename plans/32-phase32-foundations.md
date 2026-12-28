@@ -1,6 +1,6 @@
 # Phase 32 · Foundations
 
-Revision 2 · [Overview](32-37-ai-workspace.md) · Six packages · Adds no new surface · **31-B5 accepted · [WP1 baseline](../design/phase32/evidence/baseline.md) recorded**
+Revision 2 · [Overview](32-37-ai-workspace.md) · Six packages · Adds no new surface · **31-B5 accepted · [WP1 baseline](../design/phase32/evidence/baseline.md) recorded · WP2 complete · Next WP3**
 
 ## 1. What it does
 
@@ -56,11 +56,13 @@ First load unchanged. Answer rendering: at most 4 ms per frame at 20,000 charact
 | WP | Work | Touches B5 files | Check |
 | --- | --- | --- | --- |
 | 1 | **Fresh baseline**, taken after B5: render time by answer length, redraws, first load, request size by part. Save as `design/phase32/evidence/baseline.md` | No | Numbers repeat within 10% |
-| 2 | Extract the parser unchanged, then tables, lists, headings | No | Existing answer tests pass before the new ones are added |
+| 2 | Extract the parser unchanged, then tables, lists, headings | No | 79 existing checks passed before adding [12 parser and rendering cases](../tests/phase32SetText.test.tsx) |
 | 3 | Incremental blocks | No | Any chunking gives the same blocks as parsing at once |
 | 4 | `onEnd`, first response, silence, one clock per question | Yes | Fake clock: 5 minutes of slow text succeeds, 60 s of silence fails, four rounds share 10 minutes, time spent confirming is free |
 | 5 | The prompt builder, then fuller pages, search and history | Yes | First commit gives byte-identical requests. Then quality is compared on fixed questions |
 | 6 | Security policy, report-only first, then enforced | No | Every feature below with zero violations |
+
+**WP2 verification.** The shared [parser](../src/core/assistant/setText.ts) requires a matching divider directly below a header. Rows with a different column count end the table and remain readable. Nested lists support 16 levels below the root. The chat and notebook load [answer styles](../src/components/translation/StudyResult.css) independently. In Chromium, a 280 px component fixture kept wide tables scrollable and focusable in both contexts in light, sepia and dark themes. Numeric columns aligned right and the header rule measured 1 px. First-load JavaScript stayed at 766,371 B. Full suite 3,912 passed, 2 skipped. After separating the styles, 75 targeted checks passed.
 
 WP4 and WP5 share files with B5. Keep the B5 regression suite green throughout.
 
