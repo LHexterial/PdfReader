@@ -1,6 +1,6 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { layout, nearestStop, readingText, stopAt, table, type Scene } from '../../core/plates/geometry';
-import type { PlateData } from '../../core/plates/schema';
+import type { PlateData, Positions } from '../../core/plates/schema';
 import { Drawing, Key } from './Drawing';
 import type { plateLabels } from './labels';
 
@@ -13,7 +13,7 @@ function bold(text: string) {
 }
 
 /** Pointer movements update only the reading and its guides, never the plot. */
-function Probe({ scene, id, words }: { scene: Scene; id: string; words: Words }) {
+function Probe({ scene, id, words, refresh }: { scene: Scene; id: string; words: Words; refresh: RefObject<() => void> }) {
   const stage = useRef<HTMLDivElement>(null);
   const probe = useRef<HTMLInputElement>(null);
   const line = useRef<HTMLParagraphElement>(null);
@@ -63,7 +63,8 @@ function Probe({ scene, id, words }: { scene: Scene; id: string; words: Words })
   };
   useLayoutEffect(() => {
     const plate = stage.current!.closest('.plate');
-    if (shown.current !== undefined) read(Math.min(shown.current, last));
+    refresh.current = () => { if (shown.current !== undefined) read(Math.min(shown.current, last)); };
+    refresh.current();
     return () => plate?.removeAttribute('data-reading');
   }, [scene]);
   return <>
@@ -93,7 +94,11 @@ function Values({ plate, scene, words }: { plate: PlateData; scene: Scene; words
   </table></div>;
 }
 
-export function Reading({ plate, words }: { plate: PlateData; words: Words }) {
+export function Reading({ plate, words, positions, controls }: {
+  plate: PlateData; words: Words; positions?: Positions;
+  controls?: (scene: Scene, refresh: () => void) => ReactNode;
+}) {
+  const refresh = useRef(() => {});
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const body = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -110,12 +115,19 @@ export function Reading({ plate, words }: { plate: PlateData; words: Words }) {
     observer.observe(node);
     return () => { observer.disconnect(); cancelAnimationFrame(frame); };
   }, []);
-  const scene = useMemo(() => width ? layout(plate, width, words) : undefined, [width, plate, words]);
+  const scene = useMemo(() => {
+    if (!width) return;
+    if (plate.type !== 'function' || !positions) return layout(plate, width, words);
+    // Resizing during a drag must use the current positions, including for the probe and table.
+    const params = plate.params.map(p => ({ ...p, at: positions[p.id] }));
+    return { ...layout({ ...plate, params }, width, words), positions };
+  }, [width, plate, words, positions]);
   return <div className="plate-body" ref={body}>
     {scene && <>
       <Key scene={scene} id={id} />
-      <Probe scene={scene} id={id} words={words} />
+      <Probe refresh={refresh} scene={scene} id={id} words={words} />
       {plate.caption && <p className="plate-caption">{plate.caption}</p>}
+      {controls?.(scene, () => refresh.current())}
       <Values plate={plate} scene={scene} words={words} />
     </>}
   </div>;
