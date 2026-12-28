@@ -11,6 +11,8 @@ export interface Source {
   text: string;
   rotation?: number;
   paragraph?: number;
+  // Indexes into this result, converted to request-wide source IDs by the prompt builder.
+  context?: { heading?: number; before?: number; after?: number };
   selection?: NormalizedRect[];
 }
 export interface Attachment extends Source { image?: string }
@@ -46,13 +48,13 @@ function chapterPages(outline: OutlineItem[], current: number, query: string, co
   return [headings[index].pageNumber!, (headings[index + 1]?.pageNumber ?? count + 1) - 1];
 }
 
-// Long enough for a whole abstract. A cut one hides its closing claims.
+// Only the fuzzy quote repair path uses short excerpts.
 const EXCERPT = 4000;
 
-export async function readSources({ doc, current }: Reading, query: string, signal: AbortSignal, page?: number) {
+export async function readSources({ doc, current }: Reading, query: string, signal: AbortSignal, page?: number | 'search') {
   const count = doc.pdfDoc.numPages;
   const explicit = query.match(pagePattern)?.[1];
-  const target = page ?? (explicit ? Number(explicit) : /本页|这一?页|当前页|(?:this|current) page/i.test(query) ? current : undefined);
+  const target = typeof page === 'number' ? page : (explicit ? Number(explicit) : /本页|这一?页|当前页|(?:this|current) page/i.test(query) ? current : undefined);
   const [start, end] = target !== undefined ? [target, target]
     : /本章|这一?章|第.{1,6}章|chapter/i.test(query) ? chapterPages(doc.outline, current, query, count) : [1, count];
   if (start < 1 || end > count || !Number.isInteger(start)) return [];
@@ -61,7 +63,10 @@ export async function readSources({ doc, current }: Reading, query: string, sign
   for (const word of glossed(query)) terms.add(word);
   const sections = sectionReader(query, doc.outline);
   let yieldAt = performance.now() + 16;
-  const best: (Source & { score: number })[] = [];
+  type Hit = { source: Source; score: number; heading?: Source; before?: Source; after?: Source };
+  const best: Hit[] = [];
+  let heading: Source | undefined;
+  let previous: Hit | undefined;
   for (let n = start; n <= end; n++) {
     signal.throwIfAborted();
     if (performance.now() > yieldAt) {
@@ -71,23 +76,44 @@ export async function readSources({ doc, current }: Reading, query: string, sign
     }
     const paragraphs = readingOrder(await scanPageLayout(doc.pdfDoc, doc.instance, n));
     signal.throwIfAborted();
-    const candidates = paragraphs.map(({ text, rect }, i) => {
-      const lower = text.toLowerCase();
+    const sources = paragraphs.map(({ index, text, rect }): Source => ({ page: n, paragraph: index, text, rect }));
+    if (start === end && (page !== 'search' || target !== undefined)) return sources;
+    sections.visit(n, paragraphs);
+    for (const [i, source] of sources.entries()) {
+      if (previous) previous.after = source;
+      if (sections.isHeading(source.text.trim())) heading = source;
+      const lower = source.text.toLowerCase();
       let score = (i === 0 ? 0.2 : 0) + (n === start || n === end ? 0.3 : n === current ? 0.1 : 0);
       for (const term of terms) if (lower.includes(term)) score++;
-      return { page: n, paragraph: paragraphs[i].index, text: text.slice(0, EXCERPT), rect, score };
-    });
-    sections.visit(n, paragraphs);
-    // One page is read whole and in order. Picking a few lines from it hides what it argues.
-    if (start === end) return candidates.slice(0, 24).map(({ page, rect, text, paragraph }) => ({ page, rect, text, paragraph }));
-    best.push(...candidates.sort((a, b) => b.score - a.score).slice(0, 4));
-    // Generous on purpose: a question in another language matches no words at all.
-    best.sort((a, b) => b.score - a.score).splice(16);
+      previous = { source, score, heading, before: previous?.source };
+      // Retain only the best 12 anchors and their immediate context, even on long papers.
+      if (best.length < 12 || score > best[11].score) {
+        best.push(previous);
+        best.sort((a, b) => b.score - a.score).splice(12);
+      }
+    }
   }
-  // A section asked for by name comes first and whole. Word matching can miss it completely.
-  const named = sections.result().map(({ page, paragraph: { text, rect, index } }): Source => ({ page, rect, text: text.slice(0, EXCERPT), paragraph: index }));
-  return [...named, ...best.filter(b => !named.some(s => s.page === b.page && s.paragraph === b.paragraph))
-    .map(({ page, rect, text, paragraph }) => ({ page, rect, text, paragraph }))];
+  // Keep named sections first, with one source ID per paragraph even where windows overlap.
+  const result: Source[] = [];
+  const ids = new Map<string, number>();
+  const include = (source?: Source) => {
+    if (!source) return;
+    const key = source.page + ':' + source.paragraph;
+    const known = ids.get(key);
+    if (known !== undefined) return known;
+    ids.set(key, result.length);
+    return result.push(source) - 1;
+  };
+  for (const { page, paragraph } of sections.result())
+    include({ page, text: paragraph.text, rect: paragraph.rect, paragraph: paragraph.index });
+  // If no words match (e.g. a translated query), retain the positional fallback.
+  const hits = best[0]?.score >= 1 ? best.filter(hit => hit.score >= 1) : best;
+  for (const hit of hits) include(hit.source);
+  for (const hit of hits) {
+    const anchor = result[include(hit.source)!];
+    anchor.context = { heading: include(hit.heading), before: include(hit.before), after: include(hit.after) };
+  }
+  return result;
 }
 
 /** The passages around a page that share the most words with a quote that did not match. */
@@ -123,7 +149,7 @@ export async function invoke(reading: Reading, name: string, args: string, quest
   if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length !== 1) return;
   if (reading.navigationOnly && name !== 'go_to') return;
   if (name === 'search_document' && typeof input.query === 'string' && input.query.trim() && input.query.length <= 200)
-    return readSources(reading, input.query, signal);
+    return readSources(reading, input.query, signal, 'search');
   const { page } = input;
   if (!Number.isInteger(page) || page < 1 || page > reading.doc.pdfDoc.numPages) return;
   if (name === 'read_page') return readSources(reading, question, signal, page);

@@ -90,6 +90,10 @@ export type ChatMessage = {
     | { type: 'image_url'; image_url: { url: string; detail?: 'high' | 'auto' } }>;
 };
 export type ReplyEnd = 'stop' | 'length' | 'tools' | 'unknown';
+interface ProviderReport {
+  onUsage?: (usage: unknown) => void;
+  onProviderError?: (status: number, detail: string) => void;
+}
 type StreamDelta = (delta: string, accumulated: string) => void;
 
 function choice(payload: unknown) {
@@ -106,7 +110,7 @@ function textContent(value: unknown): string {
 
 export async function readSseDeltaStream(
   response: Response, onDelta: (chunk: string) => void, signal?: AbortSignal, onCalls?: (value: unknown) => void,
-  onEnd?: (reason: ReplyEnd) => void, touch?: () => void,
+  onEnd?: (reason: ReplyEnd) => void, touch?: () => void, report?: ProviderReport,
 ): Promise<string> {
   signal?.throwIfAborted();
   const reader = response.body?.getReader();
@@ -127,6 +131,12 @@ export async function readSseDeltaStream(
   };
   let reason: ReplyEnd = 'unknown';
   const accept = (payload: unknown, field: 'message' | 'delta') => {
+    const data = object(payload);
+    if (data.usage) report?.onUsage?.(data.usage);
+    if (data.error) {
+      report?.onProviderError?.(200, JSON.stringify(data.error));
+      throw new Error(nonempty(object(data.error).message) ?? 'Provider error');
+    }
     const selected = choice(payload);
     const finish = selected.finish_reason;
     // A trailing usage event or a second finish marker must never undo a cutoff.
@@ -162,8 +172,6 @@ export async function readSseDeltaStream(
       return;
     }
     eventData = '';
-    const error = nonempty(object(object(payload).error).message);
-    if (error) throw new Error(error);
     accept(payload, 'delta');
   };
   const abort = () => { void reader.cancel().catch(() => {}); };
@@ -202,7 +210,7 @@ export async function readSseDeltaStream(
 export async function streamChatCompletion(
   config: AiProviderConfig,
   messages: ChatMessage[],
-  { timeoutMs, modelOverride, onDelta, signal, tools, onCalls, onEnd }: {
+  { timeoutMs, modelOverride, onDelta, signal, tools, onCalls, onEnd, ...report }: ProviderReport & {
     onEnd?: (reason: ReplyEnd) => void;
     tools?: unknown[]; onCalls?: (value: unknown) => boolean;
     timeoutMs?: number; modelOverride?: string; onDelta?: StreamDelta; signal?: AbortSignal;
@@ -220,11 +228,12 @@ export async function streamChatCompletion(
       method: 'POST', headers, signal: requestSignal,
       body: JSON.stringify({ model, messages, stream, tools, ...options }),
     });
-    if (stream && [400, 405, 415, 422, 501].includes(response.status)) {
+    if (!response.ok && [400, 405, 413, 415, 422, 501].includes(response.status)) {
       const { status } = response;
       const detail = await response.text();
       requestSignal.throwIfAborted();
-      if (status === 405 || status === 501 || !detail.trim() || /\bstream(?:ing)?\b/i.test(detail)) {
+      report.onProviderError?.(status, detail);
+      if (stream && status !== 413 && (status === 405 || status === 501 || !detail.trim() || /\bstream(?:ing)?\b/i.test(detail))) {
         return null;
       }
     }
@@ -241,7 +250,7 @@ export async function streamChatCompletion(
       value => { called = !!onCalls?.(value); }, reason => {
         truncated = reason === 'length';
         onEnd?.(reason);
-      }, touch);
+      }, touch, report);
     if (!content.trim() && !called && !(truncated && onEnd)) throw new LocalizedError({ key: 'translate.aiEmptyResponse' });
     return content.trim();
   });

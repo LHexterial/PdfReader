@@ -1,4 +1,8 @@
-import { addResults, buildContext, definitions, excerpts, requestRepair, revisionMessages, viewMessages } from './context';
+import { addTokens, type RequestSize } from './usage';
+import {
+  addResults, buildContext, checkContextLimit, ContextLimitError, definitions, excerpts, requestRepair,
+  requestSize, revisionMessages, shortenHistory, viewMessages, type PromptState,
+} from './context';
 import { isQuery, isViewQuery, matchesViewPlan, maxPercent, minPercent, readStep, readUndo, viewPlan, type Operation, type UndoPlan, type ViewAccess } from './tools/view';
 import { assistantTools, toolNames } from './tools/registry';
 import { readToolText, shownText } from './toolText';
@@ -19,7 +23,7 @@ import type { AiProviderConfig, ResolvedLocale } from '../../types';
 // Only local status data reaches the UI. Never store tool arguments in chat history.
 export interface ToolReceipt {
   name: string;
-  state: 'reading' | 'found' | 'checked' | 'done' | 'validated' | 'invalid' | 'rejected' | 'skipped' | 'failed' | 'fallback' | 'unread';
+  state: 'reading' | 'found' | 'checked' | 'done' | 'validated' | 'invalid' | 'rejected' | 'skipped' | 'failed' | 'fallback' | 'unread' | 'shortened' | 'tooLong';
   count?: number;
   total?: number;
   // What the reader reported after an action, such as the new page.
@@ -30,6 +34,7 @@ export interface ToolReceipt {
 // message, a new service or a restart drops it.
 export interface Continuation {
   remainingMs?: number;
+  prompt?: PromptState;
   question: string;
   // What follows, in the model's words. Empty while waiting for PDF access.
   steps: string;
@@ -46,6 +51,7 @@ export interface Continuation {
 
 export interface Exchange {
   truncated?: boolean;
+  sizes?: RequestSize[];
   // The request this turn belongs to. Steps after a confirmation keep it. In memory only.
   task?: string;
   undoReview?: UndoPlan;
@@ -195,26 +201,52 @@ export async function requestReply(config: AiProviderConfig, history: readonly E
   signal: AbortSignal, update: (text: string) => void, reading?: Reading, doc: OpenDocument | undefined = reading?.doc,
   complete: Completion = (messages, options) => streamChatCompletion(config, messages, options), view?: ViewAccess, resume?: Continuation) {
   // Charge only time spent on the transport. No timer or authority survives a review.
+  const prompt: PromptState = { historyPairs: 0, shortened: false, ...resume?.prompt };
   let remaining = resume?.remainingMs ?? 600_000;
   const timed: Completion = async (messages, options) => {
     if (remaining <= 0) throw new DOMException('The provider timed out.', 'TimeoutError');
     const start = performance.now();
     try {
-      return await withTimeout(signal, remaining, roundSignal =>
-        complete(messages, { ...options, signal: roundSignal }));
+      return await withTimeout(signal, remaining, async roundSignal => {
+        let started = false;
+        const send = () => {
+          roundSignal.throwIfAborted();
+          const size = requestSize(prompt, messages, resume?.question ?? turn.question, options.tools);
+          (turn.sizes ??= []).push(size);
+          return complete(messages, { ...options, signal: roundSignal, onProviderError: checkContextLimit,
+            onDelta: (delta, text) => { started = true; options.onDelta?.(delta, text); },
+            ...(options.onCalls && { onCalls: (calls: unknown) => { started = true; return options.onCalls!(calls); } }),
+            onUsage: usage => addTokens(size, usage) });
+        };
+        try {
+          return await send();
+        } catch (error) {
+          roundSignal.throwIfAborted();
+          if (started || !(error instanceof ContextLimitError) || !shortenHistory(prompt, messages)) throw error;
+          turn.receipts = [...(turn.receipts ?? []), { name: '', state: 'shortened' }];
+          return send();
+        }
+      });
+    } catch (error) {
+      if (error instanceof ContextLimitError)
+        turn.receipts = [...(turn.receipts ?? []), { name: '', state: 'tooLong' }];
+      throw error;
     } finally {
       remaining -= performance.now() - start;
     }
   };
-  const result = await runReply(config, history, turn, signal, update, reading, doc, timed, view,
+  const result = await runReply(config, history, turn, signal, update, reading, doc, timed, prompt, view,
     resume?.messages.length ? resume : undefined);
-  if (turn.next) turn.next.remainingMs = Math.max(0, remaining);
+  if (turn.next) {
+    turn.next.remainingMs = Math.max(0, remaining);
+    turn.next.prompt = prompt;
+  }
   return result;
 }
 
 async function runReply(config: AiProviderConfig, history: readonly Exchange[], turn: Exchange,
   signal: AbortSignal, update: (text: string) => void, reading: Reading | undefined, doc: OpenDocument | undefined,
-  complete: Completion, view?: ViewAccess, resume?: Continuation) {
+  complete: Completion, prompt: PromptState, view?: ViewAccess, resume?: Continuation) {
   signal.throwIfAborted();
   const { question, attachment } = turn;
   const record = (...entries: ToolReceipt[]) => {
@@ -282,6 +314,7 @@ async function runReply(config: AiProviderConfig, history: readonly Exchange[], 
   const panePage = newPanePage(asked);
   const undoTask = scope.control === 'change' && asksForTaskUndo(asked);
   const { messages, instruct, fallback } = await buildContext(history, turn, signal, paper, view, resume);
+  if (!resume) prompt.historyPairs = (messages.length - 2) / 2;
   const seen = new Set<string>(resume?.seen);
   const moved: string[] = [];
   // Refused once, a tool is gone for the rest of the message.

@@ -2,6 +2,7 @@ import type { ChatCall, ChatMessage } from '../translation/aiProvider';
 import { outline } from './batch';
 import type { Continuation, Exchange } from './chat';
 import { readSources, type Reading, type Source } from './document';
+import type { RequestSize } from './usage';
 import { wantsMark } from './proposal';
 import { forHistory } from './toolText';
 import { assistantTools, toolNames } from './tools/registry';
@@ -20,7 +21,7 @@ function outcomeOf({ batch, appliedBatch, cancelled, appliedId, proposal }: Exch
 // a partial reply or orphaned answer never becomes the next prompt's context.
 export function chatMessages(history: readonly Exchange[], question: string) {
   const pairs: Exchange[] = [];
-  let remaining = 24_000 - question.length;
+  let remaining = 48_000 - question.length;
   for (let i = history.length - 1; i >= 0; i--) {
     const turn = history[i];
     let answer = [forHistory(turn.answer, toolNames), outcomeOf(turn),
@@ -30,7 +31,7 @@ export function chatMessages(history: readonly Exchange[], question: string) {
     if (turn.truncated && i === history.length - 1 && remaining > turn.question.length)
       answer = answer.slice(-(remaining - turn.question.length));
     remaining -= turn.question.length + answer.length;
-    if (remaining < 0 || pairs.length >= 20) break;
+    if (remaining < 0) break;
     pairs.push({ ...turn, answer });
   }
   return [
@@ -44,8 +45,11 @@ export function chatMessages(history: readonly Exchange[], question: string) {
 }
 
 export function excerpts(sources: Source[], offset = 0) {
-  return sources.map(({ page, text, selection }, i) => ({
-    sourceId: 's' + (offset + i + 1), page, text, kind: selection ? 'selection' : text ? 'passage' : 'image',
+  const id = (index?: number) => index !== undefined && index < sources.length ? 's' + (offset + index + 1) : undefined;
+  return sources.map(({ page, text, selection, context }, i) => ({
+    sourceId: id(i), page, text,
+    ...(context && { heading: id(context.heading), before: id(context.before), after: id(context.after) }),
+    kind: selection ? 'selection' : text ? 'passage' : 'image',
   }));
 }
 
@@ -102,9 +106,16 @@ export async function buildContext(history: readonly Exchange[], turn: Exchange,
       const previous = paper && (paper.lazy || wantsMark(question)) && /刚才|上面|上一|(?:that|those) (?:sentences?|passages?)|previous/i.test(question)
         ? history.findLast(t => t.instance === paper.doc.instance && t.state === 'complete' && t.sources?.some(s => s.paragraph !== undefined))
         : undefined;
-      turn.sources = attachment ? [{ page: attachment.page, rect: attachment.rect,
-        selection: attachment.selection, rotation: attachment.rotation, text: attachment.text }]
-        : previous?.sources?.filter(s => s.paragraph !== undefined).slice(0, 6) ?? (paper!.lazy ? [] : await readSources(paper!, question, signal));
+      if (attachment) {
+        const { page, rect, selection, rotation, text } = attachment;
+        turn.sources = [{ page, rect, selection, rotation, text }];
+      } else if (previous?.sources) {
+        // A subset gets fresh IDs. Never point into the previous search result.
+        turn.sources = previous.sources.filter(s => s.paragraph !== undefined).slice(0, 6)
+          .map(({ context: _, ...source }) => source);
+      } else {
+        turn.sources = paper && !paper.lazy ? await readSources(paper, question, signal) : [];
+      }
       if (attachment || !paper?.lazy || turn.sources.length) {
         const text = JSON.stringify({ question, excerpts: excerpts(turn.sources) });
         messages[messages.length - 1].content = image ? [{ type: 'text', text },
@@ -140,4 +151,56 @@ export function requestRepair(messages: ChatMessage[], answer: string, useTools:
   messages.push({ role: 'user', content: useTools
     ? 'Note from the app, not the user: your last reply wrote a tool call as text, so nothing ran. Call the tool through the tools interface, or answer in words. Never write tool-call markup in a reply.'
     : 'Note from the app, not the user: your last reply wrote a tool call as text. No tool can run any more for this message. Answer in words, and say which parts were not done.' });
+}
+
+// History is a prefix of whole user/assistant pairs, before the current question.
+// Record its extent before tools or repair messages can introduce more user roles.
+export interface PromptState {
+  historyPairs: number;
+  shortened: boolean;
+}
+
+export class ContextLimitError extends Error {}
+
+export function checkContextLimit(status: number, detail: string) {
+  if (status === 413 || ([200, 400, 422].includes(status) &&
+    /context[_ -]length[_ -]exceeded|max(?:imum)? context length|context window|(?:input|prompt|request) length exceeds|(?:request|prompt|input|messages?) (?:is |are )?too (?:long|large)|too many (?:input )?tokens|上下文.{0,10}(?:超|过长)/i.test(detail)))
+    throw new ContextLimitError('The request exceeds the model context limit.');
+}
+
+export function shortenHistory(state: PromptState, messages: ChatMessage[]) {
+  if (state.shortened || !state.historyPairs) return false;
+  const remove = Math.ceil(state.historyPairs / 2);
+  messages.splice(1, remove * 2);
+  state.historyPairs -= remove;
+  state.shortened = true;
+  return true;
+}
+
+// UTF-16 lengths, consistent with the history budget. Count excerpts returned
+// by reader tools as sources, even if the initial request was a lazy read.
+export function requestSize(state: PromptState, messages: ChatMessage[], question: string,
+  tools?: unknown[]): RequestSize {
+  const current = 1 + state.historyPairs * 2;
+  const content = messages[current].content;
+  const text = typeof content === 'string' ? content : content.map(c => c.type === 'text' ? c.text : '').join('');
+  const images = typeof content === 'string' ? 0 : content.reduce((n, c) => n + (c.type === 'image_url' ? c.image_url.url.length : 0), 0);
+  const history = messages.slice(1, current).reduce((n, m) => n + m.content.length, 0);
+  let sources = Math.max(0, text.length - question.length);
+  let rounds = 0;
+  for (const message of messages.slice(current + 1)) {
+    rounds += message.content.length;
+    if (message.tool_calls) rounds += JSON.stringify(message.tool_calls).length;
+    if (message.role === 'tool' && typeof message.content === 'string') {
+      // Tool results are JSON serialized by addResults or buildContext.
+      const result = JSON.parse(message.content);
+      if (Array.isArray(result.excerpts)) {
+        const length = JSON.stringify(result.excerpts).length;
+        sources += length;
+        rounds -= length;
+      }
+    }
+  }
+  return { system: messages[0].content.length, history, question: question.length, sources, images,
+    tools: tools ? JSON.stringify(tools).length : 0, rounds };
 }

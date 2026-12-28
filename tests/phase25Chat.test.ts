@@ -32,7 +32,7 @@ it('never forwards older sessions across an account change, including retries', 
 
 it('bounds history at complete exchanges and excludes stopped or failed answers', () => {
   const turn = { question: 'earlier', answer: 'old', state: 'complete' } as const;
-  const messages = chatMessages([turn, { ...turn, answer: 'x'.repeat(24000) },
+  const messages = chatMessages([turn, { ...turn, answer: 'x'.repeat(48000) },
     { ...turn, state: 'stopped' }, { ...turn, state: 'error' }, turn], 'next');
   expect(messages.slice(1).map(m => m.content)).toEqual(['earlier', 'old', 'next']);
 });

@@ -2,6 +2,7 @@
 
 import { execFile } from 'node:child_process';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -43,6 +44,13 @@ describe('Phase 6 PWA registration & File Handling API', () => {
       const shell = new DOMParser().parseFromString(html, 'text/html');
       const entryAssets = [...shell.querySelectorAll('link[href], script[src]')]
         .map((node) => (node.getAttribute('href') ?? node.getAttribute('src'))!);
+      // The security policy leads the head, so it governs every script and link, and no script is inline.
+      const policy = createRequire(import.meta.url)('../desktop/lib.cjs').CONTENT_SECURITY_POLICY;
+      expect(shell.head.firstElementChild?.getAttribute('http-equiv')).toBe('Content-Security-Policy');
+      expect(shell.head.firstElementChild?.getAttribute('content')).toBe(policy);
+      expect([...shell.querySelectorAll('script')].every((node) => node.src && !node.textContent)).toBe(true);
+      // The character set must still fall within the first 1,024 bytes.
+      expect(html.slice(0, 1024)).toMatch(/<meta charset="UTF-8"/i);
       const coreAssets: string[] = JSON.parse(swSource.match(/const CORE_ASSETS = (\[[\s\S]*?\]);/)![1]);
       expect(coreAssets.toSorted()).toEqual([...new Set([
         './', './index.html', ...icons.map((icon) => `./icons/${icon}`), ...entryAssets,

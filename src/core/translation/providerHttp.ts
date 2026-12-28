@@ -58,7 +58,9 @@ export function audioAddress(value: unknown) {
   if (!address) return;
   try {
     const url = new URL(address.startsWith('//') ? `https:${address}` : address);
-    if (url.protocol === 'https:' || url.protocol === 'http:') return url.href;
+    // The security policy plays media over https only. Speech takes over if the host has no secure copy.
+    if (url.protocol === 'http:') url.protocol = 'https:';
+    if (url.protocol === 'https:') return url.href;
   } catch {
     // Some entries have no recording.
   }

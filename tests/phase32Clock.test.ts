@@ -207,8 +207,8 @@ it('retains the prior round and its undo while skipping a later truncated jump',
 });
 
 it('keeps the end of a long truncated answer inside the conversation budget', () => {
-  const turns: Exchange[] = [{ ...exchange(), truncated: true, state: 'complete', answer: 'x'.repeat(25_000) + 'Last phrase' }];
+  const turns: Exchange[] = [{ ...exchange(), truncated: true, state: 'complete', answer: 'x'.repeat(49_000) + 'Last phrase' }];
   const messages = chatMessages(turns, 'Continue');
   expect(messages[2].content).toContain('Last phrase');
-  expect(messages.slice(1).reduce((n, m) => n + m.content.length, 0)).toBeLessThanOrEqual(24_000);
+  expect(messages.slice(1).reduce((n, m) => n + m.content.length, 0)).toBeLessThanOrEqual(48_000);
 });

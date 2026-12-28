@@ -120,7 +120,7 @@ export function createChatSession(documentId?: string) {
     const pending: Exchange = {
       task: resume ? last?.task : createId(),
       // Steps already taken stay on record, and one Restore still takes them all back.
-      ...(resume && { restoreView: last?.restoreView, ...(resume.access && { receipts: last?.receipts, viewReview: last?.viewReview, undoReview: last?.undoReview }) }),
+      ...(resume && { restoreView: last?.restoreView, ...(resume.access && { receipts: last?.receipts, sizes: last?.sizes?.slice(), viewReview: last?.viewReview, undoReview: last?.undoReview }) }),
       // Neither a new attempt nor a later step may undo twice.
       ...((retry || resume) && { undid: last?.undid }),
       readOnly: readOnly && !grant, revisionTarget: revision, messageId: createId(), question, read: !!reading && !reading.navigationOnly, attachment: sent, answer: '', state: 'pending' };

@@ -410,6 +410,26 @@ describe('Phase 7 in the reading workspace', () => {
 });
 
 describe('AI sidebar in the reading workspace', () => {
+  it('shows the history omission receipt and preserves local messages after a shorter retry', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(complete('First response'))
+      .mockResolvedValueOnce(new Response('maximum context length exceeded', { status: 400 }))
+      .mockResolvedValueOnce(complete('Second response'));
+    vi.stubGlobal('fetch', fetcher);
+    await openWorkspace();
+    fireEvent.click(screen.getByRole('tab', { name: 'AI' }));
+    const input = await screen.findByRole('textbox', { name: 'Ask anything' });
+    submit(input, 'First question');
+    expect(await screen.findByText('First response')).toBeVisible();
+    submit(input, 'Second question');
+    expect(await screen.findByText('Second response')).toBeVisible();
+    expect(screen.getByText('Earlier messages were left out to fit this model.')).toBeVisible();
+    expect(screen.getByText('First response')).toBeVisible();
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    const retry = JSON.parse(String(fetcher.mock.calls[2][1]?.body));
+    expect(retry.messages.slice(1)).toEqual([{ role: 'user', content: 'Second question' }]);
+    expect(retry.tools).toEqual(JSON.parse(String(fetcher.mock.calls[1][1]?.body)).tools);
+  });
+
   it('offers a new question after a cutoff without replaying tools or consuming the draft', async () => {
     const response = Response.json({ choices: [{ finish_reason: 'length', message: {
       content: 'Partial reply', tool_calls: [{ id: 'cut', function: { name: 'go_to', arguments: '{"page":2}' } }],

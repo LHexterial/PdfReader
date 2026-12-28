@@ -1,6 +1,6 @@
 # Phases 32–37 · The study sheet, its plates and experiments
 
-2026-12-28 · **Revision 2**, after the review against Phase 31 · Direction and order approved by the owner · **31-B5 accepted · Phase 32 underway** · Release versions unassigned
+2026-12-28 · **Revision 2**, after the review against Phase 31 · Direction and order approved by the owner · **31-B5 accepted · Phase 32 built, awaiting the owner's review** · Release versions unassigned
 
 A reader asks something bigger than a chat bubble. The answer opens as a loose sheet beside the paper: prose, equations, tables and drawings they can handle. They change it by asking or by typing. What's worth keeping goes into the notebook; the rest expires.
 
@@ -13,7 +13,7 @@ Kit: [design/phase32](../design/phase32/README.md) · [Motion](../design/phase32
 | Step | Work | Starts when |
 | --- | --- | --- |
 | 1 | [31-B5](31-phase31-ai-application-tools.md), accepted at `7160f5bf` ([record](../reports/phase31/natural-language.md)) | – |
-| 2 | [32 · Foundations](32-phase32-foundations.md), 6 packages · [WP1 baseline](../design/phase32/evidence/baseline.md) | The owner accepts B5 |
+| 2 | [32 · Foundations](32-phase32-foundations.md), 6 of 6 packages complete · [WP6 evidence](../design/phase32/evidence/policy.md) | The owner accepts B5 |
 | 3 | **Model test** (below) | 32 is done, and the owner approves the quota |
 | 4 | [33 · Study sheet](33-phase33-study-sheet.md), 9 packages | The test passes |
 | 5 | [34 · Plates](34-phase34-plates.md), 7 packages | 33 |
@@ -116,7 +116,7 @@ Proposals for later owner review:
 
 ## Giving the model what it needs
 
-| The model gets | Today | Planned |
+| The model gets | Before Phase 32 | Target |
 | --- | --- | --- |
 | Reading a page | First 24 paragraphs in order, up to 4,000 characters each | The whole page in order, each paragraph a source |
 | Searching the paper | Multi-page search keeps up to 4 scored passages per page, 16 overall, plus named section matches | 12, each with its neighbours and section heading |

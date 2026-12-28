@@ -17,6 +17,26 @@ const DEFAULT_ZOOM_FACTOR = 1;
 const ZOOM_STEP = 0.1;
 const ZOOM_FINE_STEP = 0.05;
 
+/**
+ * One policy for both shells: the app protocol sends it as a header (which also covers workers), and the
+ * build writes it into index.html as a meta tag. `connect-src` stays open because readers enter their own
+ * service addresses. The policy's job is scripts and frames.
+ */
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "media-src 'self' https: blob:",
+  "worker-src 'self' blob:",
+  "connect-src 'self' https: http: blob: data:",
+  "frame-src 'none'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');
+
 const MIME_TYPES = Object.freeze({
   '.bcmap': 'application/octet-stream',
   '.cjs': 'text/javascript; charset=utf-8',
@@ -368,6 +388,7 @@ function providerKey(value, method) {
 }
 
 module.exports = {
+  CONTENT_SECURITY_POLICY,
   isTrustedFrame,
   isDevTarget,
   isDevPage,

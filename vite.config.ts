@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, relative } from 'node:path';
 import react from '@vitejs/plugin-react';
@@ -7,6 +8,7 @@ import type { Plugin } from 'vite';
 import { configDefaults, defineConfig } from 'vitest/config';
 import { viteStaticCopy } from 'vite-plugin-static-copy';
 
+const { CONTENT_SECURITY_POLICY } = createRequire(import.meta.url)('./desktop/lib.cjs') as { CONTENT_SECURITY_POLICY: string };
 const pdfjs = dirname(fileURLToPath(import.meta.resolve('pdfjs-dist/package.json')));
 
 function walkFiles(dir: string, root: string): string[] {
@@ -122,6 +124,20 @@ function lexipdfPwaPlugin(): Plugin {
   };
 }
 
+// The dev server goes without: hot reload needs an inline script and a websocket.
+function securityPolicyPlugin(): Plugin {
+  return {
+    name: 'lexipdf-security-policy',
+    apply: 'build',
+    transformIndexHtml: () => [{
+      tag: 'meta',
+      attrs: { 'http-equiv': 'Content-Security-Policy', content: CONTENT_SECURITY_POLICY },
+      // First in the head, so it governs every script and link after it.
+      injectTo: 'head-prepend',
+    }],
+  };
+}
+
 export default defineConfig({
   base: './',
   resolve: {
@@ -140,6 +156,7 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    securityPolicyPlugin(),
     viteStaticCopy({
       targets: ['cmaps', 'standard_fonts', 'wasm', 'iccs'].map((directory) => ({
         src: join(pdfjs, directory).replaceAll('\\', '/'),

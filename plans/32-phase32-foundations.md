@@ -1,6 +1,6 @@
 # Phase 32 · Foundations
 
-Revision 2 · [Overview](32-37-ai-workspace.md) · Six packages · Adds no new surface · **31-B5 accepted · [WP1 baseline](../design/phase32/evidence/baseline.md) recorded · WP2 and [WP3](../design/phase32/evidence/incremental.md) complete · WP4 verified · Next WP5**
+Revision 2 · [Overview](32-37-ai-workspace.md) · Six packages · Adds no new surface · **31-B5 accepted · [WP1 baseline](../design/phase32/evidence/baseline.md) recorded · WP2 and [WP3](../design/phase32/evidence/incremental.md) complete · WP4 verified · [WP5](../design/phase32/evidence/context.md) and [WP6](../design/phase32/evidence/policy.md) verified · All six packages complete**
 
 ## 1. What it does
 
@@ -59,8 +59,8 @@ First load unchanged. Answer rendering: at most 4 ms per frame at 20,000 charact
 | 2 | Extract the parser unchanged, then tables, lists, headings | No | 79 existing checks passed before adding [12 parser and rendering cases](../tests/phase32SetText.test.tsx) |
 | 3 | Incremental blocks | No | [200 chunkings, selection retention and timing](../design/phase32/evidence/incremental.md) |
 | 4 | `onEnd`, first response, silence, one clock per question | Yes | Fake clock: 5 minutes of slow text succeeds, 60 s of silence fails, four rounds share 10 minutes, time spent confirming is free |
-| 5 | The prompt builder, then fuller pages, search and history | Yes | First commit gives byte-identical requests. Then quality is compared on fixed questions |
-| 6 | Security policy, report-only first, then enforced | No | Every feature below with zero violations |
+| 5 | The prompt builder, then fuller pages, search and history | Yes | [Six identical request bodies and fixed evidence comparisons](../design/phase32/evidence/context.md) |
+| 6 | Security policy, report-only first, then enforced | No | [Every feature below with zero violations](../design/phase32/evidence/policy.md), on web and desktop |
 
 **WP2 verification.** The shared [parser](../src/core/assistant/setText.ts) requires a matching divider directly below a header. Rows with a different column count end the table and remain readable. Nested lists support 16 levels below the root. The chat and notebook load [answer styles](../src/components/translation/StudyResult.css) independently. In Chromium, a 280 px component fixture kept wide tables scrollable and focusable in both contexts in light, sepia and dark themes. Numeric columns aligned right and the header rule measured 1 px. First-load JavaScript stayed at 766,371 B. Full suite 3,912 passed, 2 skipped. After separating the styles, 75 targeted checks passed.
 

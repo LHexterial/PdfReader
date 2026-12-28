@@ -15,6 +15,7 @@ const {
   APP_ORIGIN,
   APP_SCHEME,
   APP_URL,
+  CONTENT_SECURITY_POLICY,
   DEFAULT_DEV_URL,
   DEFAULT_ZOOM_FACTOR,
   applyCorsHeaders,
@@ -316,6 +317,7 @@ function installProtocolHandler() {
       'Content-Type': mimeTypeFor(filePath),
       'Content-Length': String(stat.size),
       'Cache-Control': 'no-cache',
+      'Content-Security-Policy': CONTENT_SECURITY_POLICY,
     };
     if (request.method === 'HEAD') {
       return new Response(null, { status: 200, headers });

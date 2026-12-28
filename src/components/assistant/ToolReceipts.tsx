@@ -11,6 +11,8 @@ const labels = {
     title: 'Tool activity', reading: 'Reading…', found: 'Excerpts found', checked: 'Checked', done: 'Done', validated: 'Suggestions checked',
     invalid: 'Invalid input or source', rejected: 'Tool request rejected', skipped: 'Not run', failed: 'Could not finish',
     unread: 'The action could not be read. Not run',
+    tooLong: 'The request is too long for this model. Try a smaller selection.',
+    shortened: 'Earlier messages were left out to fit this model.',
     fallback: 'The service rejected the tool request. Retrying with text only.',
   },
   'zh-CN': {
@@ -22,6 +24,8 @@ const labels = {
     title: '工具执行记录', reading: '读取中…', found: '找到片段', checked: '已查看', done: '已完成', validated: '建议通过校验',
     invalid: '参数或来源无效', rejected: '已拒绝工具请求', skipped: '未执行', failed: '未完成',
     unread: '操作指令无法识别，未执行',
+    tooLong: '请求超过模型的长度上限，请缩小选区后重试',
+    shortened: '为适应该模型的上下文长度，已省略较早的消息',
     fallback: '服务未接受本次工具请求，已改用纯文字重试',
   },
 };

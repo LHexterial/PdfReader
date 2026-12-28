@@ -50,7 +50,7 @@ export function sectionReader(query: string, outline: readonly OutlineItem[]) {
   const wanted = names.filter(([ask]) => ask.test(query));
   const titles = new Set<string>();
   const visit = (items: readonly OutlineItem[]) => items.forEach(i => { titles.add(i.title.trim().toLowerCase()); visit(i.items); });
-  if (wanted.length) visit(outline);
+  visit(outline ?? []);
   const abstract = wanted.some(([, name]) => name.startsWith('abstract'));
   const label = new RegExp('^(?:' + wanted.map(n => n[1]).join('|') + ')(?![\\p{L}\\p{N}])', 'iu');
   const isHeading = (text: string) => {
@@ -64,6 +64,7 @@ export function sectionReader(query: string, outline: readonly OutlineItem[]) {
   let open = false;
   let size = 0;
   return {
+    isHeading,
     visit(page: number, paragraphs: Omit<PageParagraph, 'id'>[]) {
       if (!wanted.length) return;
       if (page <= 2) front.push({ pageNumber: page, paragraphs });
