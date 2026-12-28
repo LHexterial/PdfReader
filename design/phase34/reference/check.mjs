@@ -7,6 +7,7 @@ import { formatSource, readPlate, summarise, withPositions, sourceIndex } from '
 import { mapCites, platesIn, recentPlates, replacePlate } from './fences.mjs';
 import { domain, layout, logTicks, measure, nearestStop, readingText, stopAt, table, tickText, ticks, valueText, wrap } from './geometry.mjs';
 import { broken, good, later, sources } from './fixtures.mjs';
+import { barFill } from './marks.mjs';
 import { figureRules, plateExamples } from './instructions.mjs';
 
 const text = v => typeof v === 'string' ? v : JSON.stringify(v);
@@ -85,6 +86,11 @@ test('a missing value is a gap, and is said', () => {
   assert.deepEqual(table(l).rows.at(-1).cells, ['64', 'Not reported']);
   assert.equal(readingText(scene('bar').stops[3]), 'Unknown: readers Not reported');
   assert.ok(scene('bar').notes.some(n => n.quiet)); assert.equal(scene('bar').marks[0].rects.length, 3);
+});
+test('all six series retain distinct fills without colour, including the main one', () => {
+  const marks = scene('groups').marks;
+  assert.equal(new Set(marks.map(m => barFill(m.i, 'key'))).size, 6);
+  assert.equal(barFill(marks.find(m => m.main).i, 'key'), 'url(#keyh3)');
 });
 test('bars start at zero', () => {
   const s = layout(readPlate(text({ ...good.bar, y: { min: 20 } }), []).plate, 560);

@@ -35,6 +35,7 @@
 .plate-bar[data-i="5"] { fill: var(--sheet); }
 .plate-bar[data-main] { fill: var(--accent); stroke: var(--accent); }
 .plate-hatch { fill: none; stroke: var(--quiet); stroke-width: 1.25; stroke-linecap: round; }
+.plate-hatch[data-main] { stroke: var(--accent); }
 .plate-hatch[data-dot] { stroke-width: 2; }
 .plate-dot { fill: var(--sheet); stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 .plate-dot[data-main] { fill: var(--accent); stroke: var(--accent); }
@@ -123,7 +124,7 @@ textarea.plate-source { min-height: 8lh; resize: vertical; }
   .plate-bar { stroke: CanvasText; }
   .plate-bar[data-i="0"], .plate-dot[data-on-line] { fill: CanvasText; }
   .plate-bar[data-i="5"], .plate-dot, .plate-at { fill: Canvas; }
-  :is(.plate-line, .plate-bar, .plate-dot)[data-main] { stroke: Highlight; }
+  :is(.plate-line, .plate-bar, .plate-dot, .plate-hatch)[data-main] { stroke: Highlight; }
   :is(.plate-bar, .plate-dot, .plate-area)[data-main] { fill: Highlight; }
   .plate-control input::-webkit-slider-runnable-track { background: CanvasText; }
   .plate-control input::-webkit-slider-thumb { background: Canvas; border: 2px solid CanvasText; }

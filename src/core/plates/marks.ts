@@ -19,3 +19,6 @@ export const POINTS = [
   'M-3.5 0a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0Z', 'M-3 -3H3V3H-3Z', 'M0 -4L3.8 3H-3.8Z',
   'M0 -4.2L4.2 0L0 4.2L-4.2 0Z', 'M-3 -3L3 3M3 -3L-3 3', 'M0 -4V4M-4 0H4',
 ];
+
+/** Accent changes the ink, never the series' hatch. Only the first series is solid. */
+export const barFill = (i: number, pid: string) => HATCHES[i] ? 'url(#' + pid + 'h' + i + ')' : i ? 'var(--sheet)' : undefined;

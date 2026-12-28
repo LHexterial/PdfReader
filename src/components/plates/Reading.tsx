@@ -1,0 +1,122 @@
+import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { layout, nearestStop, readingText, stopAt, table, type Scene } from '../../core/plates/geometry';
+import type { PlateData } from '../../core/plates/schema';
+import { Drawing, Key } from './Drawing';
+import type { plateLabels } from './labels';
+
+type Words = (typeof plateLabels)[keyof typeof plateLabels];
+
+function bold(text: string) {
+  const b = document.createElement('b');
+  b.textContent = text;
+  return b;
+}
+
+/** Pointer movements update only the reading and its guides, never the plot. */
+function Probe({ scene, id, words }: { scene: Scene; id: string; words: Words }) {
+  const stage = useRef<HTMLDivElement>(null);
+  const probe = useRef<HTMLInputElement>(null);
+  const line = useRef<HTMLParagraphElement>(null);
+  const shown = useRef<number | undefined>(undefined);
+  const last = scene.stops.length - 1;
+  const middle = Math.round(last / 2);
+  const read = (k?: number) => {
+    const node = stage.current!;
+    const plate = node.closest('.plate');
+    shown.current = k;
+    node.toggleAttribute('data-reading', k !== undefined);
+    plate?.toggleAttribute('data-reading', k !== undefined);
+    if (k === undefined) { line.current!.replaceChildren(); return; }
+    const s = stopAt(scene, k), { box } = scene;
+    const guide = node.querySelector('.plate-guide')!;
+    const band = node.querySelector<SVGRectElement>('.plate-guide-band')!;
+    if (s.band || s.row) {
+      const [x, y, width, height] = s.band
+        ? [s.band[0], box.t, s.band[1] - s.band[0], box.b - box.t]
+        : [0, s.row![0] - 2, scene.width, s.row![1] - s.row![0]];
+      for (const [name, value] of Object.entries({ x, y, width, height })) band.setAttribute(name, String(value));
+      band.style.display = '';
+      guide.setAttribute('d', '');
+    } else {
+      band.style.display = 'none';
+      guide.setAttribute('d', `M${s.x} ${box.t}V${box.b}`);
+    }
+    node.querySelectorAll('.plate-at').forEach((circle, i) => {
+      const y = s.values.find(v => v.i === i)?.y;
+      circle.toggleAttribute('data-shown', y !== undefined);
+      if (y !== undefined) {
+        circle.setAttribute('cx', String(s.x));
+        circle.setAttribute('cy', String(y));
+      }
+    });
+    line.current!.replaceChildren(s.axis ? s.axis + ' ' : '', bold(s.label), ': ',
+      ...s.values.flatMap((v, i) => [(i ? ' · ' : '') + v.label + ' ', bold(v.text)]));
+    probe.current!.value = String(k);
+    probe.current!.setAttribute('aria-valuetext', readingText(s));
+  };
+  const point = (event: PointerEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.querySelector('svg')!.getBoundingClientRect();
+    if (!rect.width) return;
+    const scale = scene.width / rect.width;
+    const k = nearestStop(scene, (event.clientX - rect.left) * scale, (event.clientY - rect.top) * scale);
+    if (shown.current !== k) read(k);
+  };
+  useLayoutEffect(() => {
+    const plate = stage.current!.closest('.plate');
+    if (shown.current !== undefined) read(Math.min(shown.current, last));
+    return () => plate?.removeAttribute('data-reading');
+  }, [scene]);
+  return <>
+    <div className="plate-stage" ref={stage} onPointerMove={point} onPointerDown={point}
+      onPointerLeave={e => { if (e.pointerType === 'mouse' && document.activeElement !== probe.current) read(); }}>
+      <Drawing scene={scene} id={id} />
+      <input ref={probe} className="plate-probe" type="range" min={0} max={last} defaultValue={middle}
+        step={scene.curve ? 4 : 1} aria-label={words.read} aria-valuetext={readingText(stopAt(scene, middle))}
+        onInput={e => read(+e.currentTarget.value)} onFocus={e => read(+e.currentTarget.value)} onBlur={() => read()}
+        onKeyDown={e => {
+          if (e.key === 'Escape' && shown.current !== undefined) { e.stopPropagation(); read(); }
+        }} />
+    </div>
+    <p className="plate-reading" ref={line} aria-hidden="true" style={{ '--lines': scene.readingLines } as CSSProperties} />
+  </>;
+}
+
+function Values({ plate, scene, words }: { plate: PlateData; scene: Scene; words: Words }) {
+  const { rows, shown, total } = table(scene);
+  return <div className="visually-hidden plate-values"><table>
+    <caption>{words.values.replace('{title}', () => plate.title)}
+      {shown < total && '. ' + words.some.replace('{shown}', String(shown)).replace('{total}', String(total))}</caption>
+    <thead><tr><th scope="col">{plate.x.label ?? 'x'}</th>
+      {scene.marks.map(m => <th key={m.id} scope="col">{m.label}</th>)}</tr></thead>
+    <tbody>{rows.map(({ label, cells }, i) => <tr key={i}><th scope="row">{label}</th>
+      {cells.map((cell, j) => <td key={j}>{cell}</td>)}</tr>)}</tbody>
+  </table></div>;
+}
+
+export function Reading({ plate, words }: { plate: PlateData; words: Words }) {
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const body = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const node = body.current!;
+    const measure = () => setWidth(Math.round(node.clientWidth));
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    });
+    observer.observe(node);
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
+  }, []);
+  const scene = useMemo(() => width ? layout(plate, width, words) : undefined, [width, plate, words]);
+  return <div className="plate-body" ref={body}>
+    {scene && <>
+      <Key scene={scene} id={id} />
+      <Probe scene={scene} id={id} words={words} />
+      {plate.caption && <p className="plate-caption">{plate.caption}</p>}
+      <Values plate={plate} scene={scene} words={words} />
+    </>}
+  </div>;
+}

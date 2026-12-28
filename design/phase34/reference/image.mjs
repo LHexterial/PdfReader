@@ -41,7 +41,7 @@ export function drawImage(plate, { positions = {}, foot, words, inks, canvas = d
   const line = (d, i, main) => { const s = main ? MAIN : DASHES[i]; c.setLineDash(s.dash ? s.dash.split(' ').map(Number) : []); c.lineWidth = s.width; c.lineCap = c.lineJoin = 'round'; c.strokeStyle = main ? inks.accent : inks.muted; c.stroke(new Path2D(d)); c.setLineDash([]); };
   const bar = (r, i, main) => {
     c.fillStyle = c.strokeStyle = main ? inks.accent : inks.quiet; c.lineWidth = 1;
-    if (main || !i) c.fillRect(r.x, r.y, r.width, r.height);
+    if (!i) c.fillRect(r.x, r.y, r.width, r.height);
     else if (HATCHES[i]) {
       c.save(); c.beginPath(); c.rect(r.x, r.y, r.width, r.height); c.clip(); c.lineWidth = i === 3 ? 2 : 1.25; c.lineCap = 'round';
       const tile = new Path2D(HATCHES[i]), x0 = Math.floor(r.x / TILE) * TILE, y0 = Math.floor(r.y / TILE) * TILE;

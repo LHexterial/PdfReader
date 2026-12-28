@@ -3,7 +3,7 @@
  * plate(el, source, options) draws into `el` and keeps it at its container's width.
  */
 import { layout, nearestStop, paramText, readingText, stopAt, table } from '../reference/geometry.mjs';
-import { HATCHES, POINTS, TILE } from '../reference/marks.mjs';
+import { barFill, HATCHES, POINTS, TILE } from '../reference/marks.mjs';
 import { formatSource, readPlate } from '../reference/schema.mjs';
 import { ic } from '../../phase28/mockups/kit.js';
 
@@ -17,14 +17,14 @@ const swatch = (m, pid) => m.kind === 'bars'
   ? `<rect class="plate-bar" data-i="${m.i}" ${main(m.main)} ${hatch(m, pid)} x="2" y="1" width="20" height="10"/>`
   : m.kind === 'points' ? `<path class="plate-dot" ${main(m.main)} transform="translate(12 6)" d="${POINTS[m.i]}"/>`
   : `<path class="plate-line" data-i="${m.i}" ${main(m.main)} d="M1 6H23"/>`;
-const hatch = (m, pid, clay = m.main) => HATCHES[m.i] && !clay ? `style="fill:url(#${pid}h${m.i})"` : '';
+const hatch = (m, pid) => barFill(m.i, pid) ? `style="fill:${barFill(m.i, pid)}"` : '';
 
 export function drawing(scene, pid) {
   const { box, across, base } = scene;
-  const hatches = scene.marks.filter(m => m.kind === 'bars' && HATCHES[m.i]).map(m => `<pattern id="${pid}h${m.i}" width="${TILE}" height="${TILE}" patternUnits="userSpaceOnUse"><path class="plate-hatch" ${m.i === 3 ? 'data-dot' : ''} d="${HATCHES[m.i]}"/></pattern>`).join('');
+  const hatches = scene.marks.filter(m => m.kind === 'bars' && HATCHES[m.i]).map(m => `<pattern id="${pid}h${m.i}" width="${TILE}" height="${TILE}" patternUnits="userSpaceOnUse"><path class="plate-hatch" ${main(m.main)} ${m.i === 3 ? 'data-dot' : ''} d="${HATCHES[m.i]}"/></pattern>`).join('');
   const parts = m => (m.fill ? `<path class="plate-area" ${main(m.main)} style="--n:${m.i}" d="${m.fill}"/>` : '')
     + (m.d !== undefined ? `<path class="plate-line" data-i="${m.i}" ${main(m.main)} style="--n:${m.i}" d="${m.d}"/>` : '')
-    + (m.rects ?? []).map((r, k) => `<rect class="plate-bar" data-i="${m.i}" ${main(r.main)} ${(across ? r.x + r.width <= base + .2 : r.y >= base - .2) ? 'data-down' : ''} ${hatch(m, pid, r.main) || 'style=""'} x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}"/>`.replace('style="', `style="--n:${k};`)).join('')
+    + (m.rects ?? []).map((r, k) => `<rect class="plate-bar" data-i="${m.i}" ${main(r.main)} ${(across ? r.x + r.width <= base + .2 : r.y >= base - .2) ? 'data-down' : ''} ${hatch(m, pid) || 'style=""'} x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}"/>`.replace('style="', `style="--n:${k};`)).join('')
     + (m.dots ?? []).map(([x, y], k) => `<path class="plate-dot" ${m.kind === 'points' ? '' : 'data-on-line'} ${main(m.main)} style="--n:${k}" transform="translate(${x} ${y})" d="${POINTS[m.kind === 'points' ? m.i : 0]}"/>`).join('');
   const inOrder = [...scene.marks].sort((a, b) => a.main - b.main);
   return `<svg class="plate-art" viewBox="0 0 ${scene.width} ${scene.height}" height="${scene.height}" aria-hidden="true" ${across ? 'data-across' : ''}>

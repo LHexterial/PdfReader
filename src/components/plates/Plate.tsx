@@ -6,6 +6,7 @@ import misprint from '../ornaments/art/spot-misprint.svg?raw';
 import type { PlateUI } from '../translation/StudyResult';
 import { PlateHostContext, type PlateHost } from './host';
 import { plateLabels } from './labels';
+import { Reading } from './Reading';
 import './plates.css';
 
 type Props = { ui: PlateUI; source: string; closed: boolean; n: number };
@@ -82,12 +83,7 @@ const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, sourc
     for (const i of data.cites) if (!pages.has(sources[i].page)) pages.set(sources[i].page, i);
     return <>
       <h4 className="plate-title">{data.title}</h4>
-      <div className="plate-body" key={String(show)} data-swapped={show || undefined}>
-        {show ? code() : <>
-          <div data-pending="" />
-          {data.caption && <p className="plate-caption">{data.caption}</p>}
-        </>}
-      </div>
+      {show ? <div className="plate-body" data-swapped="">{code()}</div> : <Reading plate={data} words={w} />}
       <div className="plate-foot">
         <span className="plate-from">{data.origin === 'paper' ? <>
           {before}{[...pages].map(([page, i]) => <button type="button" className="page-cite" key={page}
