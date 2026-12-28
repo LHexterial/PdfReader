@@ -13,6 +13,7 @@ const labels = {
     unread: 'The action could not be read. Not run',
     tooLong: 'The request is too long for this model. Try a smaller selection.',
     shortened: 'Earlier messages were left out to fit this model.',
+    emptyRetry: 'The service returned no answer. Retrying once with the passages already read.',
     fallback: 'The service rejected the tool request. Retrying with text only.',
   },
   'zh-CN': {
@@ -26,6 +27,7 @@ const labels = {
     unread: '操作指令无法识别，未执行',
     tooLong: '请求超过模型的长度上限，请缩小选区后重试',
     shortened: '为适应该模型的上下文长度，已省略较早的消息',
+    emptyRetry: '服务返回空回复，已用现有片段重试一次',
     fallback: '服务未接受本次工具请求，已改用纯文字重试',
   },
 };

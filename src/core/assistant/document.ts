@@ -51,10 +51,14 @@ function chapterPages(outline: OutlineItem[], current: number, query: string, co
 // Only the fuzzy quote repair path uses short excerpts.
 const EXCERPT = 4000;
 
+export function requestedPage(query: string, current: number) {
+  const explicit = query.match(pagePattern)?.[1];
+  return (explicit ? Number(explicit) : /本页|这一?页|当前页|(?:this|current) page/i.test(query) ? current : undefined);
+}
+
 export async function readSources({ doc, current }: Reading, query: string, signal: AbortSignal, page?: number | 'search') {
   const count = doc.pdfDoc.numPages;
-  const explicit = query.match(pagePattern)?.[1];
-  const target = typeof page === 'number' ? page : (explicit ? Number(explicit) : /本页|这一?页|当前页|(?:this|current) page/i.test(query) ? current : undefined);
+  const target = typeof page === 'number' ? page : requestedPage(query, current);
   const [start, end] = target !== undefined ? [target, target]
     : /本章|这一?章|第.{1,6}章|chapter/i.test(query) ? chapterPages(doc.outline, current, query, count) : [1, count];
   if (start < 1 || end > count || !Number.isInteger(start)) return [];

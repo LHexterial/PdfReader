@@ -1,6 +1,6 @@
 # Phase 32 · Foundations
 
-Revision 2 · [Overview](32-37-ai-workspace.md) · Six packages · Adds no new surface · **31-B5 accepted · [WP1 baseline](../design/phase32/evidence/baseline.md) recorded · WP2 and [WP3](../design/phase32/evidence/incremental.md) complete · WP4 verified · [WP5](../design/phase32/evidence/context.md) and [WP6](../design/phase32/evidence/policy.md) verified · All six packages complete**
+Revision 3 · [Engineering closeout](../reports/phase32/closeout.md) · [Overview](32-37-ai-workspace.md) · Six packages · Adds no new surface · **31-B5 accepted · [WP1 baseline](../design/phase32/evidence/baseline.md) recorded · WP2 and [WP3](../design/phase32/evidence/incremental.md) complete · WP4 verified · [WP5](../design/phase32/evidence/context.md) and [WP6](../design/phase32/evidence/policy.md) verified · All six packages complete**
 
 ## 1. What it does
 
@@ -75,6 +75,8 @@ WP4 and WP5 share files with B5. Keep the B5 regression suite green throughout.
 WP6 must exercise: opening PDFs with WASM image decoders, CJK fonts, KaTeX, crop and export, every translation and dictionary provider, pronunciation audio, WebDAV or folder sync, the service worker, and the desktop build.
 
 ## 7. Acceptance and tests
+
+All six packages are closed. Run `npm run test:phase32` for the offline reference and scripted service checks, plus the full project checks in the [closeout](../reports/phase32/closeout.md). Provider benchmarks remain independent. Phase 33 starts with WP1.
 
 - Unit: parser golden files (tables with pipes in code, empty cells, CJK, RTL), 200 random chunkings, timeouts, an ending of every kind, requests too long for the service.
 - A reply cut off in the middle of `go_to` moves nothing.

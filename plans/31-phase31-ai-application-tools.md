@@ -1,6 +1,6 @@
 # Phase 31 · LexiPDF Agent and Application Tools
 
-2026-12-27 · 31-B1–B4 integrated; 31-B5 accepted on 2026-12-28; Phase 32 next, 31-C1 after Phase 34 · Based on current workspace · Release version unassigned
+2026-12-27 · 31-B1–B4 integrated; 31-B5 accepted on 2026-12-28; Phase 32 closed, Phase 33 WP1 next, 31-C1 after Phase 34 · Based on current workspace · Release version unassigned
 
 **Development progress.** The [first delivery unit and verification record](../reports/phase31/tools.md) covers A1 and A2. Eight tools are wired into the registry, with standalone page navigation using a separate permission. The [second-round verification record](../reports/phase31/rounds.md) covers mixed tool calls, execution receipts, and mock tests for A3–A5. The [third-round verification record](../reports/phase31/permissions.md) covers current-document authorization, automatic plain-text highlights, and undo/recovery for A6 and A7. Only this tool group is open for auto-commit; all remaining tools are accepted domain by domain.
 

@@ -2,11 +2,15 @@
 // Not named *.test.mjs: Vitest collects those, and this file uses Node's own runner.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mathWarnings } from '../tools/math-review.mjs';
 import { compile } from './expr.mjs';
-import { bindSources, readPlate, summarise, PLATE_LIMITS } from './plate.mjs';
+import { bindSources, checkCorrection, readPlate, summarise, PLATE_LIMITS } from './plate.mjs';
 import { applySheet, roundText, shareable } from './sheet-apply.mjs';
 import { createSheetStream, splitBlocks } from './sheet-stream.mjs';
 import { fromMermaid } from './mermaid-lite.mjs';
+import { figureRules, formatInstructions, plateExamples, sheetExamples } from './instructions.mjs';
+import { reviewSheet } from './sheet-review.mjs';
+import { comparisonStatements, comparisonWarnings, correctionText, evidenceWarnings } from './evidence-review.mjs';
 
 test('formulas follow the usual order of operations', () => {
   for (const [source, want] of [['2+3*4', 14], ['-2^2', -4], ['2^3^2', 512], ['2^-1', .5], ['(1+2)*3', 9], ['8/4/2', 1], ['1-2-3', -4], ['max(2,x)', 5], ['exp(ln(3))', 3], ['1.5e2', 150], ['--2', 2], ['2*-3', -6]])
@@ -171,4 +175,226 @@ test('text beside a lookup is a draft; text beside a final action is the answer'
 test('a cutoff keeps earlier sheet text on the device', () => {
   const s = { blocks: [block('b1', 'old', { sentAt: 10 }), block('b2', 'new', { sentAt: 30 }), block('b3', 'typed before', { author: 'reader', edited: 15 }), block('b4', 'typed after', { author: 'reader', edited: 25 })] };
   assert.deepEqual(shareable(s, 20).map(b => b.id), ['b2', 'b4']);
+});
+
+test('every example the model is shown is a valid plate, one per type', () => {
+  const sources = [{ id: 's1' }, { id: 's2' }];
+  for (const [type, example] of Object.entries(plateExamples)) {
+    const { plate, problems } = readPlate(JSON.stringify(example), sources);
+    assert.deepEqual(problems, undefined, type);
+    assert.equal(plate.type, type);
+    assert.ok(formatInstructions.includes(JSON.stringify(example)));
+  }
+  assert.deepEqual(Object.keys(plateExamples).sort(), ['chart', 'compare', 'concept', 'flow', 'function', 'timeline']);
+});
+
+test('no text is lost when a model varies the sheet form', () => {
+  const read = (text, known = []) => { const s = createSheetStream({ has: id => known.includes(id) }); s.push(text); s.end(); return s.read(); };
+  const open = ['b1', 'b2', 'b3'];
+  assert.deepEqual(read('@@sheet T\n@@add 一、问题\n@@add • 第一条 [s2]\nmore').ops.slice(1).map(o => o.text), ['一、问题\n', '• 第一条 [s2]\nmore\n']);
+  assert.deepEqual(read('@@add after b2 New line', open).ops, [{ op: 'add', after: 'b2', text: 'New line\n', done: true }]);
+  assert.equal(read('@@add after the pause, recall rose', open).ops[0].text, 'after the pause, recall rose\n');
+  assert.deepEqual(read('@@replace [b2] New', open).ops, [{ op: 'replace', id: 'b2', text: 'New\n', done: true }]);
+  assert.equal(read('@@sheet T\n@@add ```plate\n@@remove b1\n```\n@@end', open).ops[1].text, '```plate\n@@remove b1\n```\n');
+  assert.equal(read('@@add\nA\n@@end Anything else?').chat, 'Anything else?');
+});
+test('a bare @@sheet before a change leaves the open sheet and its title alone', () => {
+  const text = 'Hi\n@@sheet\n@@replace b1\nUno\n@@end';
+  assert.deepEqual(ops(text), [{ op: 'replace', id: 'b1', text: 'Uno\n', done: true }]);
+  assert.equal(applySheet(sheet(), ops(text), { newId: ids() }).title, undefined);
+});
+test('a ```sheet fence around directives is a wrapper; any other fence is text', () => {
+  const wrapped = 'Done.\n```sheet\n@@replace b1\nUno\n```plate\n@@remove b4\n```\n@@remove b3\n```\nBye';
+  const want = [{ op: 'replace', id: 'b1', text: 'Uno\n```plate\n@@remove b4\n```\n', done: true }, { op: 'remove', id: 'b3', done: true }];
+  for (let size = 1; size <= wrapped.length; size++) {
+    const s = createSheetStream({ has: id => /^b[1-9]$/.test(id) });
+    for (let i = 0; i < wrapped.length; i += size) { s.push(wrapped.slice(i, i + size)); assert.doesNotMatch(s.read().chat, /@@|sheet/); }
+    s.end(); assert.deepEqual(s.read(), { ops: want, chat: 'Done.\nBye', problems: [] });
+  }
+  for (const text of ['```sheet\nA3, 80 g\n```', '```\n@@remove b1\n```', '```text\n@@remove b1\n```', '```sheet']) {
+    const s = createSheetStream({ has }); s.push(text); s.end(); assert.deepEqual(s.read(), { ops: [], chat: text, problems: [] });
+  }
+});
+test('an empty replacement removes nothing', () => {
+  assert.deepEqual(applySheet(sheet(), ops('@@replace b1\n@@end'), { newId: ids() }).blocks, sheet().blocks);
+});
+test('the sheet examples the model is shown do what they say', () => {
+  for (const example of Object.values(sheetExamples)) assert.ok(formatInstructions.includes(example));
+  assert.deepEqual(ops(sheetExamples.start).map(o => o.op), ['open', 'add']);
+  const six = { blocks: [1, 2, 3, 4, 5, 6].map(n => block('b' + n, 'Text ' + n)) };
+  const { blocks, title } = applySheet(six, ops(sheetExamples.change), { newId: ids() });
+  assert.deepEqual(blocks.map(b => b.id), ['b1', 'b2', 'b3', 'b4', 'b5']);
+  assert.deepEqual(blocks.filter((b, i) => b.text !== 'Text ' + (i + 1)).map(b => b.id), ['b2', 'b5']);
+  assert.equal(title, undefined);
+});
+test('erf is accurate enough to draw with', () => {
+  const f = compile('erf(x)');
+  for (const [x, y] of [[0, 0], [0.5, 0.5204998778], [1, 0.8427007929], [2, 0.9953222650], [-1, -0.8427007929], [30, 1], [-30, -1]]) assert.ok(Math.abs(f(x) - y) < 2e-7, 'erf ' + x);
+});
+test('a heading over the row labels is dropped only when every row agrees', () => {
+  const table = (...rows) => readPlate(JSON.stringify({ v: 1, type: 'compare', title: 'T', columns: ['Group', 'A', 'B'], rows: rows.map((cells, i) => ({ label: 'r' + i, cells })) }));
+  assert.deepEqual(table(['1', '2'], ['3', null]).plate.columns, ['A', 'B']);
+  assert.match(table(['1', '2'], ['3', '4', '5']).problems.join(), /rows\.0\.cells: expected 3, one per column/);
+  assert.ok(table(['1', '2']).problems, 'one row alone is not enough to tell');
+});
+
+test('power must enter the frame and the slider must change the result', () => {
+  const expr = '0.5*erf((d*sqrt(x)-1.959964-0*alpha)/sqrt(2))+0.5*erf((-d*sqrt(x)-1.959964)/sqrt(2))';
+  const power = { ...curve, x: { min: 0, max: 200 }, y: { min: 0, max: 1 },
+    params: [{ id: 'd', label: 'effect', min: .05, max: 1, value: .5, step: .05 },
+      { id: 'alpha', label: 'significance', min: .01, max: .2, value: .05, step: .01 }],
+    curves: [{ id: 'power', label: 'power', expr }] };
+  const { problems } = readPlate(JSON.stringify(power));
+  assert.equal(problems.length, 2);
+  assert.match(problems[0], /curves\.0\.expr.*visible/);
+  assert.match(problems[1], /params\.1.*alpha/);
+  power.params.pop();
+  power.curves[0].expr = '1+' + expr.replace('-0*alpha', '');
+  assert.ok(readPlate(JSON.stringify(power)).plate);
+  const fn = compile(power.curves[0].expr, ['d']);
+  assert.ok(Math.abs(fn(0, { d: .5 }) - .05) < 1e-5);
+  assert.ok(fn(100, { d: .5 }) > .99);
+});
+
+test('probe each curve and each slider independently with gaps, clipping and log axes', () => {
+  const probe = (expr, extra) => readPlate(JSON.stringify({ ...curve, curves: [{ ...curve.curves[0], expr }, curve.curves[1]], ...extra }));
+  assert.match(probe('n-n+x').problems[0], /params.0/);
+  assert.match(probe('n*x-20', { y: { min: 0 } }).problems[0], /curves.0/);
+  assert.match(probe('sqrt(-x-1)').problems[0], /visible/);
+  assert.match(probe('n*x', { y: { log: true, min: 0 } }).problems[0], /positive/);
+  assert.match(probe('n*x', { y: { min: 2, max: 1 } }).problems[0], /min below max/);
+  assert.ok(probe('n*sqrt(x-0.5)', { y: { log: true } }).plate);
+  assert.ok(probe('n*x', { x: { min: .001, max: 1e8, log: true }, y: { min: .01, max: .1 } }).plate);
+  assert.ok(probe('(n-1)*(n-9)*x').plate);
+});
+
+test('the guide example opens a sheet and a chat-only guide remains a preview', () => {
+  assert.deepEqual(ops(sheetExamples.guide).map(o => o.op), ['open', 'add']);
+  const chat = '# Exam study guide\n\n## Practice\nExplain recall.';
+  const parsed = { chat, ops: [], sheet: '' };
+  assert.deepEqual(reviewSheet(parsed).preview, { title: 'Exam study guide', text: '## Practice\nExplain recall.' });
+  assert.equal(reviewSheet(parsed).chat, chat);
+  for (const options of [{ open: [] }, { truncated: true }]) assert.equal(reviewSheet(parsed, options).preview, undefined);
+  assert.equal(reviewSheet({ ...parsed, chat: 'Can you write a study guide?' }).preview, undefined);
+});
+
+test('a repeated proof can be folded without losing the source caveat or unique text', () => {
+  const chat = 'Background only.\n\n$$a = b$$\n$$b = c$$\nExtra note.';
+  const result = reviewSheet({ chat, sheet: '$$a=b$$ and $$b=c$$', ops: [] });
+  assert.equal(result.chat, 'Background only.');
+  assert.equal(result.chat + result.collapsedChat, chat);
+  assert.equal(reviewSheet({ chat, sheet: '$$a=b$$', ops: [] }).collapsedChat, undefined);
+  assert.ok(reviewSheet({ chat: 'Long paragraph '.repeat(10), sheet: 'Long paragraph '.repeat(10), ops: [] }).collapsedChat);
+});
+
+test('an undefined cutoff and unused slider are reported together before the single retry', () => {
+  const read = expr => readPlate(JSON.stringify({ ...curve, curves: [{ ...curve.curves[0], expr }] }));
+  const { problems } = read('1-(1+erf((z-x)/sqrt(2)))/2');
+  assert.match(problems[0], /unknown name z/);
+  assert.match(problems[1], /n is unused/);
+  assert.match(read('erf^-1(1-n)').problems[0], /inverse erf is unsupported/);
+  assert.ok(read('1+0.5*erf((n*sqrt(x\/2)-1.959964)/sqrt(2))+0.5*erf((-n*sqrt(x\/2)-1.959964)/sqrt(2))').plate);
+});
+
+// A mathematically suspect result still passes the generic drawing contract.
+function reviewPlot(source, sources, explanation) {
+  const result = readPlate(source, sources);
+  assert.ok(result.plate, result.problems?.join(', '));
+  return mathWarnings(result.plate, explanation);
+}
+
+test('two-sided normal power distinguishes per-group n from total sample size', () => {
+  const power = { ...curve, title: 'Power (two-sided z-test, alpha = 0.05)',
+    x: { min: 2, max: 400, label: 'n per group' }, y: { min: 0, max: 1 },
+    params: [{ id: 'd', label: 'effect size', min: .1, max: 1, value: .5, step: .05 }] };
+  const plot = shift => reviewPlot(JSON.stringify({ ...power, curves: [
+    { id: 'ref', label: '80%', expr: '0.8' },
+    { id: 'pow', label: 'power', main: true, expr: `(1+erf((${shift}-1.959964)/sqrt(2)))/2+(1+erf((-${shift}-1.959964)/sqrt(2)))/2` },
+  ] }));
+  assert.match(plot('d*sqrt(x)/2')[0], /curves.1.expr.*0.510/);
+  assert.deepEqual(plot('d*sqrt(x/2)'), []);
+  power.x.label = 'total N';
+  assert.deepEqual(plot('d*sqrt(x)/2'), []);
+});
+
+test('power checks follow the plotted range and distinguish text errors from formula errors', () => {
+  const plot = { ...curve, title: 'Power for a two-sample z-test',
+    x: { min: 12, max: 36, label: 'n per group' }, y: { min: 0, max: 1 },
+    params: [{ id: 'd', label: 'effect size', min: .3, max: .45, value: .4, step: .05 }] };
+  const read = (shift, prose = '') => reviewPlot(JSON.stringify({ ...plot, curves: [
+    { id: 'pow', label: 'power', expr: `1+erf((${shift}-1.959964)/sqrt(2))/2+erf((-${shift}-1.959964)/sqrt(2))/2` },
+  ] }), [], 'Two-sided at α = 0.05. ' + prose);
+  const wrong = 'The curve moves right as d grows.';
+  assert.equal(read('d*sqrt(x)/2', wrong).length, 2);
+  assert.match(read('d*sqrt(x/2)', wrong)[0], /threshold moves left/);
+  assert.deepEqual(read('d*sqrt(x/2)', 'The curve moves left as d grows.'), []);
+  plot.x.label = 'total sample size';
+  assert.match(read('d*sqrt(x/2)')[0], /total/);
+  assert.deepEqual(read('d*sqrt(x)/2'), []);
+  plot.title = 'Power for a paired z-test';
+  assert.deepEqual(read('d*sqrt(x)'), []);
+});
+
+test('comparison source metadata never deletes a group or replaces a data column', () => {
+  const raw = { ...plateExamples.compare, rows: plateExamples.compare.rows.map(row => ({ ...row, cells: [...row.cells, '[s3]'] })) };
+  const input = JSON.stringify(raw);
+  const sources = [{ id: 's3' }];
+  const { plate } = readPlate(input, sources);
+  assert.deepEqual(plate.rows.map(r => r.cites), [['s3'], ['s3']]);
+  assert.ok(readPlate(input).problems);
+  assert.equal(readPlate(JSON.stringify({ ...raw, columns: [...raw.columns, 'Source'] }), sources).plate.rows[0].cells.at(-1), '[s3]');
+  const fewer = readPlate(JSON.stringify({ ...raw, rows: raw.rows.slice(1) }), sources);
+  assert.match(checkCorrection(input, fewer).problems[0], /dropped/);
+});
+
+test('a two-sided normal approximation to a t-test still needs the lower tail', () => {
+  const plot = { ...curve, title: 'Power (two-sided t-test, α = 0.05)', x: { min: 2, max: 400, label: 'n per group' },
+    y: { min: 0, max: 1 }, params: [{ id: 'd', label: 'effect size', min: .1, max: .8, value: .3, step: .05 }],
+    curves: [{ id: 'p', label: 'power', expr: '(1+erf((d*sqrt(x/2)-1.959964)/sqrt(2)))/2' }] };
+  assert.match(reviewPlot(JSON.stringify(plot), [], 'A normal approximation')[0], /expected about/);
+});
+
+test('check small samples even when the x-axis starts at zero and the main curve is not tagged', () => {
+  const plot = { ...curve, title: 'Statistical power', x: { min: 0, max: 400, label: 'n per group' },
+    y: { min: 0, max: 1 }, params: [{ id: 'd', label: 'effect size', min: .1, max: 1, value: .5, step: .05 }],
+    curves: [{ id: 'pow', label: 'power', expr: '(1+erf(d*sqrt(x/2)/sqrt(2)-1.959964/sqrt(2)))/2' },
+      { id: 'ref', label: '80% power', expr: '0.8' }] };
+  const prose = 'Two-sided z-test power at significance level 5%';
+  assert.match(reviewPlot(JSON.stringify(plot), [], prose)[0], /both tails/);
+  plot.curves[0].expr += '+(1+erf((-d*sqrt(x/2)-1.959964)/sqrt(2)))/2';
+  assert.deepEqual(reviewPlot(JSON.stringify(plot), [], prose), []);
+});
+
+test('flag evidence for review without treating wording similarity as a passing mark', () => {
+  const cites = [{ excerpt: 'The procedure requires no external equipment.' }];
+  assert.deepEqual(evidenceWarnings({ text: 'It is equipment-free.', cites }), ['verify omitted qualifier']);
+  assert.deepEqual(evidenceWarnings({ text: '“The procedure requires no external equipment.”', cites }), []);
+  assert.deepEqual(evidenceWarnings({ text: '“The procedure requires no equipment.”', cites }), ['verify quoted wording', 'verify omitted qualifier']);
+  assert.deepEqual(evidenceWarnings({ text: 'It is a single sentence.', cites: [{ excerpt: 'One. Two.' }] }), ['verify sentence count']);
+  assert.deepEqual(evidenceWarnings({ text: 'There is a single remark on page 2.', cites }), ['verify coverage against all pages']);
+});
+
+test('compare the stated group count with rows and flag baseline assignments for review', () => {
+  const plate = plateExamples.compare;
+  assert.deepEqual(comparisonWarnings(plate, 'There are two groups.'), []);
+  assert.equal(comparisonWarnings(plate, 'Three experimental groups.').length, 1);
+  assert.equal(comparisonWarnings({ ...plate, rows: [{ label: 'Baseline' }] }, '').length, 1);
+});
+
+test('a figure repair can unwrap presentation markers but cannot edit a sheet', () => {
+  const plain = 'An illustration.\n```plate\n{}\n```';
+  assert.doesNotMatch(figureRules, /@@sheet|@@replace/);
+  assert.equal(correctionText('@@sheet Figure\n@@add\n' + plain + '\n@@end'), plain);
+  for (const op of ['@@replace b1', '@@remove b1', '@@add after b1', '@@unknown'])
+    assert.equal(correctionText('@@sheet Figure\n@@add\n' + op + '\n' + plain + '\n@@end'), undefined);
+});
+
+test('include cell-level claims in manual review even when the row label omits the baseline', () => {
+  const plate = { type: 'compare', columns: ['Status'], rows: [
+    { label: 'Natural pace', cites: ['s2'], cells: ['Described as the strong baseline [s1]'] },
+  ] };
+  assert.equal(comparisonWarnings(plate, '').length, 1);
+  const [claim] = comparisonStatements(plate, [{ page: 1, text: 'Abstract' }, { page: 1, text: 'Method' }]);
+  assert.deepEqual(claim.cites.map(c => c.id), ['s1', 's2']);
+  assert.match(claim.text, /Natural pace.*baseline/);
 });

@@ -13,7 +13,7 @@ export interface OfferedTool { function: { name: string; parameters: object } }
 type Written = { name: string; args: Record<string, unknown> };
 
 // A namespace is a prefix like "ns:", or a word between bars: ｜DSML｜ or ||DSML||.
-const space = '(?:[|｜]+\\s*\\w+\\s*[|｜]+|[\\w-]+:)?';
+const space = '(?:[|｜]+\\s*\\w+\\s*[|｜]+[ \\t]*|[\\w-]+:)?';
 const wrappers = 'function_calls?|tool_calls?|calls';
 const opener = new RegExp('<' + space + '(?:' + wrappers + '|invoke)\\b[^<>]*(?:>|$)'
   // Notations that are recognised but never read: the model is asked again.

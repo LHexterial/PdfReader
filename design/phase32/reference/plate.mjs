@@ -11,6 +11,48 @@ export const PLATE_LIMITS = { source: 16000, points: 600, series: 6, curves: 5, 
 const TYPES = ['function', 'chart', 'flow', 'concept', 'timeline', 'compare'];
 const ID = /^[a-z][a-z0-9_]{0,23}$/i;
 
+// Probe the same bounded grid used for drawing. A curve touching only the axis
+// (including a tail rounded to zero) has no visible interior segment.
+function probeCurves({ x, y, params }, functions, bad) {
+  const defaults = Object.fromEntries(params.map(p => [p.id, p.value]));
+  const xs = Array.from({ length: 241 }, (_, i) => {
+    const t = i / 240;
+    return x.log ? Math.exp(Math.log(x.min) * (1 - t) + Math.log(x.max) * t) : x.min * (1 - t) + x.max * t;
+  });
+  const drawable = v => Number.isFinite(v) && (!y.log || v > 0);
+  const inside = v => drawable(v) && v > (y.min ?? -Infinity) && v < (y.max ?? Infinity);
+  const samples = functions.map((fn, index) => {
+    const values = xs.map(at => fn(at, defaults));
+    if (!values.some((v, i) => i && drawable(values[i - 1]) && drawable(v) && (inside(v) || inside(values[i - 1]))))
+      bad('curves.' + index + '.expr', 'no visible segment inside the default axes. Check the formula, its offset and the ranges');
+    return values;
+  });
+  params.forEach((p, index) => {
+    const steps = Math.floor((p.max - p.min) / p.step + 1e-9);
+    const ticks = new Set([0, 1, Math.round(steps / 3), Math.round(steps / 2), steps - 1, steps]);
+    const changes = [...ticks].some(tick => {
+      const varied = { ...defaults, [p.id]: Math.min(p.max, p.min + tick * p.step) };
+      return functions.some((fn, j) => xs.some((at, i) => {
+        const a = samples[j][i], b = fn(at, varied);
+        if (!drawable(a) && !drawable(b)) return false;
+        return !drawable(a) || !drawable(b) || Math.abs(a - b) > 1e-10 * Math.max(Math.abs(a), Math.abs(b));
+      }));
+    });
+    if (!changes) bad('params.' + index, p.id + ' has no effect on the sampled curves. Use it in the formula or remove the slider');
+  });
+}
+
+export function checkCorrection(original, result) {
+  if (!result.plate) return result;
+  let before;
+  try { before = JSON.parse(original); } catch { return result; }
+  if (before?.type !== 'compare' || !Array.isArray(before.rows)) return result;
+  const labels = new Set(result.plate.rows?.map(row => row.label));
+  if (before.rows.some(row => typeof row?.label === 'string' && !labels.has(row.label.trim())))
+    return { problems: ['rows: correction dropped a comparison group'] };
+  return result;
+}
+
 export function readPlate(source, sources = []) {
   const problems = [];
   const bad = (path, why) => { problems.push(path + ': ' + why); };
@@ -61,22 +103,39 @@ export function readPlate(source, sources = []) {
     plate.x = axis(raw.x, 'x'); plate.y = axis(raw.y, 'y');
     if (plate.x.min === undefined || plate.x.max === undefined || plate.x.min >= plate.x.max) bad('x', 'needs min below max');
     if (plate.x.log && plate.x.min <= 0) bad('x', 'a log axis starts above 0');
+    if (plate.y.min >= plate.y.max) bad('y', 'needs min below max');
+    if (plate.y.log && (plate.y.min <= 0 || plate.y.max <= 0)) bad('y', 'a log axis needs positive bounds');
     plate.params = (raw.params === undefined ? [] : array(raw.params, 'params', PLATE_LIMITS.params, 0)).map((p, i) => {
       const at = 'params.' + i, q = isObject(p) ? p : {};
       const out = { id: id(q.id, at + '.id'), label: text(q.label, at + '.label', true), min: number(q.min, at + '.min'), max: number(q.max, at + '.max'), step: number(q.step, at + '.step', 0) };
       if (reserved.has(out.id)) bad(at + '.id', 'is a reserved name');
       if (out.min >= out.max) bad(at, 'needs min below max');
       if (!(out.step > 0) || (out.max - out.min) / out.step > 1000) out.step = (out.max - out.min) / 100;
+      if (out.step > out.max - out.min) bad(at + '.step', 'exceeds slider range');
       out.value = Math.min(out.max, Math.max(out.min, number(q.value, at + '.value', (out.min + out.max) / 2)));
       return out;
     });
     const names = plate.params.map(p => p.id);
+    const functions = [];
     plate.curves = array(raw.curves, 'curves', PLATE_LIMITS.curves).map((c, i) => {
       const at = 'curves.' + i, q = isObject(c) ? c : {};
       const out = { id: id(q.id, at + '.id'), label: text(q.label, at + '.label', true), expr: q.expr, main: q.main === true };
-      try { compile(q.expr, names); } catch (e) { bad(at + '.expr', e.message); }
+      try { functions.push(compile(q.expr, names)); } catch (e) {
+        const reason = typeof q.expr === 'string' && /\berf\s*\^\s*-1\s*\(/.test(q.expr)
+          ? 'inverse erf is unsupported. Use a numeric cutoff for a fixed level' : e.message;
+        bad(at + '.expr', reason);
+      }
       return out;
     });
+    if (!problems.length) {
+      probeCurves(plate, functions, bad);
+    } else if (functions.length !== plate.curves.length) {
+      // Still report unused controls when a syntax error prevents sampling.
+      const used = new Set(plate.curves.flatMap(c => typeof c.expr === 'string' ? c.expr.match(/[a-z][a-z0-9_]*/gi) ?? [] : []));
+      names.forEach((name, i) => {
+        if (typeof name === 'string' && ID.test(name) && !used.has(name)) bad('params.' + i, name + ' is unused. Remove it or use it directly');
+      });
+    }
   } else if (raw.type === 'chart') {
     plate.mark = ['line', 'bar', 'scatter', 'area'].includes(raw.mark) ? raw.mark : (bad('mark', 'expected line, bar, scatter or area'), 'line');
     plate.x = axis(raw.x, 'x'); plate.y = axis(raw.y, 'y');
@@ -129,8 +188,22 @@ export function readPlate(source, sources = []) {
       const at = 'rows.' + i, q = isObject(r) ? r : {};
       const cells = array(q.cells, at + '.cells', PLATE_LIMITS.columns).map((c, j) => c === null ? null
         : isObject(c) ? { text: text(c.text, at + '.cells.' + j, true), cites: cites(c.cites) } : text(String(c), at + '.cells.' + j, true));
-      if (cells.length !== plate.columns.length) bad(at + '.cells', 'expected one per column');
       return { label: text(q.label, at + '.label', true), cells, cites: cites(q.cites) };
+    });
+    // A trailing citation is row metadata only when all data cells are
+    // already present. Never consume a real citation column.
+    for (const row of plate.rows) {
+      const last = row.cells.at(-1);
+      if (row.cells.length !== plate.columns.length + 1 || typeof last !== 'string' || !/^(?:\[s\d+\]\s*)+$/.test(last)) continue;
+      const ids = last.match(/s\d+/g);
+      if (!ids.every(id => supplied.has(id))) continue;
+      row.cites = cites([...row.cites, ...ids]);
+      row.cells.pop();
+    }
+    // Models often head the row labels too. When every one of several rows is one short, that heading is the extra one.
+    if (plate.rows.length > 1 && plate.rows.every(row => row.cells.length === plate.columns.length - 1)) plate.columns.shift();
+    plate.rows.forEach((row, i) => {
+      if (row.cells.length !== plate.columns.length) bad('rows.' + i + '.cells', 'expected ' + plate.columns.length + ', one per column. The row label is not a column');
     });
   }
   // One clay line at most: the first that asks for it.

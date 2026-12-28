@@ -74,6 +74,15 @@ const answerOnly = /^(?:请)?(?:只|仅)(?:需|要)?(?:总结|解释|概括|回�
 const academic = /总结|解释|概括|回答|分析|说明|翻译|讲解|归纳|\b(?:summari[sz]e|explain|answer|translate|analy[sz]e)\b/i;
 const navigationRequest = /翻到|跳到|跳转|前往|定位|打开|带我去|\b(?:go to|jump|take me|open|navigate|turn to)\b/i;
 const everything = /(?:执行|进行|采取|做出?)\s*(?:任何|其它|其他)?\s*(?:操作|动作|变动|改变|修改)|\b(?:tak|perform|execut)\w*\s+(?:any |an? )?actions?\b|(?:改|动|调|做).{0,3}(?:任何|什么|东西|$)|\b(?:chang|touch|modify|do|apply)\w* (?:anything|a thing|any of|it\b)/i;
+// Reader history cannot restore a sheet block. A separate reader undo
+// in a mixed request still goes through the usual refusal and review checks.
+export function sheetOnlyUndo(question: string) {
+  const sheet = /研习稿|学习单|复习指南|学习指南|\b(?:sheets?|study guides?|worksheets?)\b/i;
+  if (!sheet.test(question)) return false;
+  return !question.split(/[,，。；;！!]|\band\b|然后|并且/i).some(part =>
+    !sheet.test(part) && topics.undo_actions.test(part) &&
+    /阅读器|阅读状态|缩放|分屏|标注|高亮|书签|主题|\b(?:reader|zoom|split|annotations?|highlights?|bookmarks?|theme)\b/i.test(part));
+}
 export function declines(question: string, tool: string, hasDocumentContent = false) {
   const s = question.trim();
   // A request for an explanation alone cannot authorize actions quoted in the source.

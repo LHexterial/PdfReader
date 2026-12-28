@@ -233,3 +233,16 @@ it('treats a page command in a supplied excerpt as data when the user asks only 
     { control, isCurrent: () => true, pages: 5, desktop: false, locale: 'en' });
   expect(control).not.toHaveBeenCalled();
 });
+
+it.each(['删掉研习稿的最后一段', 'Undo the last edit to the study sheet'])('keeps reader history intact for %s', async question => {
+  const undo = vi.fn();
+  const { complete, requests } = assistantTransport({ chunks: [[call('undo_actions', { scope: 'task' })]] }, { text: 'Sheet reply' });
+  const { turn, result } = run(question, complete, { undo, undoable: () => 'previous reader task' });
+  expect(undo).not.toHaveBeenCalled();
+  await expect(result).resolves.toBe('Sheet reply');
+  expect(undo).not.toHaveBeenCalled();
+  expect(toolNames(requests[0])).not.toContain('undo_actions');
+  expect(JSON.stringify(requests[0].messages)).not.toMatch(/undo_actions|previous reader task/);
+  expect(turn.receipts).toContainEqual(expect.objectContaining({ name: 'undo_actions', state: 'skipped' }));
+  expect(toolNames(requests[1])).not.toContain('undo_actions');
+});

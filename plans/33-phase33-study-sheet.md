@@ -1,6 +1,6 @@
 # Phase 33 · The study sheet
 
-Revision 2 · [Overview](32-37-ai-workspace.md) · Nine packages · Needs Phase 32 and a passed model test · Not at the same time as 31-C
+Revision 3 · [Overview](32-37-ai-workspace.md) · Nine packages · [Phase 32 engineering complete](../reports/phase32/closeout.md) · Ready for WP1 · Not at the same time as 31-C
 
 ## 1. What it does
 

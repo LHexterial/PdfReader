@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { requestReply, type Exchange } from '../src/core/assistant/chat';
-import { chatMessages, ContextLimitError, excerpts } from '../src/core/assistant/context';
+import { chatMessages, ContextLimitError, excerpts, readEvidence } from '../src/core/assistant/context';
 import { invoke, type Reading } from '../src/core/assistant/document';
 import { sanitizeChats } from '../src/core/storage/chats';
 import { assistantTransport } from './fixtures/assistantTransport';
@@ -37,6 +37,8 @@ it('includes every page paragraph in order with IDs and local regions in both in
     const { requests, complete } = assistantTransport(...lazy ? [{ chunks: [[call]] }] : [], { text: 'OK' });
     await requestReply(config, [], current, signal, vi.fn(), { ...reading, lazy }, reading.doc, complete);
     const body = JSON.parse(String(requests.at(-1)!.messages.at(-1)!.content));
+    expect(body.pageCount).toBe(6);
+    expect(body.coverage).toContain('page paragraphs');
     expect(body.excerpts).toEqual(text.map((value, i) => ({ sourceId: 's' + (i + 1), page: 6, text: value, kind: 'passage' })));
     expect(current.sources?.[29]).toMatchObject({ page: 6, paragraph: 29, rect: { y: .29 } });
   }
@@ -133,4 +135,48 @@ it('does not replay a partially streamed tool call on a later error', async () =
     .rejects.toBeInstanceOf(ContextLimitError);
   expect(fetcher).toHaveBeenCalledOnce();
   expect(current.sources).toEqual([]);
+});
+
+it('keeps existing source IDs across overlapping searches including heading and neighbor links', () => {
+  const known = [{ page: 1, paragraph: 2, text: 'match' }, { page: 1, paragraph: 0, text: 'title' }];
+  const found = [{ ...known[0], context: { heading: 2, after: 1 } }, { page: 1, paragraph: 3, text: 'more' }, known[1]];
+  const { sources, result } = readEvidence(known, found, false);
+  expect(known).toHaveLength(2);
+  expect(sources).toHaveLength(3);
+  expect(result.sourceIdsInOrder).toEqual(['s1', 's3', 's2']);
+  expect(result.links).toEqual([{ sourceId: 's1', heading: 's2', after: 's3' }]);
+  expect(result.excerpts.map(s => s.text)).toEqual(['more']);
+  expect(result.coverage).toContain('Search excerpts only');
+  const { result: page } = readEvidence(sources, [known[1], known[0], found[1]], true);
+  expect(page.sourceIdsInOrder).toEqual(['s2', 's1', 's3']);
+  expect(page.excerpts).toEqual([]);
+  expect(page.coverage).toContain('page paragraphs');
+  expect(readEvidence(known, [{ ...known[0], text: 'match in full' }, { ...known[0], page: 2 }], false).sources).toHaveLength(4);
+});
+
+it('retries an empty response after a page lookup once without any tools', async () => {
+  pages.set(6, ['A single passage.']);
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ choices: [{ message: { tool_calls: [call] } }] }))
+    .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: '' } }] }))
+    .mockResolvedValueOnce(answer());
+  vi.stubGlobal('fetch', fetcher);
+  const current = turn();
+  await expect(requestReply(config, [], current, signal, vi.fn(), { ...reading, lazy: true })).resolves.toBe('Result');
+  const last = JSON.parse(fetcher.mock.calls[2][1].body);
+  expect(last.tools).toBeUndefined();
+  expect(last.messages.at(-1).content).toContain('A single passage.');
+  expect(current.receipts?.map(r => r.state)).toEqual(['found', 'emptyRetry']);
+  expect(current.sizes).toHaveLength(3);
+});
+
+it('never repeats the page read or a second empty answer', async () => {
+  pages.set(6, ['Evidence']);
+  const empty = () => Response.json({ choices: [{ message: { content: '' } }] });
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ choices: [{ message: { tool_calls: [call] } }] }))
+    .mockImplementation(empty);
+  vi.stubGlobal('fetch', fetcher);
+  await expect(requestReply(config, [], turn(), signal, vi.fn(), { ...reading, lazy: true })).rejects.toMatchObject({
+    localizedMessage: { key: 'translate.aiEmptyResponse' },
+  });
+  expect(fetcher).toHaveBeenCalledTimes(3);
 });

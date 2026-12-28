@@ -4,3 +4,7 @@ release/
 *.tsbuildinfo
 coverage/
 .DS_Store
+
+# Local model runs may contain user documents, responses and source excerpts.
+/reports/phase32/model-test/
+/reports/phase32/offline/

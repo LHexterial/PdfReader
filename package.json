@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:design": "node --test design/phase32/reference/check.mjs",
+    "test:phase32": "node --test design/phase32/reference/check.mjs design/phase32/tools/runner-check.mjs",
     "test:perf": "LEXIPDF_PERF=1 vitest run tests/phase23Catalogue.test.ts tests/phase23FullText.test.ts tests/phase23DeskSearchEngine.test.ts tests/phase23LibraryModel.test.ts tests/phase23Library.test.tsx tests/phase24MarginLayout.test.ts tests/phase24SkimPlan.test.ts tests/phase28SelectionUnits.test.ts tests/phase28Budgets.test.ts tests/phase29LinksStage.test.ts tests/phase29Match.test.ts tests/phase29Month.test.ts --maxWorkers=1"
   },
   "dependencies": {

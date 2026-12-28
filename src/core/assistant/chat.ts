@@ -1,6 +1,6 @@
 import { addTokens, type RequestSize } from './usage';
 import {
-  addResults, buildContext, checkContextLimit, ContextLimitError, definitions, excerpts, requestRepair,
+  addResults, buildContext, checkContextLimit, ContextLimitError, definitions, readEvidence, requestRepair,
   requestSize, revisionMessages, shortenHistory, viewMessages, type PromptState,
 } from './context';
 import { isQuery, isViewQuery, matchesViewPlan, maxPercent, minPercent, readStep, readUndo, viewPlan, type Operation, type UndoPlan, type ViewAccess } from './tools/view';
@@ -8,7 +8,7 @@ import { assistantTools, toolNames } from './tools/registry';
 import { readToolText, shownText } from './toolText';
 import { createId } from '../../utils/id';
 import { checkRound, executeDocumentTool } from './tools/execute';
-import { asksForTaskUndo, budget, declines, mayRun, navigationPage, newPanePage, runsDirectly, type ToolScope } from './tools/policy';
+import { asksForTaskUndo, sheetOnlyUndo, budget, declines, mayRun, navigationPage, newPanePage, runsDirectly, type ToolScope } from './tools/policy';
 import { replacementFor, type RevisionTarget } from './revision';
 import { mergeBatches, resolveBatch, type Batch, type Problem } from './batch';
 import type { OpenDocument } from '../../store/readerState';
@@ -23,7 +23,7 @@ import type { AiProviderConfig, ResolvedLocale } from '../../types';
 // Only local status data reaches the UI. Never store tool arguments in chat history.
 export interface ToolReceipt {
   name: string;
-  state: 'reading' | 'found' | 'checked' | 'done' | 'validated' | 'invalid' | 'rejected' | 'skipped' | 'failed' | 'fallback' | 'unread' | 'shortened' | 'tooLong';
+  state: 'reading' | 'found' | 'checked' | 'done' | 'validated' | 'invalid' | 'rejected' | 'skipped' | 'failed' | 'emptyRetry' | 'fallback' | 'unread' | 'shortened' | 'tooLong';
   count?: number;
   total?: number;
   // What the reader reported after an action, such as the new page.
@@ -318,7 +318,8 @@ async function runReply(config: AiProviderConfig, history: readonly Exchange[], 
   const seen = new Set<string>(resume?.seen);
   const moved: string[] = [];
   // Refused once, a tool is gone for the rest of the message.
-  const withheld = new Set<string>();
+  const sheetOnly = sheetOnlyUndo(asked);
+  const withheld = new Set<string>(sheetOnly ? ['undo_actions'] : []);
   let repaired = false;
   let split = false;
   let redundantFocus = false;
@@ -361,13 +362,24 @@ async function runReply(config: AiProviderConfig, history: readonly Exchange[], 
     const available = definitions(scope, withheld, finishJump);
     // A correction gets a round of its own, so looking things up first doesn't use it up.
     const useTools = available.length && (finishJump || round < budget.rounds + (repaired ? 1 : 0)) && seen.size < budget.calls;
-    instruct(scope, !!useTools || !available.length, queriedForUndo && !turn.undid, finishJump);
+    instruct(scope, !!useTools || !available.length, queriedForUndo && !turn.undid, finishJump, !withheld.has('undo_actions'));
     const model = { signal, modelOverride: image ? config.visionModel : undefined };
     let reply;
     try {
       reply = await converse(turn, complete, messages, useTools ? available : [], model, update);
     } catch (error) {
       if (held && !signal.aborted && reading?.isCurrent?.() !== false) { presentHeld(held); return ''; }
+      // Recover an empty follow-up once, using existing evidence only. No
+      // tools on this request, even if the service prints a command in text.
+      if (error instanceof LocalizedError && error.localizedMessage.key === 'translate.aiEmptyResponse'
+        && !resume && !signal.aborted && reading?.isCurrent?.() !== false && view?.isCurrent() !== false
+        && turn.receipts?.some(r => r.state === 'found') && turn.receipts.every(r => r.state === 'found')) {
+        record({ name: '', state: 'emptyRetry' });
+        instruct(scope, false, false, false, false);
+        const last = await converse(turn, complete, messages, [], model, update);
+        if (reading?.isCurrent?.() === false) throw new Error('Stale reading context');
+        return last.unread ? [last.answer, unreadNote(view?.locale === 'zh-CN')].filter(Boolean).join('\n\n') : last.answer;
+      }
       if (!useTools || round || resume || !(error instanceof LocalizedError)
         || ![400, 405, 415, 422, 501].includes(Number(error.localizedMessage.params?.status))) throw error;
       signal.throwIfAborted();
@@ -431,6 +443,10 @@ async function runReply(config: AiProviderConfig, history: readonly Exchange[], 
     if (reply.recovered) {
       const ran = alreadyRun(messages);
       skip(calls.filter(c => !isQuery(c.function.name) && ran.has(callKey(c))), 'Already done for this message. Not run again.');
+    }
+    const readerUndos = open('undo');
+    if (readerUndos.length && sheetOnly) {
+      skip(readerUndos, 'Reader undo cannot edit study sheets. Continue the sheet request without reader undo.');
     }
     // A question or a refusal gets an answer, whatever the model tried.
     const refused = open('view', 'navigation', 'propose', 'undo').filter(c => !isQuery(c.function.name) && declines(asked, c.function.name, !!turn.sources?.length));
@@ -556,9 +572,12 @@ async function runReply(config: AiProviderConfig, history: readonly Exchange[], 
       }
       turn.receipts = previous;
       record(result ? { name, state: 'found', count: result.length } : { name, state: 'invalid' });
-      const offset = turn.sources?.length ?? 0;
-      if (result) turn.sources = [...(turn.sources ?? []), ...result];
-      results.set(call, result ? { ok: true, excerpts: excerpts(result, offset) } : { ok: false, reason: 'Invalid input.' });
+      if (result) {
+        const evidenceRead = readEvidence(turn.sources ?? [], result, name === 'read_page');
+        turn.sources = evidenceRead.sources;
+        results.set(call, { ...evidenceRead.result, pageCount: paper.doc.pdfDoc.numPages });
+      } else results.set(call, { ok: false, reason: name === 'read_page'
+        ? 'Use a single integer page number from 1 to ' + paper.doc.pdfDoc.numPages + '.' : 'Invalid input.' });
     }
     if (proposals.length) {
       if (!doc) throw new Error('Missing proposal context');

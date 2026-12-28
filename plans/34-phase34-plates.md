@@ -1,6 +1,6 @@
 # Phase 34 · Plates: charts, functions and sliders
 
-Revision 2 · [Overview](32-37-ai-workspace.md) · Seven packages · Needs Phases 32 and 33 and the passed model test
+Revision 3 · [Overview](32-37-ai-workspace.md) · Seven packages · Needs Phases 32 and 33
 
 ## 1. What it does
 
@@ -68,7 +68,7 @@ Plate chunk 26 KB gzip including d3. Plate source 16,000 characters. First plate
 
 | WP | Work | Check |
 | --- | --- | --- |
-| 1 | Port schema and formulas with tests; instructions with one worked example per type | Reference tests, plus every plate from the model test as a fixture |
+| 1 | Port schema and formulas with tests; instructions with one worked example per type | Reference tests and sanitized fixtures for each supported type and observed failure |
 | 2 | `Plate` frame, states, source view | Every state, three themes |
 | 3 | Chart | Golden geometry; log, gaps, one point, equal values, long CJK labels |
 | 4 | Function plot and sliders | Keyboard, touch; no React render while dragging |
@@ -76,7 +76,7 @@ Plate chunk 26 KB gzip including d3. Plate source 16,000 characters. First plate
 | 6 | *Show me*, keep, save as image, notebook and backup | An older version keeps the text intact |
 | 7 | Review | The overview's completion list |
 
-The [model test](32-37-ai-workspace.md#model-test) replaces this phase's former WP0 and runs before Phase 33. If plates fall below its marks, improve the instructions and examples first, and simplify the format only if that isn't enough.
+The [provider benchmark](32-37-ai-workspace.md#model-test) is independent. WP1 checks parsing, safe formulas, visible curves and responsive controls. Keep subject-specific mathematical review in the evaluation tools. Verify actual rendering, accessibility and interaction in the packages below.
 
 ## 7. Acceptance and tests
 

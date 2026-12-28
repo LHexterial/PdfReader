@@ -1,7 +1,7 @@
 import type { ChatCall, ChatMessage } from '../translation/aiProvider';
 import { outline } from './batch';
 import type { Continuation, Exchange } from './chat';
-import { readSources, type Reading, type Source } from './document';
+import { readSources, requestedPage, type Reading, type Source } from './document';
 import type { RequestSize } from './usage';
 import { wantsMark } from './proposal';
 import { forHistory } from './toolText';
@@ -44,8 +44,8 @@ export function chatMessages(history: readonly Exchange[], question: string) {
   ];
 }
 
-export function excerpts(sources: Source[], offset = 0) {
-  const id = (index?: number) => index !== undefined && index < sources.length ? 's' + (offset + index + 1) : undefined;
+export function excerpts(sources: Source[], offset = 0, positions?: number[]) {
+  const id = (index?: number) => index !== undefined && index < sources.length ? 's' + (offset + (positions?.[index] ?? index) + 1) : undefined;
   return sources.map(({ page, text, selection, context }, i) => ({
     sourceId: id(i), page, text,
     ...(context && { heading: id(context.heading), before: id(context.before), after: id(context.after) }),
@@ -53,9 +53,43 @@ export function excerpts(sources: Source[], offset = 0) {
   }));
 }
 
+// Within one turn a paragraph may be found by several searches, then read
+// again in page order. Keep its original citation ID. A selection, image or
+// shortened quote must never stand in for a full paragraph.
+export function readEvidence(known: Source[], found: Source[], pageRead: boolean) {
+  const sources = known.slice();
+  const positions = new Map<string, number>();
+  const key = (s: Source) => s.paragraph === undefined || s.selection || !s.text ? undefined
+    : s.page + ':' + s.paragraph + ':' + s.text;
+  known.forEach((s, i) => {
+    const k = key(s);
+    if (k && !positions.has(k)) positions.set(k, i);
+  });
+  const indexes = found.map(s => {
+    const k = key(s);
+    if (k && positions.has(k)) return positions.get(k)!;
+    const at = sources.push(s) - 1;
+    if (k) positions.set(k, at);
+    return at;
+  });
+  const items = excerpts(found, 0, indexes);
+  const repeated = indexes.some(i => i < known.length);
+  return { sources, result: {
+    ok: true,
+    coverage: !found.length ? 'No extracted text. Content may be unavailable.'
+      : pageRead ? 'Extracted page paragraphs in reading order.' : 'Search excerpts only. Read the page before claiming complete coverage.',
+    ...(repeated && { sourceIdsInOrder: items.map(item => item.sourceId),
+      note: 'Earlier IDs refer to passages already supplied. Use their existing text.',
+      links: items.filter((item, i) => indexes[i] < known.length && (item.before || item.after || item.heading))
+        .map(({ sourceId, heading, before, after }) => ({ sourceId, heading, before, after })) }),
+    excerpts: items.filter((_, i) => indexes[i] >= known.length),
+  } };
+}
+
 const prompts = {
   query: ' The reader is in read-only mode. You can look up the current view and answer questions, but not move it or save anything.',
-  change: ' You can operate the PDF reader with the supplied tools, however the user phrases the request. Moving around (page, zoom, layout, split, tabs) happens at once. Themes and closing tabs wait for the user to confirm. If a request is relative, look up the current view first and act on the result. set_zoom sizes the PDF, not the interface. When the user wants something you did taken back, call undo_actions instead of moving the view or suggesting changes yourself.',
+  change: ' You can operate the PDF reader with the supplied tools, however the user phrases the request. Moving around (page, zoom, layout, split, tabs) happens at once. Themes and closing tabs wait for the user to confirm. If a request is relative, look up the current view first and act on the result. set_zoom sizes the PDF, not the interface.',
+  undo: ' When the user wants something you did taken back, call undo_actions instead of moving the view or suggesting changes yourself.',
   propose: ' Highlights, comments, bookmarks and reading notes are suggestions the user reviews before anything is saved. Suggest only what the user asked for, each kind in one call and all kinds together. Without tools, give the suggestion as plain text.',
   act: ' Do every part of a request with several parts. Answer in text when the user asks a question, compares options or says not to do something. If several choices fit equally, ask. Report only what a tool result confirms.',
   access: ' A PDF is open, but you cannot see its text. When the request depends on it, call request_pdf_access instead of guessing or asking for a paste.',
@@ -117,22 +151,26 @@ export async function buildContext(history: readonly Exchange[], turn: Exchange,
         turn.sources = paper && !paper.lazy ? await readSources(paper, question, signal) : [];
       }
       if (attachment || !paper?.lazy || turn.sources.length) {
-        const text = JSON.stringify({ question, excerpts: excerpts(turn.sources) });
+        const text = JSON.stringify({ question, excerpts: excerpts(turn.sources),
+          ...(paper && !previous && turn.sources.length && { pageCount: paper.doc.pdfDoc.numPages,
+            coverage: requestedPage(question, paper.current) !== undefined
+              ? 'Extracted page paragraphs in reading order.' : 'Selected passages. Verify page completeness with read_page.' }) });
         messages[messages.length - 1].content = image ? [{ type: 'text', text },
           { type: 'image_url', image_url: { url: image, detail: 'high' } }] : text;
       }
     }
   }
   const plain = messages[0].content;
-  const instruct = (scope: ToolScope, open: boolean, undo: boolean, finishJump: boolean) => {
+  const instruct = (scope: ToolScope, open: boolean, undo: boolean, finishJump: boolean, allowUndo = true) => {
     messages[0] = { role: 'system', content: (paper || attachment ? grounded
       : view ? 'Answer in the language of the user unless asked otherwise.' : plain)
       + (scope.access ? prompts.access : view && !paper && !attachment ? prompts.declined : '') + (paper ? prompts.paper : '')
-      + (scope.control ? prompts[scope.control] : '') + (scope.propose ? prompts.propose : '')
+      + (scope.control ? prompts[scope.control] : '')
+      + (scope.control === 'change' && allowUndo ? prompts.undo : '') + (scope.propose ? prompts.propose : '')
       + (scope.control === 'change' || scope.propose ? prompts.act : '')
-      + (scope.control === 'change' && view?.undoable?.() ? ' What you did and can still undo, by task, newest first: ' + view.undoable() + '.' : '')
+      + (scope.control === 'change' && allowUndo && view?.undoable?.() ? ' What you did and can still undo, by task, newest first: ' + view.undoable() + '.' : '')
       + (open ? '' : ' No more tool calls are possible for this message. Answer with what you have, and say plainly which parts were not done.') };
-    if (undo) messages[0].content += ' Looking up the view does not undo anything. Call undo_actions with scope task to undo the previous task.';
+    if (undo && allowUndo) messages[0].content += ' Looking up the view does not undo anything. Call undo_actions with scope task to undo the previous task.';
     if (finishJump) messages[0].content += ' The new pane already has focus. Call go_to for the requested page now.';
   };
   const fallback = (scope: ToolScope) => {

@@ -21,6 +21,7 @@ const dsml = mark('｜DSML｜');
 describe('a tool call written into the reply', () => {
   it.each([
     ['DSML', dsml],
+    ['DSML with spaces after doubled bars', mark('｜｜DSML｜｜ ', 'calls')],
     ['DSML with the newer wrapper', mark('｜DSML｜', 'tool_calls')],
     ['DSML with doubled bars', mark('｜｜DSML｜｜', 'tool_calls')],
     ['DSML with plain bars', mark('|DSML|')],
@@ -208,7 +209,7 @@ describe('running it', () => {
 
   it('runs nothing written after the last round', async () => {
     const page = (n: number) => native(['go_to', { page: n }]);
-    const { run, ran, requests } = setup([page(1), page(2), page(3), { text: dsml }, { text: 'You are on page 3.' }]);
+    const { run, ran, requests } = setup([page(1), page(2), page(3), { text: mark('｜｜DSML｜｜ ', 'calls') }, { text: 'You are on page 3.' }]);
     await expect(run()).resolves.toBe('You are on page 3.');
     expect(ran).toEqual(['go_to', 'go_to', 'go_to']);
     expect(requests.at(-1)!.tools).toBeUndefined();

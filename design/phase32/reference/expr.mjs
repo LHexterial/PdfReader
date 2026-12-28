@@ -6,10 +6,16 @@
  *   unary := '-' unary | power           power := atom ('^' unary)?
  *   atom := number | name | name '(' sum (',' sum)* ')' | '(' sum ')'
  */
+/** Within 2e-7 everywhere (Abramowitz and Stegun 7.1.26). Power and normal-probability curves need it. */
+function erf(x) {
+  const t = 1 / (1 + 0.3275911 * Math.abs(x));
+  const tail = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-x * x);
+  return x < 0 ? tail - 1 : 1 - tail;
+}
 const FUNCTIONS = new Map(Object.entries({
   sin: [1, Math.sin], cos: [1, Math.cos], tan: [1, Math.tan], asin: [1, Math.asin], acos: [1, Math.acos], atan: [1, Math.atan],
   sinh: [1, Math.sinh], cosh: [1, Math.cosh], tanh: [1, Math.tanh], exp: [1, Math.exp], ln: [1, Math.log], log: [1, Math.log10],
-  log2: [1, Math.log2], sqrt: [1, Math.sqrt], abs: [1, Math.abs], floor: [1, Math.floor], ceil: [1, Math.ceil], sign: [1, Math.sign],
+  log2: [1, Math.log2], sqrt: [1, Math.sqrt], abs: [1, Math.abs], floor: [1, Math.floor], ceil: [1, Math.ceil], sign: [1, Math.sign], erf: [1, erf],
   min: [2, Math.min], max: [2, Math.max],
 }));
 const CONSTANTS = new Map([['pi', Math.PI], ['e', Math.E]]);
