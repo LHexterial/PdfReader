@@ -1,6 +1,6 @@
 # Phase 32 · Foundations
 
-Revision 2 · [Overview](32-37-ai-workspace.md) · Six packages · Adds no new surface · **Starts after 31-B5 is accepted**
+Revision 2 · [Overview](32-37-ai-workspace.md) · Six packages · Adds no new surface · **31-B5 accepted · [WP1 baseline](../design/phase32/evidence/baseline.md) recorded**
 
 ## 1. What it does
 
@@ -10,7 +10,7 @@ Revision 2 · [Overview](32-37-ai-workspace.md) · Six packages · Adds no new s
 | The whole answer is parsed again on every update | Finished blocks are parsed once and kept |
 | An answer stops 60 s after it starts, even mid-sentence | It stops on silence, or after 10 minutes for the whole question |
 | A reply cut by the model's length limit looks complete | It says so and offers *Continue*. Its tool calls don't run |
-| Reading a page gives the model its 6 best-scoring paragraphs | It gets the page |
+| Reading a page gives the model up to 24 paragraphs in order, up to 4,000 characters each | It gets the page |
 | The app has no content security policy | It has one, in the browser and on the desktop |
 
 ## 2. Interface
@@ -62,7 +62,7 @@ First load unchanged. Answer rendering: at most 4 ms per frame at 20,000 charact
 | 5 | The prompt builder, then fuller pages, search and history | Yes | First commit gives byte-identical requests. Then quality is compared on fixed questions |
 | 6 | Security policy, report-only first, then enforced | No | Every feature below with zero violations |
 
-WP4 and 5 change files B5 is still editing. That is why the phase waits, although 2, 3 and 6 could run earlier if the owner wants.
+WP4 and WP5 share files with B5. Keep the B5 regression suite green throughout.
 
 WP6 must exercise: opening PDFs with WASM image decoders, CJK fonts, KaTeX, crop and export, every translation and dictionary provider, pronunciation audio, WebDAV or folder sync, the service worker, and the desktop build.
 

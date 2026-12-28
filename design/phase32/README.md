@@ -1,6 +1,6 @@
 # Phases 32–37 design kit · the study sheet and its plates
 
-Revision 2, 2026-12-28. Direction approved; implementation waits for 31-B5. Nothing here is imported by the app. Plans: [overview](../../plans/32-37-ai-workspace.md).
+Revision 2, 2026-12-28. 31-B5 accepted. [WP1 baseline](evidence/baseline.md) recorded. Nothing here is imported by the app. Plans: [overview](../../plans/32-37-ai-workspace.md).
 
 | Path | What it is |
 | --- | --- |

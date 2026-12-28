@@ -1,6 +1,6 @@
 # Phases 32–37 · The study sheet, its plates and experiments
 
-2026-12-28 · **Revision 2**, after the review against Phase 31 · Direction and order approved by the owner · **No production code until 31-B5 is complete and accepted** · Release versions unassigned
+2026-12-28 · **Revision 2**, after the review against Phase 31 · Direction and order approved by the owner · **31-B5 accepted · Phase 32 underway** · Release versions unassigned
 
 A reader asks something bigger than a chat bubble. The answer opens as a loose sheet beside the paper: prose, equations, tables and drawings they can handle. They change it by asking or by typing. What's worth keeping goes into the notebook; the rest expires.
 
@@ -12,8 +12,8 @@ Kit: [design/phase32](../design/phase32/README.md) · [Motion](../design/phase32
 
 | Step | Work | Starts when |
 | --- | --- | --- |
-| 1 | [31-B5](31-phase31-ai-application-tools.md), built, owner acceptance in progress ([record](../reports/phase31/natural-language.md)) | – |
-| 2 | [32 · Foundations](32-phase32-foundations.md), 6 packages | The owner accepts B5 |
+| 1 | [31-B5](31-phase31-ai-application-tools.md), accepted at `7160f5bf` ([record](../reports/phase31/natural-language.md)) | – |
+| 2 | [32 · Foundations](32-phase32-foundations.md), 6 packages · [WP1 baseline](../design/phase32/evidence/baseline.md) | The owner accepts B5 |
 | 3 | **Model test** (below) | 32 is done, and the owner approves the quota |
 | 4 | [33 · Study sheet](33-phase33-study-sheet.md), 9 packages | The test passes |
 | 5 | [34 · Plates](34-phase34-plates.md), 7 packages | 33 |
@@ -106,7 +106,7 @@ Each migration adds only its own store, runs from any earlier version, and is te
 
 ### Edits Phase 31 needs later
 
-Not made now. To be proposed to the owner once B5 is accepted:
+Proposals for later owner review:
 
 1. §2.3: a row for *Open the study sheet dock*, as in the table above.
 2. §2.3: "Plain-text replies must never be parsed into executable commands" gains "Study sheet text is document content and can change only a temporary sheet."
@@ -118,8 +118,8 @@ Not made now. To be proposed to the owner once B5 is accepted:
 
 | The model gets | Today | Planned |
 | --- | --- | --- |
-| Reading a page | The 6 best-scoring paragraphs, 1,400 characters each | The whole page in order, each paragraph a source |
-| Searching the paper | 6 paragraphs | 12, each with its neighbours and section heading |
+| Reading a page | First 24 paragraphs in order, up to 4,000 characters each | The whole page in order, each paragraph a source |
+| Searching the paper | Multi-page search keeps up to 4 scored passages per page, 16 overall, plus named section matches | 12, each with its neighbours and section heading |
 | The open sheet | – | All of it with ids, up to 40,000 characters. Beyond that, the asked-about section in full and an outline of the rest |
 | Changing one plate | – | The plate, the section around it and its sources |
 | Conversation | 24,000 characters | 48,000 |
