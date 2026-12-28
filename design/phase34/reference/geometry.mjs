@@ -61,6 +61,8 @@ export const paramText = (n, step) => tickText(n, Math.min(step, 1));
 const nice = raw => { const p = 10 ** Math.floor(Math.log10(raw)); return [1, 2, 2.5, 5, 10].find(m => m * p >= raw * .999) * p; };
 export function ticks(min, max, count) {
   const step = nice((max - min) / Math.max(1, count)), out = [];
+  // At adjacent floating-point values a tick index can be too large for i++ to advance.
+  if (!(step > 0) || Math.max(Math.abs(min), Math.abs(max)) / step >= Number.MAX_SAFE_INTEGER) return { step: max - min, at: [min, max] };
   for (let i = Math.ceil(min / step - 1e-9); i * step <= max + step * 1e-9; i++) out.push(+(i * step).toPrecision(12) + 0);
   return { step, at: out };
 }
@@ -92,6 +94,7 @@ export function domain([lo, hi], axis, { zero = false, pad = true, count = 4 } =
   const a = axis.min ?? lo, b = axis.max ?? hi;
   if (!(a < b)) return axis.min !== undefined ? [a, a + 1] : [b - 1, b];
   const { step } = ticks(a, b, count);
+  if (a.toPrecision(12) === b.toPrecision(12)) return [a, b];
   return [axis.min ?? (pad ? +(Math.floor(a / step + 1e-9) * step).toPrecision(12) : a), axis.max ?? (pad ? +(Math.ceil(b / step - 1e-9) * step).toPrecision(12) : b)];
 }
 const scale = ([a, b], [c, d], log) => log ? v => c + (Math.log(v / a) / Math.log(b / a)) * (d - c) : v => c + (v - a) / (b - a) * (d - c);

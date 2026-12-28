@@ -60,6 +60,11 @@ test('numbers read the same in both languages', () => {
   assert.deepEqual([tickText(-0.5, .5), tickText(1, .25), tickText(2019, 1), tickText(20000, 5000), tickText(2e6, 1e6), tickText(0, .5), tickText(1e-5)], ['−0.5', '1.00', '2019', '20,000', '2×10⁶', '0.0', '10⁻⁵']);
   assert.deepEqual([valueText(394), valueText(.123456, true), valueText(95263072), valueText(NaN), valueText(-1234567.8), valueText(1e-9, true), valueText(12345.678)], ['394', '0.123', '9.53×10⁷', '–', '−1.23×10⁶', '0', '12,345.678']);
 });
+test('adjacent floating-point bounds keep a finite tick count and distinct ends', () => {
+  const ends = [1, 1 + Number.EPSILON];
+  assert.deepEqual(ticks(...ends, 4).at, ends);
+  assert.deepEqual(domain(ends, {}), ends);
+});
 test('axes', () => {
   assert.deepEqual(ticks(0, 1, 4).at, [0, .25, .5, .75, 1]); assert.deepEqual(ticks(-1, 2, 6).at, [-1, -.5, 0, .5, 1, 1.5, 2]);
   assert.deepEqual(logTicks(1, 1000, 5).at, [1, 10, 100, 1000]); assert.deepEqual(logTicks(1, 20, 5).at, [1, 2, 5, 10, 20]); assert.deepEqual(logTicks(2.2, 2.4, 4).at, [2.2, 2.4]);
