@@ -410,6 +410,34 @@ describe('Phase 7 in the reading workspace', () => {
 });
 
 describe('AI sidebar in the reading workspace', () => {
+  it('offers a new question after a cutoff without replaying tools or consuming the draft', async () => {
+    const response = Response.json({ choices: [{ finish_reason: 'length', message: {
+      content: 'Partial reply', tool_calls: [{ id: 'cut', function: { name: 'go_to', arguments: '{"page":2}' } }],
+    } }] });
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(response).mockResolvedValueOnce(complete('The rest'));
+    vi.stubGlobal('fetch', fetcher);
+    await openWorkspace();
+    fireEvent.click(screen.getByRole('tab', { name: 'AI' }));
+    const input = await screen.findByRole('textbox', { name: 'Ask anything' });
+    submit(input, 'Explain the result');
+    expect(await screen.findByText('The reply reached the model’s length limit.')).toBeVisible();
+    expect(screen.getByText('Partial reply')).toBeVisible();
+    expect(screen.getByText('Not run')).toBeVisible();
+    expect(fetcher).toHaveBeenCalledOnce();
+    fireEvent.change(input, { target: { value: 'Keep this draft' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByText('The rest')).toBeVisible();
+    expect(input).toHaveValue('Keep this draft');
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    const body = JSON.parse(String(fetcher.mock.calls[1][1]?.body));
+    expect(body.messages.slice(1)).toEqual([
+      { role: 'user', content: 'Explain the result' },
+      { role: 'assistant', content: expect.stringContaining('Partial reply') },
+      { role: 'user', content: expect.stringContaining('Continue the previous reply') },
+    ]);
+    expect(JSON.stringify(body.messages)).not.toContain('tool_calls');
+  });
+
   it('keeps the draft and pending reply across tabs and sends only the conversation', async () => {
     const reply = stream();
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(reply.response)

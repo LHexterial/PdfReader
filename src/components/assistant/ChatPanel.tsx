@@ -149,11 +149,11 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
     setShowHistory(false);
     input.current?.focus();
   }
-  function submit({ retry = false, resume = false, search, declined = false }: {
-    retry?: boolean; resume?: boolean; search?: boolean; declined?: boolean;
+  function submit({ retry = false, resume = false, search, declined = false, continuing = false }: {
+    retry?: boolean; resume?: boolean; search?: boolean; declined?: boolean; continuing?: boolean;
   } = {}) {
-    const instruction = retry ? last?.question ?? '' : resume ? last?.next?.question ?? '' : draft;
-    const attached = retry ? last?.attachment : resume ? undefined : attachment;
+    const instruction = continuing ? copy.continuePrompt : retry ? last?.question ?? '' : resume ? last?.next?.question ?? '' : draft;
+    const attached = retry ? last?.attachment : resume || continuing ? undefined : attachment;
     const navigationOnly = !resume && !revision && !attached && viewPlan(instruction) !== undefined;
     if (restricted && !isViewQuery(instruction) && (navigationOnly || revision || wantsMark(instruction))) return;
     const plain = chat.withoutTools(ai);
@@ -214,7 +214,7 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
       },
       desktop: !!window.lexipdfDesktop?.setZoomFactor,
       askForPdf: !allowed && !declined && !attached,
-    } : undefined, resume);
+    } : undefined, resume, continuing ? instruction : undefined);
     void sent.then(() => {
       const { batch, autoApplied, task } = chat.getSnapshot().turns.at(-1) ?? {};
       if (!batch || !autoApplied) return;
@@ -243,8 +243,8 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
     submit({ retry: true });
   }
 
-  // A service without tools has no paused request to go back to, so the question starts over.
-  const answerAccess = () => last?.next?.messages.length ? { resume: true } : { retry: true, search: true };
+  // Even a text-only fallback shares the request budget across the permission prompt.
+  const answerAccess = () => ({ resume: true, search: last?.next?.messages.length ? undefined : true });
 
   const fill = (text: string) => {
     chat.setDraft(text);
@@ -330,7 +330,7 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
               <StudyResponse content={answer} />
             </PageCiteContext>}
             {!!sources?.length && <Sources sources={sources} label={copy.sources} open={openPage} />}
-            {!restricted && state === 'complete' && latest &&
+            {!restricted && !turns[index].truncated && state === 'complete' && latest &&
               (turns[index].undoReview ? <UndoCard key={turns[index].messageId} chat={chat} turn={turns[index]} settled={settled} />
                 : turns[index].viewReview ? <ViewReviewCard chat={chat} turn={turns[index]} settled={settled} />
                 : turns[index].revisionTarget ? <RevisionCard chat={chat} turn={turns[index]} />
@@ -338,6 +338,10 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
             {!restricted && state === 'complete' && latest && turns[index].next?.steps && waits(turns[index]) &&
               <p className="chat-aside" dir="auto">{copy.then} · {turns[index].next.steps}</p>}
             {state === 'pending' && !answer && <p className="translation-pending">{t('phase7.generating')}</p>}
+            {state === 'complete' && turns[index].truncated && <Outcome text={copy.cutoff}>
+              {latest && !revision && <button type="button" className="chat-link"
+                disabled={!ready} onClick={() => submit({ continuing: true })}>{copy.resumeText}</button>}
+            </Outcome>}
             {state === 'stopped' && <Outcome text={t('phase7.stopped')} />}
             {state === 'error' && <p className="chat-error">
               {index === turns.length - 1 && error ? formatLocalizedMessage(t, error) : t('phase7.studyFailed')}

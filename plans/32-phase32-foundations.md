@@ -1,6 +1,6 @@
 # Phase 32 · Foundations
 
-Revision 2 · [Overview](32-37-ai-workspace.md) · Six packages · Adds no new surface · **31-B5 accepted · [WP1 baseline](../design/phase32/evidence/baseline.md) recorded · WP2 and [WP3](../design/phase32/evidence/incremental.md) complete · Next WP4**
+Revision 2 · [Overview](32-37-ai-workspace.md) · Six packages · Adds no new surface · **31-B5 accepted · [WP1 baseline](../design/phase32/evidence/baseline.md) recorded · WP2 and [WP3](../design/phase32/evidence/incremental.md) complete · WP4 verified · Next WP5**
 
 ## 1. What it does
 
@@ -63,6 +63,12 @@ First load unchanged. Answer rendering: at most 4 ms per frame at 20,000 charact
 | 6 | Security policy, report-only first, then enforced | No | Every feature below with zero violations |
 
 **WP2 verification.** The shared [parser](../src/core/assistant/setText.ts) requires a matching divider directly below a header. Rows with a different column count end the table and remain readable. Nested lists support 16 levels below the root. The chat and notebook load [answer styles](../src/components/translation/StudyResult.css) independently. In Chromium, a 280 px component fixture kept wide tables scrollable and focusable in both contexts in light, sepia and dark themes. Numeric columns aligned right and the header rule measured 1 px. First-load JavaScript stayed at 766,371 B. Full suite 3,912 passed, 2 skipped. After separating the styles, 75 targeted checks passed.
+
+**WP4 verification.** [Provider and agent tests](../tests/phase32Clock.test.ts) exercise the 180 s first response, 60 s of silence, five minutes of slow output, four rounds sharing 600 s of request time, and a one-hour wait for PDF confirmation. Text, reasoning and tool fragments count as progress. Empty events do not reset the timer. Non-streaming retries retain a fixed deadline.
+
+A length marker ends the round immediately. Structured and written tool calls in that round are skipped, including complete calls preceding a fragment. Earlier successful actions retain their receipts and undo. The [sidebar test](../tests/phase7Ui.test.tsx) checks that *Continue* starts a new question, keeps the draft and uses the partial answer without replaying tool payloads. Only the cutoff flag is added to saved messages. Missing finish reasons remain unknown. Offline fixtures were used throughout.
+
+The image analysis prompt now loads on demand. First-load JavaScript measured 766,198 B, down 173 B from WP1. The existing ceiling is unchanged.
 
 WP4 and WP5 share files with B5. Keep the B5 regression suite green throughout.
 

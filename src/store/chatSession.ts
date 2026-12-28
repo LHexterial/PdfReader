@@ -91,7 +91,7 @@ export function createChatSession(documentId?: string) {
       ...(wasFull ? { contextStart: getSnapshot().turns.length } : {}) });
   }
 
-  async function send(ai: AiProviderConfig, retry = false, reading?: Reading, doc?: OpenDocument, view?: ViewAccess, resuming = false) {
+  async function send(ai: AiProviderConfig, retry = false, reading?: Reading, doc?: OpenDocument, view?: ViewAccess, resuming = false, continuation?: string) {
     const { turns, draft, contextStart, attachment, loading, revision } = getSnapshot();
     if (grant && Date.now() >= grant.until) { downgrade(); return; }
     const { readOnly } = getSnapshot();
@@ -100,11 +100,12 @@ export function createChatSession(documentId?: string) {
     if (retry && (turns.length <= contextStart || turns.at(-1)?.revisionTarget)) return;
     if (revision && (retry || reading || attachment || doc?.instance !== revision.instance || doc.docMeta.id !== revision.documentId)) return;
     const last = turns.at(-1);
+    if (continuation && (!last?.truncated || turns.length <= contextStart || retry || resuming || revision)) return;
     const resume = resuming ? last?.next : undefined;
     if (resuming && (!resume || turns.length <= contextStart || doc?.instance !== resume.instance)) return;
     // The PDF request picks up the same turn. Later steps get a turn of their own, so each card stays readable.
     const same = retry || resume?.access;
-    const question = same ? last?.question : resume ? (view?.locale === 'zh-CN' ? '继续：' : 'Next: ') + resume.steps : draft.trim();
+    const question = continuation || (same ? last?.question : resume ? (view?.locale === 'zh-CN' ? '继续：' : 'Next: ') + resume.steps : draft.trim());
     if (!question || active || !canChat(ai)) return;
     if (readOnly && !grant && (revision || (reading?.navigationOnly && !isViewQuery(question)))) return;
     // Keep the latest crop in memory. Earlier crops can be reconstructed from their source.
@@ -114,7 +115,7 @@ export function createChatSession(documentId?: string) {
     active = controller;
     partial = '';
     const authorization = grant;
-    const sent = retry ? last?.attachment : resume ? undefined : attachment;
+    const sent = retry ? last?.attachment : resume || continuation ? undefined : attachment;
     const connection = connectionOf(ai, !!sent?.image);
     const pending: Exchange = {
       task: resume ? last?.task : createId(),
@@ -123,7 +124,9 @@ export function createChatSession(documentId?: string) {
       // Neither a new attempt nor a later step may undo twice.
       ...((retry || resume) && { undid: last?.undid }),
       readOnly: readOnly && !grant, revisionTarget: revision, messageId: createId(), question, read: !!reading && !reading.navigationOnly, attachment: sent, answer: '', state: 'pending' };
-    patch({ revision: undefined, attachment: retry || resume ? attachment : undefined, draft: retry || resume ? draft : '', turns: [...history, pending], error: undefined });
+    const keepDraft = retry || resume || continuation;
+    patch({ revision: undefined, attachment: keepDraft ? attachment : undefined, draft: keepDraft ? draft : '',
+      turns: [...history, pending], error: undefined });
     try {
       const answer = await requestReply(ai, history.slice(contextStart), pending, controller.signal, text => {
         if (active !== controller) return;
@@ -132,14 +135,14 @@ export function createChatSession(documentId?: string) {
           frame = undefined;
           if (active === controller) patch({ turns: [...history, { ...pending, answer: partial }] });
         });
-      }, reading, doc, undefined, textOnly === connection ? undefined : view, resume?.messages.length ? resume : undefined);
+      }, reading, doc, undefined, textOnly === connection ? undefined : view, resume);
       if (pending.receipts?.some(r => r.state === 'fallback')) textOnly = connection;
       const batch = pending.batch;
       const live = () => authorization && grant === authorization && Date.now() < authorization.until
         && active === controller && authorization.instance === doc?.instance && authorization.model === ai.model
         && authorization.baseUrl === ai.baseUrl && reading?.isCurrent?.() && reading.isSamePage?.() ? doc : null;
       // A grant never turns an old suggestion, a retry or a mixed batch into a write.
-      if (!retry && !pending.next && !pending.recovered && batch && live() && requestsAutoHighlight(question)
+      if (!pending.truncated && !retry && !pending.next && !pending.recovered && batch && live() && requestsAutoHighlight(question)
         && batch.items.every(item => item?.source.page === reading?.current)
         && pending.receipts?.every(r => r.state === 'found' ||
           (r.name === 'propose_highlights' && r.state === 'validated' && r.count === r.total))

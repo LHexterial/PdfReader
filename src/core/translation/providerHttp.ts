@@ -1,13 +1,20 @@
 import { providerFetch } from '../../platform/providerFetch';
 export async function withTimeout<T>(
   parent: AbortSignal | undefined,
-  milliseconds: number,
-  request: (signal: AbortSignal) => Promise<T>,
+  milliseconds: number | { first: number; silence: number },
+  request: (signal: AbortSignal, touch: () => void) => Promise<T>,
 ) {
   parent?.throwIfAborted();
   const controller = new AbortController();
   const abort = () => controller.abort(parent?.reason);
-  const timer = setTimeout(() => controller.abort(new DOMException('The provider timed out.', 'TimeoutError')), milliseconds);
+  const expire = () => controller.abort(new DOMException('The provider timed out.', 'TimeoutError'));
+  let timer = setTimeout(expire, typeof milliseconds === 'number' ? milliseconds : milliseconds.first);
+  let active = true;
+  const touch = () => {
+    if (!active || controller.signal.aborted || typeof milliseconds === 'number') return;
+    clearTimeout(timer);
+    timer = setTimeout(expire, milliseconds.silence);
+  };
   parent?.addEventListener('abort', abort, { once: true });
   let onAbort: () => void = () => {};
   try {
@@ -15,8 +22,9 @@ export async function withTimeout<T>(
       onAbort = () => reject(controller.signal.reason);
       controller.signal.addEventListener('abort', onAbort, { once: true });
     });
-    return await Promise.race([cancelled, request(controller.signal)]);
+    return await Promise.race([cancelled, request(controller.signal, touch)]);
   } finally {
+    active = false;
     clearTimeout(timer);
     parent?.removeEventListener('abort', abort);
     controller.signal.removeEventListener('abort', onAbort);
