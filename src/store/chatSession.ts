@@ -7,6 +7,7 @@ import type { OpenDocument } from './readerState';
 import type { Proposal } from '../core/assistant/proposal';
 import type { Attachment, Reading } from '../core/assistant/document';
 import { loadChats, saveChats } from '../core/storage/chats';
+import { withoutHalfPlate } from '../core/assistant/correction';
 import { canChat, requestReply } from '../core/assistant/chat';
 import { undoBoth, type Exchange } from '../core/assistant/chat';
 import { LocalizedError } from '../i18n/message';
@@ -96,6 +97,7 @@ export function createChatSession(documentId?: string) {
   let textOnly: string | undefined;
   const connectionOf = (ai: AiProviderConfig, image = false) => ai.baseUrl + ' ' + (image ? ai.visionModel : ai.model);
   let partial = '';
+  let settled = false;
   let sheetReply: { end: (how: SheetEnd) => void } | undefined;
   function endSheet(how: SheetEnd) {
     const reply = sheetReply;
@@ -105,8 +107,8 @@ export function createChatSession(documentId?: string) {
   function stop() {
     if (!active) return;
     active.abort();
-    endSheet('stopped');
-    finish({ ...getSnapshot().turns.at(-1)!, answer: partial, state: 'stopped' });
+    endSheet(settled ? 'done' : 'stopped');
+    finish({ ...getSnapshot().turns.at(-1)!, answer: settled ? partial : withoutHalfPlate(partial), state: settled ? 'complete' : 'stopped' });
   }
 
   let expiry: ReturnType<typeof setTimeout> | undefined;
@@ -144,6 +146,7 @@ export function createChatSession(documentId?: string) {
     const controller = new AbortController();
     active = controller;
     partial = '';
+    settled = false;
     const authorization = grant;
     const sent = retry ? last?.attachment : resume || continuation ? undefined : attachment;
     const connection = connectionOf(ai, !!sent?.image);
@@ -179,7 +182,12 @@ export function createChatSession(documentId?: string) {
           frame = undefined;
           if (active === controller) patch({ turns: [...history, { ...pending, answer: partial }] });
         });
-      }, reading, doc, undefined, textOnly === connection ? undefined : view, resume, reply);
+      }, reading, doc, undefined, textOnly === connection ? undefined : view, resume, reply, answer => {
+        if (active !== controller) return;
+        settled = true;
+        partial = answer;
+        patch({ turns: [...history, { ...pending, answer }] });
+      });
       if (pending.receipts?.some(r => r.state === 'fallback')) textOnly = connection;
       const batch = pending.batch;
       const live = () => authorization && grant === authorization && Date.now() < authorization.until
@@ -204,7 +212,7 @@ export function createChatSession(documentId?: string) {
       if (active !== controller) return;
       endSheet('failed');
       if (sheet?.ask === 'make' && !pending.sheet) sheet.onStart();
-      finish({ ...pending, answer: partial, state: 'error' },
+      finish({ ...pending, answer: withoutHalfPlate(partial), state: 'error' },
         error instanceof LocalizedError ? error.localizedMessage : { key: 'phase7.studyFailed' });
     }
   }

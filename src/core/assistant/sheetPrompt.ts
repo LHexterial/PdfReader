@@ -1,6 +1,8 @@
 import type { Source } from './document';
 import type { ToolScope } from './tools/policy';
 import type { SheetOp } from '../sheet/stream';
+import { choosePlate, figureRules, revisingPlate } from '../plates/instructions';
+import { platesIn } from '../sheet/fences';
 import { citePages } from '../sheet/cites';
 import { sourceText, type SheetBlock } from '../sheet/model';
 import { searchTokens } from '../search/tokenize';
@@ -102,10 +104,10 @@ Recall is what a reader can bring back without help.
 @@end`,
 };
 
-// From design/phase32/reference/instructions.mjs, which the model test sends. Its plates join with Phase 34.
+// From design/phase32/reference/instructions.mjs, which the model test sends.
 const sheets = `
 
-CHOOSING THE FORM. Most questions want an ordinary answer: write one, and nothing below. Use a study sheet only when the user asks for one, or asks for material to work through and keep, such as a derivation, a structured comparison of several parts or a study guide. A request to write a study guide, exam revision guide or reusable worksheet requires @@sheet even if the user never says "sheet", unless they explicitly want chat only. A fact, a definition, a short summary or a translation never needs one. Operating the reader needs tools, not a sheet.
+CHOOSING THE FORM. Most questions want an ordinary answer: write one, and nothing below. Use a study sheet only when the user asks for one, or asks for material to work through and keep, such as a derivation, a structured comparison of several parts or a study guide. A request to write a study guide, exam revision guide or reusable worksheet requires @@sheet even if the user never says "sheet", unless they explicitly want chat only. A fact, a definition, a short summary or a translation never needs one. Operating the reader needs tools, not a sheet.${choosePlate}
 
 STUDY SHEET. A document beside the PDF, written as plain lines in your reply:
 @@sheet Title      starts a new sheet. Only for a new one, never before a change to the open sheet
@@ -132,7 +134,9 @@ The user is revising block ${id} of the open sheet and no other. Do to it what t
 
 /** Everything a request says about sheets. `cited` when it supplies excerpts. */
 export function sheetPrompt({ open = '', ask, only }: SheetSink, scope: ToolScope, cited: boolean) {
-  return (cited ? citations + evidence : '') + tools + (scope.propose ? highlights : '') + sheets + open + (ask ? asks[ask] : '') + (only ? revising(only) : '');
+  const block = only && open.split('\n[' + only + ']\n')[1]?.split(/\n\n\[b\d+\]/, 1)[0];
+  const revise = only ? revising(only) + (block && platesIn(block).length ? revisingPlate : '') : '';
+  return (cited ? citations + evidence : '') + tools + (scope.propose ? highlights : '') + sheets + figureRules + open + (ask ? asks[ask] : '') + revise;
 }
 
 /** Follows a round's text in the conversation with the model, in place of the sheet text it wrote. */

@@ -1,0 +1,42 @@
+import type { Completion } from './chat';
+import { readPlate } from '../plates/schema';
+import { correctionInstructions, correctionRequest } from '../plates/instructions';
+import { mapPlateFences, platesIn } from '../sheet/fences';
+
+export interface FailedPlate { source: string; problems: string[] }
+type Sources = readonly { page: number }[];
+
+export function failedPlates(text: string, sources: Sources = []): (FailedPlate & { n: number })[] {
+  return platesIn(text).flatMap(({ source, closed }, n) => {
+    const problems = closed && readPlate(source, sources).problems;
+    return problems ? [{ n, source, problems }] : [];
+  });
+}
+
+/** A stop may arrive immediately after the opening word, before its newline. */
+export function withoutHalfPlate(text: string) {
+  const last = platesIn(text + '\n').at(-1);
+  return last && !last.closed ? text.slice(0, last.index).trimEnd() : text;
+}
+
+export async function requestCorrection(complete: Completion, failed: readonly FailedPlate[],
+  sources: Sources, signal: AbortSignal): Promise<(string | undefined)[]> {
+  signal.throwIfAborted();
+  if (!failed.length) return [];
+  const unchanged = failed.map(() => undefined);
+  try {
+    let incomplete = false;
+    const answer = await complete([
+      { role: 'system', content: correctionInstructions },
+      { role: 'user', content: correctionRequest(failed) },
+    ], { signal, onEnd: reason => { incomplete ||= reason === 'length' || reason === 'tools'; } });
+    signal.throwIfAborted();
+    const fixes = platesIn(answer);
+    if (incomplete || fixes.length !== failed.length || fixes.some(f => !f.closed) || mapPlateFences(answer, () => '').trim())
+      return unchanged;
+    return fixes.map(({ source }) => readPlate(source, sources).plate ? source : undefined);
+  } catch {
+    signal.throwIfAborted();
+    return unchanged;
+  }
+}

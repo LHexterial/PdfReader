@@ -22,3 +22,11 @@ it.each(['loop-drafting', 'spot-misprint'])('ships %s unchanged', name => {
   expect(readFileSync('src/components/ornaments/art/' + name + '.svg'))
     .toEqual(readFileSync('design/phase34/assets/artwork/' + name + '.svg'));
 });
+
+it('keeps the two lazy chat receipts in sync with both translations', () => {
+  const code = readFileSync('src/components/assistant/ToolReceipts.tsx', 'utf8');
+  for (const key of ['corrected', 'uncorrected'] as const) {
+    const values = [...code.matchAll(new RegExp("\\b" + key + ": '([^']+)'", 'g'))].map(m => m[1]);
+    expect(values).toEqual([plateLabels.en[key], plateLabels['zh-CN'][key]]);
+  }
+});

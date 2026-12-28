@@ -53,6 +53,9 @@ test('fences: found, replaced, their citations renumbered', () => {
   assert.equal(replacePlate(t, 0, '{"a":"$&$1"}').includes('"$&$1"'), true);
   assert.deepEqual(platesIn('```plate\n{}\n````\n'), [{ index: 0, source: '{}', closed: true }]);
   assert.deepEqual(platesIn('````md\n```plates\n```\n````'), []);
+  const quoted = '````md\n```plate\n{}\n```\n````';
+  assert.deepEqual(platesIn(quoted), []);
+  assert.equal(replacePlate(quoted, 0, 'new'), quoted);
   const line = s => '[' + s + ']', f = n => '```plate\n' + n + '\n```';
   assert.deepEqual(recentPlates([f(1) + '\n' + f(2), f(3), 'x', f(4)], line), ['[1]\n' + f(2), f(3), 'x', f(4)]);
 });
