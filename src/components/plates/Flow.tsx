@@ -1,6 +1,7 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useContext, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { flowLayout, nextFlowNode, type FlowScene } from '../../core/plates/flow';
-import type { FlowPlate } from '../../core/plates/schema';
+import { SourceCiteContext } from '../translation/sourceCite';
+import type { ConceptPlate, GraphPlate } from '../../core/plates/schema';
 import { prefersReducedMotion } from '../../utils/motion';
 import { flowRevisions } from './host';
 import { plateLabels } from './labels';
@@ -9,8 +10,30 @@ import './flow.css';
 type Words = (typeof plateLabels)[keyof typeof plateLabels];
 const stagger = (i: number) => ({ '--n': Math.min(i, 8) }) as CSSProperties;
 
+function ConceptDetails({ plate, node, words, open, id }: {
+  plate: ConceptPlate; node: ConceptPlate['nodes'][number]; words: Words; open: (i: number) => void; id: string;
+}) {
+  const cited = useContext(SourceCiteContext);
+  const names = new Map(plate.nodes.map(n => [n.id, n.label]));
+  const links = plate.edges.filter(e => e.from === node.id || e.to === node.id);
+  const refs = [...new Set([...node.cites, ...links.flatMap(e => e.cites)])];
+  const pages = (ids: number[]) => ids.map(i => <button key={i} type="button" className="page-cite"
+    onClick={() => open(i)}>p. {cited?.sources[i]?.page}</button>);
+  return <section className="plate-concept" id={id} aria-label={node.label} aria-live="polite">
+    <strong>{node.label}</strong>{pages(node.cites)}
+    {links.length > 0 && <ul>{links.map((e, i) => <li key={i}>
+      {names.get(e.from)} {e.label} → {names.get(e.to)} {e.dashed ? words.inferred : pages(e.cites)}
+    </li>)}</ul>}
+    {refs.map(i => {
+      const source = cited?.sources[i];
+      const quote = source?.quote || source?.text;
+      return quote && <blockquote key={i} dir="auto" className="plate-quote scroll-area">{quote} {pages([i])}</blockquote>;
+    })}
+  </section>;
+}
+
 export default function Flow({ plate, width, words = plateLabels.en, sources, open, expanded = false }: {
-  plate: FlowPlate; width: number; expanded?: boolean; words?: Words; sources?: readonly { page: number }[]; open?: (i: number) => void;
+  plate: GraphPlate; width: number; expanded?: boolean; words?: Words; sources?: readonly { page: number }[]; open?: (i: number) => void;
 }) {
   const baseId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const svgRef = useRef<SVGSVGElement>(null);
@@ -19,6 +42,9 @@ export default function Flow({ plate, width, words = plateLabels.en, sources, op
   // Use spare room for legibility, but don't shrink wide diagrams to fit.
   const zoom = expanded ? Math.max(1, Math.min(1.5, width / scene.width)) : 1;
   const [activeId, setActiveId] = useState<string>(() => scene.order[0] ?? '');
+  const [selected, select] = useState<string>();
+  const concept = plate.type === 'concept';
+  const detail = concept && open && plate.nodes.find(n => n.id === selected);
   const active = scene.nodes.some(n => n.id === activeId) ? activeId : (scene.order[0] ?? '');
 
   const { orderedNodes, itemIds, outlineText } = useMemo(() => {
@@ -35,6 +61,10 @@ export default function Flow({ plate, width, words = plateLabels.en, sources, op
       if (page) meta.push('p. ' + page);
       const arrows = plate.edges.filter(e => e.from === node.id).map(e => {
         const target = labels.get(e.to) ?? e.to;
+        if (plate.type === 'concept') {
+          const evidence = e.dashed ? words.inferred : e.cites.map(i => 'p. ' + sources?.[i]?.page).join(', ');
+          return `${e.label ?? ''} → ${target} (${evidence})`;
+        }
         if (e.label && e.dashed) return `${e.label} (${words.dashed}): ${target}`;
         if (e.label) return `${e.label}: ${target}`;
         if (e.dashed) return `(${words.dashed}) ${target}`;
@@ -45,7 +75,7 @@ export default function Flow({ plate, width, words = plateLabels.en, sources, op
     return { orderedNodes: ordered, itemIds: ids, outlineText: texts };
   }, [scene, plate, sources, words, baseId]);
 
-  const history = useRef<{ prev?: FlowScene['nodes']; curr?: { plate: FlowPlate; nodes: FlowScene['nodes'] }; done?: FlowPlate }>({});
+  const history = useRef<{ prev?: FlowScene['nodes']; curr?: { plate: GraphPlate; nodes: FlowScene['nodes'] }; done?: GraphPlate }>({});
   useLayoutEffect(() => {
     // The dialog is nested inside the original plate. Only the inline SVG owns revisions.
     if (expanded) return;
@@ -143,23 +173,32 @@ export default function Flow({ plate, width, words = plateLabels.en, sources, op
     <div className="plate-flow scroll-area">
       <svg ref={svgRef} viewBox={`0 0 ${scene.width} ${scene.height}`} width={scene.width * zoom} height={scene.height * zoom}
         role="group" aria-label={plate.title} textAnchor="middle">
-        {scene.edges.map((edge, i) => <g aria-hidden="true" className="plate-flow-edge" key={i} style={stagger(edge.step)}>
-          <path className="plate-edge" data-dashed={edge.dashed || undefined} d={edge.path} />
-          <path className="plate-arrow" transform={`translate(${edge.tip.x} ${edge.tip.y}) rotate(${edge.angle * 180 / Math.PI})`} d="M0 0L-8 -4V4Z" />
-          {edge.lines.map((s, j) => <text key={j} className="plate-edge-label" x={edge.x} y={edge.y + 4 + (j - (edge.lines.length - 1) / 2) * 18}>{s}</text>)}
-        </g>)}
+        {scene.edges.map((edge, i) => {
+          const jump = concept && !edge.dashed && open ? () => open(edge.cites[0]) : undefined;
+          return <g aria-hidden="true" className="plate-flow-edge" key={i} style={stagger(edge.step)}
+            onClick={jump} data-linked={jump ? '' : undefined}>
+            {jump && <path className="plate-link-hit" d={edge.path} />}
+            <path className="plate-edge" data-dashed={edge.dashed || undefined} d={edge.path} />
+            <path className="plate-arrow" transform={`translate(${edge.tip.x} ${edge.tip.y}) rotate(${edge.angle * 180 / Math.PI})`} d="M0 0L-8 -4V4Z" />
+            {edge.lines.map((s, j) => <text key={j} className="plate-edge-label" x={edge.x} y={edge.y + 4 + (j - (edge.lines.length - 1) / 2) * 18}>{s}</text>)}
+          </g>;
+        })}
         {scene.nodes.map(node => {
           const index = node.cites[0], page = sources?.[index]?.page;
-          const jump = page && open ? () => open(index) : undefined;
+          const jump = concept && open ? () => select(current => current === node.id ? undefined : node.id)
+            : page && open ? () => open(index) : undefined;
           return <g className="plate-node" key={node.id} data-part={node.id} style={stagger(node.step)}
             transform={`translate(${node.x} ${node.y})`} data-main={node.main || undefined}
             role={jump ? 'button' : 'group'} tabIndex={node.id === active ? 0 : -1}
-            aria-label={jump ? node.label + ', p. ' + page : node.label}
+            aria-label={jump && page && !concept ? node.label + ', p. ' + page : node.label}
+            aria-expanded={concept && open ? selected === node.id : undefined}
+            aria-controls={detail && detail.id === node.id ? baseId + '-details' : undefined}
             aria-describedby={itemIds.get(node.id)}
             onFocus={() => setActiveId(node.id)}
             onClick={() => { setActiveId(node.id); jump?.(); }}
             onKeyDown={e => {
               if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+              if (detail && e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); select(undefined); return; }
               if (jump && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); jump(); return; }
               const next = nextFlowNode(scene, plate, node.id, e.key);
               if (next) {
@@ -176,6 +215,8 @@ export default function Flow({ plate, width, words = plateLabels.en, sources, op
         })}
       </svg>
     </div>
+    {concept && plate.edges.length > 0 && <p className="plate-caption">{words.legend}</p>}
+    {detail && open && <ConceptDetails plate={plate} node={detail} words={words} open={open} id={baseId + '-details'} />}
     <div className="visually-hidden plate-outline">
       <p id={baseId + '-outline'}>{words.outline.replace('{title}', () => plate.title)}</p>
       <ol aria-labelledby={baseId + '-outline'}>

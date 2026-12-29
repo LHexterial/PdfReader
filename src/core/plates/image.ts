@@ -5,11 +5,11 @@
  */
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import type { ComparePlate, TimelinePlate, FlowPlate, PlateData, Positions, SvgPlate } from './schema';
+import type { ComparePlate, TimelinePlate, GraphPlate, PlateData, Positions, SvgPlate } from './schema';
 import { type Mark, layout, measure, paramText, wrap, LINE } from './geometry';
 import { DASHES, HATCHES, MAIN, POINTS, TILE } from './marks';
 
-interface Options { sources?: readonly { page: number }[]; positions?: Positions; foot: string; words: { missing: string } }
+interface Options { sources?: readonly { page: number }[]; positions?: Positions; foot: string; words: { missing: string; legend?: string } }
 type Rectangle = Pick<NonNullable<Mark['rects']>[number], 'x' | 'y' | 'width' | 'height'>;
 type Style = { size?: number; ink?: string; face?: string; weight?: number; anchor?: 'start' | 'middle' | 'end' };
 
@@ -174,7 +174,7 @@ function studyScene(plate: ComparePlate | TimelinePlate, { sources, words }: Opt
   } };
 }
 
-async function diagramImage(plate: FlowPlate | SvgPlate | TimelinePlate | ComparePlate, options: Options, inks: Record<string, string>) {
+async function diagramImage(plate: GraphPlate | SvgPlate | TimelinePlate | ComparePlate, options: Options, inks: Record<string, string>) {
   const { foot } = options;
   const scene = plate.type === 'svg' ? await illustration(plate, inks)
     : plate.type === 'timeline' || plate.type === 'compare' ? studyScene(plate, options, inks)
@@ -182,7 +182,8 @@ async function diagramImage(plate: FlowPlate | SvgPlate | TimelinePlate | Compar
   const inner = Math.max(IMAGE.width - IMAGE.pad * 2, scene.width);
   const title = wrap(plate.title, inner, 3, 20).lines;
   const caption = plate.caption ? wrap(plate.caption, inner, 24).lines : [];
-  const feet = foot ? wrap(foot, inner, 4).lines : [];
+  const legend = plate.type === 'concept' && plate.edges.length ? options.words.legend : undefined;
+  const feet = [legend, foot].flatMap(line => line ? wrap(line, inner, 4).lines : []);
   const gap = caption.length && feet.length ? 8 : 0;
   const top = 24 + title.length * 26;
   const width = inner + IMAGE.pad * 2, height = IMAGE.pad * 2 + top + scene.height + (caption.length + feet.length) * 18 + gap + 20;

@@ -24,10 +24,10 @@ function preservesData(failed: FailedPlate, source: string) {
   if (failed.problems.some(p => p.includes('mixed units'))) return false;
   let original;
   try { original = JSON.parse(failed.source); }
-  catch { return !/"(?:points|rows|events)"\s*:/.test(failed.source); }
+  catch { return !/"(?:points|rows|events|edges|nodes)"\s*:/.test(failed.source); }
   const fixed = JSON.parse(source);
-  if (original?.type === 'compare' || original?.type === 'timeline') {
-    const keys = original.type === 'compare' ? ['columns', 'rows'] : ['events'];
+  if (original?.type === 'compare' || original?.type === 'timeline' || original?.type === 'concept') {
+    const keys = original.type === 'compare' ? ['columns', 'rows'] : original.type === 'concept' ? ['nodes', 'edges'] : ['events'];
     return fixed.type === original.type && [...keys, 'cites'].every(k => JSON.stringify(original[k]) === JSON.stringify(fixed[k]));
   }
   if (!Array.isArray(original?.series)) return true;

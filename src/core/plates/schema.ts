@@ -4,11 +4,14 @@ interface Common { v: 1; title: string; caption?: string; origin: 'paper' | 'ill
 export interface FunctionPlate extends Common { type: 'function'; params: Param[]; curves: { id: string; label: string; expr: string; main: boolean }[] }
 export interface ChartPlate extends Common { type: 'chart'; mark: 'line' | 'bar' | 'scatter' | 'area'; highlight?: string;
   series: { id: string; label: string; main: boolean; points: [x: number | string, y: number | null][] }[] }
-export interface FlowPlate extends Common {
-  type: 'flow'; direction: 'down' | 'right' | 'left' | 'up';
+interface GraphData extends Common {
+  direction: 'down' | 'right' | 'left' | 'up';
   nodes: { id: string; label: string; kind: 'step' | 'decision' | 'end'; cites: number[]; main: boolean }[];
-  edges: { from: string; to: string; label?: string; dashed: boolean }[];
+  edges: { from: string; to: string; label?: string; dashed: boolean; cites: number[] }[];
 }
+export type FlowPlate = GraphData & { type: 'flow' };
+export type ConceptPlate = GraphData & { type: 'concept' };
+export type GraphPlate = FlowPlate | ConceptPlate;
 export type SvgPlate = Common & { type: 'svg' } & ParsedSvg;
 export interface TimelinePlate extends Common {
   type: 'timeline'; notToScale: boolean;
@@ -18,7 +21,7 @@ export type Cell = { text: string | null; cites: number[] };
 export interface ComparePlate extends Common {
   type: 'compare'; columns: string[]; rows: { label: string; cells: Cell[]; cites: number[] }[];
 }
-export type PlateData = TimelinePlate | ComparePlate | FunctionPlate | ChartPlate | FlowPlate | SvgPlate;
+export type PlateData = TimelinePlate | ComparePlate | FunctionPlate | ChartPlate | GraphPlate | SvgPlate;
 export type PlateResult = { plate: PlateData; problems?: undefined; later?: undefined }
   | { problems: string[]; plate?: undefined; later?: undefined } | { later: 'version' | 'type'; plate?: undefined; problems?: undefined };
 export type Positions = Readonly<Record<string, number>>;
@@ -41,7 +44,6 @@ import { compile, reserved } from './expr';
 
 export const PLATE_LIMITS = { source: 16000, svgSource: 82_000, points: 600, series: 6, curves: 5, params: 4, text: 160, svgCaption: 1200, name: 60, cites: 8, categories: 40 };
 export const SAMPLES = 241;
-const LATER = ['concept'];
 const MARKS = ['line', 'bar', 'scatter', 'area'];
 const ID = /^[a-z][a-z0-9_]{0,23}$/i;
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -91,9 +93,8 @@ export function readPlate(source: string, sources: readonly { page: number }[] =
   if (!isObject(raw)) return { problems: ['plate: expected an object'] };
   if (typeof raw.v === 'number' && Number.isInteger(raw.v) && raw.v > 1) return { later: 'version' };
   if (raw.v !== 1) return { problems: ['v: expected 1'] };
-  if (typeof raw.type === 'string' && LATER.includes(raw.type)) return { later: 'type' };
-  if (raw.type !== 'function' && raw.type !== 'chart' && raw.type !== 'flow' && raw.type !== 'svg' && raw.type !== 'timeline' && raw.type !== 'compare')
-    return { problems: ['type: expected function, chart, flow, svg, timeline or compare'] };
+  if (raw.type !== 'function' && raw.type !== 'chart' && raw.type !== 'flow' && raw.type !== 'concept' && raw.type !== 'svg' && raw.type !== 'timeline' && raw.type !== 'compare')
+    return { problems: ['type: expected function, chart, flow, concept, svg, timeline or compare'] };
 
   const problems: string[] = [];
   const bad = (path: string, why: string) => { problems.push(path + ': ' + why); };
@@ -145,21 +146,28 @@ export function readPlate(source: string, sources: readonly { page: number }[] =
     const refs = [...new Set([...cites, ...nested])];
     return { ...common, cites: refs, origin: raw.origin === 'paper' && refs.length ? 'paper' : 'illustration' };
   };
-  let plate: PlateData;
-  if (raw.type === 'flow') {
+  let plate: Exclude<PlateData, SvgPlate | ComparePlate>;
+  if (raw.type === 'flow' || raw.type === 'concept') {
+    const concept = raw.type === 'concept';
+    // Page-only references cannot choose between two distinct passages on the same page.
+    const locate = (refs: unknown) => !concept || !Array.isArray(refs) ? resolve(refs) : resolve(refs.filter(id =>
+      typeof id === 'string' && (!id.startsWith('p.') || sources.filter(s => s.page === +id.slice(2)).length === 1)));
     const nodes = array(raw.nodes, 'nodes', 40).map((entry, i): FlowPlate['nodes'][number] => {
       const path = 'nodes.' + i, n = isObject(entry) ? entry : {};
       const kind = n.kind ?? 'step';
       if (kind !== 'step' && kind !== 'decision' && kind !== 'end') bad(path + '.kind', 'expected step, decision or end');
       return { id: id(n.id, path + '.id'), label: text(n.label, path + '.label', true)!,
-        cites: resolve(n.cites), main: n.main === true, kind: kind === 'end' || kind === 'decision' ? kind : 'step' };
+        cites: locate(n.cites), main: n.main === true, kind: kind === 'end' || kind === 'decision' ? kind : 'step' };
     });
     const edges = array(raw.edges ?? [], 'edges', 60, 0).map((entry, i) => {
       const path = 'edges.' + i, e = isObject(entry) ? entry : {};
       if (!ids.has(e.from) || !ids.has(e.to)) bad(path, 'joins a node that is not there');
-      return { from: e.from as string, to: e.to as string, label: text(e.label, path + '.label'), dashed: e.dashed === true };
+      // A concept link needs its own passage. Neither endpoint nor a flag is evidence.
+      const refs = concept ? locate(e.cites) : [];
+      return { from: e.from as string, to: e.to as string, label: text(e.label, path + '.label'),
+        cites: refs, dashed: concept ? !refs.length : e.dashed === true };
     });
-    plate = { ...withSources(nodes.flatMap(n => n.cites)), type: 'flow', nodes, edges,
+    plate = { ...withSources([...nodes.flatMap(n => n.cites), ...edges.flatMap(e => e.cites)]), type: raw.type, nodes, edges,
       direction: raw.direction === 'right' || raw.direction === 'left' || raw.direction === 'up' ? raw.direction : 'down' };
   } else if (raw.type === 'timeline') {
     const events = array(raw.events, 'events', 24).map((entry, i) => {
@@ -190,7 +198,7 @@ export function readPlate(source: string, sources: readonly { page: number }[] =
     rows.forEach((r, i) => {
       if (r.cells.length !== columns.length) bad('rows.' + i + '.cells', 'expected ' + columns.length + ', one per column');
     });
-    plate = { ...withSources(rows.flatMap(r => [...r.cites, ...r.cells.flatMap(c => c.cites)])), type: 'compare', columns, rows };
+    const plate: ComparePlate = { ...withSources(rows.flatMap(r => [...r.cites, ...r.cells.flatMap(c => c.cites)])), type: 'compare', columns, rows };
     return problems.length ? { problems: problems.slice(0, 6) } : { plate };
   } else if (raw.type === 'function') {
     plate = { ...common, type: 'function', params: [], curves: [] };
@@ -281,7 +289,9 @@ export function readPlate(source: string, sources: readonly { page: number }[] =
   }
   // One clay mark at most: the first that asks for it. A picked-out bar takes it from the series.
   let clay = plate.type === 'chart' && plate.highlight !== undefined;
-  for (const item of plate.type === 'function' ? plate.curves : plate.type === 'flow' ? plate.nodes : plate.type === 'timeline' ? plate.events : plate.series) { if (clay) item.main = false; clay ||= item.main; }
+  const marks = plate.type === 'function' ? plate.curves : plate.type === 'chart' ? plate.series
+    : plate.type === 'timeline' ? plate.events : plate.nodes;
+  for (const item of marks) { if (clay) item.main = false; clay ||= item.main; }
   return problems.length ? { problems: problems.slice(0, 6) } : { plate };
 }
 
@@ -317,6 +327,6 @@ export function summarise(plate: PlateData) {
     return `[${plate.type} “${plate.title}”: ${items.map(item => item.label).join(', ').slice(0, 160)}]`;
   }
   if (plate.type === 'svg') return `[illustration “${plate.title}”${plate.caption ? ': ' + plate.caption.slice(0, 160) : ''}]`;
-  if (plate.type === 'flow') return `[flowchart “${plate.title}”: ${plate.nodes.map(n => n.label).join(', ').slice(0, 160)}]`;
+  if (plate.type === 'flow' || plate.type === 'concept') return `[${plate.type === 'flow' ? 'flowchart' : 'concept map'} “${plate.title}”: ${plate.nodes.map(n => n.label).join(', ').slice(0, 160)}]`;
   return `[${plate.type === 'chart' ? plate.mark + ' chart' : 'function plot'} “${plate.title}”: ${(plate.type === 'function' ? plate.curves : plate.series).map(p => p.label).join(', ').slice(0, 160)}]`;
 }

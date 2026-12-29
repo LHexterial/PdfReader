@@ -1,6 +1,6 @@
 import { graphlib, layout } from '@dagrejs/dagre';
 import { measure } from './geometry';
-import type { FlowPlate } from './schema';
+import type { GraphPlate } from './schema';
 
 type Point = { x: number; y: number };
 type Box = Point & { width: number; height: number };
@@ -26,7 +26,7 @@ function lines(text: string, limit: number) {
   return [...result, line];
 }
 
-function shape({ width, height }: Box, kind: FlowPlate['nodes'][number]['kind']) {
+function shape({ width, height }: Box, kind: GraphPlate['nodes'][number]['kind']) {
   const a = width / 2, b = height / 2;
   if (kind === 'decision') return `M${-a} 0L0 ${-b}L${a} 0L0 ${b}Z`;
   const r = kind === 'end' ? Math.min(a, b) : 4;
@@ -38,7 +38,7 @@ export type FlowScene = ReturnType<typeof flowLayout>;
 type RankDir = 'TB' | 'LR' | 'RL' | 'BT';
 
 /** Component-grouped topological order and arrow-following stagger depth (at most 8). */
-function flowOrder(plate: FlowPlate) {
+function flowOrder(plate: GraphPlate) {
   const out = new Map<string, string[]>();
   const inCount = new Map<string, number>();
   for (const n of plate.nodes) { out.set(n.id, []); inCount.set(n.id, 0); }
@@ -74,7 +74,7 @@ function flowOrder(plate: FlowPlate) {
   return { order, step: new Map(order.map(id => [id, Math.min(depth.get(id) ?? 0, 8)])) };
 }
 
-export function flowLayout(plate: FlowPlate, width: number) {
+export function flowLayout(plate: GraphPlate, width: number) {
   const right = plate.direction === 'right' && width >= 520;
   const graph = new graphlib.Graph({ multigraph: true });
   const rankdir: RankDir = plate.direction === 'up' ? 'BT' : plate.direction === 'left' ? 'RL' : right ? 'LR' : 'TB';
@@ -134,7 +134,7 @@ const flowVector: Record<RankDir, [number, number]> = {
 };
 
 /** Follow arrows with the keyboard so every node in the diagram is reachable without a pointer. */
-export function nextFlowNode(scene: FlowScene, plate: FlowPlate, currentId: string, key: string): string | undefined {
+export function nextFlowNode(scene: FlowScene, plate: GraphPlate, currentId: string, key: string): string | undefined {
   if (!scene.order.length) return;
   if (key === 'Home') return scene.order[0];
   if (key === 'End') return scene.order.at(-1);

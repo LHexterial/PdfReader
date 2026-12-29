@@ -177,7 +177,7 @@ const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, sourc
       </>;
     }
     const data = plate ?? preview!;
-    const isDiagram = data.type === 'flow' || data.type === 'svg';
+    const isDiagram = data.type === 'flow' || data.type === 'concept' || data.type === 'svg';
     const example = data.type === 'chart' || data.type === 'function' ? w.example : w.illustration;
     const scale = data.type === 'timeline' && data.notToScale ? ' · ' + w.notToScale : '';
     const [before, after] = w.from.split('{pages}');

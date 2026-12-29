@@ -6,6 +6,7 @@ import { readBlocks, type TextBlock } from '../../core/assistant/setText';
 import type { MessageKey } from '../../i18n';
 import { copyToClipboard } from '../../utils/clipboard';
 import { useTransientState } from '../../utils/useTransientState';
+import { SourceCiteContext } from './sourceCite';
 import { MathFormula } from './MathFormula';
 import { Ornament } from '../ornaments/Ornament';
 import { IconButton, CopyStateIcon, useCopyConfirmation } from '../layout/controls';
@@ -15,8 +16,7 @@ const inlineToken = /\\([\\`*$])|`([^`\n]+)`|(?<!\$)\$(?![\s$])([^$\n]*?[^\s$])\
 /** Set by the chat and the notebook: a `[p. N]` citation opens that page. Elsewhere it stays plain text. */
 export const PageCiteContext = createContext<((page: number) => void) | null>(null);
 
-/** Set where the sources are known: `[s2]` is the second, and opens its exact passage. An id nobody supplied is left out. */
-export const SourceCiteContext = createContext<{ sources: readonly { page: number }[]; open: (index: number) => void } | null>(null);
+export { SourceCiteContext };
 
 function SourceCites({ children }: { children: string }) {
   const cited = useContext(SourceCiteContext);

@@ -146,7 +146,7 @@ export function Reading({ plate, words, positions, controls, sources, open, expa
       </div>
       {plate.caption && <p id={id + '-caption'} className="plate-caption">{plate.caption}</p>}
     </>}
-    {flowWidth > 0 && plate.type === 'flow' && <>
+    {flowWidth > 0 && (plate.type === 'flow' || plate.type === 'concept') && <>
       <Suspense fallback={<p role="status">{words.drawing}</p>}>
         <Flow plate={plate} width={flowWidth} expanded={expanded} words={words} sources={sources} open={open} />
       </Suspense>

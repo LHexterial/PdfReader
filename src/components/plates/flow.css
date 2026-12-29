@@ -29,3 +29,11 @@
   .plate-edge { stroke: CanvasText; }
   .plate-edge-label { stroke: Canvas; }
 }
+
+/* The node details provide the keyboard equivalent for every clickable link. */
+.plate-link-hit { fill: none; stroke: transparent; stroke-width: 16; pointer-events: stroke; }
+.plate-flow-edge[data-linked] { cursor: pointer; }
+.plate-flow-edge[data-linked]:hover .plate-edge { stroke: var(--ink); stroke-width: 2; }
+.plate-concept { margin-block: var(--space-2); padding-block: var(--space-2); border-top: var(--rule); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.plate-concept ul { margin-block: var(--space-1); padding-inline-start: var(--space-4); }
+.plate-concept .plate-quote { margin: var(--space-2) 0 0; padding-inline-start: var(--space-3); border-inline-start: 2px solid var(--strong-line); color: var(--muted); max-height: 8lh; overflow: auto; }

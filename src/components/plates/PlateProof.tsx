@@ -56,8 +56,8 @@ export function Revision({ parent, block, source, locale }: {
 function printRevision(node: HTMLElement, source: string, sources: Sources, locale: Locale) {
   if (prefersReducedMotion()) return;
   const old = readPlate(source, sources).plate;
-  if (node.dataset.type === 'flow') {
-    if (old?.type !== 'flow') return;
+  if (node.dataset.type === 'flow' || node.dataset.type === 'concept') {
+    if (old?.type !== node.dataset.type) return;
     node.dataset.revised = '';
     const stop = flowRevisions.get(node)?.();
     const clear = () => { stop?.(); delete node.dataset.revised; };

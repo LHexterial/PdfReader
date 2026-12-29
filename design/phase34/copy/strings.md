@@ -34,6 +34,8 @@ and has no room (brief §6). The two exceptions name their file.
 | `outline` | Outline of “{title}” | “{title}”的大纲 | Visually hidden heading of a flowchart outline |
 | `decision` | decision | 判断 | Flowchart outline kind for a decision node |
 | `end` | end | 结束 | Flowchart outline kind for an end node |
+| `legend` | Solid: stated in the paper. Dashed: inferred. | 实线为原文所述，虚线为推断 | Concept map |
+| `inferred` | Inferred | 推断 | Unsourced link |
 | `dashed` | dashed | 虚线 | Flowchart outline label for a dashed arrow |
 | `tools` | Plate tools | 图版工具 | Accessible name of the tools |
 | `larger` | Larger | 放大 | Diagram tool. As in Phase 32 |

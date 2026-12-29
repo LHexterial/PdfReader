@@ -2,7 +2,7 @@
 
 Revision 2 · [Overview](32-37-ai-workspace.md) · Seven packages · Needs 34 and 35
 
-**2026-12-29 · WP1 implemented on `codex/phase36-study-plates`.** [Comparison and timeline checks](../design/phase36/evidence/WP1/notes.md). Live screen-reader review remains open. Next is WP2, concept maps.
+**2026-12-29 · WP1–WP2 implemented on `codex/phase36-study-plates`.** [Comparison and timeline checks](../design/phase36/evidence/WP1/notes.md). [Concept map checks](../design/phase36/evidence/WP2/notes.md). Live screen-reader review remains open. Next is WP3, editing links by hand.
 
 ## 1. What it does
 
