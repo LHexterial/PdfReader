@@ -1,5 +1,6 @@
 import { lazy, Suspense, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { layout, nearestStop, readingText, stopAt, table, type Scene } from '../../core/plates/geometry';
+import { guessScene, type Grip, type Guess } from '../../core/plates/guess';
 import type { PlateData, Positions } from '../../core/plates/schema';
 import { Study } from './Study';
 import { Drawing, Key } from './Drawing';
@@ -16,7 +17,9 @@ function bold(text: string) {
 }
 
 /** Pointer movements update only the reading and its guides, never the plot. */
-function Probe({ scene, id, words, refresh }: { scene: Scene; id: string; words: Words; refresh: RefObject<() => void> }) {
+function Probe({ scene, grips, onGuess, id, words, refresh }: {
+  scene: Scene; grips?: Grip[]; onGuess?: (points: Guess['points']) => void; id: string; words: Words; refresh: RefObject<() => void>;
+}) {
   const stage = useRef<HTMLDivElement>(null);
   const probe = useRef<HTMLInputElement>(null);
   const line = useRef<HTMLParagraphElement>(null);
@@ -57,13 +60,23 @@ function Probe({ scene, id, words, refresh }: { scene: Scene; id: string; words:
     probe.current!.value = String(k);
     probe.current!.setAttribute('aria-valuetext', readingText(s));
   };
-  const point = (event: PointerEvent<HTMLDivElement>) => {
-    const rect = event.currentTarget.querySelector('svg')!.getBoundingClientRect();
-    if (!rect.width) return;
-    const scale = scene.width / rect.width;
-    const k = nearestStop(scene, (event.clientX - rect.left) * scale, (event.clientY - rect.top) * scale);
+  /** Where the pointer is in the drawing. */
+  const place = (event: PointerEvent) => {
+    const rect = stage.current!.querySelector('svg')!.getBoundingClientRect(), scale = scene.width / rect.width;
+    return rect.width ? [(event.clientX - rect.left) * scale, (event.clientY - rect.top) * scale] : undefined;
+  };
+  const point = (event: PointerEvent) => {
+    const at = place(event);
+    if (!at) return;
+    const k = nearestStop(scene, at[0], at[1]);
     if (shown.current !== k) read(k);
   };
+  /** From the pointer to the point it took hold of, so the point doesn't jump to it. */
+  const hold = useRef<number | undefined>(undefined);
+  const { t, b } = scene.box;
+  const move = (k: number, y: number) =>
+    onGuess!(grips!.map(p => [p.k, p.k === k ? scene.V!(Math.min(b, Math.max(t, y))) : p.v]));
+  const letGo = () => { hold.current = undefined; };
   useLayoutEffect(() => {
     const plate = stage.current!.closest('.plate');
     refresh.current = () => { if (shown.current !== undefined) read(Math.min(shown.current, last)); };
@@ -72,14 +85,38 @@ function Probe({ scene, id, words, refresh }: { scene: Scene; id: string; words:
   }, [scene]);
   return <>
     <div className="plate-stage" ref={stage} onPointerMove={point} onPointerDown={point}
-      onPointerLeave={e => { if (e.pointerType === 'mouse' && document.activeElement !== probe.current) read(); }}>
+      onPointerLeave={e => { if (e.pointerType === 'mouse' && !e.currentTarget.contains(document.activeElement)) read(); }}
+      onKeyDown={e => {
+        if (e.key === 'Escape' && shown.current !== undefined) { e.stopPropagation(); read(); }
+      }}>
       <Drawing scene={scene} id={id} />
       <input ref={probe} className="plate-probe" type="range" min={0} max={last} defaultValue={middle}
         step={scene.curve ? 4 : 1} aria-label={words.read} aria-valuetext={readingText(stopAt(scene, middle))}
-        onInput={e => read(+e.currentTarget.value)} onFocus={e => read(+e.currentTarget.value)} onBlur={() => read()}
-        onKeyDown={e => {
-          if (e.key === 'Escape' && shown.current !== undefined) { e.stopPropagation(); read(); }
-        }} />
+        onInput={e => read(+e.currentTarget.value)} onFocus={e => read(+e.currentTarget.value)} onBlur={() => read()} />
+      {grips?.map(({ k, x, y }) => {
+        const { axis, label, values } = stopAt(scene, k), mine = values.at(-1)!;
+        return <span key={k} className="plate-grip" style={{ left: x / scene.width * 100 + '%', top: y / scene.height * 100 + '%' }}
+          onPointerDown={e => {
+            const at = !e.button && place(e);
+            if (!at) return;
+            // The press would otherwise take the focus away again, or start a selection.
+            e.preventDefault();
+            e.stopPropagation();
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+            hold.current = at[1] - y;
+            e.currentTarget.querySelector('input')!.focus({ preventScroll: true });
+            read(k);
+          }} onPointerMove={e => {
+            const at = hold.current !== undefined && place(e);
+            if (!at) return;
+            e.stopPropagation();
+            move(k, at[1] - hold.current!);
+          }} onPointerUp={letGo} onPointerCancel={letGo}>
+          <input type="range" min={0} max={100} step={2} value={Math.round((b - y) / (b - t) * 100)}
+            aria-label={mine.label + ' · ' + axis + ' ' + label} aria-valuetext={mine.text} aria-describedby={id + 'g'}
+            onChange={e => move(k, b - e.currentTarget.valueAsNumber / 100 * (b - t))} onFocus={() => read(k)} onBlur={() => read()} />
+        </span>;
+      })}
     </div>
     <p className="plate-reading" ref={line} aria-hidden="true" style={{ '--lines': scene.readingLines } as CSSProperties} />
   </>;
@@ -91,16 +128,17 @@ function Values({ plate, scene, words }: { plate: PlateData; scene: Scene; words
     <caption>{words.values.replace('{title}', () => plate.title)}
       {shown < total && '. ' + words.some.replace('{shown}', String(shown)).replace('{total}', String(total))}</caption>
     <thead><tr><th scope="col">{plate.x.label ?? 'x'}</th>
-      {scene.marks.map(m => <th key={m.id} scope="col">{m.label}</th>)}</tr></thead>
+      {scene.marks.filter(m => !m.hidden).map(m => <th key={m.id} scope="col">{m.label}</th>)}</tr></thead>
     <tbody>{rows.map(({ label, cells }, i) => <tr key={i}><th scope="row">{label}</th>
       {cells.map((cell, j) => <td key={j}>{cell}</td>)}</tr>)}</tbody>
   </table></div>;
 }
 
-export function Reading({ plate, words, positions, controls, sources, open, expanded = false }: {
+export function Reading({ plate, words, positions, controls, sources, open, guess, onGuess, expanded = false }: {
   plate: PlateData; words: Words; positions?: Positions;
   sources?: readonly { page: number }[]; open?: (i: number) => void;
   controls?: (scene: Scene, refresh: () => void) => ReactNode;
+  guess?: Guess; onGuess?: (guess: Guess) => void;
   expanded?: boolean;
 }) {
   const refresh = useRef(() => {});
@@ -129,6 +167,15 @@ export function Reading({ plate, words, positions, controls, sources, open, expa
     const params = plate.params.map(p => ({ ...p, at: positions[p.id] }));
     return { ...layout({ ...plate, params }, width, words), positions };
   }, [width, plate, words, positions]);
+  const drawn: Scene & { grips?: Grip[] } | undefined = useMemo(() => scene && guess ? guessScene(scene, guess, label => words.guessOf.replace('{name}', () => label)) : scene,
+    [scene, guess, words]);
+  // The answer is plotted over the guess once, when it is asked for and not when the drawing comes back.
+  const shown = guess?.shown, before = useRef(shown);
+  useLayoutEffect(() => {
+    const asked = shown && before.current === false, node = body.current!;
+    before.current = shown;
+    node.toggleAttribute('data-revealed', asked);
+  }, [shown]);
   const flowWidth = width || (expanded ? 520 : 0);
   return <div className="plate-body" ref={body}>
     {(plate.type === 'timeline' || plate.type === 'compare') && <>
@@ -152,12 +199,18 @@ export function Reading({ plate, words, positions, controls, sources, open, expa
       </Suspense>
       {plate.caption && <p className="plate-caption">{plate.caption}</p>}
     </>}
-    {scene && <>
-      <Key scene={scene} id={id} />
-      <Probe refresh={refresh} scene={scene} id={id} words={words} />
+    {scene && drawn && <>
+      <Key scene={drawn} id={id} />
+      <Probe refresh={refresh} scene={drawn} grips={drawn.grips} onGuess={points => onGuess!({ shown: false, points })} id={id} words={words} />
+      {guess && <div className="plate-guess">
+        <div><p id={id + 'g'} role="status">{shown ? words.guessShown : words.guessBody}</p>
+          <p aria-hidden="true">{shown ? words.guessBody : words.guessShown}</p></div>
+        <button type="button" className="button secondary" onClick={() => onGuess!({ ...guess, shown: !shown })}>
+          {shown ? words.guessAgain : words.reveal}</button>
+      </div>}
       {plate.caption && <p className="plate-caption">{plate.caption}</p>}
       {controls?.(scene, () => refresh.current())}
-      <Values plate={plate} scene={scene} words={words} />
+      <Values plate={plate} scene={drawn} words={words} />
     </>}
   </div>;
 }

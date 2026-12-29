@@ -12,6 +12,8 @@ export interface Stop {
 export interface Mark {
   id: string; label: string; main: boolean; i: number; kind: 'line' | 'area' | 'bars' | 'points';
   d?: string; fill?: string; dots?: Pair[];
+  /** The reader's own line, and the one it was a guess at. */
+  guess?: boolean; answer?: boolean; hidden?: boolean;
   rects?: { x: number; y: number; width: number; height: number; main: boolean }[];
 }
 export interface Scene {
@@ -22,6 +24,8 @@ export interface Scene {
   notes: { x: number; y: number; text: string; anchor: Anchor; quiet?: boolean }[];
   marks: Mark[]; stops: Stop[] | number[]; readingLines: number;
   positions?: Positions;
+  /** Value to height, and back. Not where bars lie down. */
+  Y?: (v: number) => number; V?: (y: number) => number;
   curve?: (i: number, positions: Positions) => string;
   stop?: (k: number, positions: Positions) => Stop;
 }
@@ -149,8 +153,9 @@ function frame(plate: PlateData, width: number, yDomain: Pair, { below = LINE + 
   const l = Math.ceil(Math.max(...texts.map(t => measure(t))) + GAP + 2);
   const box = { l, r: width - GAP, t: top, b: height - below - (plate.x.label ? LINE + 4 : 0) };
   const Y = scale(yDomain, [box.b, box.t], plate.y.log);
+  const [low, high] = yDomain, V = (y: number) => { const t = (box.b - y) / (box.b - box.t); return plate.y.log ? low * (high / low) ** t : low + (high - low) * t; };
   const base = r1(plate.y.log ? box.b : Y(Math.min(Math.max(0, yDomain[0]), yDomain[1])));
-  return { width, height, box, Y, base, axis: `M${box.l} ${base}H${box.r}`,
+  return { width, height, box, Y, V, base, axis: `M${box.l} ${base}H${box.r}`,
     grid: at.map(v => r1(Y(v))), yTicks: at.map((v, i) => ({ y: r1(Y(v)), text: texts[i] })), labels: { x: plate.x.label, y: plate.y.label } };
 }
 function xAxis(plate: PlateData, xDomain: Pair, box: Scene['box']) {
@@ -166,9 +171,11 @@ function xAxis(plate: PlateData, xDomain: Pair, box: Scene['box']) {
   // A label at the frame's end stays on the paper.
   return { X, xTicks: set.map(t => ({ ...t, anchor: t.x + measure(t.text) / 2 > box.r + GAP ? 'end' as const : 'middle' as const })) };
 }
-const readingLines = (stops: Stop[], width: number) => Math.min(3, Math.max(1, Math.ceil(Math.max(0, ...stops.map(s => measure(readingText(s)))) / width)));
+export const readingLines = (stops: Stop[], width: number) => Math.min(3, Math.max(1, Math.ceil(Math.max(0, ...stops.map(s => measure(readingText(s)))) / width)));
 
 /* ── Function plots ── */
+/** Five of the samples, end to end. */
+export const SAMPLED = [0, 60, 120, 180, 240];
 export function valueRange(plate: FunctionPlate, functions: ReturnType<typeof compile>[]): Pair {
   if (!plate.params.length && plate.y.min !== undefined && plate.y.max !== undefined) return [plate.y.min, plate.y.max];
   const { params } = plate, N = params.length && params.length <= 2 ? SAMPLES : 61;
@@ -233,7 +240,7 @@ function layoutFunction(plate: FunctionPlate, width: number): Scene {
   }) });
   const stops = Array.from({ length: SAMPLES }, (_, k) => k);
   return { ...f, xTicks, across: false, notes: [], curve, stop, stops, positions,
-    readingLines: readingLines([0, 60, 120, 180, 240].map(k => stop(k, positions)), width),
+    readingLines: readingLines(SAMPLED.map(k => stop(k, positions)), width),
     marks: plate.curves.map((c, i) => ({ id: c.id, label: c.label, main: c.main, i, kind: 'line', d: curve(i, positions) })) };
 }
 
@@ -356,5 +363,5 @@ export function table(scene: Scene, positions?: Positions, limit = 60) {
   const all = typeof scene.stops[0] === 'number' ? (scene.stops as number[]).filter(k => k % 24 === 0) : scene.stops.map((_, k) => k);
   const every = Math.ceil(all.length / limit), kept = all.filter((_, i) => i % every === 0);
   const rows = kept.map(k => stopAt(scene, k, positions));
-  return { total: all.length, shown: rows.length, rows: rows.map(s => ({ label: s.label, cells: scene.marks.map(m => s.values.find(v => v.i === m.i)?.text ?? '–') })) };
+  return { total: all.length, shown: rows.length, rows: rows.map(s => ({ label: s.label, cells: scene.marks.filter(m => !m.hidden).map(m => s.values.find(v => v.i === m.i)?.text ?? '–') })) };
 }

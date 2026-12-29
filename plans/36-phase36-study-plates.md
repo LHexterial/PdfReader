@@ -2,7 +2,7 @@
 
 Revision 2 · [Overview](32-37-ai-workspace.md) · Seven packages · Needs 34 and 35
 
-**2026-12-29 · WP1–WP4 implemented on `codex/phase36-study-plates`.** [Comparison and timeline checks](../design/phase36/evidence/WP1/notes.md). [Concept map checks](../design/phase36/evidence/WP2/notes.md). [Link editing checks](../design/phase36/evidence/WP3/notes.md). Live screen-reader review remains open. [Linked word checks](../design/phase36/evidence/WP4/notes.md). The phase measures 9.56 kB of the 12 kB allowance in §5. Next is WP5, guess first, not started.
+**2026-12-29 · WP1–WP5 implemented on `codex/phase36-study-plates`.** [Comparison and timeline checks](../design/phase36/evidence/WP1/notes.md). [Concept map checks](../design/phase36/evidence/WP2/notes.md). [Link editing checks](../design/phase36/evidence/WP3/notes.md). Live screen-reader review remains open. [Linked word checks](../design/phase36/evidence/WP4/notes.md). [Guess first checks](../design/phase36/evidence/WP5/notes.md). The phase measures 11.25 kB of the 12 kB allowance in §5. Next is WP6, the hand-over from Phase 31, not started.
 
 ## 1. What it does
 

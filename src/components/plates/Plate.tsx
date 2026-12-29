@@ -1,11 +1,13 @@
 import { memo, useContext, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { Check, Code, ImageDown, Maximize2, RotateCcw, X } from 'lucide-react';
 import { formatSource, readPlate, withPositions, type PlateData } from '../../core/plates/schema';
+import { guessable, question, type Guess } from '../../core/plates/guess';
 import { fromMermaid } from '../../core/plates/mermaid';
 import { copyToClipboard } from '../../utils/clipboard';
 import { Presence, useModalDialog } from '../../utils/presence';
 import { useTransientState } from '../../utils/useTransientState';
 import drafting from '../ornaments/art/loop-drafting.svg?raw';
+import { GuessFirst } from '../icons/sheet';
 import misprint from '../ornaments/art/spot-misprint.svg?raw';
 import type { PlateUI } from '../translation/StudyResult';
 import { LinkedContext, LinkEditContext, PlateHostContext, type PlateHost } from './host';
@@ -135,6 +137,10 @@ const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n, pressPa
     return () => { clearTimeout(timer); node.removeEventListener('animationend', ended); clear(); };
   }, [closed, result]);
 
+  // Only here, for as long as the plate is in view: never saved, sent or tracked.
+  const [guess, setGuess] = useState<Guess & { of: string }>();
+  const guessed = guess && plate && question(plate) === guess.of ? guess : undefined;
+
   const [draft, setDraft] = useState<{ source: string; text: string }>();
   const copySource = mermaid && <button className="button secondary" type="button"
     onClick={async () => setCopied(await copyToClipboard(source), true)}>
@@ -201,6 +207,7 @@ const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n, pressPa
           {result?.later && <li>{result.later === 'version' ? w.newer : w.laterType}</li>}
         </ul>
       </div> : <Reading plate={data} sources={sources} open={open} words={w} positions={positions}
+        guess={guessed} onGuess={next => setGuess({ ...next, of: question(data) })}
         controls={data.type === 'function' && data.params.length ? (scene, refresh) =>
           <Controls params={data.params} positions={positions} scene={scene} refresh={refresh} commit={commit} /> : undefined} />}
       <div className="plate-foot">
@@ -208,6 +215,12 @@ const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n, pressPa
         <span className="plate-tools" role="group" aria-label={w.tools}>
           {!show && data.type === 'function' && data.params.length > 0 &&
             <IconButton data-tool="reset" data-idle="" label={w.reset}><RotateCcw /></IconButton>}
+          {!show && guessable(data) &&
+            <IconButton data-tool="guess" label={w.guess} aria-pressed={!!guessed} onClick={e => {
+              setGuess(guessed ? undefined : { shown: false, of: question(data) });
+              // From the keyboard, on to the first point.
+              if (!guessed && !e.detail) requestAnimationFrame(() => frame.current?.querySelector<HTMLElement>('.plate-grip input')?.focus());
+            }}><GuessFirst /></IconButton>}
           {!show && isDiagram &&
             <IconButton label={w.larger} disabled={!plate} aria-haspopup="dialog" onClick={e => {
               returnFocus.current = e.currentTarget;

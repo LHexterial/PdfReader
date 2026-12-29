@@ -43,6 +43,12 @@ and has no room (brief §6). The two exceptions name their file.
 | `dashed` | dashed | 虚线 | Flowchart outline label for a dashed arrow |
 | `tools` | Plate tools | 图版工具 | Accessible name of the tools |
 | `larger` | Larger | 放大 | Diagram tool. As in Phase 32 |
+| `guess` | Guess first | 先猜再看 | Tool on function and line plates. As in Phase 32 |
+| `guessBody` | Drag the line to where you think it goes. | 将曲线拖到你认为的位置 | Guess first. As in Phase 32 |
+| `reveal` | Show the answer | 显示答案 | Guess first. As in Phase 32 |
+| `guessShown` | The thin dashed line is your guess. | 细虚线是你的猜测 | Guess first, once the answer is shown |
+| `guessAgain` | Guess again | 重新猜测 | The same button, once the answer is shown |
+| `guessOf` | {name}, your guess | {name}（你的猜测） | Key, reading line, table and points. `{name}` is the line guessed at |
 | `reset` | Reset values | 还原数值 | Tool. As in Phase 32 |
 | `source` | Show source | 查看源码 | Tool. As in Phase 32 |
 | `drawingBack` | Show drawing | 返回图版 | The same tool while the source is shown |

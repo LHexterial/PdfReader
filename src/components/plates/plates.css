@@ -76,6 +76,21 @@
 .plate-reading b { color: var(--ink); font-weight: var(--weight-sans-strong); }
 .plate-caption { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--text-sm); line-height: var(--leading-sm); text-wrap: pretty; }
 
+/* ── Guess first: the reader's line in pencil, with five points to move ── */
+.plate-line[data-guess] { stroke: var(--muted); stroke-width: 1.25; stroke-dasharray: 3 3; }
+/* The hand may need more room than the point. Only here does a finger move something other than the page. */
+.plate-grip { position: absolute; display: grid; place-items: center; width: var(--control-md); height: var(--control-md); translate: -50% -50%; cursor: ns-resize; touch-action: none; user-select: none; }
+.plate-grip::before { content: ""; box-sizing: border-box; width: 14px; height: 14px; border: 1.5px solid var(--muted); border-radius: 50%; background: var(--sheet); }
+.plate-grip:hover::before { border-color: var(--ink); }
+.plate-grip:has(:focus-visible)::before { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.plate-grip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
+.plate-guess { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); margin-block: var(--space-1); }
+.plate-guess .button { flex: none; min-width: 9.5em; min-height: var(--control-md); padding: var(--space-1) var(--space-2); font-size: var(--text-xs); }
+/* Both messages share one place, as high as the longer one, so showing the answer moves nothing. */
+.plate-guess div { flex: 1 1 9em; display: grid; align-items: center; }
+.plate-guess p[aria-hidden] { visibility: hidden; }
+.plate-guess p { grid-area: 1 / 1; margin: 0; color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-xs); }
+
 /* ── Sliders: under the drawing they change, the value beside the hand. Graphite, because clay is taken ── */
 .plate-controls { display: grid; margin-block-start: var(--space-1); }
 .plate-control { display: grid; grid-template-columns: minmax(72px, 30%) 1fr 6ch; align-items: center; gap: var(--space-3); min-height: var(--control-md); color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-xs); }
@@ -149,7 +164,7 @@ textarea.plate-source { min-height: var(--control-lg); resize: vertical; }
   .plate-control input::-webkit-slider-runnable-track { background: CanvasText; }
   .plate-control input::-webkit-slider-thumb { background: Canvas; border: 2px solid CanvasText; }
 }
-@media print { .plate { break-inside: avoid; } .plate-tools, .plate-reading { display: none; } }
+@media print { .plate { break-inside: avoid; } .plate-tools, .plate-reading, .plate-grip, .plate-guess { display: none; } }
 /*
  * Phase 34 · motion (motion/spec.md has a row for each). Ships at the end of plates.css. Tokens only.
  * [data-print] is set for one run, on a plate that arrives while a reply is being written. A plate that was there before never plays.
@@ -164,6 +179,9 @@ textarea.plate-source { min-height: var(--control-lg); resize: vertical; }
 .plate[data-print] .plate-art .plate-bar[data-down] { transform-origin: 50% 0; }
 .plate[data-print] .plate-art[data-across] .plate-bar { transform-origin: 0 50%; animation-name: plate-bar-across; }
 .plate[data-print] .plate-art[data-across] .plate-bar[data-down] { transform-origin: 100% 50%; }
+/* The answer is plotted over the guess, which stays. */
+[data-revealed] [data-answer] .plate-line { animation: plate-plot var(--dur-4) var(--ease-standard) backwards; }
+[data-revealed] [data-answer] .plate-dot { animation: motion-fade-in var(--dur-3) var(--ease-enter) var(--dur-4) backwards; }
 @keyframes plate-rule { from { transform: scaleX(0); } }
 @keyframes plate-plot { from { clip-path: inset(-6px 100% -6px -6px); } to { clip-path: inset(-6px); } }
 @keyframes plate-bar { from { transform: scaleY(0); } }
