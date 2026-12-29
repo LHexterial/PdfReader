@@ -17,7 +17,7 @@ import { createExternalState } from './externalState';
 
 /** Only a self-contained drawing replaces a text field or stands alone on a proof. */
 export function singlePlate(text: string) {
-  if (!text.includes('plate')) return;
+  if (!/plate/i.test(text)) return;
   let source: string | undefined;
   const rest = mapPlateFences(text, (whole, _open, body, close) => {
     if (!close || source !== undefined) return whole;

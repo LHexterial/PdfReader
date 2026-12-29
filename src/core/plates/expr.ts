@@ -3,7 +3,7 @@
  * access, no assignment, no loops: the grammar below is all there is.
  *
  *   sum := term (('+' | '-') term)*      term := unary (('*' | '/') unary)*
- *   unary := '-' unary | power           power := atom ('^' unary)?
+ *   unary := ('+' | '-') unary | power     power := atom ('^' unary)?
  *   atom := number | name | name '(' sum (',' sum)* ')' | '(' sum ')'
  */
 /** Within 2e-7 everywhere (Abramowitz and Stegun 7.1.26). Power and normal-probability curves need it. */
@@ -28,7 +28,7 @@ export class FormulaError extends Error {}
 export function compile(source: string, names: readonly string[] = []) {
   if (typeof source !== 'string' || !source.trim() || source.length > LIMITS.length) throw new FormulaError('length');
   const tokens: { name?: string; number?: number; sign?: string }[] = [];
-  const pattern = /\s*(?:(\d+(?:\.\d+)?(?:e[+-]?\d+)?|\.\d+)|([a-z][a-z0-9_]*)|([-+*/^(),]))/iy;
+  const pattern = /\s*(?:((?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)|([a-z][a-z0-9_]*)|([-+*/^(),]))/iy;
   while (pattern.lastIndex < source.trimEnd().length) {
     const at = pattern.lastIndex;
     const match = pattern.exec(source);
@@ -59,10 +59,10 @@ export function compile(source: string, names: readonly string[] = []) {
     return left;
   }
   function unary() {
-    if (!is('-')) return power();
-    at++;
+    if (!is('-') && !is('+')) return power();
+    const minus = tokens[at++].sign === '-';
     const a = inside(unary);
-    return node(v => -a(v));
+    return node(minus ? v => -a(v) : a);
   }
   function power() {
     const base = atom();
@@ -77,7 +77,8 @@ export function compile(source: string, names: readonly string[] = []) {
     if (token.number !== undefined) return node(() => token.number!);
     if (token.sign === '(') { const inner = inside(sum); take(')'); return inner; }
     if (!token.name) throw new FormulaError('unexpected ' + token.sign);
-    const fn = FUNCTIONS.get(token.name);
+    const lower = token.name.toLowerCase();
+    const fn = is('(') && FUNCTIONS.get(lower);
     if (fn) {
       take('(');
       const args = [inside(sum)];
@@ -87,10 +88,12 @@ export function compile(source: string, names: readonly string[] = []) {
       const [a, b] = args, call = fn[1];
       return node(b ? v => call(a(v), b(v)) : v => call(a(v)));
     }
-    if (CONSTANTS.has(token.name)) { const value = CONSTANTS.get(token.name)!; return node(() => value); }
-    const slot = known.get(token.name);
-    if (slot === undefined) throw new FormulaError('unknown name ' + token.name);
-    return node(v => v[slot]);
+    // A declared E or X shadows the case-insensitive built-in only for that spelling.
+    const slot = known.get(token.name) ?? (lower === 'x' ? 0 : undefined);
+    if (slot !== undefined) return node(v => v[slot]);
+    const value = CONSTANTS.get(lower);
+    if (value !== undefined) return node(() => value);
+    throw new FormulaError('unknown name ' + token.name);
   }
 
   const run = sum();

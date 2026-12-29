@@ -11,10 +11,12 @@ export type TextBlock =
   | ListBlock
   | { key: number; kind: 'table'; header: string[]; rows: string[][]; numeric: boolean[] };
 
-const fence = /^ {0,3}(`{3,})[ \t]*([^\s`]*)[ \t]*$/;
 const heading = /^ {0,3}(#{1,6})[ \t]+(.+)$/;
 const listItem = /^([ \t]*)(?:[-*+]|(\d+)\.)[ \t]+(.*)$/;
 const quote = /^ {0,3}>[ \t]?(.*)$/;
+// Match sheet/stream without loading the sheet parser in standalone answers.
+const fence = /^ {0,3}(`{3,})([^`]*)$/;
+const plateInfo = /^plate(?:[ \t]+json)?$/i;
 const blockPatterns = [fence, heading, listItem, quote];
 
 function readList(lines: string[], key: number, first: RegExpExecArray, depth = 0) {
@@ -140,11 +142,12 @@ export function readBlocks(content: string, previous?: ParsedText): ParsedText {
       while (index < lines.length && !closingFence.test(lines[index])) index++;
       const source = lines.slice(first, index).join('\n');
       const closed = index < lines.length;
-      if (openingFence[2] === 'plate') {
+      const info = openingFence[2].trim();
+      if (plateInfo.test(info)) {
         blocks.push({ key, kind: 'plate', text: source, closed });
-      } else if (closed && /^mermaid$/i.test(openingFence[2])) {
+      } else if (closed && /^mermaid$/i.test(info)) {
         blocks.push({ key, kind: 'mermaid', text: source, closed });
-      } else if (closed && /^(latex|tex)$/i.test(openingFence[2])) {
+      } else if (closed && /^(latex|tex)$/i.test(info)) {
         blocks.push({ key, kind: 'math', text: source.trim() });
       } else blocks.push({ key, kind: 'code', text: source });
       if (closed) index++;

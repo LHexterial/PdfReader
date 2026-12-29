@@ -2,22 +2,24 @@
  * Phase 34 reference: plate fences inside answer, sheet and notebook text. Text in, text out. Nothing here reads the JSON,
  * so src/core/sheet/cites.ts can use the same patterns without importing the plate code (its import test stays as it is).
  */
+const plateInfo = /^plate(?:[ \t]+json)?$/i;
+
 // Consume every code fence so a quoted plate inside a longer example stays ordinary code.
-const FENCE = /^( {0,3}(`{3,})[ \t]*([^\s`]*)[ \t]*\r?\n)([^]*?)(?:^( {0,3}\2`*[ \t]*)$|(?![^]))/gm;
+const FENCE = /^( {0,3}(`{3,})([^`\r\n]*)\r?\n)([^]*?)(?:^( {0,3}\2`*[ \t]*)$|(?![^]))/gm;
 const CITES = /("cites"\s*:\s*)\[([^\]]*)\]/g;
 
-export const platesIn = (text) => [...text.matchAll(FENCE)].filter(m => m[3] === 'plate')
+export const platesIn = (text) => [...text.matchAll(FENCE)].filter(m => plateInfo.test(m[3].trim()))
   .map(m => ({ index: m.index, source: m[4].replace(/\r?\n$/, ''), closed: m[5] !== undefined }));
 
 export function mapPlateFences(text, change) {
   return text.replace(FENCE, (whole, open, _ticks, kind, body, close) =>
-    kind === 'plate' ? change(whole, open, body, close) : whole);
+    plateInfo.test(kind.trim()) ? change(whole, open, body, close) : whole);
 }
 
 /** Replaces the body of the nth plate fence. */
 export function replacePlate(text, n, source) {
   let i = 0;
-  return mapPlateFences(text, (whole, open, _body, close) => i++ === n && close !== undefined ? open + source.trim() + '\n' + close : whole);
+  return mapPlateFences(text, (whole, open, _body, close) => i++ === n && close !== undefined ? open + source.trim() + (open.endsWith('\r\n') ? '\r\n' : '\n') + close : whole);
 }
 
 /** Rewrites every id in every "cites" array of a plate. `move` returns the new id, or nothing to drop it. JSON escapes a quote inside a string, so a title can't match. */

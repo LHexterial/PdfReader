@@ -115,7 +115,7 @@ const Row = memo(function Row({ b, extra, canFix, withTools, margin, locked = fa
   const refs = pageRefs(b.anchors);
   const folios = refs.map((a, j) => <button className="nb-folio" key={j} type="button" data-tip={a.name}
     aria-label={a.name + ', p. ' + a.page} onClick={() => onJump(a)}>p. {a.page}</button>);
-  const plates = !content && b.text.includes('plate') ? platesIn(b.text) : [];
+  const plates = !content && /plate/i.test(b.text) ? platesIn(b.text) : [];
   const rich = plates.length > 0 || (!content && isRich(b));
   const single = plates.length === 1 && plates[0].closed && markdownBlocks(b.text).length === 1;
   const set = useRef<HTMLDivElement>(null);

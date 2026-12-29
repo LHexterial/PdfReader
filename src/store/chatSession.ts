@@ -33,7 +33,7 @@ export function chatPositions(messageId: string, n: number, moved?: Positions) {
 }
 
 export function withChatPositions(messageId: string, text: string) {
-  if (!positions.size || !text.includes('plate')) return text;
+  if (!positions.size || !/plate/i.test(text)) return text;
   let n = 0;
   return mapPlateFences(text, (whole, open, body, close) => {
     const at = chatPositions(messageId, n++);

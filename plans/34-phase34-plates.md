@@ -1,6 +1,8 @@
 # Phase 34 · Plates: charts, functions and sliders
 
-Revision 3 · [Overview](32-37-ai-workspace.md) · Nine original work orders plus WP9 · Needs Phases 32 and 33
+Revision 3 · [Overview](32-37-ai-workspace.md) · Nine original work orders plus WP9 and WP10 · Needs Phases 32 and 33
+
+**[WP10 compatibility fixes](../design/phase34/evidence/WP10/notes.md) implemented on `phase35-diagrams`, 2026-12-29.** Bar bounds, plate fences and formula parsing.
 
 **[WP9 follow-up](../design/phase34/evidence/WP9/notes.md) implemented and replayed offline, 2026-12-29.** Two unsafe charts were refused. The synthetic pilot remains separate from the full benchmark.
 

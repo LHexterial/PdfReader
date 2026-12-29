@@ -150,6 +150,11 @@ export function readPlate(source, sources = []) {
         // A missing value is a gap. It is never drawn as zero.
         const y = p[1] === null ? null : number(p[1], path);
         if (y !== null && plate.y.log && y <= 0) bad(path, 'a log axis needs values above 0');
+        // An explicit range may leave room around bars, but must never truncate one.
+        if (named && y !== null) {
+          if (plate.y.min !== undefined && y < plate.y.min) plate.y.min = y;
+          if (plate.y.max !== undefined && y > plate.y.max) plate.y.max = y;
+        }
         const x = named ? text(typeof p[0] === 'number' ? String(p[0]) : p[0], path, true) : number(p[0], path);
         if (!named && plate.x.log && x <= 0) bad(path, 'a log axis needs values above 0');
         if (raw.mark !== 'scatter' && seen.has(x)) bad(path, 'the same x twice in one series');
