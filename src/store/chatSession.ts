@@ -7,7 +7,11 @@ import type { OpenDocument } from './readerState';
 import type { Proposal } from '../core/assistant/proposal';
 import type { Attachment, Reading } from '../core/assistant/document';
 import { loadChats, saveChats } from '../core/storage/chats';
-import { withoutHalfPlate } from '../core/assistant/correction';
+import { withPositions, type Positions } from '../core/plates/schema';
+import { mapPlateFences, platesIn, replacePlate } from '../core/sheet/fences';
+import { streamChatCompletion } from '../core/translation/aiProvider';
+import { withTimeout } from '../core/translation/providerHttp';
+import { requestCorrection, type FailedPlate, withoutHalfPlate } from '../core/assistant/correction';
 import { canChat, requestReply } from '../core/assistant/chat';
 import { undoBoth, type Exchange } from '../core/assistant/chat';
 import { LocalizedError } from '../i18n/message';
@@ -15,6 +19,44 @@ import type { LocalizedMessage } from '../i18n/message';
 import type { AiProviderConfig } from '../types';
 import { createExternalState } from './externalState';
 import { sheetSession, type SheetEnd } from './sheetSession';
+
+// These never enter the conversation record. A new attempt gets a new message id.
+const positions = new Map<string, Positions>();
+export function chatPositions(messageId: string, n: number, moved?: Positions) {
+  const key = messageId + ':' + n;
+  if (moved) {
+    positions.delete(key);
+    positions.set(key, moved);
+    if (positions.size > 60) positions.delete(positions.keys().next().value!);
+  }
+  return positions.get(key);
+}
+
+export function withChatPositions(messageId: string, text: string) {
+  if (!positions.size || !text.includes('plate')) return text;
+  let n = 0;
+  return mapPlateFences(text, (whole, open, body, close) => {
+    const at = chatPositions(messageId, n++);
+    return at && close ? open + withPositions(body, at) + '\n' + close : whole;
+  });
+}
+
+/** Only the failed source and the validator's reasons leave the app. Recheck the target after the wait. */
+export async function correctPlate(ai: AiProviderConfig, signal: AbortSignal, n: number, failed: FailedPlate,
+  sources: readonly { page: number }[], current: () => string | undefined, put: (text: string) => void) {
+  const matches = (text?: string) => {
+    const plate = text && platesIn(text)[n];
+    return !!plate && plate.closed && plate.source === failed.source;
+  };
+  if (!canChat(ai) || !matches(current())) return false;
+  const [fixed] = await withTimeout(signal, 60_000, timed => requestCorrection((messages, options) =>
+    streamChatCompletion(ai, messages, { ...options, onProviderError: () => { throw new Error('Correction rejected'); } }),
+  [failed], sources, timed));
+  const text = current();
+  if (signal.aborted || !fixed || !text || !matches(text)) return false;
+  put(replacePlate(text, n, fixed));
+  return true;
+}
 
 interface Thread {
   draft: string;
@@ -169,7 +211,7 @@ export function createChatSession(documentId?: string) {
         conversationId: turns[0]?.messageId ?? pending.messageId, cutoff: sheetCutoff, stop,
         onStart(id) {
           pending.sheet = id;
-          patch({ turns: [...history, { ...pending, answer: partial }] });
+          patch({ turns: getSnapshot().turns.with(-1, { ...pending, answer: partial }) });
           sheet.onStart();
         },
       }) : undefined;
@@ -180,13 +222,13 @@ export function createChatSession(documentId?: string) {
         partial = text;
         if (frame === undefined) frame = requestAnimationFrame(() => {
           frame = undefined;
-          if (active === controller) patch({ turns: [...history, { ...pending, answer: partial }] });
+          if (active === controller) patch({ turns: getSnapshot().turns.with(-1, { ...pending, answer: partial }) });
         });
       }, reading, doc, undefined, textOnly === connection ? undefined : view, resume, reply, answer => {
         if (active !== controller) return;
         settled = true;
         partial = answer;
-        patch({ turns: [...history, { ...pending, answer }] });
+        patch({ turns: getSnapshot().turns.with(-1, { ...pending, answer }) });
       });
       if (pending.receipts?.some(r => r.state === 'fallback')) textOnly = connection;
       const batch = pending.batch;
@@ -236,6 +278,13 @@ export function createChatSession(documentId?: string) {
 
   return {
     subscribe, getSnapshot, stop, send, flush, loaded, downgrade,
+    putAnswer(messageId: string, answer: string) {
+      const { turns } = getSnapshot();
+      const i = turns.findIndex(turn => turn.messageId === messageId && turn.state !== 'pending');
+      if (i < 0 || turns[i].answer === answer) return;
+      patch({ turns: turns.with(i, { ...turns[i], answer }) });
+      void flush();
+    },
     stopReview(turn: Exchange) {
       const { turns } = getSnapshot();
       if (active || turns.at(-1) !== turn || !turn.next?.steps) return;

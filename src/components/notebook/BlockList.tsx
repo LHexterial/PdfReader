@@ -1,5 +1,6 @@
-import { memo, useDeferredValue, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { lazy, memo, Suspense, useDeferredValue, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { GripVertical, Sparkles, Trash2 } from 'lucide-react';
+import type { FailedPlate } from '../../core/assistant/correction';
 import { withPositions } from '../../core/plates/schema';
 import { platesIn, replacePlate } from '../../core/sheet/fences';
 import { PlateHostContext, type PlateHost } from '../plates/host';
@@ -9,6 +10,8 @@ import { useI18n } from '../../i18n';
 import { IconButton } from '../layout/controls';
 import { PageCiteContext, SourceCiteContext, StudyResponse } from '../translation/StudyResult';
 import { words } from './labels';
+
+const Revision = lazy(() => import('../plates/PlateProof').then(m => ({ default: m.Revision })));
 
 /** Model answers and imported text keep their Markdown; show it set, and give back the source while it is edited. */
 function isRich({ kind, text }: Block) {
@@ -65,6 +68,7 @@ export interface BlockExtras {
 interface Surface {
   items: Block[];
   onChange: (items: Block[]) => void;
+  onPlateFix?: (block: Block, n: number, failed: FailedPlate) => Promise<boolean>;
   onPlate?: (block: Block, text: string, how: 'move' | 'edit') => void;
   onType: (block: Block, text: string) => void;
   onFocus: (id?: string) => void;
@@ -81,6 +85,7 @@ interface Surface {
 type RowProps = Pick<Surface, 'margin' | 'locked'> & {
   b: Block;
   extra: BlockExtras;
+  canFix: boolean;
   withTools: boolean;
   /** The surface as it is now: a row that wasn't drawn again must not act on an older list. */
   now: RefObject<Surface>;
@@ -88,7 +93,7 @@ type RowProps = Pick<Surface, 'margin' | 'locked'> & {
 };
 
 /** While a reply is written its block changes many times a second. Only rows with something new are drawn again. */
-const Row = memo(function Row({ b, extra, withTools, margin, locked = false, now, drag }: RowProps) {
+const Row = memo(function Row({ b, extra, canFix, withTools, margin, locked = false, now, drag }: RowProps) {
   const { locale, t } = useI18n();
   const copy = words[locale];
   const { color, content, status, links, tools, state, busy = locked } = extra;
@@ -113,9 +118,11 @@ const Row = memo(function Row({ b, extra, withTools, margin, locked = false, now
   const plates = !content && b.text.includes('plate') ? platesIn(b.text) : [];
   const rich = plates.length > 0 || (!content && isRich(b));
   const single = plates.length === 1 && plates[0].closed && markdownBlocks(b.text).length === 1;
+  const set = useRef<HTMLDivElement>(null);
   const writable = !locked && !busy && now.current.onPlate;
   const host: PlateHost = {
     live: extra.live,
+    onFix: canFix && !locked && !extra.live ? (n, failed) => now.current.onPlateFix!(b, n, failed) : undefined,
     edited: extra.edited ?? (b.kind !== 'answer' && !b.assistantAdded),
     onSource: writable ? (n, source) => now.current.onPlate?.(b, replacePlate(b.text, n, source), 'edit') : undefined,
     onMove: writable ? (n, at) => {
@@ -178,7 +185,7 @@ const Row = memo(function Row({ b, extra, withTools, margin, locked = false, now
             e.preventDefault(); swap(); onFocus(before);
             }
           }} />}
-        {rich && <div className="nb-set" onClick={e => {
+        {rich && <div ref={set} className="nb-set" onClick={e => {
           if (single || locked || (e.target as HTMLElement).closest('button, a, .plate') || !window.getSelection()?.isCollapsed) return;
           const field = e.currentTarget.parentElement?.querySelector('textarea');
           const at = sourceOffset(b.text, e.currentTarget, e.clientX, e.clientY);
@@ -186,6 +193,7 @@ const Row = memo(function Row({ b, extra, withTools, margin, locked = false, now
           field?.setSelectionRange(at, at);
         }}><SourceCiteContext value={b.anchors ? { sources: b.anchors, open: n => onJump(b.anchors![n]) } : null}>
           <PageCiteContext value={n => { const a = refs.find(ref => ref.page === n); if (a) onJump(a); }}>
+            {!margin && single && <Suspense><Revision parent={set} block={b} source={plates[0].source} locale={locale} /></Suspense>}
             <PlateHostContext value={host}><StudyResponse content={b.text} /></PlateHostContext>
           </PageCiteContext></SourceCiteContext></div>}
       </div>}
@@ -200,7 +208,7 @@ const Row = memo(function Row({ b, extra, withTools, margin, locked = false, now
   </li>;
 }, (a, b) => {
   const keys = new Set([...Object.keys(a.extra), ...Object.keys(b.extra)]) as Set<keyof BlockExtras>;
-  return a.b === b.b && a.withTools === b.withTools && a.margin === b.margin && a.locked === b.locked
+  return a.b === b.b && a.canFix === b.canFix && a.withTools === b.withTools && a.margin === b.margin && a.locked === b.locked
     && [...keys].every(key => a.extra[key] === b.extra[key]);
 });
 
@@ -214,5 +222,5 @@ export function BlockList(surface: Surface) {
   const withTools = useDeferredValue(true, items.length < 60) && !locked;
 
   return <ol>{items.map(b => <Row key={b.id} b={b} extra={extras?.(b) ?? {}} withTools={withTools} margin={margin}
-    locked={locked} now={now} drag={drag} />)}</ol>;
+    canFix={!!surface.onPlateFix} locked={locked} now={now} drag={drag} />)}</ol>;
 }

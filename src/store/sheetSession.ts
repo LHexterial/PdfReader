@@ -1,3 +1,5 @@
+import { readPlate, withPositions } from '../core/plates/schema';
+import { mapPlateFences, replacePlate } from '../core/sheet/fences';
 import { setAside } from '../core/notebook/layout';
 import { book, hideSheet } from '../core/notebook/storage';
 import { revise, visible, type Block } from '../core/notebook/model';
@@ -12,6 +14,31 @@ import { loadSheets, mergeSheets, newSheet, recentSheets, removeSheet, saveSheet
 import { subscribeDocumentRemoved } from '../core/storage/db';
 import { createId } from '../utils/id';
 import { createExternalState } from './externalState';
+
+/** Only a self-contained drawing replaces a text field or stands alone on a proof. */
+export function singlePlate(text: string) {
+  if (!text.includes('plate')) return;
+  let source: string | undefined;
+  const rest = mapPlateFences(text, (whole, _open, body, close) => {
+    if (!close || source !== undefined) return whole;
+    source = body.trim();
+    return '';
+  });
+  if (!rest.trim()) return source;
+}
+
+/** A replacement can omit the reader's positions. Keep those whose controls survived. */
+function revisedText(text: string, previous: SheetBlock) {
+  const before = singlePlate(previous.text), after = singlePlate(text);
+  if (!before || !after || !before.includes('"at"')) return text;
+  const old = readPlate(before).plate, next = readPlate(after).plate;
+  if (old?.type !== 'function' || next?.type !== 'function') return text;
+  const positions = Object.fromEntries(next.params.map(p => {
+    const prior = old.params.find(q => q.id === p.id && q.at !== q.value);
+    return [p.id, prior ? Math.max(p.min, Math.min(p.max, prior.at)) : p.at];
+  }));
+  return replacePlate(text, 0, withPositions(after, positions));
+}
 
 interface Step { items: SheetBlock[]; title: string }
 
@@ -77,7 +104,7 @@ function createSheetSession(documentId: string) {
   let done: Step[] = [];
   let typing = { at: '', time: 0 };
   let keeping: Promise<unknown> | undefined;
-  let reply: { end: (how: SheetEnd) => void } | undefined;
+  let reply: { end: (how: SheetEnd) => void; tuned: (block: SheetBlock, text: string) => void } | undefined;
   /** The last reply that wrote, and the sheet it found. Another attempt starts from there if nothing has changed since. */
   let last: { messageId: string; sheetId: string; before: Step; stamp: number } | undefined;
 
@@ -195,7 +222,11 @@ function createSheetSession(documentId: string) {
       let n = 0;
       const { blocks, title, full, held: asking } = applySheet({ blocks: base }, real, {
         before: sentAt, sentAt, messageId, continuing, newId: () => made[n++] ??= createId(),
-        bind: (text, over) => bindCites(ended ? text : withoutOpenCite(text), supplied, over?.anchors, cited),
+        bind: (text, over) => {
+          const bound = bindCites(ended ? text : withoutOpenCite(text), supplied, over?.anchors, cited);
+          if (over) bound.text = revisedText(bound.text, over);
+          return bound;
+        },
       });
       filled = !!full;
       const sheet = getSnapshot().sheet!;
@@ -244,6 +275,12 @@ function createSheetSession(documentId: string) {
 
     const self = {
       open, ask, end, only: named,
+      // A move while waiting for a replacement belongs to the drawing, not the proof queue.
+      tuned(block: SheetBlock, text: string) {
+        const update = (b: SheetBlock) => b.id === block.id && same(b, block) ? { ...b, text } : b;
+        base = base.map(update);
+        from = from.map(update);
+      },
       has: (id: string) => ids.has(id),
       write(ops: SheetOp[], sources: readonly Source[]) {
         // A round with nothing for the sheet leaves the draft standing.
@@ -356,9 +393,23 @@ function createSheetSession(documentId: string) {
       const items = visible(sheet);
       const i = items.findIndex(b => b.id === blockId);
       if (i < 0 || items[i].text === text) return;
+      reply?.tuned(items[i], text);
       const { updatedAt } = put(items.with(i, { ...items[i], text }), sheet.title);
       if (last?.sheetId === sheet.id && last.stamp === sheet.updatedAt) last.stamp = updatedAt;
       if (revised === sheet.updatedAt) patch({ revised: updatedAt });
+    },
+
+    putPlate(blockId: string, text: string) {
+      const { sheet, kept, keeping } = getSnapshot();
+      if (!sheet || kept || keeping || reply) return;
+      const items = visible(sheet);
+      const i = items.findIndex(b => b.id === blockId);
+      if (i < 0 || items[i].text === text) return;
+      done = [...done, { items, title: sheet.title }].slice(-UNDO_LIMIT);
+      undone = [];
+      typing = { at: '', time: 0 };
+      const { updatedAt } = put(items.with(i, { ...items[i], text }), sheet.title);
+      patch({ revised: updatedAt });
     },
 
     step(back: boolean) {

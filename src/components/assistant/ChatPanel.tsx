@@ -20,7 +20,7 @@ import { isNarrowReaderViewport } from '../../platform/runtime';
 import { mentionsPaper, namesPaper } from '../../core/assistant/document';
 import { startCapture } from '../../store/chatCapture';
 import { areaText, captureArea } from './capture';
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowUp, ChevronDown, Eye, History, MessageCircle, Paperclip, Plus, RefreshCw, Scan, Search, Settings2, Square, SquarePen, Trash2, Undo2, X } from 'lucide-react';
 import { AskPage } from '../icons/ask';
 import { Ornament } from '../ornaments/Ornament';
@@ -31,14 +31,16 @@ import letterArt from '../ornaments/art/spot-letter.svg?raw';
 import { chatSetupIssue } from '../../core/assistant/chat';
 import type { Exchange } from '../../core/assistant/chat';
 import { formatLocalizedMessage, useI18n } from '../../i18n';
-import { createChatSession, type SheetRequest } from '../../store/chatSession';
-import { sheetSession } from '../../store/sheetSession';
+import { chatPositions, correctPlate, createChatSession, withChatPositions, type SheetRequest } from '../../store/chatSession';
+import { sheetSession, singlePlate } from '../../store/sheetSession';
 import { citePages } from '../../core/sheet/cites';
 import { sourceText } from '../../core/sheet/model';
 import { shareable } from '../../core/sheet/apply';
 import { visible } from '../../core/notebook/model';
 import { dismissed, sheetShown, showPage, showSheet } from '../../core/notebook/storage';
-import { StudySheet } from '../icons/sheet';
+import { readPlate } from '../../core/plates/schema';
+import { plateLabels } from '../plates/labels';
+import { Plate, StudySheet } from '../icons/sheet';
 import { SheetCard } from '../sheet/SheetCard';
 import { mayOpen } from '../sheet/opening';
 import { sheetLabels } from '../sheet/labels';
@@ -75,6 +77,16 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
   // The sheet block to revise, as it reads now. Gone with the block.
   const front = useSyncExternalStore(session.subscribe, session.current);
   const piece = block && front && visible(front).find(b => b.id === block) || undefined;
+  const plateTitle = useMemo(() => {
+    const source = piece && singlePlate(piece.text);
+    return source && readPlate(source, piece?.anchors).plate?.title;
+  }, [piece]);
+  const fixes = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    const controller = fixes.current = new AbortController();
+    return () => controller.abort();
+  }, [documentId, ai.enabled, ai.baseUrl, ai.model]);
+  const [, refreshActions] = useState(0);
   const [play] = useState(() => !drawn);
   /** The PDF is asked for before anything is sent. It keeps what a button wanted. */
   const [permission, setPermission] = useState<false | { sheet?: 'make'; under?: boolean; question?: string }>(false);
@@ -408,7 +420,9 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
         </div>}
         {!!turns.length && unshared}
         {turns.map(({ question, answer: rawAnswer, state, sources, suggestion, receipts, attachment: sent }, index) => {
+          const id = turns[index].messageId;
           const answer = displayAnswer(rawAnswer, locale === 'zh-CN');
+          const keptAnswer = id && state !== 'pending' ? withChatPositions(id, rawAnswer) : rawAnswer;
           const latest = index === turns.length - 1 && index >= contextStart;
           return <article key={turns[index].messageId ?? index} data-message={turns[index].messageId} data-state={state}>
             {index > 0 && index !== contextStart && <div className="study-dinkus"><Ornament svg={dinkus} name="dinkus" still /></div>}
@@ -431,7 +445,15 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
             {!!receipts?.length && <ToolReceipts items={receipts} stopped={state === 'stopped'} />}
             {answer && <SourceCiteContext value={sources?.length ? { sources, open: n => openPage(sources[n].page, sources[n].rect) } : null}>
               <PageCiteContext value={page => openPage(page, sources?.find(s => s.page === page)?.rect)}>
-                <PlateHostContext value={{ live: state === 'pending' }}><StudyResponse content={answer} /></PlateHostContext>
+                <PlateHostContext value={{
+                  live: state === 'pending',
+                  positions: id ? n => chatPositions(id, n) : undefined,
+                  onMove: id ? (n, at) => { chatPositions(id, n, at); refreshActions(i => i + 1); } : undefined,
+                  onFix: id && ready && state !== 'pending' ? (n, failed) =>
+                    correctPlate(ai, fixes.current!.signal, n, failed, sources ?? [],
+                      () => chat.getSnapshot().turns.find(turn => turn.messageId === id)?.answer,
+                      text => chat.putAnswer(id, text)) : undefined,
+                }}><StudyResponse content={answer} /></PlateHostContext>
               </PageCiteContext>
             </SourceCiteContext>}
             {turns[index].sheet && <SheetCard documentId={documentId} id={turns[index].sheet} onOpen={openSheet} onKept={openKept} />}
@@ -453,10 +475,10 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
               {index === turns.length - 1 && error ? formatLocalizedMessage(t, error) : t('phase7.studyFailed')}
             </p>}
             {state !== 'pending' && <footer className="chat-actions">
-              {answer && state === 'complete' && meta && <NotebookButton doc={meta} turn={{ ...turns[index], answer: citePages(rawAnswer, sources) }} />}
+              {answer && state === 'complete' && meta && <NotebookButton doc={meta} turn={{ ...turns[index], answer: citePages(keptAnswer, sources) }} />}
               {answer && state === 'complete' && latest && !turns[index].sheet && !revision && !turns[index].viewOnly && !turns[index].next && !turns[index].revisionTarget && meta &&
                 <button type="button" className="button secondary" disabled={!ready} onClick={() => submit({ sheet: 'make', under: true })}><StudySheet />{sheets.continue}</button>}
-              {answer && <StudyResultActions content={citePages(answer, sources)} />}
+              {answer && <StudyResultActions content={citePages(displayAnswer(keptAnswer, locale === 'zh-CN'), sources)} />}
               {!revision && !turns[index].revisionTarget && !turns[index].next?.access && latest && (!sent || sent.text || sent.image) && <button type="button" className="button secondary"
                 disabled={!ready || (restricted && (wantsMark(question) || (viewPlan(question) !== undefined && !isViewQuery(question))))} onClick={() => void again()}><RefreshCw />
                 {state === 'complete' ? copy.regenerate : t('phase7.retry')}
@@ -500,8 +522,8 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
         </div>}
         {piece && <div className="chat-slip">
           <div>
-            <p className="chat-slip-note">{sheets.revise}</p>
-            <blockquote dir="auto" className="chat-excerpt scroll-area">{citePages(sourceText(piece), piece.anchors)}</blockquote>
+            <p className="chat-slip-note">{plateTitle ? <><Plate size="1em" aria-hidden="true" />{plateLabels[locale].revising}</> : sheets.revise}</p>
+            <blockquote dir="auto" className="chat-excerpt scroll-area">{plateTitle || citePages(sourceText(piece), piece.anchors)}</blockquote>
             {!shareable({ blocks: [piece] }, sheetCutoff).length && <p className="chat-slip-note">{sheets.shareBlock.replace('{service}', () => ai.baseUrl)}</p>}
           </div>
           <IconButton label={copy.remove} onClick={() => chat.reviseBlock()}><X /></IconButton>
