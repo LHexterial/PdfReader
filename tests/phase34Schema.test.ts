@@ -19,8 +19,13 @@ it('matches the complete result including every reason, citation and summary', (
   expect([all.length, broken.length, later.length]).toEqual([16, 18, 3]);
   for (const [name, value] of [...Object.entries(good), ...broken, ...later]) {
     const raw = text(value);
+    if (name === 'a flowchart') {
+      expect(readPlate(raw, sources).problems?.[0]).toMatch(/^nodes:/);
+      continue;
+    }
     const result = readPlate(raw, sources);
-    expect(result, name).toStrictEqual(reference.readPlate(raw, sources));
+    const expected = name === 'unknown type' ? { problems: ['type: expected function, chart or flow'] } : reference.readPlate(raw, sources);
+    expect(result, name).toStrictEqual(expected);
     if (result.plate) {
       expect(summarise(result.plate)).toBe(reference.summarise(result.plate));
       expect(formatSource(raw)).toBe(reference.formatSource(raw));

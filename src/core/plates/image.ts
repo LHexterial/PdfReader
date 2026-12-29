@@ -3,7 +3,7 @@
  * It draws the same scene on a canvas with the app's own fonts. An SVG file loaded as an image could not use them, and
  * the page's content policy stays as it is. Always on white paper in the light palette: it leaves the app.
  */
-import type { PlateData, Positions } from './schema';
+import type { FlowPlate, PlateData, Positions } from './schema';
 import { type Mark, layout, measure, paramText, wrap, LINE } from './geometry';
 import { DASHES, HATCHES, MAIN, POINTS, TILE } from './marks';
 
@@ -100,12 +100,78 @@ export function drawImage(plate: PlateData, { positions = {}, foot, words, inks,
   return canvas;
 }
 
+async function flowImage(plate: FlowPlate, foot: string, inks: Record<string, string>) {
+  const { flowLayout } = await import('./flow');
+  const scene = flowLayout(plate, IMAGE.width - IMAGE.pad * 2);
+  const inner = Math.max(IMAGE.width - IMAGE.pad * 2, scene.width);
+  const title = wrap(plate.title, inner, 3, 20).lines;
+  const footer = [plate.caption, foot].flatMap(s => s ? wrap(s, inner, 4).lines : []);
+  const top = 24 + title.length * 26;
+  const width = inner + IMAGE.pad * 2, height = IMAGE.pad * 2 + top + scene.height + footer.length * 18 + 20;
+  // Large disconnected graphs can exceed browser canvas limits at 2x.
+  const scale = Math.min(IMAGE.scale, 8192 / width, 8192 / height, Math.sqrt(16_000_000 / (width * height)));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(width * scale);
+  canvas.height = Math.ceil(height * scale);
+  const c = canvas.getContext('2d');
+  if (!c) throw new Error('No canvas');
+  c.scale(scale, scale);
+  c.fillStyle = inks.sheet;
+  c.fillRect(0, 0, width, height);
+  c.translate(IMAGE.pad, IMAGE.pad);
+  c.fillStyle = inks['strong-line'];
+  for (const y of [0, 3, height - IMAGE.pad * 2]) c.fillRect(0, y, inner, 1);
+  c.fillStyle = inks.ink;
+  c.font = `500 20px ${SERIF}`;
+  title.forEach((s, i) => c.fillText(s, 0, 32 + i * 26));
+  c.font = `420 12px ${SANS}`;
+  c.fillStyle = inks.muted;
+  footer.forEach((s, i) => c.fillText(s, 0, top + scene.height + 22 + i * 18));
+  c.translate((inner - scene.width) / 2, top);
+  c.textAlign = 'center';
+  for (const e of scene.edges) {
+    c.save();
+    c.strokeStyle = inks.muted;
+    c.lineWidth = 1.25;
+    if (e.dashed) c.setLineDash([4, 4]);
+    c.stroke(new Path2D(e.path));
+    c.setLineDash([]);
+    c.strokeStyle = inks.sheet;
+    c.lineWidth = 5;
+    e.lines.forEach((s, i) => {
+      const y = e.y + 4 + (i - (e.lines.length - 1) / 2) * 18;
+      c.strokeText(s, e.x, y);
+      c.fillText(s, e.x, y);
+    });
+    c.translate(e.tip.x, e.tip.y);
+    c.rotate(e.angle);
+    c.fill(new Path2D('M0 0L-8 -4V4Z'));
+    c.restore();
+  }
+  c.font = `420 13px ${SANS}`;
+  for (const n of scene.nodes) {
+    c.save();
+    c.translate(n.x, n.y);
+    const path = new Path2D(n.path);
+    c.fillStyle = inks.sheet;
+    c.fill(path);
+    c.strokeStyle = n.main ? inks.accent : inks.muted;
+    c.lineWidth = n.main ? 2 : 1.25;
+    c.stroke(path);
+    c.fillStyle = inks.ink;
+    n.lines.forEach((s, i) => c.fillText(s, 0, 4.5 + (i - (n.lines.length - 1) / 2) * 18));
+    c.restore();
+  }
+  return canvas;
+}
+
 /** Waits for the app's fonts, 1.5 s at most, as the session image does. */
 export async function plateImage(plate: PlateData, options: Options) {
   const text = JSON.stringify(plate) + options.foot;
   const fonts = Promise.all([document.fonts.load(`500 20px ${SERIF}`, text), document.fonts.load(`420 12px ${SANS}`, text), document.fonts.load(`560 12px ${SANS}`, text)]).catch(() => {});
   await Promise.race([fonts, new Promise(done => setTimeout(done, 1500))]);
-  const canvas = drawImage(plate, { ...options, inks: lightInks() });
+  const inks = lightInks();
+  const canvas = plate.type === 'flow' ? await flowImage(plate, options.foot, inks) : drawImage(plate, { ...options, inks });
   const blob = await new Promise<Blob | null>(done => canvas.toBlob(done, 'image/png'));
   if (!blob) throw new Error('No image');
   return blob;

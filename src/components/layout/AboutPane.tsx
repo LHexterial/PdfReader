@@ -20,6 +20,7 @@ const fonts: Credit[] = [
 ];
 
 const software: Credit[] = [
+  { name: '@dagrejs/dagre', license: 'MIT' },
   { name: '@formatjs/intl-segmenter', license: 'MIT' },
   { name: 'fflate', license: 'MIT' },
   { name: 'idb', license: 'ISC' },

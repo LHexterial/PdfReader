@@ -143,7 +143,7 @@ const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, sourc
           {result.problems?.map((problem, i) => <li key={i}>{problem}</li>)}
           {result.later && <li>{result.later === 'version' ? w.newer : w.laterType}</li>}
         </ul>
-      </div> : <Reading plate={data} words={w} positions={positions}
+      </div> : <Reading plate={data} sources={sources} open={open} words={w} positions={positions}
         controls={data.type === 'function' && data.params.length ? (scene, refresh) =>
           <Controls params={data.params} positions={positions} scene={scene} refresh={refresh} commit={commit} /> : undefined} />}
       <div className="plate-foot">

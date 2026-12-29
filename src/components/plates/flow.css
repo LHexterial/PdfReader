@@ -1,0 +1,22 @@
+.plate-flow { overflow: auto; max-width: 100%; }
+.plate-flow svg { display: block; margin-inline: auto; max-width: none; }
+.plate-flow text { font: var(--text-xs)/1 var(--sans); fill: var(--muted); }
+.plate-flow .plate-node text { font-size: var(--text-sm); fill: var(--ink); }
+.plate-node path { fill: var(--sheet); stroke: var(--muted); stroke-width: 1.25; stroke-linejoin: round; }
+.plate-node[data-main] path { stroke: var(--accent); stroke-width: 2; }
+.plate-node[role="button"] { cursor: pointer; outline: none; }
+.plate-node[role="button"]:is(:hover, :focus-visible) path { fill: var(--accent-fill); }
+.plate-node:focus-visible path { stroke: var(--focus-ring); stroke-width: 2.5; }
+.plate-edge { stroke: var(--muted); stroke-width: 1.25; fill: none; }
+.plate-edge[data-dashed] { stroke-dasharray: 4 4; }
+.plate-arrow { fill: var(--muted); }
+.plate-edge-label { paint-order: stroke; stroke: var(--sheet); stroke-width: 5px; stroke-linejoin: round; }
+.plate[data-print] .plate-flow svg > g { animation: motion-fade-in var(--dur-3) var(--ease-enter) calc(var(--stagger) * var(--n)) both; }
+@media (forced-colors: active) {
+  .plate-flow svg { forced-color-adjust: none; }
+  .plate-flow text, .plate-flow .plate-node text, .plate-arrow { fill: CanvasText; }
+  .plate-node path { fill: Canvas; stroke: CanvasText; }
+  .plate-node[data-main] path, .plate-node:focus-visible path { stroke: Highlight; }
+  .plate-edge { stroke: CanvasText; }
+  .plate-edge-label { stroke: Canvas; }
+}

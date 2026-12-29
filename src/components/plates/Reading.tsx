@@ -1,8 +1,10 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from 'react';
+import { lazy, Suspense, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { layout, nearestStop, readingText, stopAt, table, type Scene } from '../../core/plates/geometry';
 import type { PlateData, Positions } from '../../core/plates/schema';
 import { Drawing, Key } from './Drawing';
 import type { plateLabels } from './labels';
+
+const Flow = lazy(() => import('./Flow'));
 
 type Words = (typeof plateLabels)[keyof typeof plateLabels];
 
@@ -94,8 +96,9 @@ function Values({ plate, scene, words }: { plate: PlateData; scene: Scene; words
   </table></div>;
 }
 
-export function Reading({ plate, words, positions, controls }: {
+export function Reading({ plate, words, positions, controls, sources, open }: {
   plate: PlateData; words: Words; positions?: Positions;
+  sources?: readonly { page: number }[]; open?: (i: number) => void;
   controls?: (scene: Scene, refresh: () => void) => ReactNode;
 }) {
   const refresh = useRef(() => {});
@@ -118,13 +121,19 @@ export function Reading({ plate, words, positions, controls }: {
     return () => { observer.disconnect(); cancelAnimationFrame(frame); };
   }, []);
   const scene = useMemo(() => {
-    if (!width) return;
+    if (!width || plate.type === 'flow') return;
     if (plate.type !== 'function' || !positions) return layout(plate, width, words);
     // Resizing during a drag must use the current positions, including for the probe and table.
     const params = plate.params.map(p => ({ ...p, at: positions[p.id] }));
     return { ...layout({ ...plate, params }, width, words), positions };
   }, [width, plate, words, positions]);
   return <div className="plate-body" ref={body}>
+    {width > 0 && plate.type === 'flow' && <>
+      <Suspense fallback={<p role="status">{words.drawing}</p>}>
+        <Flow plate={plate} width={width} sources={sources} open={open} />
+      </Suspense>
+      {plate.caption && <p className="plate-caption">{plate.caption}</p>}
+    </>}
     {scene && <>
       <Key scene={scene} id={id} />
       <Probe refresh={refresh} scene={scene} id={id} words={words} />

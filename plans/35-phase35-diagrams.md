@@ -2,6 +2,8 @@
 
 Revision 2 · [Overview](32-37-ai-workspace.md) · Six packages · Needs Phase 34
 
+**2026-12-29 · WP1 implemented on `phase35-diagrams`.** [Flowchart measurements and production screenshots](../design/phase35/evidence/WP1/notes.md). Next is WP2, the Mermaid subset.
+
 ## 1. What it does
 
 - **Flowchart plate**: up to 40 steps and 60 arrows. Steps, decisions, ends, labels, dashed arrows. A step can carry a source and take the reader to it.

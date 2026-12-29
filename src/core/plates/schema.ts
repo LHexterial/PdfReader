@@ -4,15 +4,20 @@ interface Common { v: 1; title: string; caption?: string; origin: 'paper' | 'ill
 export interface FunctionPlate extends Common { type: 'function'; params: Param[]; curves: { id: string; label: string; expr: string; main: boolean }[] }
 export interface ChartPlate extends Common { type: 'chart'; mark: 'line' | 'bar' | 'scatter' | 'area'; highlight?: string;
   series: { id: string; label: string; main: boolean; points: [x: number | string, y: number | null][] }[] }
-export type PlateData = FunctionPlate | ChartPlate;
+export interface FlowPlate extends Common {
+  type: 'flow'; direction: 'down' | 'right';
+  nodes: { id: string; label: string; kind: 'step' | 'decision' | 'end'; cites: number[]; main: boolean }[];
+  edges: { from: string; to: string; label?: string; dashed: boolean }[];
+}
+export type PlateData = FunctionPlate | ChartPlate | FlowPlate;
 export type PlateResult = { plate: PlateData; problems?: undefined; later?: undefined }
   | { problems: string[]; plate?: undefined; later?: undefined } | { later: 'version' | 'type'; plate?: undefined; problems?: undefined };
 export type Positions = Readonly<Record<string, number>>;
 
 /*
- * Phase 34: the plate format as Phase 34 ships it.
+ * The plate format supported by the reader.
  *
- * It narrows design/phase32/reference/plate.mjs to the two types this phase draws, and adds what drawing them needed:
+ * It narrows design/phase32/reference/plate.mjs to the supported types, and adds what drawing them needed:
  *   - `later`: a plate from a newer version, or of a type a later phase draws. Not an error, so no correction is asked for.
  *   - `at`: where the reader left a slider. `value` stays the author's default, so Reset works for good.
  *   - `approximate`: values were read off a picture.
@@ -25,7 +30,7 @@ import { compile, reserved } from './expr';
 
 export const PLATE_LIMITS = { source: 16000, points: 600, series: 6, curves: 5, params: 4, text: 160, name: 60, cites: 8, categories: 40 };
 export const SAMPLES = 241;
-const LATER = ['flow', 'concept', 'timeline', 'compare'];
+const LATER = ['concept', 'timeline', 'compare'];
 const MARKS = ['line', 'bar', 'scatter', 'area'];
 const ID = /^[a-z][a-z0-9_]{0,23}$/i;
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -74,7 +79,7 @@ export function readPlate(source: string, sources: readonly { page: number }[] =
   if (typeof raw.v === 'number' && Number.isInteger(raw.v) && raw.v > 1) return { later: 'version' };
   if (raw.v !== 1) return { problems: ['v: expected 1'] };
   if (typeof raw.type === 'string' && LATER.includes(raw.type)) return { later: 'type' };
-  if (raw.type !== 'function' && raw.type !== 'chart') return { problems: ['type: expected function or chart'] };
+  if (raw.type !== 'function' && raw.type !== 'chart' && raw.type !== 'flow') return { problems: ['type: expected function, chart or flow'] };
 
   const problems: string[] = [];
   const bad = (path: string, why: string) => { problems.push(path + ': ' + why); };
@@ -109,15 +114,32 @@ export function readPlate(source: string, sources: readonly { page: number }[] =
     return out;
   };
 
-  const cites = [...new Set((Array.isArray(raw.cites) ? raw.cites : []).filter(c => typeof c === 'string').map(c => sourceIndex(c, sources)).filter(i => i >= 0))]
+  const resolve = (refs: unknown) => [...new Set((Array.isArray(refs) ? refs : []).filter(c => typeof c === 'string').map(c => sourceIndex(c, sources)).filter(i => i >= 0))]
     .slice(0, PLATE_LIMITS.cites);
+  const cites = resolve(raw.cites);
   const common: Common = { v: 1, title: text(raw.title, 'title', true)!, caption: text(raw.caption, 'caption'),
     // "Paper" needs a source that was really supplied. Anything else is an illustration, whatever it says.
     origin: raw.origin === 'paper' && cites.length ? 'paper' : 'illustration', cites, approximate: raw.approximate === true,
     x: axis(raw.x, 'x'), y: axis(raw.y, 'y') };
 
   let plate: PlateData;
-  if (raw.type === 'function') {
+  if (raw.type === 'flow') {
+    const nodes = array(raw.nodes, 'nodes', 40).map((entry, i): FlowPlate['nodes'][number] => {
+      const path = 'nodes.' + i, n = isObject(entry) ? entry : {};
+      const kind = n.kind ?? 'step';
+      if (kind !== 'step' && kind !== 'decision' && kind !== 'end') bad(path + '.kind', 'expected step, decision or end');
+      return { id: id(n.id, path + '.id'), label: text(n.label, path + '.label', true)!,
+        cites: resolve(n.cites), main: n.main === true, kind: kind === 'end' || kind === 'decision' ? kind : 'step' };
+    });
+    const edges = array(raw.edges ?? [], 'edges', 60, 0).map((entry, i) => {
+      const path = 'edges.' + i, e = isObject(entry) ? entry : {};
+      if (!ids.has(e.from) || !ids.has(e.to)) bad(path, 'joins a node that is not there');
+      return { from: e.from as string, to: e.to as string, label: text(e.label, path + '.label'), dashed: e.dashed === true };
+    });
+    const refs = [...new Set([...cites, ...nodes.flatMap(n => n.cites)])];
+    plate = { ...common, type: 'flow', nodes, edges, direction: raw.direction === 'right' ? 'right' : 'down',
+      cites: refs, origin: raw.origin === 'paper' && refs.length ? 'paper' : 'illustration' };
+  } else if (raw.type === 'function') {
     plate = { ...common, type: 'function', params: [], curves: [] };
     if (plate.x.min === undefined || plate.x.max === undefined) bad('x', 'needs min and max');
     plate.params = (raw.params === undefined ? [] : array(raw.params, 'params', PLATE_LIMITS.params, 0)).map((p, i) => {
@@ -201,7 +223,7 @@ export function readPlate(source: string, sources: readonly { page: number }[] =
   }
   // One clay mark at most: the first that asks for it. A picked-out bar takes it from the series.
   let clay = plate.type === 'chart' && plate.highlight !== undefined;
-  for (const item of plate.type === 'function' ? plate.curves : plate.series) { if (clay) item.main = false; clay ||= item.main; }
+  for (const item of plate.type === 'function' ? plate.curves : plate.type === 'flow' ? plate.nodes : plate.series) { if (clay) item.main = false; clay ||= item.main; }
   return problems.length ? { problems: problems.slice(0, 6) } : { plate };
 }
 
@@ -232,5 +254,6 @@ export function formatSource(source: string, width = 72) {
 
 /** What an older plate costs in the conversation: one line instead of its source. */
 export function summarise(plate: PlateData) {
+  if (plate.type === 'flow') return `[flowchart “${plate.title}”: ${plate.nodes.map(n => n.label).join(', ').slice(0, 160)}]`;
   return `[${plate.type === 'chart' ? plate.mark + ' chart' : 'function plot'} “${plate.title}”: ${(plate.type === 'function' ? plate.curves : plate.series).map(p => p.label).join(', ').slice(0, 160)}]`;
 }
