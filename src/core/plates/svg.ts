@@ -1,7 +1,12 @@
 import { createElement, useId, type ReactNode } from 'react';
 
 // No XML nodes, markup strings or author-defined attribute names reach React.
-const tags = new Set('svg g path line polyline polygon rect circle ellipse text tspan title desc defs marker'.split(' '));
+const tagList = 'svg g path line polyline polygon rect circle ellipse text tspan title desc defs marker';
+const tags = new Set(tagList.split(' '));
+const markerAliases = new Map([
+  ['marker-width', 'markerWidth'], ['marker-height', 'markerHeight'],
+  ['ref-x', 'refX'], ['ref-y', 'refY'],
+]);
 const paints = new Set(['ink', 'muted', 'line', 'paper', 'accent']);
 const textTags = new Set(['text', 'tspan', 'title', 'desc']);
 const markerHosts = new Set(['path', 'line', 'polyline', 'polygon']);
@@ -68,9 +73,8 @@ type Props = Record<string, string>;
 type Shape = { tag: string; props: Props; children: (Shape | string)[]; marker?: number; end?: string };
 
 function attribute(props: Props, tag: string, name: string, value: string) {
-  // Some generated illustrations spell the two marker dimensions like CSS.
-  if (tag === 'marker' && name === 'marker-width') name = 'markerWidth';
-  if (tag === 'marker' && name === 'marker-height') name = 'markerHeight';
+  // Some generated illustrations spell marker geometry attributes like CSS.
+  if (tag === 'marker') name = markerAliases.get(name) ?? name;
   if (name === 'stroke' || name === 'fill') {
     if (!/url\s*\(/i.test(value)) props[name] = value === 'none' ? value : 'var(--' + (paints.has(value) ? value : 'muted') + ')';
   } else if (positions.has(name) || sizes.has(name) || name === 'opacity') {
@@ -102,25 +106,44 @@ function Drawing({ root, markers }: { root: Shape; markers: Map<string, number> 
   return build(root, 0);
 }
 
-/** Check first, then hand React a new tree. Undefined means keep the whole source as text. */
-export function parseSvg(source: string) {
-  if (typeof source !== 'string' || source.length > 40_000 || /<\?|<!\s*(?:DOCTYPE|ENTITY)/i.test(source)) return;
+export type ParsedSvg = { width: number; height: number; drawing: ReturnType<typeof createElement> };
+export type SvgParseResult = { svg: ParsedSvg; problem?: undefined } | { problem: string; svg?: undefined };
+
+/** Check first, then hand React a new tree. Failures return a safe reason without raw markup. */
+export function parseSvg(source: string): SvgParseResult {
+  if (typeof source !== 'string') return { problem: 'expected an SVG string' };
+  if (source.length > 40_000) return { problem: 'exceeds 40000 characters' };
+  if (/<\?|<!\s*(?:DOCTYPE|ENTITY)/i.test(source))
+    return { problem: 'processing instructions, DOCTYPE and ENTITY declarations are not allowed' };
   try {
     const root = new DOMParser().parseFromString(source, 'application/xml').documentElement;
     const ns = root.namespaceURI;
     const box = root.getAttribute('viewBox')?.trim();
-    if (root.tagName !== 'svg' || (ns && ns !== 'http://www.w3.org/2000/svg') || !box || !viewBox(box)) return;
+    if (root.tagName !== 'svg') {
+      if (root.localName === 'parsererror' || root.getElementsByTagName('parsererror').length)
+        return { problem: 'not valid XML (escape & as &amp; and close all tags)' };
+      return { problem: 'root element must be <svg>' };
+    }
+    if (ns && ns !== 'http://www.w3.org/2000/svg') return { problem: 'unsupported XML namespace' };
+    if (!box || !viewBox(box)) return { problem: 'missing a valid numeric viewBox with positive width and height' };
     const markers = new Map<string, number>();
     let count = 0;
+    let problem = '';
+    const fail = (reason: string) => { problem = reason; return undefined; };
     function visit(el: Element, depth: number, inMarker: boolean): Shape | undefined {
       const tag = el.tagName;
-      if (++count > 400 || depth > 8 || el.namespaceURI !== ns || !tags.has(tag) || (depth > 1 && tag === 'svg')) return;
+      if (el.localName === 'parsererror') return fail('not valid XML (escape & as &amp; and close all tags)');
+      if (++count > 400) return fail('exceeds 400 elements');
+      if (depth > 8) return fail('exceeds nesting depth 8');
+      if (el.namespaceURI !== ns) return fail('mixed XML namespaces are not allowed');
+      if (depth > 1 && tag === 'svg') return fail('nested <svg> is not allowed');
+      if (!tags.has(tag)) return fail('disallowed element; allowed: ' + tagList);
       const shape: Shape = { tag, props: {}, children: [] };
       if (tag === 'marker') {
         const id = el.getAttribute('id');
-        if (inMarker) return;
+        if (inMarker) return fail('nested <marker> is not allowed');
         if (id && markerName.test(id)) {
-          if (markers.has(id)) return;
+          if (markers.has(id)) return fail('duplicate marker id');
           shape.marker = markers.size;
           markers.set(id, shape.marker);
         }
@@ -134,13 +157,14 @@ export function parseSvg(source: string) {
         else attribute(shape.props, tag, attr.name, value);
       }
       // Give labels a paper edge where generated lines cross them, including in PNGs.
-      if (tag === 'text' && !shape.props.stroke)
+      if (tag === 'text' && !shape.props.stroke && shape.props.fill !== 'var(--paper)')
         Object.assign(shape.props, { paintOrder: 'stroke', stroke: 'var(--paper)', strokeWidth: '2', strokeLinejoin: 'round' });
       for (let child = el.firstChild; child; child = child.nextSibling) {
         if (child.nodeType === 1) {
           const span = (tag === 'text' || tag === 'tspan') && child.nodeName === 'tspan';
-          if (textTags.has(tag) && !span) return;
-          if (markerHosts.has(tag) && child.nodeName !== 'title' && child.nodeName !== 'desc') return;
+          if (textTags.has(tag) && !span) return fail('only <tspan> elements are allowed inside text elements');
+          if (markerHosts.has(tag) && child.nodeName !== 'title' && child.nodeName !== 'desc')
+            return fail('shape elements may only contain <title> or <desc>');
           const next = visit(child as Element, depth + 1, inMarker);
           if (!next) return;
           shape.children.push(next);
@@ -151,14 +175,17 @@ export function parseSvg(source: string) {
       return shape;
     }
     const tree = visit(root, 1, false);
-    if (!tree) return;
+    if (!tree) return { problem: problem || 'invalid SVG structure' };
+    // Let viewBox stay the single source of aspect ratio on screen and in exports.
+    delete tree.props.width;
+    delete tree.props.height;
     tree.props.viewBox = box;
     tree.props.fill ??= 'var(--ink)';
     const [, , width, height] = numbers(box)!;
-    return { width, height, drawing: createElement(Drawing, { root: tree, markers }) };
+    return { svg: { width, height, drawing: createElement(Drawing, { root: tree, markers }) } };
   } catch {
-    return;
+    return { problem: 'not valid XML (escape & as &amp; and close all tags)' };
   }
 }
 
-export const readSvg = (source: string) => parseSvg(source)?.drawing;
+export const readSvg = (source: string) => parseSvg(source).svg?.drawing;

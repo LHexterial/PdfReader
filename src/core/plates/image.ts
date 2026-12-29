@@ -103,7 +103,10 @@ export function drawImage(plate: PlateData, { positions = {}, foot, words, inks,
 }
 
 async function illustration(plate: SvgPlate, inks: Record<string, string>) {
-  const width = IMAGE.width - IMAGE.pad * 2;
+  const base = IMAGE.width - IMAGE.pad * 2;
+  const minWidth = Math.min(2048, plate.width * 12 / 14);
+  const maxWidth = Math.min(2048, Math.max(1, Math.round(plate.width * 16 / 14)));
+  const width = Math.max(1, Math.round(Math.max(minWidth, Math.min(base, maxWidth))));
   const height = Math.min(2048, Math.max(1, width * plate.height / plate.width));
   const host = document.createElement('div');
   const root = createRoot(host);
@@ -134,9 +137,11 @@ async function diagramImage(plate: FlowPlate | SvgPlate, foot: string, inks: Rec
     : (await import('./flow')).flowLayout(plate, IMAGE.width - IMAGE.pad * 2);
   const inner = Math.max(IMAGE.width - IMAGE.pad * 2, scene.width);
   const title = wrap(plate.title, inner, 3, 20).lines;
-  const footer = [plate.caption, foot].flatMap(s => s ? wrap(s, inner, 16).lines : []);
+  const caption = plate.caption ? wrap(plate.caption, inner, 24).lines : [];
+  const feet = foot ? wrap(foot, inner, 4).lines : [];
+  const gap = caption.length && feet.length ? 8 : 0;
   const top = 24 + title.length * 26;
-  const width = inner + IMAGE.pad * 2, height = IMAGE.pad * 2 + top + scene.height + footer.length * 18 + 20;
+  const width = inner + IMAGE.pad * 2, height = IMAGE.pad * 2 + top + scene.height + (caption.length + feet.length) * 18 + gap + 20;
   // Large disconnected graphs can exceed browser canvas limits at 2x.
   const scale = Math.min(IMAGE.scale, 8192 / width, 8192 / height, Math.sqrt(16_000_000 / (width * height)));
   const canvas = document.createElement('canvas');
@@ -155,7 +160,10 @@ async function diagramImage(plate: FlowPlate | SvgPlate, foot: string, inks: Rec
   title.forEach((s, i) => c.fillText(s, 0, 32 + i * 26));
   c.font = `420 12px ${SANS}`;
   c.fillStyle = inks.muted;
-  footer.forEach((s, i) => c.fillText(s, 0, top + scene.height + 22 + i * 18));
+  let y = top + scene.height + 22;
+  caption.forEach((s, i) => c.fillText(s, 0, y + i * 18));
+  y += caption.length * 18 + gap;
+  feet.forEach((s, i) => c.fillText(s, 0, y + i * 18));
   c.translate((inner - scene.width) / 2, top);
   if ('image' in scene) {
     c.drawImage(scene.image, 0, 0, scene.width, scene.height);

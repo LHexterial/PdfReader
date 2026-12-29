@@ -9,7 +9,7 @@ export interface FlowPlate extends Common {
   nodes: { id: string; label: string; kind: 'step' | 'decision' | 'end'; cites: number[]; main: boolean }[];
   edges: { from: string; to: string; label?: string; dashed: boolean }[];
 }
-export type SvgPlate = Common & { type: 'svg' } & NonNullable<ReturnType<typeof parseSvg>>;
+export type SvgPlate = Common & { type: 'svg' } & ParsedSvg;
 export type PlateData = FunctionPlate | ChartPlate | FlowPlate | SvgPlate;
 export type PlateResult = { plate: PlateData; problems?: undefined; later?: undefined }
   | { problems: string[]; plate?: undefined; later?: undefined } | { later: 'version' | 'type'; plate?: undefined; problems?: undefined };
@@ -27,10 +27,10 @@ export type Positions = Readonly<Record<string, number>>;
  * readPlate(source, sources) returns exactly one of { plate }, { problems } or { later }. It never throws.
  * `sources` is the list the block's citations count from: this answer's sources, or the block's anchors. s1 is the first.
  */
-import { parseSvg } from './svg';
+import { parseSvg, type ParsedSvg } from './svg';
 import { compile, reserved } from './expr';
 
-export const PLATE_LIMITS = { source: 16000, points: 600, series: 6, curves: 5, params: 4, text: 160, name: 60, cites: 8, categories: 40 };
+export const PLATE_LIMITS = { source: 16000, svgSource: 82_000, points: 600, series: 6, curves: 5, params: 4, text: 160, svgCaption: 1200, name: 60, cites: 8, categories: 40 };
 export const SAMPLES = 241;
 const LATER = ['concept', 'timeline', 'compare'];
 const MARKS = ['line', 'bar', 'scatter', 'area'];
@@ -75,7 +75,7 @@ function probe({ x, y, params, curves }: FunctionPlate, functions: ReturnType<ty
 
 export function readPlate(source: string, sources: readonly { page: number }[] = []): PlateResult {
   // Reserve space for escaped XML and metadata without raising the other plate limits.
-  if (typeof source !== 'string' || source.length > 82_000) return { problems: ['plate: too large'] };
+  if (typeof source !== 'string' || source.length > PLATE_LIMITS.svgSource) return { problems: ['plate: too large'] };
   let raw: unknown;
   try { raw = JSON.parse(source); } catch { return { problems: ['plate: not valid JSON'] }; }
   if (source.length > PLATE_LIMITS.source && (!isObject(raw) || raw.type !== 'svg')) return { problems: ['plate: too large'] };
@@ -121,15 +121,15 @@ export function readPlate(source: string, sources: readonly { page: number }[] =
   const resolve = (refs: unknown) => [...new Set((Array.isArray(refs) ? refs : []).filter(c => typeof c === 'string').map(c => sourceIndex(c, sources)).filter(i => i >= 0))]
     .slice(0, PLATE_LIMITS.cites);
   const cites = resolve(raw.cites);
-  const common: Common = { v: 1, title: text(raw.title, 'title', true)!, caption: text(raw.caption, 'caption', false, raw.type === 'svg' ? 600 : PLATE_LIMITS.text),
+  const common: Common = { v: 1, title: text(raw.title, 'title', true)!, caption: text(raw.caption, 'caption', false, raw.type === 'svg' ? PLATE_LIMITS.svgCaption : PLATE_LIMITS.text),
     // "Paper" needs a source that was really supplied. Anything else is an illustration, whatever it says.
     origin: raw.origin === 'paper' && cites.length ? 'paper' : 'illustration', cites, approximate: raw.approximate === true,
     x: axis(raw.x, 'x'), y: axis(raw.y, 'y') };
 
   if (raw.type === 'svg') {
-    const illustration = typeof raw.svg === 'string' && parseSvg(raw.svg);
-    if (!illustration) return { problems: ['svg: expected a simple SVG string with a valid viewBox and only allowed shapes'] };
-    return problems.length ? { problems } : { plate: { ...common, type: 'svg', ...illustration } };
+    const parsed = typeof raw.svg === 'string' ? parseSvg(raw.svg) : { problem: 'expected an SVG string' };
+    if (!parsed.svg) bad('svg', parsed.problem);
+    return problems.length ? { problems: problems.slice(0, 6) } : { plate: { ...common, type: 'svg', ...parsed.svg! } };
   }
   let plate: PlateData;
   if (raw.type === 'flow') {
