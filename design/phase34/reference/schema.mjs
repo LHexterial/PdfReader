@@ -170,6 +170,16 @@ export function readPlate(source, sources = []) {
         if (!names.has(plate.highlight)) bad('highlight', 'is not one of the bars');
       }
     }
+    // Only reject explicit conflicts. Unlabelled quantities do not tell us their units.
+    if (!problems.length) {
+      const labels = plate.series.map(s => s.label);
+      if (named) for (const s of plate.series) for (const [x] of s.points) labels.push(String(x));
+      const units = [plate.y.label ?? '', ...labels];
+      if (units.some(l => /\bmixed units?\b|混合单位|不同量纲/i.test(l)) ||
+        (units.some(l => /[%％]|百分比/.test(l)) &&
+         labels.some(l => !/[%％]|百分比/.test(l) && /\b(?:count|number of)\b|\b(?:participants|passages|readers|samples|subjects|patients)\s*$|人数|段落数|样本量/i.test(l))))
+        bad('y.label', 'mixed units require separate charts or text. Do not relabel the values');
+    }
     if (total > PLATE_LIMITS.points) bad('series', 'more than ' + PLATE_LIMITS.points + ' points');
     if (!problems.length && !named) {
       const inside = (v, a) => v >= (a.min ?? -Infinity) && v <= (a.max ?? Infinity);

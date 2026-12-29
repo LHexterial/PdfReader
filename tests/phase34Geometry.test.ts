@@ -85,3 +85,15 @@ it('meets the first scene and five-curve slider budgets', () => {
   expect(first).toBeLessThan(10);
   expect(step).toBeLessThan(2);
 });
+
+it('keeps the narrowest bell visible on the same scale at both slider ends', () => {
+  const raw = JSON.stringify({ v: 1, type: 'function', title: 'Normal', x: { min: -8, max: 8 }, y: { min: 0, max: 1.2 },
+    params: [{ id: 's', label: 'sigma', min: .3, max: 4, value: 1, step: .1 }],
+    curves: [{ id: 'f', label: 'density', expr: 'exp(-x^2/(2*s^2))/(s*sqrt(2*pi))' }] });
+  for (const width of [420, 900]) {
+    const at = (s: number) => layout(readPlate(withPositions(raw, { s })).plate!, width);
+    const narrow = at(.3);
+    expect(narrow.yTicks).toEqual(at(4).yTicks);
+    expect(stopAt(narrow, 120).values[0].y).toBeGreaterThanOrEqual(narrow.box.t);
+  }
+});

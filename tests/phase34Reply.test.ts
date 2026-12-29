@@ -189,3 +189,22 @@ it('stops during an open plate without sending a correction or leaving a draftin
   expect(chat.getSnapshot().turns.at(-1)).toMatchObject({ state: 'stopped', answer: 'Intro' });
   expect(service).toHaveBeenCalledTimes(1);
 });
+
+it('never fills in missing values or changes observations while repairing a chart', async () => {
+  const chart = (points: unknown[], title = 'Groups', label = 'score') => JSON.stringify({
+    v: 1, type: 'chart', mark: 'bar', title, y: { label }, series: [{ id: 'g', label: 'groups', points }],
+  });
+  const correct = async (original: string, fixed: string) => {
+    const failed = failedPlates(fence(original));
+    expect(failed).toHaveLength(1);
+    return (await requestCorrection(async () => fence(fixed), failed, [], new AbortController().signal))[0];
+  };
+  const gaps = [['A', null], ['B', null]];
+  expect(await correct(chart(gaps), chart([['A', 0], ['B', 0]]))).toBeUndefined();
+  const partial = [['A', 8], ['B', null]];
+  expect(await correct(chart(partial, ''), chart([['A', 9], ['B', null]]))).toBeUndefined();
+  expect(await correct(chart(partial, ''), chart([['A', 8]]))).toBeUndefined();
+  expect(await correct(chart(partial, ''), chart(partial))).toBe(chart(partial));
+  expect(await correct(chart(partial, 'Results', 'mixed units'), chart(partial))).toBeUndefined();
+  expect(await correct(chart(partial, '').slice(0, -1), chart([['A', 9]]))).toBeUndefined();
+});

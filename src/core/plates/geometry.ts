@@ -170,8 +170,8 @@ const readingLines = (stops: Stop[], width: number) => Math.min(3, Math.max(1, M
 
 /* ── Function plots ── */
 export function valueRange(plate: FunctionPlate, functions: ReturnType<typeof compile>[]): Pair {
-  if (plate.y.min !== undefined && plate.y.max !== undefined) return [plate.y.min, plate.y.max];
-  const { params } = plate, N = 61;
+  if (!plate.params.length && plate.y.min !== undefined && plate.y.max !== undefined) return [plate.y.min, plate.y.max];
+  const { params } = plate, N = params.length && params.length <= 2 ? SAMPLES : 61;
   const xs = Array.from({ length: N }, (_, i) => sampleX(plate.x, i / (N - 1)));
   const drawable = (v: number) => Number.isFinite(v) && (!plate.y.log || v > 0);
   const collect = (at: Positions) => functions.flatMap(fn => xs.map(x => fn(x, at)).filter(drawable));
@@ -190,6 +190,8 @@ export function valueRange(plate: FunctionPlate, functions: ReturnType<typeof co
     for (const v of levels[i]) walk(i + 1, { ...at, [params[i].id]: v });
   };
   walk(0, {});
+  // Keep bounded slider peaks even when the default curve is much flatter.
+  if (params.length && !plate.y.log && b - a <= 4 * (hi - lo)) return [a, b];
   // But the plate as it opens still fills at least a quarter of its frame.
   if (plate.y.log) return [Math.max(a, lo / 1e3), Math.min(b, hi * 1e3)];
   const room = (hi - lo || Math.abs(hi) || 1) * 1.5;
@@ -198,7 +200,15 @@ export function valueRange(plate: FunctionPlate, functions: ReturnType<typeof co
 function layoutFunction(plate: FunctionPlate, width: number): Scene {
   const names = plate.params.map(p => p.id), functions = plate.curves.map(c => compile(c.expr, names));
   const xDomain: Pair = [plate.x.min!, plate.x.max!];
-  const f = frame(plate, width, domain(valueRange(plate, functions), plate.y, { count: yCount(plate, width) }));
+  const range = valueRange(plate, functions);
+  const axis = { ...plate.y };
+  // Allow modest slider overshoot. Preserve deliberate windows on poles and unbounded tails.
+  if (plate.params.length && !axis.log) {
+    const room = ((axis.max ?? range[1]) - (axis.min ?? range[0])) / 4;
+    if (axis.max !== undefined && range[1] > axis.max && range[1] - axis.max <= room) delete axis.max;
+    if (axis.min !== undefined && range[0] < axis.min && axis.min - range[0] <= room) delete axis.min;
+  }
+  const f = frame(plate, width, domain(range, axis, { count: yCount(plate, width) }));
   const { X, xTicks } = xAxis(plate, xDomain, f.box);
   const xs = Float64Array.from({ length: SAMPLES }, (_, i) => sampleX(plate.x, i / (SAMPLES - 1))), px = [...xs].map(X);
   const { t, b } = f.box, far = b - t;

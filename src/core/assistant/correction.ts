@@ -19,6 +19,20 @@ export function withoutHalfPlate(text: string) {
   return last && !last.closed ? text.slice(0, last.index).trimEnd() : text;
 }
 
+// A correction has no access to the paper. Only the reader can change chart observations.
+function preservesData(failed: FailedPlate, source: string) {
+  if (failed.problems.some(p => p.includes('mixed units'))) return false;
+  let original;
+  try { original = JSON.parse(failed.source); }
+  catch { return !/"points"\s*:/.test(failed.source); }
+  if (!Array.isArray(original?.series)) return true;
+  const fixed = JSON.parse(source);
+  if (fixed.type !== 'chart' || fixed.series.length !== original.series.length) return false;
+  return original.series.every((series: unknown, i: number) =>
+    series && typeof series === 'object' && 'points' in series &&
+    JSON.stringify(series.points) === JSON.stringify(fixed.series[i].points));
+}
+
 export async function requestCorrection(complete: Completion, failed: readonly FailedPlate[],
   sources: Sources, signal: AbortSignal): Promise<(string | undefined)[]> {
   signal.throwIfAborted();
@@ -34,7 +48,7 @@ export async function requestCorrection(complete: Completion, failed: readonly F
     const fixes = platesIn(answer);
     if (incomplete || fixes.length !== failed.length || fixes.some(f => !f.closed) || mapPlateFences(answer, () => '').trim())
       return unchanged;
-    return fixes.map(({ source }) => readPlate(source, sources).plate ? source : undefined);
+    return fixes.map(({ source }, i) => readPlate(source, sources).plate && preservesData(failed[i], source) ? source : undefined);
   } catch {
     signal.throwIfAborted();
     return unchanged;

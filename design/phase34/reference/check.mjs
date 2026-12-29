@@ -154,3 +154,15 @@ test('golden scenes', () => {
   if (process.argv.includes('--write') || !existsSync(file)) writeFileSync(file, JSON.stringify(now, null, 1) + '\n');
   assert.deepEqual(now, JSON.parse(readFileSync(file, 'utf8')));
 });
+
+test('mixed units and slider peaks from the model review', () => {
+  const series = [{ id: 'a', label: 'results', points: [['Gain, %', 41.8], ['Benchmark passages', 1200]] }];
+  assert.match(readPlate(text({ ...good.bar, series, highlight: undefined })).problems.join(), /mixed units/);
+  const bell = { v: 1, type: 'function', title: 'Density', x: { min: -8, max: 8 }, y: { min: 0, max: 1.2 },
+    params: [{ id: 's', label: 'sigma', min: .3, max: 4, value: 1, step: .1 }],
+    curves: [{ id: 'f', label: 'Normal', expr: 'exp(-x^2/(2*s^2))/(s*sqrt(2*pi))' }] };
+  const p = readPlate(text(bell)).plate;
+  const s = layout(p, 420);
+  assert.ok(s.Y(1 / (.3 * Math.sqrt(2 * Math.PI))) >= s.box.t);
+  assert.deepEqual(s.yTicks, layout(readPlate(text({ ...bell, params: [{ ...bell.params[0], at: .3 }] })).plate, 420).yTicks);
+});
