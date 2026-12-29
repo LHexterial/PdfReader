@@ -54,7 +54,10 @@ export function NotebookButton({ doc, turn, note, word }: {
       if (saved && book.getSnapshot().pages.find(p => p.id === saved.pageId)?.blocks.some(b => b.id === saved.focusId && !b.deleted))
         return showPage(saved.pageId, saved.focusId);
       await addEntry(doc.id, title, turn ? {
-        kind: 'answer', text: turn.answer, messageId: turn.messageId, origin: doc.id,
+        kind: 'answer', messageId: turn.messageId, origin: doc.id,
+        // Markdown appends page references. Keep them off the closing fence.
+        text: turn.sources?.length && /^ {0,3}`{3,}[ \t]*plate[ \t]*\r?$/m.test(turn.answer) && /(?:^|\n) {0,3}`{3,}[ \t]*$/.test(turn.answer)
+          ? turn.answer + '\n' : turn.answer,
         anchors: turn.sources?.map(({ page, rect, rotation }) => ({ documentId: doc.id, name: doc.name, page, rect, rotation })),
       } : note ? quoteContent(note, doc.name) : { kind: 'word', text: word!.word, detail: word!.summaryZh, vocabId: word!.id });
       setFailed(false);

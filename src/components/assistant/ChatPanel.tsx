@@ -46,6 +46,7 @@ import { mayOpen } from '../sheet/opening';
 import { sheetLabels } from '../sheet/labels';
 import { useTranslationActions, useTranslationState } from '../../store/useTranslationStore';
 import { IconButton, Popover } from '../layout/controls';
+import { showQuestion } from '../translation/showMe';
 import { PlateHostContext } from '../plates/host';
 import { PageCiteContext, SourceCiteContext, StudyResponse, StudyResultActions } from '../translation/StudyResult';
 import { FullControlBand } from './FullControlBand';
@@ -66,7 +67,7 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
   const translations = useTranslationActions();
   const { settings: { ai }, settingsReady, activeSelection } = useTranslationState();
   const [chat] = useState(() => translations.chats.get(documentId) ?? createChatSession(documentId));
-  const { readOnly, fullUntil, turns, draft, error, history, contextStart, attachment, revision, block, allowed, loading, storageError, target, sheetCutoff } = useSyncExternalStore(chat.subscribe, chat.getSnapshot);
+  const { readOnly, fullUntil, turns, asked: figure, draft, error, history, contextStart, attachment, revision, block, allowed, loading, storageError, target, sheetCutoff } = useSyncExternalStore(chat.subscribe, chat.getSnapshot);
   const session = sheetSession(documentId);
   const asked = useSyncExternalStore(session.subscribe, () => session.getSnapshot().asked);
   const withheld = useSyncExternalStore(session.subscribe, () => {
@@ -157,6 +158,17 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
   // For the slips, and to say what of it isn't sent.
   useLayoutEffect(() => { if (!session.getSnapshot().sheet) void session.load(); }, [session]);
 
+  // Consume the selection request once, after any saved draft has been restored.
+  useLayoutEffect(() => {
+    if (!figure || loading || !settingsReady || !chat.getSnapshot().asked) return;
+    chat.ask();
+    setShowHistory(false);
+    if (!attachment?.selection) return;
+    if (!draft) chat.setDraft(showQuestion[locale]);
+    if (ready && allowed && !draft && !pending && !revision && !block && !asking && meta?.id === documentId) submit();
+    else input.current?.focus();
+  }, [figure, loading, settingsReady]);
+
   // Pressed on the sheet or in the palette, and asked here.
   useLayoutEffect(() => {
     if (!asked || loading || !settingsReady) return;
@@ -240,7 +252,7 @@ export default function ChatPanel({ documentId }: { documentId: string }) {
       continuing = true;
     }
     const button = question ?? (sheet === 'make' && !retry && !resume ? under ? sheets.continue : draft.trim() ? undefined : sheets.make : undefined);
-    const instruction = button || (continuing ? copy.continuePrompt : retry ? last?.question ?? '' : resume ? last?.next?.question ?? '' : draft);
+    const instruction = button || (continuing ? copy.continuePrompt : retry ? last?.question ?? '' : resume ? last?.next?.question ?? '' : chat.getSnapshot().draft);
     const attached = retry ? last?.attachment : resume || continuing || under || only ? undefined : attachment;
     const navigationOnly = !resume && !revision && !attached && !sheet && !only && viewPlan(instruction) !== undefined;
     if (restricted && !only && !isViewQuery(instruction) && (navigationOnly || revision || wantsMark(instruction))) return;

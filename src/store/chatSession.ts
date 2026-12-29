@@ -89,6 +89,8 @@ export function createChatSession(documentId?: string) {
     /** Sheet text from before this moment stays on the device, like the messages before `contextStart`. */
     sheetCutoff: number;
     history: Thread[]; revision?: RevisionTarget;
+    /** A selection waiting for its composer, never persisted. */
+    asked?: 'figure';
     /** The study sheet block the next question revises. */
     block?: string; target?: string; attachment?: Attachment; loading: boolean; storageError?: boolean; allowed?: boolean;
   }>({
@@ -375,7 +377,8 @@ export function createChatSession(documentId?: string) {
       void flush();
     },
     locate: (target?: string) => patch({ target }),
-    attach: (attachment?: Attachment) => patch({ revision: undefined, block: undefined, attachment }),
+    ask: (asked?: 'figure') => patch({ asked }),
+    attach: (attachment?: Attachment) => patch({ asked: undefined, revision: undefined, block: undefined, attachment }),
     allow: () => patch({ allowed: true }),
     resume: () => patch({ contextStart: 0, sheetCutoff: 0 }),
     revoke() {

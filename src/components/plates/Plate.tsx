@@ -1,5 +1,5 @@
 import { memo, useContext, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { Code, RotateCcw } from 'lucide-react';
+import { Check, Code, ImageDown, RotateCcw } from 'lucide-react';
 import { formatSource, readPlate, withPositions, type PlateData } from '../../core/plates/schema';
 import drafting from '../ornaments/art/loop-drafting.svg?raw';
 import misprint from '../ornaments/art/spot-misprint.svg?raw';
@@ -58,6 +58,25 @@ const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, sourc
     onMove?.(n, { ...positions });
   }
   const [fix, setFix] = useState<'waiting' | 'failed'>();
+  const [image, setImage] = useState<'saving' | 'saved' | 'failed'>();
+  useLayoutEffect(() => {
+    if (image !== 'saved') return;
+    const timer = setTimeout(() => setImage(undefined), 1600);
+    return () => clearTimeout(timer);
+  }, [image]);
+  async function saveImage(data: PlateData, foot: string) {
+    if (image === 'saving') return;
+    const snapshot = { ...positions };
+    setImage('saving');
+    try {
+      const [{ plateImage }, { pdfStem, shareOrDownloadFile }] = await Promise.all([
+        import('../../core/plates/image'), import('../../utils/download'),
+      ]);
+      const blob = await plateImage(data, { positions: snapshot, foot, words: w });
+      const result = await shareOrDownloadFile(pdfStem(data.title) + '.png', blob, 'image/png');
+      setImage(result === 'cancelled' ? undefined : 'saved');
+    } catch { setImage('failed'); }
+  }
   const frame = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(!closed);
   useLayoutEffect(() => {
@@ -139,8 +158,17 @@ const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, sourc
             setDraft(undefined);
             setPreview(show ? undefined : plate);
           }}><Code /></IconButton>
+          <IconButton data-tool="image" label={image === 'saved' ? w.imageSaved : w.image}
+            disabled={!plate || image === 'saving'} onClick={() => {
+              const foot = data.origin === 'paper'
+                ? before + [...pages.keys()].map(p => 'p. ' + p).join(', ') + after + (data.approximate ? ' · ' + w.approximate : '')
+                : w.example;
+              void saveImage(data, foot);
+            }}>{image === 'saved' ? <Check /> : <ImageDown />}</IconButton>
         </span>
       </div>
+      <span className="visually-hidden" role="status">{image === 'saved' && w.imageSaved}</span>
+      {image === 'failed' && <p className="plate-note" role="alert">{w.imageFailed}</p>}
     </>;
   }
   return <div ref={frame} className="plate" role={plate && 'figure'} aria-label={plate?.title} data-type={plate?.type}>{body()}</div>;
