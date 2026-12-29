@@ -121,13 +121,19 @@ export function Reading({ plate, words, positions, controls, sources, open }: {
     return () => { observer.disconnect(); cancelAnimationFrame(frame); };
   }, []);
   const scene = useMemo(() => {
-    if (!width || plate.type === 'flow') return;
+    if (!width || plate.type === 'flow' || plate.type === 'svg') return;
     if (plate.type !== 'function' || !positions) return layout(plate, width, words);
     // Resizing during a drag must use the current positions, including for the probe and table.
     const params = plate.params.map(p => ({ ...p, at: positions[p.id] }));
     return { ...layout({ ...plate, params }, width, words), positions };
   }, [width, plate, words, positions]);
   return <div className="plate-body" ref={body}>
+    {plate.type === 'svg' && <>
+      <div className="plate-illustration scroll-area" role="img" aria-label={plate.title} tabIndex={0}>
+        <div style={{ minWidth: Math.min(4096, plate.width * 12 / 14) }}>{plate.drawing}</div>
+      </div>
+      {plate.caption && <p className="plate-caption">{plate.caption}</p>}
+    </>}
     {width > 0 && plate.type === 'flow' && <>
       <Suspense fallback={<p role="status">{words.drawing}</p>}>
         <Flow plate={plate} width={width} sources={sources} open={open} />

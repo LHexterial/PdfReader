@@ -7,6 +7,8 @@
 .plate { position: relative; margin: var(--space-5) 0; padding-block: var(--space-3) var(--space-1); border-block-end: var(--rule); color: var(--ink); font-family: var(--sans); text-align: start; }
 .plate::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; border-block: 1px solid var(--strong-line); }
 .plate-title { margin: 0 0 var(--space-2); font: var(--weight-serif-strong) var(--text-lg)/1.35 var(--serif); text-wrap: balance; overflow-wrap: anywhere; }
+.plate-illustration { --paper: var(--sheet); overflow: auto; max-height: 70vh; }
+.plate-illustration svg { display: block; width: 100%; height: auto; max-height: 4096px; font: var(--text-md) var(--sans); }
 .plate .plate-key { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-2); padding: 0; list-style: none; color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-xs); }
 .plate-key li { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; }
 .plate-key li[data-main] { color: var(--ink); font-weight: var(--weight-sans-strong); }

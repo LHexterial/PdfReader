@@ -1,9 +1,11 @@
 /*
  * Phase 34: a plate as a picture for a slide or a note.
- * It draws the same scene on a canvas with the app's own fonts. An SVG file loaded as an image could not use them, and
- * the page's content policy stays as it is. Always on white paper in the light palette: it leaves the app.
+ * Always use the light palette for exported figures. Illustrations are rasterized
+ * from the rebuilt React tree only. The input XML is never given to an image.
  */
-import type { FlowPlate, PlateData, Positions } from './schema';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
+import type { FlowPlate, PlateData, Positions, SvgPlate } from './schema';
 import { type Mark, layout, measure, paramText, wrap, LINE } from './geometry';
 import { DASHES, HATCHES, MAIN, POINTS, TILE } from './marks';
 
@@ -100,12 +102,39 @@ export function drawImage(plate: PlateData, { positions = {}, foot, words, inks,
   return canvas;
 }
 
-async function flowImage(plate: FlowPlate, foot: string, inks: Record<string, string>) {
-  const { flowLayout } = await import('./flow');
-  const scene = flowLayout(plate, IMAGE.width - IMAGE.pad * 2);
+async function illustration(plate: SvgPlate, inks: Record<string, string>) {
+  const width = IMAGE.width - IMAGE.pad * 2;
+  const height = Math.min(2048, Math.max(1, width * plate.height / plate.width));
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  let xml: string;
+  try {
+    flushSync(() => root.render(plate.drawing));
+    const svg = host.querySelector('svg')!;
+    svg.setAttribute('width', String(width * IMAGE.scale));
+    svg.setAttribute('height', String(Math.ceil(height * IMAGE.scale)));
+    svg.setAttribute('font-size', '14');
+    svg.setAttribute('font-family', 'sans-serif');
+    // Standalone SVG images cannot inherit the reader's theme or web fonts.
+    for (const name of ['ink', 'muted', 'line', 'paper', 'accent'])
+      svg.style.setProperty('--' + name, inks[name === 'paper' ? 'sheet' : name]);
+    xml = new XMLSerializer().serializeToString(svg);
+  } finally { root.unmount(); }
+  const image = new Image();
+  const url = URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml' }));
+  try {
+    image.src = url;
+    await image.decode();
+    return { width, height, image };
+  } finally { URL.revokeObjectURL(url); }
+}
+
+async function diagramImage(plate: FlowPlate | SvgPlate, foot: string, inks: Record<string, string>) {
+  const scene = plate.type === 'svg' ? await illustration(plate, inks)
+    : (await import('./flow')).flowLayout(plate, IMAGE.width - IMAGE.pad * 2);
   const inner = Math.max(IMAGE.width - IMAGE.pad * 2, scene.width);
   const title = wrap(plate.title, inner, 3, 20).lines;
-  const footer = [plate.caption, foot].flatMap(s => s ? wrap(s, inner, 4).lines : []);
+  const footer = [plate.caption, foot].flatMap(s => s ? wrap(s, inner, 16).lines : []);
   const top = 24 + title.length * 26;
   const width = inner + IMAGE.pad * 2, height = IMAGE.pad * 2 + top + scene.height + footer.length * 18 + 20;
   // Large disconnected graphs can exceed browser canvas limits at 2x.
@@ -128,6 +157,10 @@ async function flowImage(plate: FlowPlate, foot: string, inks: Record<string, st
   c.fillStyle = inks.muted;
   footer.forEach((s, i) => c.fillText(s, 0, top + scene.height + 22 + i * 18));
   c.translate((inner - scene.width) / 2, top);
+  if ('image' in scene) {
+    c.drawImage(scene.image, 0, 0, scene.width, scene.height);
+    return canvas;
+  }
   c.textAlign = 'center';
   for (const e of scene.edges) {
     c.save();
@@ -167,11 +200,11 @@ async function flowImage(plate: FlowPlate, foot: string, inks: Record<string, st
 
 /** Waits for the app's fonts, 1.5 s at most, as the session image does. */
 export async function plateImage(plate: PlateData, options: Options) {
-  const text = JSON.stringify(plate) + options.foot;
+  const text = (plate.type === 'svg' ? plate.title + (plate.caption ?? '') : JSON.stringify(plate)) + options.foot;
   const fonts = Promise.all([document.fonts.load(`500 20px ${SERIF}`, text), document.fonts.load(`420 12px ${SANS}`, text), document.fonts.load(`560 12px ${SANS}`, text)]).catch(() => {});
   await Promise.race([fonts, new Promise(done => setTimeout(done, 1500))]);
   const inks = lightInks();
-  const canvas = plate.type === 'flow' ? await flowImage(plate, options.foot, inks) : drawImage(plate, { ...options, inks });
+  const canvas = plate.type === 'flow' || plate.type === 'svg' ? await diagramImage(plate, options.foot, inks) : drawImage(plate, { ...options, inks });
   const blob = await new Promise<Blob | null>(done => canvas.toBlob(done, 'image/png'));
   if (!blob) throw new Error('No image');
   return blob;

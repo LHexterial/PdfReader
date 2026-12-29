@@ -151,6 +151,7 @@ const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, sourc
       </>;
     }
     const data = plate ?? preview!;
+    const example = data.type === 'svg' ? w.illustration : w.example;
     const [before, after] = w.from.split('{pages}');
     const pages = new Map<number, number>();
     for (const i of data.cites) if (sources[i] && !pages.has(sources[i].page)) pages.set(sources[i].page, i);
@@ -169,7 +170,7 @@ const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, sourc
         <span className="plate-from">{mermaid ? credit : data.origin === 'paper' ? <>
           {before}{[...pages].map(([page, i]) => <button type="button" className="page-cite" key={page}
             onClick={() => open(i)}>p. {page}</button>)}{after}{data.approximate && ' · ' + w.approximate}
-        </> : w.example}{edited && ' · ' + w.edited}</span>
+        </> : example}{edited && ' · ' + w.edited}</span>
         <span className="plate-tools" role="group" aria-label={w.tools}>
           {!show && data.type === 'function' && data.params.length > 0 &&
             <IconButton data-tool="reset" data-idle="" label={w.reset}><RotateCcw /></IconButton>}
@@ -181,7 +182,7 @@ const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, sourc
             disabled={!plate || image === 'saving'} onClick={() => {
               const foot = mermaid ? credit : data.origin === 'paper'
                 ? before + [...pages.keys()].map(p => 'p. ' + p).join(', ') + after + (data.approximate ? ' · ' + w.approximate : '')
-                : w.example;
+                : example;
               void saveImage(data, foot);
             }}>{image === 'saved' ? <Check /> : <ImageDown />}</IconButton>
         </span>

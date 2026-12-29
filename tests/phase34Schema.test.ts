@@ -24,7 +24,7 @@ it('matches the complete result including every reason, citation and summary', (
       continue;
     }
     const result = readPlate(raw, sources);
-    const expected = name === 'unknown type' ? { problems: ['type: expected function, chart or flow'] } : reference.readPlate(raw, sources);
+    const expected = name === 'unknown type' ? { problems: ['type: expected function, chart, flow or svg'] } : reference.readPlate(raw, sources);
     expect(result, name).toStrictEqual(expected);
     if (result.plate) {
       expect(summarise(result.plate)).toBe(reference.summarise(result.plate));

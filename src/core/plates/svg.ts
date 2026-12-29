@@ -68,6 +68,9 @@ type Props = Record<string, string>;
 type Shape = { tag: string; props: Props; children: (Shape | string)[]; marker?: number; end?: string };
 
 function attribute(props: Props, tag: string, name: string, value: string) {
+  // Some generated illustrations spell the two marker dimensions like CSS.
+  if (tag === 'marker' && name === 'marker-width') name = 'markerWidth';
+  if (tag === 'marker' && name === 'marker-height') name = 'markerHeight';
   if (name === 'stroke' || name === 'fill') {
     if (!/url\s*\(/i.test(value)) props[name] = value === 'none' ? value : 'var(--' + (paints.has(value) ? value : 'muted') + ')';
   } else if (positions.has(name) || sizes.has(name) || name === 'opacity') {
@@ -100,7 +103,7 @@ function Drawing({ root, markers }: { root: Shape; markers: Map<string, number> 
 }
 
 /** Check first, then hand React a new tree. Undefined means keep the whole source as text. */
-export function readSvg(source: string) {
+export function parseSvg(source: string) {
   if (typeof source !== 'string' || source.length > 40_000 || /<\?|<!\s*(?:DOCTYPE|ENTITY)/i.test(source)) return;
   try {
     const root = new DOMParser().parseFromString(source, 'application/xml').documentElement;
@@ -130,6 +133,9 @@ export function readSvg(source: string) {
           shape.end = /^url\(#([a-zA-Z_][\w-]{0,63})\)$/.exec(value)?.[1];
         else attribute(shape.props, tag, attr.name, value);
       }
+      // Give labels a paper edge where generated lines cross them, including in PNGs.
+      if (tag === 'text' && !shape.props.stroke)
+        Object.assign(shape.props, { paintOrder: 'stroke', stroke: 'var(--paper)', strokeWidth: '2', strokeLinejoin: 'round' });
       for (let child = el.firstChild; child; child = child.nextSibling) {
         if (child.nodeType === 1) {
           const span = (tag === 'text' || tag === 'tspan') && child.nodeName === 'tspan';
@@ -148,8 +154,11 @@ export function readSvg(source: string) {
     if (!tree) return;
     tree.props.viewBox = box;
     tree.props.fill ??= 'var(--ink)';
-    return createElement(Drawing, { root: tree, markers });
+    const [, , width, height] = numbers(box)!;
+    return { width, height, drawing: createElement(Drawing, { root: tree, markers }) };
   } catch {
     return;
   }
 }
+
+export const readSvg = (source: string) => parseSvg(source)?.drawing;

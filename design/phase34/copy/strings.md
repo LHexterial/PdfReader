@@ -23,6 +23,7 @@ and has no room (brief §6). The two exceptions name their file.
 | `laterType` | LexiPDF can’t draw this kind of figure yet. | LexiPDF 暂不支持绘制此类图版 | Above the source |
 | `from` | Drawn by AI from {pages} | 由 AI 根据以下页面绘制：{pages} | Source line. `{pages}` are page buttons. As in Phase 32 |
 | `approximate` | Values read from the figure, approximate | 数值由图中读出，仅为近似值 | Source line, after the pages and a ` · `. As in Phase 32 |
+| `illustration` | Illustration by AI | AI 绘制的示意图 | SVG illustration without a paper citation |
 | `example` | Illustration by AI, with example values | AI 绘制的示意图，使用示例数值 | Source line of a function plate or a chart with no source. As in Phase 32 |
 | `edited` | Edited by you | 你已编辑 | Source line, after a ` · `, once the reader has changed the source |
 | `missing` | Not reported | 未报告 | Reading line and hidden table. As in Phase 32 |

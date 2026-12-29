@@ -329,6 +329,7 @@ function layoutXY(plate: ChartPlate, width: number, words: Words): Scene {
 }
 
 export function layout(plate: PlateData, width: number, words = { missing: 'Not reported' }) {
+  if (plate.type === 'svg') throw new Error('SVG illustrations have their own viewBox');
   if (plate.type === 'flow') throw new Error('Use flowLayout for flowcharts');
   const w = Math.max(240, Math.round(width));
   return plate.type === 'function' ? layoutFunction(plate, w) : plate.mark === 'bar' ? layoutBars(plate, w, words) : layoutXY(plate, w, words);
