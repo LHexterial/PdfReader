@@ -30,7 +30,7 @@ const evidence = (name: string) => readFileSync('design/phase34/evidence/WP5/' +
 it('only extends the sheet system message and instructs revisions for the named plate alone', async () => {
   await reply(async messages => {
     const prompt = String(messages[0].content);
-    expect(prompt).toBe(readFileSync('design/phase36/evidence/WP4/system-after.txt', 'utf8'));
+    expect(prompt).toBe(readFileSync('design/phase36/evidence/WP7/system-after.txt', 'utf8'));
     expect(prompt.replace(choosePlate, '').replace(figureRules, '')).toBe(evidence('system-before'));
     expect(messages.slice(1)).toEqual([{ role: 'user', content: 'Explain the result' }]);
     const examples = platesIn(prompt);

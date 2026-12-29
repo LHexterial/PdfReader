@@ -2,7 +2,7 @@
 
 Revision 2 · [Overview](32-37-ai-workspace.md) · Seven packages · Needs 34 and 35
 
-**2026-12-29 · WP1–WP5 implemented on `codex/phase36-study-plates`.** [Comparison and timeline checks](../design/phase36/evidence/WP1/notes.md). [Concept map checks](../design/phase36/evidence/WP2/notes.md). [Link editing checks](../design/phase36/evidence/WP3/notes.md). Live screen-reader review remains open. [Linked word checks](../design/phase36/evidence/WP4/notes.md). [Guess first checks](../design/phase36/evidence/WP5/notes.md). The phase measures 11.25 kB of the 12 kB allowance in §5. Next is WP6, the hand-over from Phase 31, not started.
+**2026-12-29 · Engineering complete on `codex/phase36-study-plates`.** [Comparison and timeline checks](../design/phase36/evidence/WP1/notes.md). [Concept map checks](../design/phase36/evidence/WP2/notes.md). [Link editing checks](../design/phase36/evidence/WP3/notes.md). Live screen-reader review remains open. [Linked word checks](../design/phase36/evidence/WP4/notes.md). [Guess first checks](../design/phase36/evidence/WP5/notes.md). The phase measures 11.57 kB of the 12 kB allowance in §5. WP6 was [skipped](../design/phase36/evidence/WP6/notes.md), because 31-H and 31-M aren't built. Its contract tests move to the changes that deliver them. [WP7 review](../design/phase36/evidence/WP7/notes.md) checked the overview's completion list.
 
 ## 1. What it does
 

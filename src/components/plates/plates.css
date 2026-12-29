@@ -33,7 +33,8 @@
 
 /* ── The drawing. 1 unit of its viewBox is 1px, so 12px text is 12px ── */
 .plate-stage { position: relative; border-radius: var(--radius-xs); cursor: crosshair; touch-action: pan-y; }
-.plate-art { display: block; width: 100%; overflow: visible; }
+/* Below its least width a drawing shrinks whole, so a point laid over it stays on it. */
+.plate-art { display: block; width: 100%; height: auto; overflow: visible; }
 .plate-art text { fill: var(--muted); font: var(--text-xs)/1 var(--sans); font-variant-numeric: tabular-nums lining-nums; }
 .plate-art text[data-quiet] { fill: var(--quiet); }
 .plate-axis { fill: none; stroke: var(--muted); stroke-width: 1; }
@@ -85,20 +86,25 @@
 .plate-grip:has(:focus-visible)::before { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .plate-grip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
 .plate-guess { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); margin-block: var(--space-1); }
-.plate-guess .button { flex: none; min-width: 9.5em; min-height: var(--control-md); padding: var(--space-1) var(--space-2); font-size: var(--text-xs); }
+.plate-guess .button { flex: 0 1 auto; min-width: min(9.5em, 100%); white-space: normal; min-height: var(--control-md); padding: var(--space-1) var(--space-2); font-size: var(--text-xs); }
 /* Both messages share one place, as high as the longer one, so showing the answer moves nothing. */
-.plate-guess div { flex: 1 1 9em; display: grid; align-items: center; }
+.plate-guess div { flex: 1 1 min(9em, 100%); display: grid; align-items: center; }
 .plate-guess p[aria-hidden] { visibility: hidden; }
 .plate-guess p { grid-area: 1 / 1; margin: 0; color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-xs); }
 
 /* ── Sliders: under the drawing they change, the value beside the hand. Graphite, because clay is taken ── */
-.plate-controls { display: grid; margin-block-start: var(--space-1); }
+.plate-controls { display: grid; margin-block-start: var(--space-1); container-type: inline-size; }
 .plate-control { display: grid; grid-template-columns: minmax(72px, 30%) 1fr 6ch; align-items: center; gap: var(--space-3); min-height: var(--control-md); color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-xs); }
 .plate-control > span { overflow-wrap: anywhere; }
 .plate-control output { color: var(--ink); font-size: var(--text-sm); font-variant-numeric: tabular-nums lining-nums; text-align: end; }
 .plate-control input { appearance: none; width: 100%; height: var(--control-md); margin: 0; background: transparent; cursor: pointer; }
 .plate-control { --knob-size: calc(var(--control-md) / 2); --track: var(--space-1); --knob-edge: var(--muted); }
 .plate-control:hover { --knob-edge: var(--ink); }
+/* A narrow sheet, or 200% zoom on a phone: the slider takes a row of its own. */
+@container (max-width: 200px) {
+  .plate-control { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; }
+  .plate-control input { grid-area: 2 / 1 / auto / -1; }
+}
 .plate-control ::-webkit-slider-runnable-track { height: var(--track); border-radius: var(--radius-full); background: linear-gradient(to right, var(--quiet) var(--at, 50%), var(--well) var(--at, 50%)); }
 .plate-control ::-webkit-slider-thumb { appearance: none; box-sizing: border-box; width: var(--knob-size); height: var(--knob-size); margin-top: calc((var(--track) - var(--knob-size)) / 2); border: 1.5px solid var(--knob-edge); border-radius: 50%; background: var(--sheet); }
 .plate-control ::-moz-range-track { height: var(--track); border-radius: var(--radius-full); background: var(--well); }
@@ -111,7 +117,7 @@
 /* ── The source line, always there, and the tools ── */
 .plate-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-height: var(--control-md); color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-sm); }
 .plate-from { flex: 1 1 9em; min-width: 0; overflow-wrap: anywhere; }
-.plate-tools { display: flex; flex: none; margin-inline-start: auto; margin-inline-end: calc(-1 * var(--space-2)); }
+.plate-tools { display: flex; flex: 0 1 auto; flex-wrap: wrap; justify-content: end; margin-inline-start: auto; margin-inline-end: calc(-1 * var(--space-2)); }
 .plate-tools .icon-button { width: var(--control-md); height: var(--control-md); }
 /* Nothing to reset yet. Its place is kept, so the other two don't move under the pointer. */
 .plate-tools [data-idle] { visibility: hidden; }
@@ -145,7 +151,7 @@ textarea.plate-source { min-height: var(--control-lg); resize: vertical; }
 /* ── Where it stands ── */
 /* A chat or a sheet can hold many. What is off-screen isn't laid out, and keeps the height it had. */
 :is(.study-response, .sheet-page) .plate { content-visibility: auto; contain-intrinsic-block-size: auto 380px; }
-.plate:has(:focus-visible), .plate[data-reading] { content-visibility: visible; }
+.plate:has(:focus-visible, .plate-grip), .plate[data-reading] { content-visibility: visible; }
 .nb-set .plate { cursor: default; }
 /* Only the outer Markdown field hides when blurred. */
 .nb-text[data-rich] .plate textarea.plate-source:not(:focus) { position: static; height: auto; opacity: 1; pointer-events: auto; }
@@ -213,6 +219,7 @@ html[data-motion="reduced"] :is(.plate, .plate::before, .plate *) { animation: n
 .plate-table th { font-weight: 560; }
 .plate-table tr > :first-child { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--sheet); width: min(9em, 36cqi); min-width: min(7em, 36cqi); }
 .plate-table [data-missing] { color: var(--muted); }
+:is(.plate-table :is(td, th), .plate-time span, .plate-concept) > .page-cite { margin-inline-start: var(--space-1); }
 .plate-time { margin: 0; padding: 0; font-size: var(--text-sm); line-height: var(--leading-sm); }
 .plate-time li { display: grid; grid-template-columns: min(8em, 34%) 1fr; overflow-wrap: anywhere; }
 .plate-time li > :first-child { color: var(--muted); text-align: end; padding-inline-end: var(--space-4); }

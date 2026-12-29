@@ -816,6 +816,11 @@ A longer answer opens as a loose sheet beside the paper. It is temporary until t
 - **Tools.** Reset values, Show source and Save as image follow the source line. A function plate reserves space for Reset values even at the original settings. A proof has no tools.
 - **Reading order.** Name the figure with its title. Tab to *Read values*, the parameters, any cited pages and the tools in that order. Provide the same values in a table of up to 60 rows.
 - **Revisions.** Preserve matching slider positions and show the previous marks briefly in dashed pencil. A reader edit waits for a proof.
+- **Concept maps.** A solid line is stated in the paper and opens its passage. A dashed line is inferred and opens nothing. The legend under the map says so in words. Pressing an idea lists its links under the map, with *Cite selection* and *Remove link* where the map can be edited.
+- **Timelines** are lists in order, *Not to scale* in words. **Comparisons** are real tables. The first column stays in view when the table scrolls sideways.
+- **Linked words** carry a dotted clay underline. Pointing at one, or focusing it, lights its part and fades the others to 25%. A press holds that, and a second press or `Esc` lets go. A word lights one plate only, and one with nothing to point to is plain text.
+- **Guess first.** The reader's line is thin dashed pencil with up to five round points, each a slider. The answer is left out of the drawing, the reading line and the table until asked for, then plotted over the guess. Both stay, with no score. A guess is never saved or sent.
+- **Narrow plates.** Rows wrap and nothing is cut off. Under 200px a slider takes a row of its own. Under 240px the drawing shrinks whole, so what lies over it stays on it.
 
 ---
 
