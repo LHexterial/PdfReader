@@ -1,6 +1,6 @@
 # Phases 32–37 · The study sheet, its plates and experiments
 
-2026-12-29 · **Revision 3** · **31-B5 accepted · Phase 32 engineering complete · Phase 33 complete · Phase 34 WP10 complete, independent review pending · Phase 35 WP1–WP2 implemented** · [Closeout](../reports/phase32/closeout.md) · Release versions unassigned
+2026-12-29 · **Revision 3** · **31-B5 accepted · Phase 32 engineering complete · Phase 33 complete · Phase 34 WP10 complete, independent review pending · Phase 35 WP1–WP3 implemented** · [Closeout](../reports/phase32/closeout.md) · Release versions unassigned
 
 A reader asks something bigger than a chat bubble. The answer opens as a loose sheet beside the paper: prose, equations, tables and drawings they can handle. They change it by asking or by typing. What's worth keeping goes into the notebook; the rest expires.
 

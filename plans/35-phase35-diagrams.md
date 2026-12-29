@@ -2,7 +2,7 @@
 
 Revision 2 · [Overview](32-37-ai-workspace.md) · Six packages · Needs Phase 34
 
-**2026-12-29 · WP1–WP2 implemented on `phase35-diagrams`.** [Flowchart measurements and production screenshots](../design/phase35/evidence/WP1/notes.md). [Mermaid corpus and production screenshots](../design/phase35/evidence/WP2/notes.md). Next is WP3, the SVG allowlist and attack corpus.
+**2026-12-29 · WP1–WP3 implemented on `phase35-diagrams`.** [Flowchart measurements and production screenshots](../design/phase35/evidence/WP1/notes.md). [Mermaid corpus and production screenshots](../design/phase35/evidence/WP2/notes.md). [SVG corpus and browser checks](../design/phase35/evidence/WP3/notes.md). Next is WP4, SVG drawing and model instructions.
 
 ## 1. What it does
 
@@ -34,7 +34,7 @@ Revision 2 · [Overview](32-37-ai-workspace.md) · Six packages · Needs Phase 3
 
 Limits: 40,000 characters, 400 elements, depth 8, `viewBox` required. One refused **element** rejects the drawing; a refused attribute is dropped.
 
-This allowlist is specified, not yet prototyped. WP3 starts with an attack corpus. If it fails, show the SVG as an `<img>` from a data URL, where scripts don't run, and accept fixed colours.
+WP3 implemented the allowlist after writing the corpus. It passed the offline Chromium checks. If it fails, show the SVG as an `<img>` from a data URL, where scripts don't run, and accept fixed colours.
 
 ## 4. Assets and motion
 
