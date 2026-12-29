@@ -1,3 +1,4 @@
+import type { SelectionPayload } from '../../types/translation';
 import { normalizeRowCites } from './comparison';
 import { mapCites, mapPlateFences } from './fences';
 import type { Anchor } from '../notebook/model';
@@ -36,6 +37,14 @@ export const toAnchor = ({ page, rect, rotation, text }: { page: number; rect?: 
   paper: { documentId: string; name: string }): Anchor =>
   ({ ...paper, page, rect, rotation, ...(text && { quote: text.slice(0, LIMIT).replace(/[\uD800-\uDBFF]$/, '') }) });
 
+export function selectedPassage(doc: { id: string; name: string } | undefined, selection?: SelectionPayload, paper?: string) {
+  if (!doc || (paper && doc.id !== paper) || !selection) return;
+  const text = (selection.copyText || selection.cleanedText).trim();
+  if (!text || selection.pageNumber < 1) return;
+  return toAnchor({ page: selection.pageNumber, text, rect: selection.normalizedRects[0] },
+    { documentId: doc.id, name: doc.name });
+}
+
 /**
  * Ties the citations of one block to the sources behind them. `[p. 6]` counts when it can only mean one: a source of the
  * block this text replaces, the one supplied source on that page, or the one the sheet already cites there.
@@ -64,6 +73,23 @@ export function bindCites(text: string, supplied: readonly Anchor[], own: readon
     return cited.length ? (/^[ \t]/.exec(match)?.[0] ?? '') + cited.join(' ') : '';
   });
   return { text: bound, anchors };
+}
+
+/**
+ * The same citations, ready for one more source at the end of the list: an id that names nothing goes, before the new
+ * source can give it a meaning, and in a plate a page with one source becomes that source, before a second one shares it.
+ */
+export function settleCites(text: string, anchors: readonly Anchor[]) {
+  return plateCites(text, anchors.length, id => {
+    const page = /^p\. ?(\d{1,6})$/.exec(id);
+    if (!page) return /^s\d{1,4}$/.test(id) && anchors[+id.slice(1) - 1] ? id : undefined;
+    const found = anchors.flatMap((a, i) => a.page === +page[1] ? 's' + (i + 1) : []);
+    return found.length > 1 ? id : found[0];
+  }).replace(CITE, (match, _code, ids?: string) => {
+    if (!ids || numbers(ids).every(n => anchors[n - 1])) return match;
+    const left = numbers(ids).filter(n => anchors[n - 1]);
+    return left.length ? (/^[ \t]/.exec(match)?.[0] ?? '') + '[' + left.map(n => 's' + n).join(', ') + ']' : '';
+  });
 }
 
 /** The same text with pages for ids: for the clipboard, the notebook and later requests, where the ids mean nothing. */

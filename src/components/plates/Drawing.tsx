@@ -1,22 +1,26 @@
 import { memo, type CSSProperties } from 'react';
 import type { Scene } from '../../core/plates/geometry';
 import { barFill, HATCHES, POINTS, TILE } from '../../core/plates/marks';
+import { useLinked } from './host';
 
 const order = (n: number) => ({ '--n': n } as CSSProperties);
 type Props = { scene: Scene; id: string };
 export const Key = memo(function Key({ scene, id }: Props) {
+  const linked = useLinked();
   if (scene.marks.length < 2) return null;
-  return <ul className="plate-key">{scene.marks.map(m => <li key={m.id} data-main={m.main || undefined}>
+  return <ul className="plate-key">{scene.marks.map(m => <li key={m.id} data-main={m.main || undefined}
+    data-part={linked(m.id) ? m.id : undefined} data-linked={linked(m.id) ? '' : undefined}>
     <svg aria-hidden="true" viewBox="0 0 24 12">
       {m.kind === 'bars' ? <rect className="plate-bar" data-i={m.i} data-main={m.main || undefined}
         style={{ fill: barFill(m.i, id) }} x="2" y="1" width="20" height="10" />
         : m.kind === 'points' ? <path className="plate-dot" data-main={m.main || undefined} transform="translate(12 6)" d={POINTS[m.i]} />
         : <path className="plate-line" data-i={m.i} data-main={m.main || undefined} d="M1 6H23" />}
-    </svg>{m.label}
+    </svg>{linked(m.id) ? <button type="button" className="plate-word">{m.label}</button> : m.label}
   </li>)}</ul>;
 });
 
 export const Drawing = memo(function Drawing({ scene, id }: Props) {
+  const linked = useLinked();
   const { box, base, across, width, height, marks, labels } = scene;
   return <svg className="plate-art" aria-hidden="true" viewBox={`0 0 ${width} ${height}`} height={height} data-across={across || undefined}>
     <defs>
@@ -34,7 +38,7 @@ export const Drawing = memo(function Drawing({ scene, id }: Props) {
     {labels.y && <text x="0" y="11">{labels.y}</text>}
     {labels.x && <text x={(box.l + box.r) / 2} y={height - 4} textAnchor="middle">{labels.x}</text>}
     <g clipPath={across ? undefined : `url(#${id}c)`}><g className="plate-marks">
-      {marks.toSorted((a, b) => Number(a.main) - Number(b.main)).map(m => <g key={m.id} data-part={m.id}>
+      {marks.toSorted((a, b) => Number(a.main) - Number(b.main)).map(m => <g key={m.id} data-part={m.id} data-linked={linked(m.id) ? '' : undefined}>
         {m.fill && <path className="plate-area" data-main={m.main || undefined} style={order(m.i)} d={m.fill} />}
         {m.d !== undefined && <path className="plate-line" data-i={m.i} data-main={m.main || undefined} style={order(m.i)} d={m.d} />}
         {m.rects?.map(({ main, x, y, width, height }, k) => <rect key={k} className="plate-bar" data-i={m.i}
@@ -42,6 +46,7 @@ export const Drawing = memo(function Drawing({ scene, id }: Props) {
           style={{ ...order(k), fill: barFill(m.i, id) }} x={x} y={y} width={width} height={height} />)}
         {m.dots?.map(([x, y], k) => <path key={k} className="plate-dot" data-main={m.main || undefined}
           data-on-line={m.kind !== 'points' || undefined} style={order(k)} transform={`translate(${x} ${y})`} d={POINTS[m.kind === 'points' ? m.i : 0]} />)}
+        {linked(m.id) && m.d !== undefined && <path className="plate-link-hit" d={m.d} />}
       </g>)}
     </g></g>
     <path className="plate-axis" d={scene.axis} />

@@ -1,9 +1,12 @@
 import type { ComparePlate, TimelinePlate } from '../../core/plates/schema';
 
+import { useLinked } from './host';
+
 export function Study({ plate, missing, sources, open }: {
   plate: ComparePlate | TimelinePlate; missing: string;
   sources?: readonly { page: number }[]; open?: (i: number) => void;
 }) {
+  const linked = useLinked();
   const refs = (ids: number[]) => ids.map(i => {
     if (!sources?.[i]) return null;
     const label = 'p. ' + sources[i].page;
@@ -11,8 +14,8 @@ export function Study({ plate, missing, sources, open }: {
       : <span key={i}> {label}</span>;
   });
   if (plate.type === 'timeline') return <ol className="plate-time" aria-label={plate.title}>
-    {plate.events.map((event, i) => <li key={i} data-part={'t' + i} data-main={event.main || undefined}>
-      <span>{event.when}</span><span>{event.label}{refs(event.cites)}</span>
+    {plate.events.map((event, i) => <li key={i} data-part={'t' + i} data-linked={linked('t' + i) ? '' : undefined} data-main={event.main || undefined}>
+      <span>{event.when}</span><span>{linked('t' + i) ? <button type="button" className="plate-word">{event.label}</button> : event.label}{refs(event.cites)}</span>
     </li>)}
   </ol>;
   return <div className="plate-scroll scroll-area" tabIndex={0} role="region" aria-label={plate.title}>

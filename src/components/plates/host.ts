@@ -1,8 +1,24 @@
-import { createContext } from 'react';
+import { createContext, useContext } from 'react';
+import type { Anchor, Block } from '../../core/notebook/model';
 import type { Positions } from '../../core/plates/schema';
 import type { FailedPlate } from '../../core/assistant/correction';
 
+interface LinkEditor {
+  block: Block;
+  passage: () => Anchor | undefined;
+  apply: (text: string, anchors: Anchor[]) => void;
+}
+export const LinkEditContext = createContext<{ editor: LinkEditor; n: number } | undefined>(undefined);
+
+/** The parts that words point to: of all plates of a text, ` 0:treated `, and inside a plate of that one, ` treated `. */
+export const LinkedContext = createContext('');
+export function useLinked() {
+  const linked = useContext(LinkedContext);
+  return (id: string) => linked.includes(' ' + id + ' ');
+}
+
 export interface PlateHost {
+  links?: LinkEditor;
   /** The reply that writes this text is still running. */
   live?: boolean;
   /** Zero-based index within this fence language. Mermaid edits never count as JSON plates. */

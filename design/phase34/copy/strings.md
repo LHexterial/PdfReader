@@ -35,6 +35,10 @@ and has no room (brief §6). The two exceptions name their file.
 | `decision` | decision | 判断 | Flowchart outline kind for a decision node |
 | `end` | end | 结束 | Flowchart outline kind for an end node |
 | `legend` | Solid: stated in the paper. Dashed: inferred. | 实线为原文所述，虚线为推断 | Concept map |
+| `citeSelection` | Cite selection | 引用选区 | Concept links |
+| `removeLink` | Remove link | 删除关系 | Concept links |
+| `selectPassage` | Select a passage in this paper first. | 请先在这篇文档中选中原文 | Concept links |
+| `linkLimit` | This plate is full. | 此图版已达容量上限 | Concept links |
 | `inferred` | Inferred | 推断 | Unsourced link |
 | `dashed` | dashed | 虚线 | Flowchart outline label for a dashed arrow |
 | `tools` | Plate tools | 图版工具 | Accessible name of the tools |

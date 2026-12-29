@@ -8,7 +8,7 @@ import { useTransientState } from '../../utils/useTransientState';
 import drafting from '../ornaments/art/loop-drafting.svg?raw';
 import misprint from '../ornaments/art/spot-misprint.svg?raw';
 import type { PlateUI } from '../translation/StudyResult';
-import { PlateHostContext, type PlateHost } from './host';
+import { LinkedContext, LinkEditContext, PlateHostContext, type PlateHost } from './host';
 import { plateLabels } from './labels';
 import { Controls } from './Controls';
 import { Reading } from './Reading';
@@ -42,6 +42,8 @@ function LargerDialog({ data, sources, open, words, closeLabel, from, IconButton
 export default function Plate(props: Props) {
   const host = useContext(PlateHostContext);
   const cited = useContext(props.ui.SourceCiteContext);
+  const mine = props.n + ':';
+  const linked = useContext(LinkedContext).split(' ').flatMap(part => !props.mermaid && part.startsWith(mine) ? part.slice(mine.length) : []);
   // A stream recreates the contexts on every frame. Only page order affects the drawing.
   const latest = useRef({ host, cited });
   useLayoutEffect(() => { latest.current = { host, cited }; });
@@ -52,12 +54,14 @@ export default function Plate(props: Props) {
     positions: n => latest.current.host.positions?.(n),
     fix: (n, failed) => latest.current.host.onFix!(n, failed),
   } satisfies PlateHost & { open: (i: number) => void; fix: NonNullable<PlateHost['onFix']> }), []);
-  return <Frame {...props} pages={cited?.sources.map(s => s.page).join(',') ?? ''}
-    onMove={host.onMove && actions.onMove} onSource={host.onSource && actions.onSource} positions={actions.positions}
-    live={host.live} edited={host.edited} open={actions.open} onFix={host.onFix && actions.fix} />;
+  return <LinkEditContext value={host.links && { editor: host.links, n: props.n }}><LinkedContext value={` ${linked.join(' ')} `}>
+    <Frame {...props} pages={cited?.sources.map(s => s.page).join(',') ?? ''}
+      onMove={host.onMove && actions.onMove} onSource={host.onSource && actions.onSource} positions={actions.positions}
+      live={host.live} edited={host.edited} open={actions.open} onFix={host.onFix && actions.fix} />
+  </LinkedContext></LinkEditContext>;
 }
 
-const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, source, closed, mermaid, n, pages, live, edited, open, onFix, onMove, onSource, positions: saved }: Props & {
+const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n, pressPart, release: letGo }, source, closed, mermaid, n, pages, live, edited, open, onFix, onMove, onSource, positions: saved }: Props & {
   pages: string; open: (i: number) => void;
 } & PlateHost) {
   const { locale, t } = useI18n();
@@ -235,5 +239,6 @@ const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, sourc
       {image === 'failed' && <p className="plate-note" role="alert">{w.imageFailed}</p>}
     </>;
   }
-  return <div ref={frame} className="plate" role={plate && 'figure'} aria-label={plate?.title} data-type={plate?.type}>{body()}</div>;
+  return <div ref={frame} className="plate" data-n={mermaid ? undefined : n} onClick={e => pressPart(e.target as Element)}
+    onKeyDownCapture={e => { if (e.key === 'Escape' && letGo(e.currentTarget)) e.stopPropagation(); }} role={plate && 'figure'} aria-label={plate?.title} data-type={plate?.type}>{body()}</div>;
 });

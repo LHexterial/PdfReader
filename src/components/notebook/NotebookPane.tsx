@@ -21,6 +21,7 @@ import { readerStorage, annotationStorage, vocabStorage } from '../../core/stora
 import { useI18n } from '../../i18n';
 import { isMobileViewport } from '../../platform/runtime';
 import { useOptionalHistoryActions } from '../../store/useHistoryStore';
+import { selectedPassage } from '../../core/sheet/cites';
 import { useReaderActions } from '../../store/useReaderStore';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
 import { useVocabActions, useVocabStore } from '../../store/useVocabStore';
@@ -273,6 +274,7 @@ export default function NotebookPane({ id, tabs }: { id: string; tabs?: ReactNod
           <p>{copy.hint}</p>
         </div>}
         <BlockList items={items} onChange={update} onType={change} onFocus={focus} onJump={a => void jump(a)}
+          passage={() => selectedPassage(reader.getOpenedDocument()?.docMeta, translations.getSnapshot().activeSelection, page.documentId)}
           onPlate={(b, text, how) => how === 'move'
             ? update(items.map(item => item === b ? { ...b, text } : item), undefined, false)
             : change(b, text, b.id)}

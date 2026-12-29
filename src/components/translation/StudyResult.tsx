@@ -3,15 +3,18 @@ import type { ReactNode } from 'react';
 import { Check, StickyNote } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { readBlocks, type TextBlock } from '../../core/assistant/setText';
+import { linkWords, type Linked } from '../../core/plates/words';
 import type { MessageKey } from '../../i18n';
 import { copyToClipboard } from '../../utils/clipboard';
 import { useTransientState } from '../../utils/useTransientState';
+import { LinkedContext } from '../plates/host';
+import { pressPart, pressWord, preview, release } from '../plates/words';
 import { SourceCiteContext } from './sourceCite';
 import { MathFormula } from './MathFormula';
 import { Ornament } from '../ornaments/Ornament';
 import { IconButton, CopyStateIcon, useCopyConfirmation } from '../layout/controls';
 
-const inlineToken = /\\([\\`*$])|`([^`\n]+)`|(?<!\$)\$(?![\s$])([^$\n]*?[^\s$])\$(?![\d$])|\*\*(\S(?:[^\n]*?\S)?)\*\*|\*(?!\*)([^*\s](?:[^*\n]*?[^*\s])?)\*(?!\*)|\[p\. ?(\d+)\]|\[([^\[\]\n]+)\]\(#[^\s()]+\)|\[(s\d+(?:\s*[,;，；、]\s*s\d+)*)\]/g;
+const inlineToken = /\\([\\`*$])|`([^`\n]+)`|(?<!\$)\$(?![\s$])([^$\n]*?[^\s$])\$(?![\d$])|\*\*(\S(?:[^\n]*?\S)?)\*\*|\*(?!\*)([^*\s](?:[^*\n]*?[^*\s])?)\*(?!\*)|\[p\. ?(\d+)\]|\[([^\[\]\n]+)\]\(#([^\s()@]+)(?:@(-?\d+\.\d+))?\)|\[(s\d+(?:\s*[,;，；、]\s*s\d+)*)\]/g;
 
 /** Set by the chat and the notebook: a `[p. N]` citation opens that page. Elsewhere it stays plain text. */
 export const PageCiteContext = createContext<((page: number) => void) | null>(null);
@@ -30,19 +33,28 @@ function PageCite({ page, children }: { page: number; children: string }) {
   return open ? <button type="button" className="page-cite" onClick={() => open(page)}>p. {page}</button> : children;
 }
 
+/** `linkWords` gave it a plate, so it is there to press. aria-pressed changes in place, never by drawing again. */
+function PlateWord({ part, at, children }: { part: string; at: string; children: string }) {
+  return <button type="button" className="plate-word" data-word={part} data-at={at} aria-pressed={false}
+    onPointerEnter={e => preview(e.currentTarget, true)} onPointerLeave={e => preview(e.currentTarget, false)}
+    onFocus={e => preview(e.currentTarget, true)} onBlur={e => preview(e.currentTarget, false)}
+    onClick={e => pressWord(e.currentTarget)}
+    onKeyDown={e => { if (e.key === 'Escape' && release(e.currentTarget)) e.stopPropagation(); }}>{children}</button>;
+}
+
 function inline(text: string, inCell = false): ReactNode[] {
   const parts: ReactNode[] = [];
   const plain = (value: string) => inCell ? value.replaceAll('\\|', '|') : value;
   let end = 0;
   for (const match of text.matchAll(inlineToken)) {
-    const [token, escaped, code, latex, bold, italic, page, label, sources] = match;
+    const [token, escaped, code, latex, bold, italic, page, label, part, at, sources] = match;
     const key = match.index;
     parts.push(plain(text.slice(end, key)));
     if (escaped) parts.push(escaped);
     else if (code) parts.push(<code key={key}>{code}</code>);
     else if (latex) parts.push(<MathFormula key={key} latex={latex} />);
     else if (bold) parts.push(<strong key={key}>{inline(bold, inCell)}</strong>);
-    else if (label) parts.push(label);
+    else if (label) parts.push(at ? <PlateWord key={key} part={part} at={at}>{label}</PlateWord> : label);
     else if (sources) parts.push(<SourceCites key={key}>{sources}</SourceCites>);
     else if (page) parts.push(<PageCite key={key} page={Number(page)}>{token}</PageCite>);
     else parts.push(<em key={key}>{inline(italic, inCell)}</em>);
@@ -53,7 +65,7 @@ function inline(text: string, inCell = false): ReactNode[] {
 }
 
 // Keep the shell's already-loaded dependencies out of the lazy import's preload list.
-const plateUI = { SourceCiteContext, IconButton, Ornament, useI18n };
+const plateUI = { SourceCiteContext, IconButton, Ornament, useI18n, pressPart, release };
 export type PlateUI = typeof plateUI;
 const Plate = lazy(() => import('../plates/Plate'));
 
@@ -90,7 +102,9 @@ const AnswerBlock = memo(function AnswerBlock({ block, n }: { block: TextBlock; 
   return renderBlock(block, n);
 });
 
-export function StudyResponse({ content }: { content: string }) {
+/** `section` is this text as its sheet section links it. An answer on its own links its words to its own plates. */
+export function StudyResponse({ content: source, section }: { content: string; section?: Linked }) {
+  const { text: content, linked } = section ?? linkWords([source])[0];
   const [parsed, setParsed] = useState(() => readBlocks(content));
   if (parsed.content !== content) {
     // Keep the snapshot local to this render, including interrupted or retried streams.
@@ -98,9 +112,9 @@ export function StudyResponse({ content }: { content: string }) {
     return null;
   }
   let n = 0, mermaid = 0;
-  return <div className="study-response" dir="auto">
+  return <LinkedContext value={linked}><div className="study-response" dir="auto">
     {parsed.blocks.map(block => <AnswerBlock key={block.key} block={block} n={block.kind === 'plate' ? n++ : block.kind === 'mermaid' ? mermaid++ : undefined} />)}
-  </div>;
+  </div></LinkedContext>;
 }
 
 export function StudyResultActions({ content, latex, save, saveLabel, copyLabel = 'app.copy' }: {

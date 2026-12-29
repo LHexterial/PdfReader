@@ -9,6 +9,7 @@ import { isMobileViewport } from '../../platform/runtime';
 import { correctPlate, createChatSession } from '../../store/chatSession';
 import { proofOf, sheetSession } from '../../store/sheetSession';
 import { useOptionalHistoryActions } from '../../store/useHistoryStore';
+import { selectedPassage } from '../../core/sheet/cites';
 import { useReaderActions } from '../../store/useReaderStore';
 import { useOptionalTranslationActions, useTranslationState } from '../../store/useTranslationStore';
 import { canChat } from '../../core/assistant/chat';
@@ -215,6 +216,7 @@ export function SheetPane({ documentId }: { documentId: string }) {
               const current = session.current();
               return current && current.id === sheet.id ? visible(current).find(item => item.id === b.id)?.text : undefined;
             }, text => session.putPlate(b.id, text)) : undefined}
+          passage={() => selectedPassage(reader.getOpenedDocument()?.docMeta, translations?.getSnapshot().activeSelection, documentId)}
           onPlate={(b, text, how) => how === 'move' ? session.tune(b.id, text) : type(b, text)}
           extras={b => ({
             edited: (b as SheetBlock).author === 'reader',

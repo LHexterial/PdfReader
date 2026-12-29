@@ -1,9 +1,10 @@
 import { useContext, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { editLink } from '../../core/plates/editLink';
 import { flowLayout, nextFlowNode, type FlowScene } from '../../core/plates/flow';
 import { SourceCiteContext } from '../translation/sourceCite';
 import type { ConceptPlate, GraphPlate } from '../../core/plates/schema';
 import { prefersReducedMotion } from '../../utils/motion';
-import { flowRevisions } from './host';
+import { flowRevisions, LinkEditContext, useLinked } from './host';
 import { plateLabels } from './labels';
 import './flow.css';
 
@@ -14,16 +15,39 @@ function ConceptDetails({ plate, node, words, open, id }: {
   plate: ConceptPlate; node: ConceptPlate['nodes'][number]; words: Words; open: (i: number) => void; id: string;
 }) {
   const cited = useContext(SourceCiteContext);
+  const edit = useContext(LinkEditContext);
+  const [problem, report] = useState<'selectPassage' | 'linkLimit'>();
+  function change(index: number, cite: boolean) {
+    // Keep keyboard undo in the owning pane when the action button disappears.
+    document.getElementById(id)?.focus({ preventScroll: true });
+    if (!edit) return;
+    const passage = cite ? edit.editor.passage() : null;
+    if (passage === undefined) return report('selectPassage');
+    const result = editLink(edit.editor.block, edit.n, index, passage);
+    if (typeof result === 'string') return report(result);
+    report(undefined);
+    edit.editor.apply(result.text, result.anchors);
+  }
   const names = new Map(plate.nodes.map(n => [n.id, n.label]));
   const links = plate.edges.filter(e => e.from === node.id || e.to === node.id);
   const refs = [...new Set([...node.cites, ...links.flatMap(e => e.cites)])];
   const pages = (ids: number[]) => ids.map(i => <button key={i} type="button" className="page-cite"
     onClick={() => open(i)}>p. {cited?.sources[i]?.page}</button>);
-  return <section className="plate-concept" id={id} aria-label={node.label} aria-live="polite">
+  return <section className="plate-concept" tabIndex={-1} id={id} aria-label={node.label} aria-live="polite">
     <strong>{node.label}</strong>{pages(node.cites)}
-    {links.length > 0 && <ul>{links.map((e, i) => <li key={i}>
-      {names.get(e.from)} {e.label} → {names.get(e.to)} {e.dashed ? words.inferred : pages(e.cites)}
-    </li>)}</ul>}
+    {links.length > 0 && <ul>{links.map(e => {
+      const index = plate.edges.indexOf(e);
+      return <li key={index}>
+        <span id={id + '-' + index}>{names.get(e.from)} {e.label} → {names.get(e.to)} {e.dashed ? words.inferred : pages(e.cites)}</span>
+        {edit && <div>
+          {e.dashed && <button type="button" className="button chat-quiet" aria-describedby={id + '-' + index}
+            onClick={() => change(index, true)}>{words.citeSelection}</button>}
+          <button type="button" className="button chat-quiet" aria-describedby={id + '-' + index}
+            onClick={() => change(index, false)}>{words.removeLink}</button>
+        </div>}
+      </li>;
+    })}</ul>}
+    {problem && <p role="alert">{words[problem]}</p>}
     {refs.map(i => {
       const source = cited?.sources[i];
       const quote = source?.quote || source?.text;
@@ -44,6 +68,7 @@ export default function Flow({ plate, width, words = plateLabels.en, sources, op
   const [activeId, setActiveId] = useState<string>(() => scene.order[0] ?? '');
   const [selected, select] = useState<string>();
   const concept = plate.type === 'concept';
+  const linked = useLinked();
   const detail = concept && open && plate.nodes.find(n => n.id === selected);
   const active = scene.nodes.some(n => n.id === activeId) ? activeId : (scene.order[0] ?? '');
 
@@ -187,9 +212,11 @@ export default function Flow({ plate, width, words = plateLabels.en, sources, op
           const index = node.cites[0], page = sources?.[index]?.page;
           const jump = concept && open ? () => select(current => current === node.id ? undefined : node.id)
             : page && open ? () => open(index) : undefined;
+          // The enlarged copy lies over the text, so there are no words to go to from it.
+          const words = !expanded && linked(node.id);
           return <g className="plate-node" key={node.id} data-part={node.id} style={stagger(node.step)}
             transform={`translate(${node.x} ${node.y})`} data-main={node.main || undefined}
-            role={jump ? 'button' : 'group'} tabIndex={node.id === active ? 0 : -1}
+            data-linked={words ? jump ? 'own' : '' : undefined} role={jump || words ? 'button' : 'group'} tabIndex={node.id === active ? 0 : -1}
             aria-label={jump && page && !concept ? node.label + ', p. ' + page : node.label}
             aria-expanded={concept && open ? selected === node.id : undefined}
             aria-controls={detail && detail.id === node.id ? baseId + '-details' : undefined}
@@ -199,7 +226,12 @@ export default function Flow({ plate, width, words = plateLabels.en, sources, op
             onKeyDown={e => {
               if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
               if (detail && e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); select(undefined); return; }
-              if (jump && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); jump(); return; }
+              if ((jump || words) && (e.key === 'Enter' || e.key === ' ')) {
+                e.preventDefault();
+                e.stopPropagation();
+                e.currentTarget.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                return;
+              }
               const next = nextFlowNode(scene, plate, node.id, e.key);
               if (next) {
                 e.preventDefault();
@@ -216,7 +248,7 @@ export default function Flow({ plate, width, words = plateLabels.en, sources, op
       </svg>
     </div>
     {concept && plate.edges.length > 0 && <p className="plate-caption">{words.legend}</p>}
-    {detail && open && <ConceptDetails plate={plate} node={detail} words={words} open={open} id={baseId + '-details'} />}
+    {detail && open && <ConceptDetails key={detail.id} plate={plate} node={detail} words={words} open={open} id={baseId + '-details'} />}
     <div className="visually-hidden plate-outline">
       <p id={baseId + '-outline'}>{words.outline.replace('{title}', () => plate.title)}</p>
       <ol aria-labelledby={baseId + '-outline'}>

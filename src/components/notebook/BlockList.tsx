@@ -1,7 +1,8 @@
-import { lazy, memo, Suspense, useDeferredValue, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { lazy, memo, Suspense, useDeferredValue, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { GripVertical, Sparkles, Trash2 } from 'lucide-react';
 import type { FailedPlate } from '../../core/assistant/correction';
 import { withPositions } from '../../core/plates/schema';
+import { linkSections, type Linked } from '../../core/plates/words';
 import { platesIn, replaceMermaid, replacePlate } from '../../core/sheet/fences';
 import { PlateHostContext, type PlateHost } from '../plates/host';
 import { markdownBlocks } from '../../core/assistant/setText';
@@ -68,6 +69,7 @@ export interface BlockExtras {
 interface Surface {
   items: Block[];
   onChange: (items: Block[]) => void;
+  passage?: () => Anchor | undefined;
   onPlateFix?: (block: Block, n: number, failed: FailedPlate) => Promise<boolean>;
   onPlate?: (block: Block, text: string, how: 'move' | 'edit') => void;
   onType: (block: Block, text: string) => void;
@@ -84,6 +86,8 @@ interface Surface {
 
 type RowProps = Pick<Surface, 'margin' | 'locked'> & {
   b: Block;
+  /** Its text, with the words that point to a plate of this section. */
+  section: Linked;
   extra: BlockExtras;
   canFix: boolean;
   withTools: boolean;
@@ -93,7 +97,7 @@ type RowProps = Pick<Surface, 'margin' | 'locked'> & {
 };
 
 /** While a reply is written its block changes many times a second. Only rows with something new are drawn again. */
-const Row = memo(function Row({ b, extra, canFix, withTools, margin, locked = false, now, drag }: RowProps) {
+const Row = memo(function Row({ b, section, extra, canFix, withTools, margin, locked = false, now, drag }: RowProps) {
   const { locale, t } = useI18n();
   const copy = words[locale];
   const { color, content, status, links, tools, state, busy = locked } = extra;
@@ -124,6 +128,10 @@ const Row = memo(function Row({ b, extra, canFix, withTools, margin, locked = fa
     live: extra.live,
     onFix: canFix && !locked && !extra.live ? (n, failed) => now.current.onPlateFix!(b, n, failed) : undefined,
     edited: extra.edited ?? (b.kind !== 'answer' && !b.assistantAdded),
+    links: writable && !extra.live ? {
+      block: b, passage: () => now.current.passage?.(),
+      apply: (text, anchors) => swap({ ...retype(b, text), anchors }),
+    } : undefined,
     onSource: writable ? (n, source, mermaid) => now.current.onPlate?.(b, (mermaid ? replaceMermaid : replacePlate)(b.text, n, source), 'edit') : undefined,
     onMove: writable ? (n, at) => {
       const source = withPositions(plates[n].source, at);
@@ -194,7 +202,7 @@ const Row = memo(function Row({ b, extra, canFix, withTools, margin, locked = fa
         }}><SourceCiteContext value={b.anchors ? { sources: b.anchors, open: n => onJump(b.anchors![n]) } : null}>
           <PageCiteContext value={n => { const a = refs.find(ref => ref.page === n); if (a) onJump(a); }}>
             {!margin && single && <Suspense><Revision parent={set} block={b} source={plates[0].source} locale={locale} /></Suspense>}
-            <PlateHostContext value={host}><StudyResponse content={b.text} /></PlateHostContext>
+            <PlateHostContext value={host}><StudyResponse content={b.text} section={section} /></PlateHostContext>
           </PageCiteContext></SourceCiteContext></div>}
       </div>}
       {status}
@@ -208,7 +216,7 @@ const Row = memo(function Row({ b, extra, canFix, withTools, margin, locked = fa
   </li>;
 }, (a, b) => {
   const keys = new Set([...Object.keys(a.extra), ...Object.keys(b.extra)]) as Set<keyof BlockExtras>;
-  return a.b === b.b && a.canFix === b.canFix && a.withTools === b.withTools && a.margin === b.margin && a.locked === b.locked
+  return a.b === b.b && a.section.text === b.section.text && a.section.linked === b.section.linked && a.canFix === b.canFix && a.withTools === b.withTools && a.margin === b.margin && a.locked === b.locked
     && [...keys].every(key => a.extra[key] === b.extra[key]);
 });
 
@@ -221,6 +229,8 @@ export function BlockList(surface: Surface) {
   // The tools show on hover or focus only, and are most of the work in a long list. Its text comes first, they follow at once.
   const withTools = useDeferredValue(true, items.length < 60) && !locked;
 
-  return <ol>{items.map(b => <Row key={b.id} b={b} extra={extras?.(b) ?? {}} withTools={withTools} margin={margin}
+  const sections = useMemo(() => linkSections(items), [items]);
+
+  return <ol>{items.map((b, i) => <Row key={b.id} b={b} section={sections[i]} extra={extras?.(b) ?? {}} withTools={withTools} margin={margin}
     canFix={!!surface.onPlateFix} locked={locked} now={now} drag={drag} />)}</ol>;
 }

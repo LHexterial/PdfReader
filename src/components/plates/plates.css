@@ -68,6 +68,8 @@
 .plate-guide { stroke: var(--muted); stroke-width: 1; opacity: 0; }
 .plate-guide-band { fill: var(--hover); opacity: 0; }
 .plate-at { fill: var(--sheet); stroke: var(--ink); stroke-width: 1.5; opacity: 0; }
+/* They come up under the pointer, and a press is meant for the line below. */
+:is(.plate-guide, .plate-guide-band, .plate-at) { pointer-events: none; }
 .plate-stage[data-reading] :is(.plate-guide, .plate-guide-band, .plate-at[data-shown]) { opacity: 1; }
 /* Its room is kept, so nothing moves when it fills. --lines comes from the scene's readingLines. */
 .plate-reading { min-height: calc(var(--leading-xs) * var(--lines, 1)); margin: 0; color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-xs); font-variant-numeric: tabular-nums lining-nums; }
@@ -201,3 +203,12 @@ html[data-motion="reduced"] :is(.plate, .plate::before, .plate *) { animation: n
 .plate-time li:not(:last-child) > :last-child::before { content: ""; position: absolute; inset-inline-start: 0; top: .5lh; height: 100%; border-inline-start: 1px solid var(--strong-line); }
 .plate-time li > :last-child::after { content: ""; position: absolute; inset-inline-start: -4px; top: calc(.5lh - 4px); width: 8px; height: 8px; border: 1.5px solid var(--muted); background: var(--sheet); border-radius: 50%; }
 .plate-time li[data-main] > :last-child::after { background: var(--accent); border-color: var(--accent); }
+
+/* Words that point into a plate, and the names in it that point back. The dotted line is the cue. */
+.plate-word { display: inline; min-height: 0; padding: 0; border: 0; border-bottom: 1.5px dotted var(--accent); border-radius: 0; background: none; color: inherit; font: inherit; line-height: 1.25; text-align: start; user-select: text; cursor: pointer; }
+:is(.plate-word:is(:hover, :focus-visible, [data-on], [aria-pressed="true"]), [data-on] .plate-word) { background: var(--accent-fill); }
+.plate [data-part] { transition: opacity var(--dur-2) var(--ease-standard); }
+.plate:has([data-on]) [data-part]:not([data-on], .plate-key li) { opacity: .25; }
+.plate svg [data-part][data-linked] { cursor: pointer; }
+/* A thin line is hard to hit. */
+.plate-link-hit { fill: none; stroke: transparent; stroke-width: 16; pointer-events: stroke; }
