@@ -4,6 +4,8 @@ import { peekPageLayout } from '../../core/pdf/paragraphCache';
 import { useOptionalReaderActions, useOptionalReaderSelector } from '../../store/useReaderStore';
 import { selectionHintPending, spendSelectionHint } from '../layout/firstStepsState';
 import { Presence } from '../../utils/presence';
+import { Plate } from '../icons/sheet';
+import { showMe, showQuestion } from './showMe';
 import { AskPage } from '../icons/ask';
 import { IconButton } from '../layout/controls';
 import { getRenderBudget, subscribeRuntimeViewport } from '../../platform/runtime';
@@ -29,7 +31,7 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
   layout: string;
   onPin?: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const store = useTranslationActions();
   const readerActions = useOptionalReaderActions();
   const effectiveScale = useOptionalReaderSelector((state) => state?.state.effectiveScale);
@@ -258,6 +260,22 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
       setHint(false);
     };
   }, [visible, compactTouchUi, hasDocument]);
+  async function ask(figure = false) {
+    if (!documentMeta || !readerActions || !activeSelection) return;
+    const { createChatSession } = await import('../../store/chatSession');
+    if (readerActions.getOpenedDocument()?.instance !== documentId) return;
+    const chat = store.chats.get(documentMeta.id) ?? createChatSession(documentMeta.id);
+    store.chats.set(documentMeta.id, chat);
+    // Attaching ends a revision. Leave its replacement question for the reader to send.
+    const { revision, block, draft } = chat.getSnapshot();
+    if (figure && (revision || block) && !draft) chat.setDraft(showQuestion[locale]);
+    chat.attach({ page: activeSelection.pageNumber, rect: activeSelection.normalizedRects[0], selection: activeSelection.normalizedRects,
+      text: activeSelection.copyText || activeSelection.cleanedText });
+    if (figure) chat.ask('figure');
+    closeSelection.current();
+    readerActions.setRightTab('ask', true, true);
+  }
+
   // A changed selection has its own anchor and layout. Retire the previous card as a unit.
   return <Presence show={visible}>{visible && activeSelection && <section key={activeSelection.cleanedText}
     className={compactTouchUi ? "selection-popover" : "selection-popover float-rise"} ref={root} data-sheet={compactTouchUi || undefined}
@@ -269,16 +287,10 @@ export function SelectionPopover({ documentId, documentMeta, windowId, layout, o
         pin={onPin && (() => { closeSelection.current(); onPin(); })}
         leading={<>
           <SelectionUnitLabel selection={activeSelection} />
-          {documentMeta && readerActions && <IconButton label={t('assistant.askSelection')} onClick={async () => {
-            const { createChatSession } = await import('../../store/chatSession');
-            if (readerActions.getOpenedDocument()?.instance !== documentId) return;
-            const chat = store.chats.get(documentMeta.id) ?? createChatSession(documentMeta.id);
-            store.chats.set(documentMeta.id, chat);
-            chat.attach({ page: activeSelection.pageNumber, rect: activeSelection.normalizedRects[0], selection: activeSelection.normalizedRects,
-              text: activeSelection.copyText || activeSelection.cleanedText });
-            closeSelection.current();
-            readerActions.setRightTab('ask', true, true);
-          }}><AskPage /></IconButton>}
+          {documentMeta && readerActions && <span style={{ display: 'flex' }}>
+            <IconButton label={t('assistant.askSelection')} onClick={() => ask()}><AskPage /></IconButton>
+            <IconButton label={showMe[locale]} onClick={() => ask(true)}><Plate /></IconButton>
+          </span>}
           {documentMeta && <SelectionAnnotationActions selection={activeSelection} document={documentMeta}
             result={result} pending={pending} dismiss={() => closeSelection.current()} canOpenInspector={Boolean(onPin)} />}
         </>} />

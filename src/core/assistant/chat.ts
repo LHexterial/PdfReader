@@ -7,7 +7,9 @@ import { isQuery, isViewQuery, matchesViewPlan, maxPercent, minPercent, readStep
 import { assistantTools, toolNames } from './tools/registry';
 import { readToolText, shownText } from './toolText';
 import { draftNote, type SheetSink } from './sheetPrompt';
-import { createSheetStream } from '../sheet/stream';
+import { failedPlates, requestCorrection, withoutHalfPlate } from './correction';
+import { replacePlate } from '../sheet/fences';
+import { createSheetStream, type SheetOp } from '../sheet/stream';
 import { withoutOpenCite } from '../sheet/cites';
 import { createId } from '../../utils/id';
 import { checkRound, executeDocumentTool } from './tools/execute';
@@ -26,7 +28,7 @@ import type { AiProviderConfig, ResolvedLocale } from '../../types';
 // Only local status data reaches the UI. Never store tool arguments in chat history.
 export interface ToolReceipt {
   name: string;
-  state: 'reading' | 'found' | 'checked' | 'done' | 'validated' | 'invalid' | 'rejected' | 'skipped' | 'failed' | 'emptyRetry' | 'fallback' | 'unread' | 'shortened' | 'tooLong';
+  state: 'reading' | 'found' | 'checked' | 'done' | 'validated' | 'invalid' | 'rejected' | 'skipped' | 'failed' | 'emptyRetry' | 'fallback' | 'unread' | 'shortened' | 'tooLong' | 'corrected' | 'uncorrected';
   count?: number;
   total?: number;
   // What the reader reported after an action, such as the new page.
@@ -180,13 +182,13 @@ async function converse(turn: Exchange, complete: Completion, messages: ChatMess
   };
   // The finished text is read afresh: only now is it certain what was a tool call. Half a reply never acts on half a line.
   const settle = (prose: string) => {
-    if (!sheet) return { answer: prose, wrote: false };
+    if (!sheet) return { answer: truncated ? withoutHalfPlate(prose) : prose, wrote: false };
     const whole = createSheetStream(sheet);
     whole.push(prose);
     whole.end(!truncated);
     const { ops, chat } = whole.read();
     sheet.write(ops, turn.sources ?? []);
-    return { answer: truncated ? withoutOpenCite(chat) : chat, wrote: !!ops.length };
+    return { answer: truncated ? withoutHalfPlate(withoutOpenCite(chat)) : chat, wrote: !!ops.length };
   };
   const answer = await complete(messages, { ...options, onEnd: reason => { truncated ||= reason === 'length'; },
     onDelta: (_, text) => show(shownText(text)),
@@ -228,10 +230,12 @@ function alreadyRun(messages: readonly ChatMessage[]) {
 
 export async function requestReply(config: AiProviderConfig, history: readonly Exchange[], turn: Exchange,
   signal: AbortSignal, update: (text: string) => void, reading?: Reading, doc: OpenDocument | undefined = reading?.doc,
-  complete: Completion = (messages, options) => streamChatCompletion(config, messages, options), view?: ViewAccess, resume?: Continuation, sheet?: SheetSink) {
+  complete: Completion = (messages, options) => streamChatCompletion(config, messages, options), view?: ViewAccess, resume?: Continuation, sheet?: SheetSink,
+  onSettled?: (answer: string) => void) {
   // Charge only time spent on the transport. No timer or authority survives a review.
   const prompt: PromptState = { historyPairs: 0, shortened: false, ...resume?.prompt };
   let remaining = resume?.remainingMs ?? 600_000;
+  let correcting = false;
   const timed: Completion = async (messages, options) => {
     if (remaining <= 0) throw new DOMException('The provider timed out.', 'TimeoutError');
     const start = performance.now();
@@ -240,9 +244,11 @@ export async function requestReply(config: AiProviderConfig, history: readonly E
         let started = false;
         const send = () => {
           roundSignal.throwIfAborted();
-          const size = requestSize(prompt, messages, resume?.question ?? turn.question, options.tools);
+          const size = correcting
+            ? requestSize({ historyPairs: 0, shortened: false }, messages, String(messages[1].content))
+            : requestSize(prompt, messages, resume?.question ?? turn.question, options.tools);
           (turn.sizes ??= []).push(size);
-          return complete(messages, { ...options, signal: roundSignal, onProviderError: checkContextLimit,
+          return complete(messages, { ...options, signal: roundSignal, onProviderError: correcting ? () => { throw new Error('Correction rejected'); } : checkContextLimit,
             onDelta: (delta, text) => { started = true; options.onDelta?.(delta, text); },
             ...(options.onCalls && { onCalls: (calls: unknown) => { started = true; return options.onCalls!(calls); } }),
             onUsage: usage => addTokens(size, usage) });
@@ -251,26 +257,53 @@ export async function requestReply(config: AiProviderConfig, history: readonly E
           return await send();
         } catch (error) {
           roundSignal.throwIfAborted();
-          if (started || !(error instanceof ContextLimitError) || !shortenHistory(prompt, messages)) throw error;
+          if (correcting || started || !(error instanceof ContextLimitError) || !shortenHistory(prompt, messages)) throw error;
           turn.receipts = [...(turn.receipts ?? []), { name: '', state: 'shortened' }];
           return send();
         }
       });
     } catch (error) {
-      if (error instanceof ContextLimitError)
+      if (!correcting && error instanceof ContextLimitError)
         turn.receipts = [...(turn.receipts ?? []), { name: '', state: 'tooLong' }];
       throw error;
     } finally {
       remaining -= performance.now() - start;
     }
   };
+  let latest: SheetOp[] = [];
+  const sink: SheetSink | undefined = sheet && { ...sheet, write(ops, sources) {
+    if (ops.length) latest = ops;
+    sheet.write(ops, sources);
+  } };
   const result = await runReply(config, history, turn, signal, update, reading, doc, timed, prompt, view,
-    resume?.messages.length ? resume : undefined, sheet);
+    resume?.messages.length ? resume : undefined, sink);
   if (turn.next) {
     turn.next.remainingMs = Math.max(0, remaining);
     turn.next.prompt = prompt;
   }
-  return result;
+  if (!sheet || signal.aborted || turn.truncated || turn.next || turn.batch || turn.proposal ||
+    turn.viewReview || turn.undoReview || turn.revisionTarget) return result;
+
+  // The answer and the last sheet draft share one correction and one transport budget.
+  const sources = turn.sources ?? [];
+  const texts = [result, ...latest.map(op => 'text' in op ? op.text : '')];
+  const failed = texts.flatMap((text, index) => failedPlates(text, sources).map(f => ({ ...f, index })));
+  if (!failed.length) return result;
+  onSettled?.(result);
+  correcting = true;
+  const fixes = await requestCorrection(timed, failed, sources, signal);
+  signal.throwIfAborted();
+  let count = 0, changedSheet = false;
+  fixes.forEach((source, i) => {
+    if (source === undefined) return;
+    const { index, n } = failed[i];
+    texts[index] = replacePlate(texts[index], n, source);
+    changedSheet ||= index > 0;
+    count++;
+  });
+  if (changedSheet) sheet.write(latest.map((op, i) => 'text' in op ? { ...op, text: texts[i + 1] } : op), sources);
+  turn.receipts = [...(turn.receipts ?? []), { name: '', state: count ? 'corrected' : 'uncorrected', count, total: failed.length }];
+  return texts[0];
 }
 
 async function runReply(config: AiProviderConfig, history: readonly Exchange[], turn: Exchange,

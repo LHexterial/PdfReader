@@ -1,0 +1,27 @@
+{
+  "format": "lexipdf-workspace-backup",
+  "version": 1,
+  "exportedAt": 1798543768789,
+  "appVersion": "0.19.0",
+  "includesApiKey": false,
+  "data": {
+    "documents": [
+      {
+        "id": "legacy",
+        "name": "Synthetic.pdf",
+        "numPages": 8,
+        "lastPage": 5,
+        "lastOpenedAt": 1234567890,
+        "size": 100
+      }
+    ],
+    "annotations": [],
+    "vocab": [],
+    "bookmarks": [],
+    "tombstones": {
+      "annotations": {},
+      "vocab": {},
+      "bookmarks": {}
+    }
+  }
+}

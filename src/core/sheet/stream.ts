@@ -24,7 +24,10 @@ type TextOp = Extract<SheetOp, { text: string }>;
 
 const DIRECTIVE = /^@@(sheet|add|replace|remove|end)\b[ \t]*(.*)$/;
 const WORDS = ['@@sheet', '@@add', '@@replace', '@@remove', '@@end'];
-const FENCE = /^ {0,3}(`{3,})(.*)$/;
+// Backticks within an info string disqualify the opener. Only the optional JSON
+// hint opts a decorated plate fence into drawing and automatic correction.
+export const fenceLine = /^ {0,3}(`{3,})([^`]*)$/;
+export const plateInfo = /^plate(?:[ \t]+json)?$/i;
 const WRAPPER = /^ {0,3}(`{3,})[ \t]*sheet[ \t]*$/i;
 
 const cutOff = (line: string) => /^@@remove\b/.test(line)
@@ -42,8 +45,7 @@ export function splitBlocks(text: string) {
     lines = [];
   };
   for (const line of text.split('\n')) {
-    // Not FENCE: `.` stops at a carriage return, and this text may still have them.
-    const [, mark, rest] = /^ {0,3}(`{3,})([^]*)$/.exec(line) ?? [];
+    const [, mark, rest] = fenceLine.exec(line) ?? [];
     if (fence) {
       lines.push(line);
       if (mark && mark.length >= fence.length && !rest.trim()) { fence = ''; close(); }
@@ -84,7 +86,7 @@ export function createSheetStream({ has = () => false }: { has?: (id: string) =>
   const problems: string[] = [];
 
   const text = (value: string) => {
-    const [, mark, rest] = FENCE.exec(value) ?? [];
+    const [, mark, rest] = fenceLine.exec(value) ?? [];
     if (mark && !fence) fence = mark;
     else if (mark && mark.length >= fence.length && !rest.trim()) fence = '';
     if (op) op.text += value + '\n';

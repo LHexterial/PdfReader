@@ -5,7 +5,7 @@
  * Ported from design/phase32/reference/sheet-apply.mjs; a test compares both.
  */
 import { replyContent, SHEET_BLOCK_LIMIT, SHEET_TEXT_LIMIT, sourceText, type SheetBlock } from './model';
-import { splitBlocks, type SheetOp } from './stream';
+import { fenceLine, plateInfo, splitBlocks, type SheetOp } from './stream';
 
 /** A change to the reader's own words, as set text. It waits for a proof sheet; an empty `after` asks to remove the block. */
 export interface HeldChange {
@@ -31,12 +31,16 @@ export interface ApplyOptions {
 }
 
 // A fence counts until the line that names its kind is complete.
-const figure = /^(?:\$\$|`{3,}(?:[^\n]*$|[ \t]*(?:plate|mermaid)\b))/;
+function figure(block: string) {
+  if (block.startsWith('$$')) return true;
+  const info = fenceLine.exec(block.split('\n', 1)[0])?.[2].trim();
+  return info !== undefined && (!block.includes('\n') || plateInfo.test(info) || /^mermaid$/i.test(info));
+}
 /** Half a formula or figure isn't one. It appears once it is whole, and never when the reply stops inside it. */
 export function withoutHalfFigure(op: SheetOp): SheetOp {
   if (op.op !== 'add' || op.done) return op;
   const { blocks, open } = splitBlocks(op.text);
-  return open && figure.test(blocks.at(-1)!) ? { ...op, text: op.text.slice(0, op.text.lastIndexOf(blocks.at(-1)!)) } : op;
+  return open && figure(blocks.at(-1)!) ? { ...op, text: op.text.slice(0, op.text.lastIndexOf(blocks.at(-1)!)) } : op;
 }
 
 const bare = (text: string) => text.replace(/\s*\[(?:s\d|p\.)[^\]]*\]/g, '').replace(/^#+ /, '').trim();

@@ -6,9 +6,10 @@ import { written, type SheetBlock } from '../../core/sheet/model';
 import { flushSheets, sheetSaves } from '../../core/sheet/storage';
 import { useI18n } from '../../i18n';
 import { isMobileViewport } from '../../platform/runtime';
-import { createChatSession } from '../../store/chatSession';
+import { correctPlate, createChatSession } from '../../store/chatSession';
 import { proofOf, sheetSession } from '../../store/sheetSession';
 import { useOptionalHistoryActions } from '../../store/useHistoryStore';
+import { selectedPassage } from '../../core/sheet/cites';
 import { useReaderActions } from '../../store/useReaderStore';
 import { useOptionalTranslationActions, useTranslationState } from '../../store/useTranslationStore';
 import { canChat } from '../../core/assistant/chat';
@@ -54,14 +55,20 @@ export function SheetPane({ documentId }: { documentId: string }) {
   const history = useOptionalHistoryActions();
   const translations = useOptionalTranslationActions();
   const [unkept, setUnkept] = useState(false);
-  const ready = canChat(useTranslationState().settings.ai);
+  const locked = !!kept || !!keeping;
+  const { ai } = useTranslationState().settings;
+  const ready = canChat(ai);
+  const fixes = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    const controller = fixes.current = new AbortController();
+    return () => controller.abort();
+  }, [documentId, sheet?.id, ai.enabled, ai.baseUrl, ai.model, !!writing, locked]);
   // What was here before the reply doesn't play its entrance when the pane comes back.
   const settled = useRef(false);
   useEffect(() => { settled.current = !!sheet; }, [sheet]);
   const follow = useRef(false);
   const nearEnd = (el: Element) => el.scrollHeight - el.clientHeight - el.scrollTop < 260;
   const busy = !!writing;
-  const locked = !!kept || !!keeping;
   const { pages } = useSyncExternalStore(book.subscribe, book.getSnapshot);
   /** Where each block that was added to the notebook is. */
   const added = useMemo(() => new Map(pages.filter(active).flatMap(p => p.blocks.flatMap(b => b.deleted ? [] : [[b.id, p.id] as const]))), [pages]);
@@ -134,13 +141,17 @@ export function SheetPane({ documentId }: { documentId: string }) {
     if (!focusId) return;
     const row = Array.from(root.current?.querySelectorAll<HTMLElement>('[data-block]') ?? []).find(el => el.dataset.block === focusId);
     row?.scrollIntoView?.({ block: 'nearest' });
-    row?.querySelector('textarea')?.focus();
+    row?.querySelector<HTMLElement>('textarea, .plate-probe')?.focus();
     session.focus();
   }, [focusId, session]);
 
   function edit(next: Block[], title?: string, at?: string) {
     setNotice(session.edit(next, title, at) ? '' : labels.full);
   }
+  function type(b: Block, text: string) {
+    edit(items.map(item => item === b ? retype(b, text) : item), undefined, b.id);
+  }
+
   function insert(at: number) {
     const added = textBlock('');
     edit(items.toSpliced(at, 0, added));
@@ -199,8 +210,17 @@ export function SheetPane({ documentId }: { documentId: string }) {
           <p>{labels.emptyBody}</p>
         </div>}
         <BlockList margin={false} locked={locked} items={items} onChange={edit} onFocus={session.focus} onJump={a => void jump(a)}
-          onType={(b, text) => edit(items.map(item => item === b ? retype(b, text) : item), undefined, b.id)}
+          onType={type}
+          onPlateFix={ready && !locked && !writing ? (b, n, failed) =>
+            correctPlate(ai, fixes.current!.signal, n, failed, b.anchors ?? [], () => {
+              const current = session.current();
+              return current && current.id === sheet.id ? visible(current).find(item => item.id === b.id)?.text : undefined;
+            }, text => session.putPlate(b.id, text)) : undefined}
+          passage={() => selectedPassage(reader.getOpenedDocument()?.docMeta, translations?.getSnapshot().activeSelection, documentId)}
+          onPlate={(b, text, how) => how === 'move' ? session.tune(b.id, text) : type(b, text)}
           extras={b => ({
+            edited: (b as SheetBlock).author === 'reader',
+            live: writing && (writing.mine.has(b.id) || writing.at === b.id),
             ...writing && {
             state: writing.phase === 'lookup' && writing.mine.has(b.id) ? 'draft' : settled.current && writing.mine.has(b.id) && writing.at !== b.id ? 'new' : undefined,
             busy: writing.phase === 'writing' && writing.at === b.id && writing.mine.has(b.id),

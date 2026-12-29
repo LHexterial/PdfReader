@@ -1,0 +1,56 @@
+{
+  "format": "lexipdf-workspace-backup",
+  "version": 1,
+  "exportedAt": 1798549606586,
+  "appVersion": "0.19.0",
+  "includesApiKey": false,
+  "data": {
+    "documents": [
+      {
+        "id": "legacy",
+        "name": "Synthetic.pdf",
+        "numPages": 8,
+        "lastPage": 5,
+        "lastOpenedAt": 1234567890,
+        "size": 100
+      }
+    ],
+    "notebookPages": [
+      {
+        "id": "sample",
+        "title": "Study plates",
+        "documentId": "legacy",
+        "titleAt": 1234567890,
+        "updatedAt": 1234567890,
+        "blocks": [
+          {
+            "id": "entry",
+            "text": "[Pauses](#pause) raise recall [s1]. See the [note](#nowhere).\n\n```plate\n{\"v\":1,\"type\":\"concept\",\"title\":\"What drives recall\",\"nodes\":[{\"id\":\"pause\",\"label\":\"Pauses\",\"cites\":[\"s1\"]},{\"id\":\"recall\",\"label\":\"Recall\"},{\"id\":\"grades\",\"label\":\"Results\"}],\"edges\":[{\"from\":\"pause\",\"to\":\"recall\",\"label\":\"raise\",\"cites\":[\"s1\"]},{\"from\":\"recall\",\"to\":\"grades\",\"label\":\"may improve\"}]}\n```\n\n```plate\n{\"v\":1,\"type\":\"timeline\",\"title\":\"The study\",\"events\":[{\"when\":\"Day 0\",\"at\":0,\"label\":\"Reading\"},{\"when\":\"Day 7\",\"at\":7,\"label\":\"Recall test\"}]}\n```\n\n```plate\n{\"v\":1,\"type\":\"compare\",\"title\":\"Two groups\",\"columns\":[\"Readers\",\"Recall\"],\"rows\":[{\"label\":\"Pauses\",\"cells\":[\"64\",\"64%\"]},{\"label\":\"Control\",\"cells\":[\"61\",null]}]}\n```\n\n```plate\n{\"v\":1,\"type\":\"chart\",\"mark\":\"line\",\"title\":\"Recall by delay\",\"x\":{\"label\":\"days\"},\"series\":[{\"id\":\"pause\",\"label\":\"with pauses\",\"main\":true,\"points\":[[0,82],[1,71],[7,64]]}]}\n```",
+            "kind": "answer",
+            "order": 1,
+            "updatedAt": 1234567890,
+            "deleted": false,
+            "anchors": [
+              {
+                "quote": "Pauses raise recall.",
+                "documentId": "legacy",
+                "name": "Synthetic.pdf",
+                "page": 5
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "collections": [],
+    "knownWords": [],
+    "annotations": [],
+    "vocab": [],
+    "bookmarks": [],
+    "tombstones": {
+      "annotations": {},
+      "vocab": {},
+      "bookmarks": {}
+    }
+  }
+}

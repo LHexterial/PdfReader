@@ -5,6 +5,8 @@ import { readSources, requestedPage, type Reading, type Source } from './documen
 import type { RequestSize } from './usage';
 import { wantsMark } from './proposal';
 import { sheetNote, sheetPrompt, type SheetSink } from './sheetPrompt';
+import { readPlate, summarise } from '../plates/schema';
+import { platesIn, recentPlates } from '../sheet/fences';
 import { citePages } from '../sheet/cites';
 import { forHistory } from './toolText';
 import { assistantTools, toolNames } from './tools/registry';
@@ -23,12 +25,19 @@ function outcomeOf({ batch, appliedBatch, cancelled, appliedId, proposal }: Exch
 // a partial reply or orphaned answer never becomes the next prompt's context.
 export function chatMessages(history: readonly Exchange[], question: string) {
   const pairs: Exchange[] = [];
+  let keep = 3;
   let remaining = 48_000 - question.length;
   for (let i = history.length - 1; i >= 0; i--) {
     const turn = history[i];
     let answer = [citePages(forHistory(turn.answer, toolNames), turn.sources), turn.sheet ? sheetNote : '', outcomeOf(turn),
       turn.truncated ? '(Reply cut off. No actions from the cut-off round ran.)' : ''].filter(Boolean).join('\n\n');
     if (turn.state !== 'complete' || !answer || turn.viewOnly || (!turn.truncated && !turn.attachment && viewPlan(turn.question))) continue;
+    const count = platesIn(answer).length;
+    if (count > keep) [answer] = recentPlates([answer], source => {
+      const { plate } = readPlate(source);
+      return plate ? summarise(plate) : '[A plate that could not be drawn]';
+    }, keep);
+    keep = Math.max(0, keep - count);
     // A long cutoff should still give Continue a tail to pick up from.
     if (turn.truncated && i === history.length - 1 && remaining > turn.question.length)
       answer = answer.slice(-(remaining - turn.question.length));

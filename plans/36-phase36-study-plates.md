@@ -2,6 +2,8 @@
 
 Revision 2 · [Overview](32-37-ai-workspace.md) · Seven packages · Needs 34 and 35
 
+**2026-12-29 · Engineering complete on `codex/phase36-study-plates`.** [Comparison and timeline checks](../design/phase36/evidence/WP1/notes.md). [Concept map checks](../design/phase36/evidence/WP2/notes.md). [Link editing checks](../design/phase36/evidence/WP3/notes.md). Live screen-reader review remains open. [Linked word checks](../design/phase36/evidence/WP4/notes.md). [Guess first checks](../design/phase36/evidence/WP5/notes.md). The phase measures 11.57 kB of the 12 kB allowance in §5. WP6 was [skipped](../design/phase36/evidence/WP6/notes.md), because 31-H and 31-M aren't built. Its contract tests move to the changes that deliver them. [WP7 review](../design/phase36/evidence/WP7/notes.md) checked the overview's completion list.
+
 ## 1. What it does
 
 - **Concept map**: ideas and named links. Solid lines are stated in the paper and carry a supplied source. Dashed lines are the AI's inference.
@@ -35,7 +37,7 @@ Revision 2 · [Overview](32-37-ai-workspace.md) · Seven packages · Needs 34 an
 
 ## 5. Budgets
 
-6 KB gzip on top of 34 and 35. Lighting a part: one attribute on the plate, no React render.
+12 kB gzip on top of 34 and 35, raised from 6 kB by the owner on 2026-12-29 after WP4 measured 9.56 kB. The code loads on demand, and the startup guard is unchanged. Lighting a part: one attribute on the plate, no React render.
 
 ## 6. Work packages
 

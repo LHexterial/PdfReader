@@ -61,6 +61,8 @@ export const paramText = (n, step) => tickText(n, Math.min(step, 1));
 const nice = raw => { const p = 10 ** Math.floor(Math.log10(raw)); return [1, 2, 2.5, 5, 10].find(m => m * p >= raw * .999) * p; };
 export function ticks(min, max, count) {
   const step = nice((max - min) / Math.max(1, count)), out = [];
+  // At adjacent floating-point values a tick index can be too large for i++ to advance.
+  if (!(step > 0) || Math.max(Math.abs(min), Math.abs(max)) / step >= Number.MAX_SAFE_INTEGER) return { step: max - min, at: [min, max] };
   for (let i = Math.ceil(min / step - 1e-9); i * step <= max + step * 1e-9; i++) out.push(+(i * step).toPrecision(12) + 0);
   return { step, at: out };
 }
@@ -92,6 +94,7 @@ export function domain([lo, hi], axis, { zero = false, pad = true, count = 4 } =
   const a = axis.min ?? lo, b = axis.max ?? hi;
   if (!(a < b)) return axis.min !== undefined ? [a, a + 1] : [b - 1, b];
   const { step } = ticks(a, b, count);
+  if (a.toPrecision(12) === b.toPrecision(12)) return [a, b];
   return [axis.min ?? (pad ? +(Math.floor(a / step + 1e-9) * step).toPrecision(12) : a), axis.max ?? (pad ? +(Math.ceil(b / step - 1e-9) * step).toPrecision(12) : b)];
 }
 const scale = ([a, b], [c, d], log) => log ? v => c + (Math.log(v / a) / Math.log(b / a)) * (d - c) : v => c + (v - a) / (b - a) * (d - c);
@@ -148,8 +151,8 @@ const readingLines = (stops, width) => Math.min(3, Math.max(1, Math.ceil(Math.ma
 
 /* ── Function plots ── */
 export function valueRange(plate, functions) {
-  if (plate.y.min !== undefined && plate.y.max !== undefined) return [plate.y.min, plate.y.max];
-  const { params } = plate, N = 61;
+  if (!plate.params.length && plate.y.min !== undefined && plate.y.max !== undefined) return [plate.y.min, plate.y.max];
+  const { params } = plate, N = params.length && params.length <= 2 ? SAMPLES : 61;
   const xs = Array.from({ length: N }, (_, i) => sampleX(plate.x, i / (N - 1)));
   const drawable = v => Number.isFinite(v) && (!plate.y.log || v > 0);
   const collect = at => functions.flatMap(fn => xs.map(x => fn(x, at)).filter(drawable));
@@ -168,6 +171,8 @@ export function valueRange(plate, functions) {
     for (const v of levels[i]) walk(i + 1, { ...at, [params[i].id]: v });
   };
   walk(0, {});
+  // Keep bounded slider peaks even when the default curve is much flatter.
+  if (params.length && !plate.y.log && b - a <= 4 * (hi - lo)) return [a, b];
   // But the plate as it opens still fills at least a quarter of its frame.
   if (plate.y.log) return [Math.max(a, lo / 1e3), Math.min(b, hi * 1e3)];
   const room = (hi - lo || Math.abs(hi) || 1) * 1.5;
@@ -176,7 +181,15 @@ export function valueRange(plate, functions) {
 function layoutFunction(plate, width) {
   const names = plate.params.map(p => p.id), functions = plate.curves.map(c => compile(c.expr, names));
   const xDomain = [plate.x.min, plate.x.max];
-  const f = frame(plate, width, domain(valueRange(plate, functions), plate.y, { count: yCount(plate, width) }));
+  const range = valueRange(plate, functions);
+  const axis = { ...plate.y };
+  // Allow modest slider overshoot. Preserve deliberate windows on poles and unbounded tails.
+  if (plate.params.length && !axis.log) {
+    const room = ((axis.max ?? range[1]) - (axis.min ?? range[0])) / 4;
+    if (axis.max !== undefined && range[1] > axis.max && range[1] - axis.max <= room) delete axis.max;
+    if (axis.min !== undefined && range[0] < axis.min && axis.min - range[0] <= room) delete axis.min;
+  }
+  const f = frame(plate, width, domain(range, axis, { count: yCount(plate, width) }));
   const { X, xTicks } = xAxis(plate, xDomain, f.box);
   const xs = Float64Array.from({ length: SAMPLES }, (_, i) => sampleX(plate.x, i / (SAMPLES - 1))), px = [...xs].map(X);
   const { t, b } = f.box, far = b - t;

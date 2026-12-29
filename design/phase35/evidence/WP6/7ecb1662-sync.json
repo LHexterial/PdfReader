@@ -1,0 +1,53 @@
+{
+  "format": "lexipdf-workspace-backup",
+  "version": 1,
+  "exportedAt": 1798543769622,
+  "appVersion": "0.19.0",
+  "includesApiKey": false,
+  "data": {
+    "documents": [
+      {
+        "id": "legacy",
+        "name": "Synthetic.pdf",
+        "numPages": 8,
+        "lastPage": 5,
+        "lastOpenedAt": 1234567890,
+        "size": 100
+      }
+    ],
+    "annotations": [],
+    "vocab": [],
+    "notebookPages": [
+      {
+        "id": "sample",
+        "title": "Diagrams",
+        "documentId": "legacy",
+        "titleAt": 1234567890,
+        "updatedAt": 1234567890,
+        "blocks": [
+          {
+            "id": "entry",
+            "text": "```plate\n{\"v\":1,\"type\":\"flow\",\"title\":\"First steps\",\"nodes\":[{\"id\":\"a\",\"label\":\"Read\",\"cites\":[\"s1\"]},{\"id\":\"b\",\"label\":\"Try\"}],\"edges\":[{\"from\":\"a\",\"to\":\"b\"}]}\n```\n\n```mermaid\nflowchart TD\nC[Record]-->D[Compare]\n```\n\n```plate\n{\"v\":1,\"type\":\"svg\",\"title\":\"Circle\",\"svg\":\"<svg viewBox=\\\"0 0 100 100\\\"><circle cx=\\\"50\\\" cy=\\\"50\\\" r=\\\"25\\\" fill=\\\"accent\\\"/></svg>\"}\n```",
+            "kind": "answer",
+            "order": 1,
+            "updatedAt": 1234567890,
+            "deleted": false,
+            "anchors": [
+              {
+                "documentId": "legacy",
+                "name": "Synthetic.pdf",
+                "page": 5
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "bookmarks": [],
+    "tombstones": {
+      "annotations": {},
+      "vocab": {},
+      "bookmarks": {}
+    }
+  }
+}

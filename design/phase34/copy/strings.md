@@ -23,13 +23,32 @@ and has no room (brief §6). The two exceptions name their file.
 | `laterType` | LexiPDF can’t draw this kind of figure yet. | LexiPDF 暂不支持绘制此类图版 | Above the source |
 | `from` | Drawn by AI from {pages} | 由 AI 根据以下页面绘制：{pages} | Source line. `{pages}` are page buttons. As in Phase 32 |
 | `approximate` | Values read from the figure, approximate | 数值由图中读出，仅为近似值 | Source line, after the pages and a ` · `. As in Phase 32 |
+| `illustration` | Illustration by AI | AI 绘制的示意图 | SVG illustration without a paper citation |
 | `example` | Illustration by AI, with example values | AI 绘制的示意图，使用示例数值 | Source line of a function plate or a chart with no source. As in Phase 32 |
 | `edited` | Edited by you | 你已编辑 | Source line, after a ` · `, once the reader has changed the source |
 | `missing` | Not reported | 未报告 | Reading line and hidden table. As in Phase 32 |
+| `notToScale` | Not to scale | 未按比例绘制 | Timeline source line |
 | `read` | Read values | 读取数值 | Accessible name of the reading control |
 | `values` | Values in “{title}” | “{title}”中的数值 | Caption of the hidden table |
 | `some` | {shown} of {total} rows | 共 {total} 行，显示 {shown} 行 | Added to that caption when the table is cut |
+| `outline` | Outline of “{title}” | “{title}”的大纲 | Visually hidden heading of a flowchart outline |
+| `decision` | decision | 判断 | Flowchart outline kind for a decision node |
+| `end` | end | 结束 | Flowchart outline kind for an end node |
+| `legend` | Solid: stated in the paper. Dashed: inferred. | 实线为原文所述，虚线为推断 | Concept map |
+| `citeSelection` | Cite selection | 引用选区 | Concept links |
+| `removeLink` | Remove link | 删除关系 | Concept links |
+| `selectPassage` | Select a passage in this paper first. | 请先在这篇文档中选中原文 | Concept links |
+| `linkLimit` | This plate is full. | 此图版已达容量上限 | Concept links |
+| `inferred` | Inferred | 推断 | Unsourced link |
+| `dashed` | dashed | 虚线 | Flowchart outline label for a dashed arrow |
 | `tools` | Plate tools | 图版工具 | Accessible name of the tools |
+| `larger` | Larger | 放大 | Diagram tool. As in Phase 32 |
+| `guess` | Guess first | 先猜再看 | Tool on function and line plates. As in Phase 32 |
+| `guessBody` | Drag the line to where you think it goes. | 将曲线拖到你认为的位置 | Guess first. As in Phase 32 |
+| `reveal` | Show the answer | 显示答案 | Guess first. As in Phase 32 |
+| `guessShown` | The thin dashed line is your guess. | 细虚线是你的猜测 | Guess first, once the answer is shown |
+| `guessAgain` | Guess again | 重新猜测 | The same button, once the answer is shown |
+| `guessOf` | {name}, your guess | {name}（你的猜测） | Key, reading line, table and points. `{name}` is the line guessed at |
 | `reset` | Reset values | 还原数值 | Tool. As in Phase 32 |
 | `source` | Show source | 查看源码 | Tool. As in Phase 32 |
 | `drawingBack` | Show drawing | 返回图版 | The same tool while the source is shown |

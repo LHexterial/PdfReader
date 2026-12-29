@@ -26,7 +26,7 @@ export function splitBlocks(text) {
   let lines = [], fence = '', math = false;
   const close = () => { const block = lines.join('\n').trim(); if (block) blocks.push(block); lines = []; };
   for (const line of text.split('\n')) {
-    const mark = /^ {0,3}(`{3,})/.exec(line)?.[1];
+    const mark = /^ {0,3}(`{3,})[^`]*$/.exec(line)?.[1];
     if (fence) { lines.push(line); if (mark && mark.length >= fence.length && !line.trim().slice(mark.length)) { fence = ''; close(); } continue; }
     if (math) { lines.push(line); if (line.includes('$$')) { math = false; close(); } continue; }
     if (mark) { close(); fence = mark; lines.push(line); continue; }
@@ -44,7 +44,7 @@ export function createSheetStream({ has = () => false } = {}) {
   let buffer = '', fence = '', op, chat = '', ended = false, held, wrapper = '';
   const ops = [], problems = [];
   const write = line => {
-    const mark = /^ {0,3}(`{3,})(.*)$/.exec(line);
+    const mark = /^ {0,3}(`{3,})([^`]*)$/.exec(line);
     if (mark) fence = !fence ? mark[1] : mark[1].length >= fence.length && !mark[2].trim() ? '' : fence;
   };
   const text = value => {

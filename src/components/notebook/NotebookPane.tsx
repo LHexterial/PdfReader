@@ -21,6 +21,7 @@ import { readerStorage, annotationStorage, vocabStorage } from '../../core/stora
 import { useI18n } from '../../i18n';
 import { isMobileViewport } from '../../platform/runtime';
 import { useOptionalHistoryActions } from '../../store/useHistoryStore';
+import { selectedPassage } from '../../core/sheet/cites';
 import { useReaderActions } from '../../store/useReaderStore';
 import { useAnnotationActions, useAnnotationStore } from '../../store/useAnnotationStore';
 import { useVocabActions, useVocabStore } from '../../store/useVocabStore';
@@ -65,6 +66,7 @@ export default function NotebookPane({ id, tabs }: { id: string; tabs?: ReactNod
   const [linking, setLinking] = useState('');
   const history = useOptionalHistoryActions();
   const localVersion = useRef<{ id: string; updatedAt: number } | undefined>(undefined);
+  const typing = useRef({ at: '', time: 0 });
   const undo = useRef<Snapshot[]>([]);
   const redo = useRef<Snapshot[]>([]);
   const root = useRef<HTMLElement>(null);
@@ -73,6 +75,7 @@ export default function NotebookPane({ id, tabs }: { id: string; tabs?: ReactNod
   // A previous local snapshot must never replace a synced page or a confirmed AI edit.
   useLayoutEffect(() => {
     if (localVersion.current?.id !== page?.id || localVersion.current?.updatedAt !== page?.updatedAt) {
+      typing.current.at = '';
       undo.current = [];
       redo.current = [];
     }
@@ -94,13 +97,14 @@ export default function NotebookPane({ id, tabs }: { id: string; tabs?: ReactNod
     if (index) { setIndex(false); return; }
     const row = Array.from(root.current?.querySelectorAll<HTMLElement>('[data-block]') ?? []).find(el => el.dataset.block === focusId);
     row?.scrollIntoView?.({ block: 'nearest' });
-    if (!book.getSnapshot().scrollOnly) row?.querySelector('textarea')?.focus();
+    if (!book.getSnapshot().scrollOnly) row?.querySelector<HTMLElement>('textarea, .plate-probe')?.focus();
     book.patch({ focusId: undefined, scrollOnly: false });
   }, [focusId, index]);
 
   function update(next: Block[], title = page?.title, record = true) {
     if (!page) return;
     if (next.length > 2000) return setNotice(copy.full);
+    typing.current.at = '';
     if (record) {
       undo.current.push({ items, title: page.title });
       if (undo.current.length > 60) undo.current.shift();
@@ -110,9 +114,12 @@ export default function NotebookPane({ id, tabs }: { id: string; tabs?: ReactNod
     localVersion.current = { id: page.id, updatedAt: updated.updatedAt };
     editPage(updated);
   }
-  function change(b: Block, text: string) {
+  function change(b: Block, text: string, at = '') {
     setLinking(text.endsWith('[[') ? b.id : '');
-    update(items.map(item => item === b ? retype(b, text) : item));
+    const time = Date.now();
+    const record = !at || at !== typing.current.at || time - typing.current.time > 1000;
+    update(items.map(item => item === b ? retype(b, text) : item), undefined, record);
+    typing.current = { at, time };
   }
   function insert(at: number, blocks = [textBlock('')]) {
     update(items.toSpliced(at, 0, ...blocks));
@@ -267,6 +274,10 @@ export default function NotebookPane({ id, tabs }: { id: string; tabs?: ReactNod
           <p>{copy.hint}</p>
         </div>}
         <BlockList items={items} onChange={update} onType={change} onFocus={focus} onJump={a => void jump(a)}
+          passage={() => selectedPassage(reader.getOpenedDocument()?.docMeta, translations.getSnapshot().activeSelection, page.documentId)}
+          onPlate={(b, text, how) => how === 'move'
+            ? update(items.map(item => item === b ? { ...b, text } : item), undefined, false)
+            : change(b, text, b.id)}
           fromPaste={quotation} extras={extras} />
         <button type="button" className="nb-add" onClick={() => insert(items.length)}><Plus aria-hidden="true" />{copy.addBlock}</button>
         {!!backlinks?.length && <p className="nb-backlinks">{copy.backlinks} {backlinks.map(p =>

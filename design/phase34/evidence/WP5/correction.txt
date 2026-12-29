@@ -1,0 +1,15 @@
+Figure 1
+Problems:
+- plate: not valid JSON
+```plate
+{"v":1
+```
+
+Figure 2
+Problems:
+- title: expected 1 to 160 characters
+- mark: expected line, bar, scatter or area
+- series: expected 1 to 6 items
+```plate
+{"v":1,"type":"chart"}
+```

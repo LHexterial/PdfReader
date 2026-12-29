@@ -1,8 +1,12 @@
 # Phase 34 · Plates: charts, functions and sliders
 
-Revision 3 · [Overview](32-37-ai-workspace.md) · Seven packages · Needs Phases 32 and 33
+Revision 3 · [Overview](32-37-ai-workspace.md) · Nine original work orders plus WP9 and WP10 · Needs Phases 32 and 33
 
-**Ready to hand out (2026-12-28).** The design kit, tested reference and nine work orders are in [design/phase34](../design/phase34/README.md). Where its [brief](../design/phase34/brief.md#2-rulings) differs from this plan, the brief wins. The differences to confirm are listed in the [delegation guide](../design/phase34/delegation.md#1-decisions-to-confirm).
+**[WP10 compatibility fixes](../design/phase34/evidence/WP10/notes.md) implemented on `phase35-diagrams`, 2026-12-29.** Bar bounds, plate fences and formula parsing.
+
+**[WP9 follow-up](../design/phase34/evidence/WP9/notes.md) implemented and replayed offline, 2026-12-29.** Two unsafe charts were refused. The synthetic pilot remains separate from the full benchmark.
+
+**WP0–WP7 implemented on `phase34-plates` · WP8 [engineering review](../design/phase34/evidence/WP8/notes.md) complete, independent review pending.** No version assigned. The real-model trial remains separate. The design kit, tested reference and nine work orders are in [design/phase34](../design/phase34/README.md). Where its [brief](../design/phase34/brief.md#2-rulings) differs from this plan, the brief wins. The differences to confirm are listed in the [delegation guide](../design/phase34/delegation.md#1-decisions-to-confirm).
 
 ## 1. What it does
 

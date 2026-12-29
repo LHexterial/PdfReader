@@ -7,6 +7,7 @@ import { formatSource, readPlate, summarise, withPositions, sourceIndex } from '
 import { mapCites, platesIn, recentPlates, replacePlate } from './fences.mjs';
 import { domain, layout, logTicks, measure, nearestStop, readingText, stopAt, table, tickText, ticks, valueText, wrap } from './geometry.mjs';
 import { broken, good, later, sources } from './fixtures.mjs';
+import { barFill } from './marks.mjs';
 import { figureRules, plateExamples } from './instructions.mjs';
 
 const text = v => typeof v === 'string' ? v : JSON.stringify(v);
@@ -53,12 +54,20 @@ test('fences: found, replaced, their citations renumbered', () => {
   assert.equal(replacePlate(t, 0, '{"a":"$&$1"}').includes('"$&$1"'), true);
   assert.deepEqual(platesIn('```plate\n{}\n````\n'), [{ index: 0, source: '{}', closed: true }]);
   assert.deepEqual(platesIn('````md\n```plates\n```\n````'), []);
+  const quoted = '````md\n```plate\n{}\n```\n````';
+  assert.deepEqual(platesIn(quoted), []);
+  assert.equal(replacePlate(quoted, 0, 'new'), quoted);
   const line = s => '[' + s + ']', f = n => '```plate\n' + n + '\n```';
   assert.deepEqual(recentPlates([f(1) + '\n' + f(2), f(3), 'x', f(4)], line), ['[1]\n' + f(2), f(3), 'x', f(4)]);
 });
 test('numbers read the same in both languages', () => {
   assert.deepEqual([tickText(-0.5, .5), tickText(1, .25), tickText(2019, 1), tickText(20000, 5000), tickText(2e6, 1e6), tickText(0, .5), tickText(1e-5)], ['−0.5', '1.00', '2019', '20,000', '2×10⁶', '0.0', '10⁻⁵']);
   assert.deepEqual([valueText(394), valueText(.123456, true), valueText(95263072), valueText(NaN), valueText(-1234567.8), valueText(1e-9, true), valueText(12345.678)], ['394', '0.123', '9.53×10⁷', '–', '−1.23×10⁶', '0', '12,345.678']);
+});
+test('adjacent floating-point bounds keep a finite tick count and distinct ends', () => {
+  const ends = [1, 1 + Number.EPSILON];
+  assert.deepEqual(ticks(...ends, 4).at, ends);
+  assert.deepEqual(domain(ends, {}), ends);
 });
 test('axes', () => {
   assert.deepEqual(ticks(0, 1, 4).at, [0, .25, .5, .75, 1]); assert.deepEqual(ticks(-1, 2, 6).at, [-1, -.5, 0, .5, 1, 1.5, 2]);
@@ -77,6 +86,11 @@ test('a missing value is a gap, and is said', () => {
   assert.deepEqual(table(l).rows.at(-1).cells, ['64', 'Not reported']);
   assert.equal(readingText(scene('bar').stops[3]), 'Unknown: readers Not reported');
   assert.ok(scene('bar').notes.some(n => n.quiet)); assert.equal(scene('bar').marks[0].rects.length, 3);
+});
+test('all six series retain distinct fills without colour, including the main one', () => {
+  const marks = scene('groups').marks;
+  assert.equal(new Set(marks.map(m => barFill(m.i, 'key'))).size, 6);
+  assert.equal(barFill(marks.find(m => m.main).i, 'key'), 'url(#keyh3)');
 });
 test('bars start at zero', () => {
   const s = layout(readPlate(text({ ...good.bar, y: { min: 20 } }), []).plate, 560);
@@ -139,4 +153,16 @@ test('golden scenes', () => {
   const now = Object.fromEntries(all.map(name => { const { curve, stop, stops, ...s } = scene(name); return [name, JSON.parse(JSON.stringify({ ...s, stops: typeof stops[0] === 'number' ? stops.length : stops, table: table(scene(name)) }))]; }));
   if (process.argv.includes('--write') || !existsSync(file)) writeFileSync(file, JSON.stringify(now, null, 1) + '\n');
   assert.deepEqual(now, JSON.parse(readFileSync(file, 'utf8')));
+});
+
+test('mixed units and slider peaks from the model review', () => {
+  const series = [{ id: 'a', label: 'results', points: [['Gain, %', 41.8], ['Benchmark passages', 1200]] }];
+  assert.match(readPlate(text({ ...good.bar, series, highlight: undefined })).problems.join(), /mixed units/);
+  const bell = { v: 1, type: 'function', title: 'Density', x: { min: -8, max: 8 }, y: { min: 0, max: 1.2 },
+    params: [{ id: 's', label: 'sigma', min: .3, max: 4, value: 1, step: .1 }],
+    curves: [{ id: 'f', label: 'Normal', expr: 'exp(-x^2/(2*s^2))/(s*sqrt(2*pi))' }] };
+  const p = readPlate(text(bell)).plate;
+  const s = layout(p, 420);
+  assert.ok(s.Y(1 / (.3 * Math.sqrt(2 * Math.PI))) >= s.box.t);
+  assert.deepEqual(s.yTicks, layout(readPlate(text({ ...bell, params: [{ ...bell.params[0], at: .3 }] })).plate, 420).yTicks);
 });

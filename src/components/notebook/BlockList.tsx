@@ -1,5 +1,10 @@
-import { memo, useDeferredValue, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { lazy, memo, Suspense, useDeferredValue, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { GripVertical, Sparkles, Trash2 } from 'lucide-react';
+import type { FailedPlate } from '../../core/assistant/correction';
+import { withPositions } from '../../core/plates/schema';
+import { linkSections, type Linked } from '../../core/plates/words';
+import { platesIn, replaceMermaid, replacePlate } from '../../core/sheet/fences';
+import { PlateHostContext, type PlateHost } from '../plates/host';
 import { markdownBlocks } from '../../core/assistant/setText';
 import { textBlock, type Anchor, type Block } from '../../core/notebook/model';
 import { useI18n } from '../../i18n';
@@ -7,10 +12,12 @@ import { IconButton } from '../layout/controls';
 import { PageCiteContext, SourceCiteContext, StudyResponse } from '../translation/StudyResult';
 import { words } from './labels';
 
+const Revision = lazy(() => import('../plates/PlateProof').then(m => ({ default: m.Revision })));
+
 /** Model answers and imported text keep their Markdown; show it set, and give back the source while it is edited. */
 function isRich({ kind, text }: Block) {
   if (!text || kind === 'heading') return false;
-  if (kind === 'answer' || /\*\*\S|`[^`\n]+`|\[(?:p\. ?|s)\d|^\s*(?:[-*+]|\d+\.|#{1,6})[ \t]+\S|\[[^\[\]\n]+\]\(#[^\s()]+\)|\$\$[^$]+\$\$/m.test(text)) return true;
+  if (kind === 'answer' || /^ {0,3}`{3,}[ \t]*mermaid\b|\*\*\S|`[^`\n]+`|\[(?:p\. ?|s)\d|^\s*(?:[-*+]|\d+\.|#{1,6})[ \t]+\S|\[[^\[\]\n]+\]\(#[^\s()]+\)|\$\$[^$]+\$\$/im.test(text)) return true;
   return text.includes('|') && text.includes('\n') && markdownBlocks(text).some(block => block.kind === 'table');
 }
 
@@ -55,11 +62,16 @@ export interface BlockExtras {
   state?: 'draft' | 'new';
   /** Still being written, so not to be typed in yet. */
   busy?: boolean;
+  live?: boolean;
+  edited?: boolean;
 }
 
 interface Surface {
   items: Block[];
   onChange: (items: Block[]) => void;
+  passage?: () => Anchor | undefined;
+  onPlateFix?: (block: Block, n: number, failed: FailedPlate) => Promise<boolean>;
+  onPlate?: (block: Block, text: string, how: 'move' | 'edit') => void;
   onType: (block: Block, text: string) => void;
   onFocus: (id?: string) => void;
   onJump: (anchor: Anchor) => void;
@@ -74,7 +86,10 @@ interface Surface {
 
 type RowProps = Pick<Surface, 'margin' | 'locked'> & {
   b: Block;
+  /** Its text, with the words that point to a plate of this section. */
+  section: Linked;
   extra: BlockExtras;
+  canFix: boolean;
   withTools: boolean;
   /** The surface as it is now: a row that wasn't drawn again must not act on an older list. */
   now: RefObject<Surface>;
@@ -82,7 +97,7 @@ type RowProps = Pick<Surface, 'margin' | 'locked'> & {
 };
 
 /** While a reply is written its block changes many times a second. Only rows with something new are drawn again. */
-const Row = memo(function Row({ b, extra, withTools, margin, locked = false, now, drag }: RowProps) {
+const Row = memo(function Row({ b, section, extra, canFix, withTools, margin, locked = false, now, drag }: RowProps) {
   const { locale, t } = useI18n();
   const copy = words[locale];
   const { color, content, status, links, tools, state, busy = locked } = extra;
@@ -104,7 +119,25 @@ const Row = memo(function Row({ b, extra, withTools, margin, locked = false, now
   const refs = pageRefs(b.anchors);
   const folios = refs.map((a, j) => <button className="nb-folio" key={j} type="button" data-tip={a.name}
     aria-label={a.name + ', p. ' + a.page} onClick={() => onJump(a)}>p. {a.page}</button>);
-  const rich = !content && isRich(b);
+  const plates = !content && /plate/i.test(b.text) ? platesIn(b.text) : [];
+  const rich = plates.length > 0 || (!content && isRich(b));
+  const single = plates.length === 1 && plates[0].closed && markdownBlocks(b.text).length === 1;
+  const set = useRef<HTMLDivElement>(null);
+  const writable = !locked && !busy && now.current.onPlate;
+  const host: PlateHost = {
+    live: extra.live,
+    onFix: canFix && !locked && !extra.live ? (n, failed) => now.current.onPlateFix!(b, n, failed) : undefined,
+    edited: extra.edited ?? (b.kind !== 'answer' && !b.assistantAdded),
+    links: writable && !extra.live ? {
+      block: b, passage: () => now.current.passage?.(),
+      apply: (text, anchors) => swap({ ...retype(b, text), anchors }),
+    } : undefined,
+    onSource: writable ? (n, source, mermaid) => now.current.onPlate?.(b, (mermaid ? replaceMermaid : replacePlate)(b.text, n, source), 'edit') : undefined,
+    onMove: writable ? (n, at) => {
+      const source = withPositions(plates[n].source, at);
+      now.current.onPlate?.(b, replacePlate(b.text, n, source), 'move');
+    } : undefined,
+  };
   const byAi = margin && (b.kind === 'answer' || b.assistantAdded);
   return <li data-block={b.id} data-kind={b.kind} data-color={color} data-state={state}
     onDragOver={e => { if (drag.current) { e.preventDefault(); e.currentTarget.dataset.over = ''; } }}
@@ -127,7 +160,7 @@ const Row = memo(function Row({ b, extra, withTools, margin, locked = false, now
     </div>
     <div className="nb-content">
       {content ?? <div className="nb-text" data-rich={rich || undefined}>
-        <textarea rows={1} value={b.text} dir="auto" readOnly={busy} placeholder={copy.placeholder}
+        {!single && <textarea rows={1} value={b.text} dir="auto" readOnly={busy} placeholder={copy.placeholder}
           aria-label={copy[b.kind as Exclude<Block['kind'], 'word'>]} onChange={e => now.current.onType(b, e.target.value)}
           onPaste={e => {
             if (busy) return;
@@ -159,16 +192,18 @@ const Row = memo(function Row({ b, extra, withTools, margin, locked = false, now
               const before = now.current.items[place() - 1]?.id;
             e.preventDefault(); swap(); onFocus(before);
             }
-          }} />
-        {rich && <div className="nb-set" onClick={e => {
-          if (locked || (e.target as HTMLElement).closest('button, a') || !window.getSelection()?.isCollapsed) return;
+          }} />}
+        {rich && <div ref={set} className="nb-set" onClick={e => {
+          if (single || locked || (e.target as HTMLElement).closest('button, a, .plate') || !window.getSelection()?.isCollapsed) return;
           const field = e.currentTarget.parentElement?.querySelector('textarea');
           const at = sourceOffset(b.text, e.currentTarget, e.clientX, e.clientY);
           field?.focus({ preventScroll: true });
           field?.setSelectionRange(at, at);
         }}><SourceCiteContext value={b.anchors ? { sources: b.anchors, open: n => onJump(b.anchors![n]) } : null}>
           <PageCiteContext value={n => { const a = refs.find(ref => ref.page === n); if (a) onJump(a); }}>
-            <StudyResponse content={b.text} /></PageCiteContext></SourceCiteContext></div>}
+            {!margin && single && <Suspense><Revision parent={set} block={b} source={plates[0].source} locale={locale} /></Suspense>}
+            <PlateHostContext value={host}><StudyResponse content={b.text} section={section} /></PlateHostContext>
+          </PageCiteContext></SourceCiteContext></div>}
       </div>}
       {status}
       {margin && refs.length > 4 && folios}
@@ -181,7 +216,7 @@ const Row = memo(function Row({ b, extra, withTools, margin, locked = false, now
   </li>;
 }, (a, b) => {
   const keys = new Set([...Object.keys(a.extra), ...Object.keys(b.extra)]) as Set<keyof BlockExtras>;
-  return a.b === b.b && a.withTools === b.withTools && a.margin === b.margin && a.locked === b.locked
+  return a.b === b.b && a.section.text === b.section.text && a.section.linked === b.section.linked && a.canFix === b.canFix && a.withTools === b.withTools && a.margin === b.margin && a.locked === b.locked
     && [...keys].every(key => a.extra[key] === b.extra[key]);
 });
 
@@ -194,6 +229,8 @@ export function BlockList(surface: Surface) {
   // The tools show on hover or focus only, and are most of the work in a long list. Its text comes first, they follow at once.
   const withTools = useDeferredValue(true, items.length < 60) && !locked;
 
-  return <ol>{items.map(b => <Row key={b.id} b={b} extra={extras?.(b) ?? {}} withTools={withTools} margin={margin}
-    locked={locked} now={now} drag={drag} />)}</ol>;
+  const sections = useMemo(() => linkSections(items), [items]);
+
+  return <ol>{items.map((b, i) => <Row key={b.id} b={b} section={sections[i]} extra={extras?.(b) ?? {}} withTools={withTools} margin={margin}
+    canFix={!!surface.onPlateFix} locked={locked} now={now} drag={drag} />)}</ol>;
 }

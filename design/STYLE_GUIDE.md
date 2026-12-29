@@ -524,6 +524,7 @@ Composition, top to bottom: the illustration (about 132 × 99 on screen), a **ti
 | Ask | No questions yet | `spot-ask`, drawn once per session, above three starter questions |
 | Ask | No AI service | `spot-letter` with one **Connect** action |
 | Notebook | Empty page | `spot-commonplace` |
+| Plate | Unable to draw | `spot-misprint`, a plate out of register with a clay registration mark |
 | Study sheet | Nothing on it yet | `spot-study-sheet` above *Room to work it out* |
 | Study sheet | The reply couldn't start | `spot-unfinished` with *Try again* |
 | Local backup | At rest | `spot-backup` |
@@ -787,7 +788,7 @@ The assistant writes in the margin, its suggestions arrive as proofs, and the no
 
 ### 10.20 Study sheet (Phase 33)
 
-A longer answer opens as a loose sheet beside the paper. It is temporary until the reader keeps it. Plates join this section with Phase 34.
+A longer answer opens as a loose sheet beside the paper. It is temporary until the reader keeps it.
 
 - **A sheet is loose paper; the notebook is bound.** A sheet has no margin column. Its page references stand in the text, and the drag handle lies in the paper's edge. Kept, it gains the 52px margin and its folios. That column is the only difference a reader needs to see.
 - **One dock.** Study sheet and Notebook are two tabs of the same dock, beside or below the PDF. Never a third panel, a floating window or a modal. A narrow dock names only the tab in front, a very narrow one neither.
@@ -799,6 +800,27 @@ A longer answer opens as a loose sheet beside the paper. It is temporary until t
 - **Recent study sheets** takes the sheet's place in the dock, like the notebook's *Contents*. Each row says until when it is kept.
 - **Focus stays where the work is.** When a pressed control goes away with what it did, focus goes to the next row, or to the control that follows from it. After a click it goes to the pane, so no caret or phone keyboard appears (`useKeepFocus`).
 - **Long lists.** A block's text comes first, its tools right after. While a reply is written, only rows with something new are drawn again.
+
+### 10.21 Plates
+
+- **A plate is printed.** A 3px double rule above, serif title, drawing, source line, hairline below. No card, shadow or tint.
+- **Clay means "this one".** At most one line, series or bar per plate is clay. A slider is graphite, because clay belongs to the line it moves.
+- **Marks differ without colour.** Lines by dash and weight, bars by hatching, points by shape, always by name too. The order is fixed (`src/core/plates/marks.ts`): a mark's place picks its look, never its value.
+- **Drawing labels** use text ink at 12px at every width. One drawing unit is one CSS pixel.
+- **The axis holds still.** It is fixed from every slider's ends, so the curves move and the scale doesn't. It ends on a labelled tick.
+- **Bars and areas start at zero.** There are no pie charts, 3D charts or second value axes.
+- **A value is read in a line of text** under the drawing, never in a floating box. Its room is always kept. It works by pointer, touch and keyboard.
+- **Every plate says where it came from.** *Drawn by AI from p. 6* needs an excerpt the model was given. An unverified source falls back to *Illustration by AI, with example values*. The saved image says the same.
+- **Missing is said.** A gap in a line, a short dash in place of a bar, *Not reported* in words. Never zero.
+- **A plate that can't be drawn says so** beside `spot-misprint`, with the reasons folded away. Half a plate is never shown.
+- **Tools.** Reset values, Show source and Save as image follow the source line. A function plate reserves space for Reset values even at the original settings. A proof has no tools.
+- **Reading order.** Name the figure with its title. Tab to *Read values*, the parameters, any cited pages and the tools in that order. Provide the same values in a table of up to 60 rows.
+- **Revisions.** Preserve matching slider positions and show the previous marks briefly in dashed pencil. A reader edit waits for a proof.
+- **Concept maps.** A solid line is stated in the paper and opens its passage. A dashed line is inferred and opens nothing. The legend under the map says so in words. Pressing an idea lists its links under the map, with *Cite selection* and *Remove link* where the map can be edited.
+- **Timelines** are lists in order, *Not to scale* in words. **Comparisons** are real tables. The first column stays in view when the table scrolls sideways.
+- **Linked words** carry a dotted clay underline. Pointing at one, or focusing it, lights its part and fades the others to 25%. A press holds that, and a second press or `Esc` lets go. A word lights one plate only, and one with nothing to point to is plain text.
+- **Guess first.** The reader's line is thin dashed pencil with up to five round points, each a slider. The answer is left out of the drawing, the reading line and the table until asked for, then plotted over the guess. Both stay, with no score. A guess is never saved or sent.
+- **Narrow plates.** Rows wrap and nothing is cut off. Under 200px a slider takes a row of its own. Under 240px the drawing shrinks whole, so what lies over it stays on it.
 
 ---
 
@@ -912,6 +934,21 @@ The **reading lamp** glides between targets over `--dur-2` with `--ease-enter`, 
 | Slip at the edge | Fades in 12px from the edge | `--dur-2` enter |
 | *Kept in your notebook* | Rises 6px as it fades in | `--dur-2` fade, `--dur-3` travel, enter |
 
+**Phase 34 rows.** Print once on arrival. Reopening, scrolling and resizing never replay the entrance.
+
+| Moment | What moves | Time and easing | Reduced motion |
+| --- | --- | --- | --- |
+| Plate on its way | `loop-drafting`: axes with one line being written | existing `m-loop-write` | Still drawing |
+| Plate printed | The double rule draws from the left. Title, key, sliders and foot fade in | `--dur-3`, enter | Appears |
+| … its lines | Uncovered from left to right, 3 staggers apart | `--dur-4`, standard | Appears |
+| … its bars | Grow from the zero line, at most 8 staggers | `--dur-3`, enter | Appears |
+| … dots, areas, notes | Fade in once the lines are there | `--dur-3` after `--dur-4`, enter | Appears |
+| Pointing at a value | The rule follows the pointer in the same frame. Only its coming and going fades | `--dur-1`, standard | Swap |
+| Slider moves | Update paths, controls and the active reading in the same frame | none | Same |
+| Reset | The sliders and curves glide back to the author's values | `--dur-3`, cubic out, from script | Jumps |
+| Plate revised | The old lines stay as a dashed pencil ghost while the new ones are plotted over them. Then the ghost fades | `--dur-4`, after 2 × `--dur-4` | Swap |
+| Drawing ↔ source | The body fades in | `--dur-2`, enter | Swap |
+
 The dock beside or below the page (notebook, study sheet) moves it the same way when it opens, closes or changes sides. Only what the reader asks for glides: window resizes, dragged edges and fits that correct themselves do not. The layout changes once, before the first frame; transforms do the rest, and pages are redrawn after the glide.
 
 **The shell's changing values stop at `.page-stack`.** An inherited custom property that changes on `.app-shell` restyles every page of the document, on each frame if it is animated. Reset any new one there. For the same reason, never write `:has(…) .page-folio`: use a sibling selector instead.
@@ -1004,6 +1041,8 @@ Calm, plain, helpful, a little warm. We speak like a good librarian: brief, spec
 | Desk layout | 书桌布局 | Saved windows, with their documents and places |
 | Shelf (view) | 书脊 | The Library is already 书架, so the view is named after the spines |
 | Not on this device | 不在本机 | The record is here, the file isn't |
+| Plate | 图版 | A figure LexiPDF draws. *Figure* 图表 belongs to the paper |
+| Show me | 画给我看 | Selection action for a plate |
 | Study sheet | 研习稿 | A temporary sheet beside the paper. *Page* 页面 stays the word for the notebook's |
 | Recent study sheets | 最近的研习稿 | |
 
