@@ -105,8 +105,10 @@ export function Reading({ plate, words, positions, controls }: {
   useLayoutEffect(() => {
     const node = body.current!;
     const measure = () => setWidth(Math.round(node.clientWidth));
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
+    // Reading clientWidth would force layout inside a skipped sheet row.
+    // ResizeObserver delivers its first size when the row enters the rendering area.
+    if (typeof ResizeObserver === 'undefined') return measure();
+    if (node.checkVisibility?.({ contentVisibilityAuto: true }) !== false) measure();
     let frame = 0;
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(frame);

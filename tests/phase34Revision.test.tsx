@@ -59,6 +59,9 @@ it('revises one of 30 blocks, keeping 29 nodes, its slider and a single Undo cha
   expect(session.getSnapshot().held).toEqual([]);
   expect(session.getSnapshot().revised).toBe(session.getSnapshot().sheet!.updatedAt);
   session.step(true);
+  rerender(rows());
+  expect(container.querySelector('.plate-ghost, .plate[data-print]')).toBeNull();
+  expect(screen.getByLabelText('sample size')).toHaveValue('50');
   expect(items().map(b => b.text)).toEqual(texts);
 });
 

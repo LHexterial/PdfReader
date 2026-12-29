@@ -110,7 +110,7 @@ it('keeps moved drawings offline and resolves page 5 of each paper after backup,
   expect(service).not.toHaveBeenCalled();
 });
 
-it('prints the current paths, values, key and provenance at 1440px', () => {
+function captureCanvas() {
   const paths: string[] = [], labels: string[] = [];
   vi.stubGlobal('Path2D', class { constructor(d: string) { paths.push(d); } });
   const context = new Proxy({ fillText: (s: string) => labels.push(s) }, {
@@ -118,6 +118,11 @@ it('prints the current paths, values, key and provenance at 1440px', () => {
   });
   const canvas = document.createElement('canvas');
   vi.spyOn(canvas, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D);
+  return { paths, labels, canvas };
+}
+
+it('prints the current paths, values, key and provenance at 1440px', () => {
+  const { paths, labels, canvas } = captureCanvas();
   const plate = readPlate(source, [selection]).plate!;
   const words = { missing: 'Not reported' };
   drawImage(plate, { canvas, positions: { n: 50 }, words, foot: 'Drawn by AI from p. 5', inks: {} });
@@ -157,4 +162,23 @@ it('uses the moved position when sharing, handles cancellation, and announces fa
   expect(await screen.findByLabelText('Image saved')).toBeEnabled();
   expect(screen.getByText('Image saved')).toHaveAttribute('role', 'status');
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('renders markup as text at the source limit and draws literal strings on canvas', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(420);
+  const { StudyResponse } = await import('../src/components/translation/StudyResult');
+  const title = '<img src=x>', caption = '<script>x()</script>', label = '<b>effect</b>';
+  const figure = { ...plateExamples.function, title, caption,
+    curves: plateExamples.function.curves.map((curve, i) => i ? curve : { ...curve, label }) };
+  const raw = JSON.stringify(figure).padEnd(16_000);
+  const plate = readPlate(raw).plate!;
+  expect(readPlate(raw + ' ').problems).toBeDefined();
+  const { container } = render(<StudyResponse content={'```plate\n' + raw + '\n```'} />);
+  const node = await screen.findByRole('figure', { name: title });
+  expect(node).toHaveTextContent(label);
+  expect(node).toHaveTextContent(caption);
+  expect(container.querySelector('img, script, .plate-key b')).toBeNull();
+  const { labels, canvas } = captureCanvas();
+  drawImage(plate, { canvas, words: { missing: 'Not reported' }, foot: 'Illustration', inks: {} });
+  expect(labels).toEqual(expect.arrayContaining([title, label, caption]));
 });

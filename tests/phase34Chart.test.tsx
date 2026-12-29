@@ -118,3 +118,22 @@ it('shares no hatch or clipping ids between consecutive plates', () => {
   expect(new Set(ids).size).toBe(ids.length);
   for (const id of ids) expect(id).toMatch(/^[a-zA-Z0-9_-]+$/);
 });
+
+it('leaves skipped sheet rows unmeasured until their first resize notification', async () => {
+  const visible = vi.fn(() => false);
+  const widthRead = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get');
+  const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'checkVisibility');
+  Object.defineProperty(HTMLElement.prototype, 'checkVisibility', { configurable: true, value: visible });
+  try {
+    const { container } = draw('line');
+    expect(visible).toHaveBeenCalledWith({ contentVisibilityAuto: true });
+    expect(widthRead).not.toHaveBeenCalled();
+    expect(container.querySelector('.plate-art')).toBeNull();
+    visible.mockReturnValue(true);
+    await sized(420);
+    expect(container.querySelector('.plate-art')).toBeInTheDocument();
+  } finally {
+    if (original) Object.defineProperty(HTMLElement.prototype, 'checkVisibility', original);
+    else Reflect.deleteProperty(HTMLElement.prototype, 'checkVisibility');
+  }
+});

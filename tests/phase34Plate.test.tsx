@@ -80,3 +80,20 @@ it('distinguishes correcting, failed, edited and unsupported plates and numbers 
   expect(onFix).toHaveBeenCalledWith(1, { source: '{', problems: ['plate: not valid JSON'] });
   expect(await screen.findByRole('alert')).toHaveTextContent('could not be corrected');
 });
+
+it('draws a fence after a list item and leaves a quoted example as text', async () => {
+  const fence = '```plate\n' + source + end;
+  const indent = (prefix: string) => fence.split('\n').map(line => prefix + line).join('\n');
+  const { container } = render(show('- Example\n' + indent('  ') + '\n\n' + indent('> ')));
+  expect(await screen.findAllByRole('figure')).toHaveLength(1);
+  expect(container.querySelector('blockquote')).toHaveTextContent(source);
+});
+
+it('shows diagnostic strings literally', async () => {
+  const reason = '<img src=x onerror=alert(1)>';
+  vi.spyOn(schema, 'readPlate').mockReturnValue({ problems: [reason] });
+  const { container } = render(show(start + '{' + end));
+  fireEvent.click(await screen.findByText('What to fix'));
+  expect(screen.getByText(reason)).toBeVisible();
+  expect(container.querySelector('img')).toBeNull();
+});

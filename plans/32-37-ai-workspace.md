@@ -1,6 +1,6 @@
 # Phases 32–37 · The study sheet, its plates and experiments
 
-2026-12-28 · **Revision 3** · **31-B5 accepted · Phase 32 engineering complete · Phase 33 complete (uncommitted), Phase 34 next** · [Closeout](../reports/phase32/closeout.md) · Release versions unassigned
+2026-12-28 · **Revision 3** · **31-B5 accepted · Phase 32 engineering complete · Phase 33 complete · Phase 34 implemented, independent review pending** · [Closeout](../reports/phase32/closeout.md) · Release versions unassigned
 
 A reader asks something bigger than a chat bubble. The answer opens as a loose sheet beside the paper: prose, equations, tables and drawings they can handle. They change it by asking or by typing. What's worth keeping goes into the notebook; the rest expires.
 
@@ -15,7 +15,7 @@ Kit: [design/phase32](../design/phase32/README.md) · [Motion](../design/phase32
 | 1 | [31-B5](31-phase31-ai-application-tools.md), accepted at `7160f5bf` ([record](../reports/phase31/natural-language.md)) | – |
 | 2 | [32 · Foundations](32-phase32-foundations.md), 6 of 6 packages complete · [WP6 evidence](../design/phase32/evidence/policy.md) | The owner accepts B5 |
 | 3 | [33 · Study sheet](33-phase33-study-sheet.md), 9 packages | Phase 32 engineering checks pass |
-| 4 | [34 · Plates](34-phase34-plates.md), 7 packages | 33 |
+| 4 | [34 · Plates](34-phase34-plates.md), 9 work orders | 33 · [WP8 results and open checks](../design/phase34/evidence/WP8/notes.md) |
 | 5 | 31-C, then the rest of Phase 31 | 34. Never at the same time as 33: both change notebook editing |
 | 6 | [35 · Diagrams](35-phase35-diagrams.md), [36 · Study plates](36-phase36-study-plates.md) | 34. They may alternate with Phase 31 packages |
 | 7 | [37 · Experiments](37-phase37-experiments.md) | A separate decision after 36 |
