@@ -5,8 +5,8 @@ import type { FailedPlate } from '../../core/assistant/correction';
 export interface PlateHost {
   /** The reply that writes this text is still running. */
   live?: boolean;
-  /** Present when the source may be edited. `n` is the plate's number in this text, from 0. */
-  onSource?: (n: number, source: string) => void;
+  /** Zero-based index within this fence language. Mermaid edits never count as JSON plates. */
+  onSource?: (n: number, source: string, mermaid?: boolean) => void;
   /** The reader let go of a slider, or pressed Reset. */
   onMove?: (n: number, positions: Positions) => void;
   /** Positions kept outside the text. Only the chat has them. */

@@ -1,6 +1,9 @@
 import { memo, useContext, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Check, Code, ImageDown, RotateCcw } from 'lucide-react';
 import { formatSource, readPlate, withPositions, type PlateData } from '../../core/plates/schema';
+import { fromMermaid } from '../../core/plates/mermaid';
+import { copyToClipboard } from '../../utils/clipboard';
+import { useTransientState } from '../../utils/useTransientState';
 import drafting from '../ornaments/art/loop-drafting.svg?raw';
 import misprint from '../ornaments/art/spot-misprint.svg?raw';
 import type { PlateUI } from '../translation/StudyResult';
@@ -10,7 +13,7 @@ import { Controls } from './Controls';
 import { Reading } from './Reading';
 import './plates.css';
 
-type Props = { ui: PlateUI; source: string; closed: boolean; n: number };
+type Props = { ui: PlateUI; source: string; closed: boolean; mermaid: boolean; n: number };
 
 export default function Plate(props: Props) {
   const host = useContext(PlateHostContext);
@@ -21,7 +24,7 @@ export default function Plate(props: Props) {
   const actions = useMemo(() => ({
     open: (i: number) => latest.current.cited?.open(i),
     onMove: (n, positions) => latest.current.host.onMove?.(n, positions),
-    onSource: (n, source) => latest.current.host.onSource?.(n, source),
+    onSource: (n, source, mermaid) => latest.current.host.onSource?.(n, source, mermaid),
     positions: n => latest.current.host.positions?.(n),
     fix: (n, failed) => latest.current.host.onFix!(n, failed),
   } satisfies PlateHost & { open: (i: number) => void; fix: NonNullable<PlateHost['onFix']> }), []);
@@ -30,13 +33,21 @@ export default function Plate(props: Props) {
     live={host.live} edited={host.edited} open={actions.open} onFix={host.onFix && actions.fix} />;
 }
 
-const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, source, closed, n, pages, live, edited, open, onFix, onMove, onSource, positions: saved }: Props & {
+const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, source, closed, mermaid, n, pages, live, edited, open, onFix, onMove, onSource, positions: saved }: Props & {
   pages: string; open: (i: number) => void;
 } & PlateHost) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
+  const [copied, setCopied] = useTransientState<boolean>();
+  const title = locale === 'en' ? 'Flowchart' : '流程图';
+  const credit = locale === 'en' ? 'From Mermaid · original colours omitted' : '由 Mermaid 绘制，未采用原配色';
   const w = plateLabels[locale];
   const sources = useMemo(() => pages ? pages.split(',').map(page => ({ page: Number(page) })) : [], [pages]);
-  const result = useMemo(() => closed ? readPlate(source, sources) : undefined, [closed, source, sources]);
+  const result = useMemo(() => {
+    if (!closed) return;
+    if (!mermaid) return readPlate(source, sources);
+    const flow = fromMermaid(source, title);
+    return flow ? readPlate(JSON.stringify(flow)) : undefined;
+  }, [closed, mermaid, source, sources, title]);
   const [preview, setPreview] = useState<PlateData>();
   const show = !!preview;
   const [, release] = useReducer(i => i + 1, 0);
@@ -95,24 +106,32 @@ const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, sourc
   }, [closed, result]);
 
   const [draft, setDraft] = useState<{ source: string; text: string }>();
+  const copySource = mermaid && <button className="button secondary" type="button"
+    onClick={async () => setCopied(await copyToClipboard(source), true)}>
+    {t(copied === undefined ? 'app.copy' : copied ? 'app.copied' : 'app.clipboardUnavailable')}
+  </button>;
+  if (mermaid && !plate && !show) return <>
+    <pre className="scroll-area" tabIndex={0}><code>{source}</code></pre>{copySource}
+  </>;
   function code(editable = true) {
     if (!editable || !onSource) {
       const text = plate?.type === 'function' ? withPositions(source, positions) : source;
-      return <pre className="plate-source scroll-area" tabIndex={0} aria-label={w.sourceField}>{formatSource(text)}</pre>;
+      return <pre className="plate-source scroll-area" tabIndex={0} aria-label={w.sourceField}>{mermaid ? text : formatSource(text)}</pre>;
     }
     return <textarea className="plate-source scroll-area" aria-label={w.sourceField} spellCheck={false}
-      value={draft?.source === source ? draft.text : formatSource(source)} onChange={e => {
+      value={draft?.source === source ? draft.text : mermaid ? source : formatSource(source)} onChange={e => {
         const text = e.target.value;
-        setDraft({ source: text.trim(), text });
-        onSource(n, text);
+        setCopied(undefined);
+        setDraft({ source: mermaid ? text : text.trim(), text });
+        onSource(n, text, mermaid);
       }} />;
   }
   function body() {
-    if (!result || (result.problems && (live || fix === 'waiting'))) return <div className="plate-wait" role="status">
+    if (!show && (!result || (result.problems && (live || fix === 'waiting')))) return <div className="plate-wait" role="status">
       <Ornament name="loop-drafting" svg={drafting} />{closed ? w.correcting : w.drawing}
     </div>;
-    if (result.later && !show) return <><p className="plate-note">{result.later === 'version' ? w.newer : w.laterType}</p>{code(false)}</>;
-    if (result.problems && !show) {
+    if (result?.later && !show) return <><p className="plate-note">{result.later === 'version' ? w.newer : w.laterType}</p>{code(false)}</>;
+    if (result?.problems && !show) {
       const { problems } = result;
       return <>
         <div className="plate-failed">
@@ -138,16 +157,16 @@ const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, sourc
     return <>
       <h4 className="plate-title">{data.title}</h4>
       {show ? <div className="plate-body" data-swapped="">
-        {code()}
+        {code()}{copySource}
         <ul className="plate-problems" role="status">
-          {result.problems?.map((problem, i) => <li key={i}>{problem}</li>)}
-          {result.later && <li>{result.later === 'version' ? w.newer : w.laterType}</li>}
+          {result?.problems?.map((problem, i) => <li key={i}>{problem}</li>)}
+          {result?.later && <li>{result.later === 'version' ? w.newer : w.laterType}</li>}
         </ul>
       </div> : <Reading plate={data} sources={sources} open={open} words={w} positions={positions}
         controls={data.type === 'function' && data.params.length ? (scene, refresh) =>
           <Controls params={data.params} positions={positions} scene={scene} refresh={refresh} commit={commit} /> : undefined} />}
       <div className="plate-foot">
-        <span className="plate-from">{data.origin === 'paper' ? <>
+        <span className="plate-from">{mermaid ? credit : data.origin === 'paper' ? <>
           {before}{[...pages].map(([page, i]) => <button type="button" className="page-cite" key={page}
             onClick={() => open(i)}>p. {page}</button>)}{after}{data.approximate && ' · ' + w.approximate}
         </> : w.example}{edited && ' · ' + w.edited}</span>
@@ -160,7 +179,7 @@ const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, sourc
           }}><Code /></IconButton>
           <IconButton data-tool="image" label={image === 'saved' ? w.imageSaved : w.image}
             disabled={!plate || image === 'saving'} onClick={() => {
-              const foot = data.origin === 'paper'
+              const foot = mermaid ? credit : data.origin === 'paper'
                 ? before + [...pages.keys()].map(p => 'p. ' + p).join(', ') + after + (data.approximate ? ' · ' + w.approximate : '')
                 : w.example;
               void saveImage(data, foot);

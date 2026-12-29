@@ -2,7 +2,7 @@
 
 Revision 2 · [Overview](32-37-ai-workspace.md) · Six packages · Needs Phase 34
 
-**2026-12-29 · WP1 implemented on `phase35-diagrams`.** [Flowchart measurements and production screenshots](../design/phase35/evidence/WP1/notes.md). Next is WP2, the Mermaid subset.
+**2026-12-29 · WP1–WP2 implemented on `phase35-diagrams`.** [Flowchart measurements and production screenshots](../design/phase35/evidence/WP1/notes.md). [Mermaid corpus and production screenshots](../design/phase35/evidence/WP2/notes.md). Next is WP3, the SVG allowlist and attack corpus.
 
 ## 1. What it does
 

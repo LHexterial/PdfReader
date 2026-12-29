@@ -20,6 +20,13 @@ export function replacePlate(text: string, n: number, source: string) {
   return mapPlateFences(text, (whole, open, _body, close) => i++ === n && close !== undefined ? open + source.trim() + '\n' + close : whole);
 }
 
+/** Keep the original opening line and closing delimiter when editing a Mermaid source. */
+export function replaceMermaid(text: string, n: number, source: string) {
+  let i = 0;
+  return text.replace(FENCE, (whole, open, _ticks, kind, _body, close) =>
+    /^mermaid$/i.test(kind) && close !== undefined && i++ === n ? open + source + (open.endsWith('\r\n') ? '\r\n' : '\n') + close : whole);
+}
+
 /** Rewrites every id in every "cites" array of a plate. `move` returns the new id, or nothing to drop it. JSON escapes a quote inside a string, so a title can't match. */
 export const mapCites = (body: string, move: (id: string) => string | undefined) => body.replace(CITES, (_, key, list) =>
   key + '[' + [...new Set([...list.matchAll(/"((?:[^"\\]|\\.)*)"/g)].flatMap(m => move(m[1]) ?? []))].map(id => JSON.stringify(id)).join(',') + ']');

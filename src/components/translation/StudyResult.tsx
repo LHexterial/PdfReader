@@ -59,8 +59,8 @@ const Plate = lazy(() => import('../plates/Plate'));
 
 function renderBlock(block: TextBlock, n = 0): ReactNode {
   const { key, kind } = block;
-  if (kind === 'plate') return <Suspense fallback={<div aria-hidden="true" style={{ aspectRatio: '16 / 9', maxHeight: 340 }} />}>
-    <Plate source={block.text} closed={block.closed} n={n} ui={plateUI} />
+  if (kind === 'plate' || kind === 'mermaid') return <Suspense fallback={<div aria-hidden="true" style={{ aspectRatio: '16 / 9', maxHeight: 340 }} />}>
+    <Plate source={block.text} closed={block.closed} n={n} mermaid={kind === 'mermaid'} ui={plateUI} />
   </Suspense>;
   if (kind === 'math') return <MathFormula key={key} latex={block.text} displayMode />;
   if (kind === 'code') return <pre key={key} className="scroll-area"><code>{block.text}</code></pre>;
@@ -97,9 +97,9 @@ export function StudyResponse({ content }: { content: string }) {
     setParsed(readBlocks(content, parsed));
     return null;
   }
-  let n = 0;
+  let n = 0, mermaid = 0;
   return <div className="study-response" dir="auto">
-    {parsed.blocks.map(block => <AnswerBlock key={block.key} block={block} n={block.kind === 'plate' ? n++ : undefined} />)}
+    {parsed.blocks.map(block => <AnswerBlock key={block.key} block={block} n={block.kind === 'plate' ? n++ : block.kind === 'mermaid' ? mermaid++ : undefined} />)}
   </div>;
 }
 

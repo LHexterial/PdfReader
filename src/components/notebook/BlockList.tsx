@@ -2,7 +2,7 @@ import { lazy, memo, Suspense, useDeferredValue, useLayoutEffect, useRef, type R
 import { GripVertical, Sparkles, Trash2 } from 'lucide-react';
 import type { FailedPlate } from '../../core/assistant/correction';
 import { withPositions } from '../../core/plates/schema';
-import { platesIn, replacePlate } from '../../core/sheet/fences';
+import { platesIn, replaceMermaid, replacePlate } from '../../core/sheet/fences';
 import { PlateHostContext, type PlateHost } from '../plates/host';
 import { markdownBlocks } from '../../core/assistant/setText';
 import { textBlock, type Anchor, type Block } from '../../core/notebook/model';
@@ -16,7 +16,7 @@ const Revision = lazy(() => import('../plates/PlateProof').then(m => ({ default:
 /** Model answers and imported text keep their Markdown; show it set, and give back the source while it is edited. */
 function isRich({ kind, text }: Block) {
   if (!text || kind === 'heading') return false;
-  if (kind === 'answer' || /\*\*\S|`[^`\n]+`|\[(?:p\. ?|s)\d|^\s*(?:[-*+]|\d+\.|#{1,6})[ \t]+\S|\[[^\[\]\n]+\]\(#[^\s()]+\)|\$\$[^$]+\$\$/m.test(text)) return true;
+  if (kind === 'answer' || /^ {0,3}`{3,}[ \t]*mermaid\b|\*\*\S|`[^`\n]+`|\[(?:p\. ?|s)\d|^\s*(?:[-*+]|\d+\.|#{1,6})[ \t]+\S|\[[^\[\]\n]+\]\(#[^\s()]+\)|\$\$[^$]+\$\$/im.test(text)) return true;
   return text.includes('|') && text.includes('\n') && markdownBlocks(text).some(block => block.kind === 'table');
 }
 
@@ -124,7 +124,7 @@ const Row = memo(function Row({ b, extra, canFix, withTools, margin, locked = fa
     live: extra.live,
     onFix: canFix && !locked && !extra.live ? (n, failed) => now.current.onPlateFix!(b, n, failed) : undefined,
     edited: extra.edited ?? (b.kind !== 'answer' && !b.assistantAdded),
-    onSource: writable ? (n, source) => now.current.onPlate?.(b, replacePlate(b.text, n, source), 'edit') : undefined,
+    onSource: writable ? (n, source, mermaid) => now.current.onPlate?.(b, (mermaid ? replaceMermaid : replacePlate)(b.text, n, source), 'edit') : undefined,
     onMove: writable ? (n, at) => {
       const source = withPositions(plates[n].source, at);
       now.current.onPlate?.(b, replacePlate(b.text, n, source), 'move');

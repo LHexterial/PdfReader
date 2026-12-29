@@ -5,7 +5,7 @@ export interface FunctionPlate extends Common { type: 'function'; params: Param[
 export interface ChartPlate extends Common { type: 'chart'; mark: 'line' | 'bar' | 'scatter' | 'area'; highlight?: string;
   series: { id: string; label: string; main: boolean; points: [x: number | string, y: number | null][] }[] }
 export interface FlowPlate extends Common {
-  type: 'flow'; direction: 'down' | 'right';
+  type: 'flow'; direction: 'down' | 'right' | 'left' | 'up';
   nodes: { id: string; label: string; kind: 'step' | 'decision' | 'end'; cites: number[]; main: boolean }[];
   edges: { from: string; to: string; label?: string; dashed: boolean }[];
 }
@@ -137,7 +137,7 @@ export function readPlate(source: string, sources: readonly { page: number }[] =
       return { from: e.from as string, to: e.to as string, label: text(e.label, path + '.label'), dashed: e.dashed === true };
     });
     const refs = [...new Set([...cites, ...nodes.flatMap(n => n.cites)])];
-    plate = { ...common, type: 'flow', nodes, edges, direction: raw.direction === 'right' ? 'right' : 'down',
+    plate = { ...common, type: 'flow', nodes, edges, direction: raw.direction === 'right' || raw.direction === 'left' || raw.direction === 'up' ? raw.direction : 'down',
       cites: refs, origin: raw.origin === 'paper' && refs.length ? 'paper' : 'illustration' };
   } else if (raw.type === 'function') {
     plate = { ...common, type: 'function', params: [], curves: [] };

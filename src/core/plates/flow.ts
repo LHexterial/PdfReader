@@ -37,7 +37,8 @@ function shape({ width, height }: Box, kind: FlowPlate['nodes'][number]['kind'])
 export function flowLayout(plate: FlowPlate, width: number) {
   const right = plate.direction === 'right' && width >= 520;
   const graph = new graphlib.Graph({ multigraph: true });
-  graph.setGraph({ rankdir: right ? 'LR' : 'TB', nodesep: 24, ranksep: 36, edgesep: 16, marginx: 6, marginy: 6 });
+  const rankdir = plate.direction === 'up' ? 'BT' : plate.direction === 'left' ? 'RL' : right ? 'LR' : 'TB';
+  graph.setGraph({ rankdir, nodesep: 24, ranksep: 36, edgesep: 16, marginx: 6, marginy: 6 });
   const keys = new Map(plate.nodes.map((n, i) => [n.id, 'n' + i]));
   const key = (id: string) => keys.get(id)!;
   const labels = plate.nodes.map(n => {
