@@ -2,7 +2,7 @@
 
 Revision 2 · [Overview](32-37-ai-workspace.md) · Six packages · Needs Phase 34
 
-**2026-12-29 · WP1–WP4 implemented on `phase35-diagrams`.** [Flowchart measurements and production screenshots](../design/phase35/evidence/WP1/notes.md). [Mermaid corpus and production screenshots](../design/phase35/evidence/WP2/notes.md). [SVG corpus and browser checks](../design/phase35/evidence/WP3/notes.md). [SVG plates and 15-drawing trial](../design/phase35/evidence/WP4/notes.md). Next is WP5, keyboard navigation, outline, enlargement and revision motion.
+**2026-12-29 · WP1–WP5 implemented on `phase35-diagrams`.** [Flowchart measurements and production screenshots](../design/phase35/evidence/WP1/notes.md). [Mermaid corpus and production screenshots](../design/phase35/evidence/WP2/notes.md). [SVG corpus and browser checks](../design/phase35/evidence/WP3/notes.md). [SVG plates and 15-drawing trial](../design/phase35/evidence/WP4/notes.md). [Keyboard, enlargement and revision checks](../design/phase35/evidence/WP5/notes.md). Next is WP6, the phase review.
 
 ## 1. What it does
 

@@ -17,3 +17,6 @@ export interface PlateHost {
   edited?: boolean;
 }
 export const PlateHostContext = createContext<PlateHost>({});
+
+/** Connects a flowchart's mounted DOM to sheet revision motion without importing Dagre in PlateProof. */
+export const flowRevisions = new WeakMap<HTMLElement, () => (() => void) | void>();

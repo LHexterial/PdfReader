@@ -30,7 +30,12 @@ and has no room (brief §6). The two exceptions name their file.
 | `read` | Read values | 读取数值 | Accessible name of the reading control |
 | `values` | Values in “{title}” | “{title}”中的数值 | Caption of the hidden table |
 | `some` | {shown} of {total} rows | 共 {total} 行，显示 {shown} 行 | Added to that caption when the table is cut |
+| `outline` | Outline of “{title}” | “{title}”的大纲 | Visually hidden heading of a flowchart outline |
+| `decision` | decision | 判断 | Flowchart outline kind for a decision node |
+| `end` | end | 结束 | Flowchart outline kind for an end node |
+| `dashed` | dashed | 虚线 | Flowchart outline label for a dashed arrow |
 | `tools` | Plate tools | 图版工具 | Accessible name of the tools |
+| `larger` | Larger | 放大 | Diagram tool. As in Phase 32 |
 | `reset` | Reset values | 还原数值 | Tool. As in Phase 32 |
 | `source` | Show source | 查看源码 | Tool. As in Phase 32 |
 | `drawingBack` | Show drawing | 返回图版 | The same tool while the source is shown |

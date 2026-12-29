@@ -96,10 +96,11 @@ function Values({ plate, scene, words }: { plate: PlateData; scene: Scene; words
   </table></div>;
 }
 
-export function Reading({ plate, words, positions, controls, sources, open }: {
+export function Reading({ plate, words, positions, controls, sources, open, expanded = false }: {
   plate: PlateData; words: Words; positions?: Positions;
   sources?: readonly { page: number }[]; open?: (i: number) => void;
   controls?: (scene: Scene, refresh: () => void) => ReactNode;
+  expanded?: boolean;
 }) {
   const refresh = useRef(() => {});
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
@@ -127,16 +128,22 @@ export function Reading({ plate, words, positions, controls, sources, open }: {
     const params = plate.params.map(p => ({ ...p, at: positions[p.id] }));
     return { ...layout({ ...plate, params }, width, words), positions };
   }, [width, plate, words, positions]);
+  const flowWidth = width || (expanded ? 520 : 0);
   return <div className="plate-body" ref={body}>
     {plate.type === 'svg' && <>
-      <div className="plate-illustration scroll-area" role="img" aria-label={plate.title} tabIndex={0}>
-        <div style={{ minWidth: Math.min(4096, plate.width * 12 / 14) }}>{plate.drawing}</div>
+      <div className="plate-illustration scroll-area" role="img" aria-label={plate.title}
+        aria-describedby={plate.caption ? id + '-caption' : undefined} tabIndex={0}>
+        <div style={{
+          minWidth: Math.min(4096, plate.width * 12 / 14),
+          maxWidth: Math.min(4096, Math.max(1, Math.round(plate.width * (expanded ? 2 : 16 / 14)))),
+          marginInline: 'auto',
+        }}>{plate.drawing}</div>
       </div>
-      {plate.caption && <p className="plate-caption">{plate.caption}</p>}
+      {plate.caption && <p id={id + '-caption'} className="plate-caption">{plate.caption}</p>}
     </>}
-    {width > 0 && plate.type === 'flow' && <>
+    {flowWidth > 0 && plate.type === 'flow' && <>
       <Suspense fallback={<p role="status">{words.drawing}</p>}>
-        <Flow plate={plate} width={width} sources={sources} open={open} />
+        <Flow plate={plate} width={flowWidth} expanded={expanded} words={words} sources={sources} open={open} />
       </Suspense>
       {plate.caption && <p className="plate-caption">{plate.caption}</p>}
     </>}

@@ -4,6 +4,7 @@ import type { Block } from '../../core/notebook/model';
 import { layout } from '../../core/plates/geometry';
 import { readPlate } from '../../core/plates/schema';
 import { prefersReducedMotion } from '../../utils/motion';
+import { flowRevisions } from './host';
 import { plateLabels } from './labels';
 import { Reading } from './Reading';
 import './plates.css';
@@ -30,7 +31,7 @@ function Side({ source, sources, locale }: { source: string; sources: Sources; l
     <h4 className="plate-title">{plate.title}</h4>
     <Reading plate={plate} words={words} />
     <div className="plate-foot"><span className="plate-from">{plate.origin === 'paper'
-      ? words.from.replace('{pages}', pages) + (plate.approximate ? ' · ' + words.approximate : '') : words.example}</span></div>
+      ? words.from.replace('{pages}', pages) + (plate.approximate ? ' · ' + words.approximate : '') : plate.type === 'svg' || plate.type === 'flow' ? words.illustration : words.example}</span></div>
   </div>;
 }
 
@@ -53,11 +54,19 @@ export function Revision({ parent, block, source, locale }: {
 /** Lay the previous marks underneath the replacement, at the new plot's width. */
 function printRevision(node: HTMLElement, source: string, sources: Sources, locale: Locale) {
   if (prefersReducedMotion()) return;
+  const old = readPlate(source, sources).plate;
+  if (node.dataset.type === 'flow') {
+    if (old?.type !== 'flow') return;
+    node.dataset.revised = '';
+    const stop = flowRevisions.get(node)?.();
+    const clear = () => { stop?.(); delete node.dataset.revised; };
+    const timer = setTimeout(clear, 1200);
+    return () => { clearTimeout(timer); clear(); };
+  }
   const marks = node.querySelector('.plate-marks');
   const plot = marks?.closest('svg');
   if (!marks || !plot) return;
   node.dataset.print = '';
-  const old = readPlate(source, sources).plate;
   const ghost = document.createElementNS(plot.namespaceURI, 'g');
   if (old && old.type === node.dataset.type) {
     ghost.classList.add('plate-ghost');

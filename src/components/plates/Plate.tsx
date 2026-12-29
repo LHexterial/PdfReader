@@ -1,8 +1,9 @@
-import { memo, useContext, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { Check, Code, ImageDown, RotateCcw } from 'lucide-react';
+import { memo, useContext, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { Check, Code, ImageDown, Maximize2, RotateCcw, X } from 'lucide-react';
 import { formatSource, readPlate, withPositions, type PlateData } from '../../core/plates/schema';
 import { fromMermaid } from '../../core/plates/mermaid';
 import { copyToClipboard } from '../../utils/clipboard';
+import { Presence, useModalDialog } from '../../utils/presence';
 import { useTransientState } from '../../utils/useTransientState';
 import drafting from '../ornaments/art/loop-drafting.svg?raw';
 import misprint from '../ornaments/art/spot-misprint.svg?raw';
@@ -14,6 +15,29 @@ import { Reading } from './Reading';
 import './plates.css';
 
 type Props = { ui: PlateUI; source: string; closed: boolean; mermaid: boolean; n: number };
+
+function LargerDialog({ data, sources, open, words, closeLabel, from, IconButton, onClose }: {
+  data: PlateData; sources: readonly { page: number }[]; open: (i: number) => void;
+  words: (typeof plateLabels)[keyof typeof plateLabels]; closeLabel: string; from: ReactNode;
+  IconButton: PlateUI['IconButton']; onClose: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useModalDialog(ref);
+  return <dialog ref={ref} className="password-dialog plate-larger scroll-area" aria-labelledby={titleId}
+    onCancel={e => { e.preventDefault(); onClose(); }}
+    onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); } }}
+    onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+    <header className="plate-larger-head">
+      <h2 id={titleId}>{data.title}</h2>
+      <IconButton label={closeLabel} onClick={onClose}><X /></IconButton>
+    </header>
+    <div className="plate-larger-body scroll-area">
+      <Reading plate={data} sources={sources} open={i => { onClose(); open(i); }} words={words} expanded />
+    </div>
+    <footer className="plate-foot"><span className="plate-from">{from}</span></footer>
+  </dialog>;
+}
 
 export default function Plate(props: Props) {
   const host = useContext(PlateHostContext);
@@ -49,6 +73,8 @@ const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, sourc
     return flow ? readPlate(JSON.stringify(flow)) : undefined;
   }, [closed, mermaid, source, sources, title]);
   const [preview, setPreview] = useState<PlateData>();
+  const [larger, setLarger] = useState(false);
+  const returnFocus = useRef<HTMLElement | null>(null);
   const show = !!preview;
   const [, release] = useReducer(i => i + 1, 0);
   const last = useRef<{ source: string; positions: Record<string, number> } | undefined>(undefined);
@@ -151,10 +177,16 @@ const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, sourc
       </>;
     }
     const data = plate ?? preview!;
-    const example = data.type === 'svg' ? w.illustration : w.example;
+    const isDiagram = data.type === 'flow' || data.type === 'svg';
+    const example = isDiagram ? w.illustration : w.example;
     const [before, after] = w.from.split('{pages}');
     const pages = new Map<number, number>();
     for (const i of data.cites) if (sources[i] && !pages.has(sources[i].page)) pages.set(sources[i].page, i);
+    const renderFrom = (jump: (i: number) => void) => <>{mermaid ? credit : data.origin === 'paper' ? <>
+      {before}{[...pages].map(([page, i]) => <button type="button" className="page-cite" key={page}
+        onClick={() => jump(i)}>p. {page}</button>)}{after}{data.approximate && ' · ' + w.approximate}
+    </> : example}{edited && ' · ' + w.edited}</>;
+    const closeLarger = () => setLarger(false);
     return <>
       <h4 className="plate-title">{data.title}</h4>
       {show ? <div className="plate-body" data-swapped="">
@@ -167,15 +199,18 @@ const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, sourc
         controls={data.type === 'function' && data.params.length ? (scene, refresh) =>
           <Controls params={data.params} positions={positions} scene={scene} refresh={refresh} commit={commit} /> : undefined} />}
       <div className="plate-foot">
-        <span className="plate-from">{mermaid ? credit : data.origin === 'paper' ? <>
-          {before}{[...pages].map(([page, i]) => <button type="button" className="page-cite" key={page}
-            onClick={() => open(i)}>p. {page}</button>)}{after}{data.approximate && ' · ' + w.approximate}
-        </> : example}{edited && ' · ' + w.edited}</span>
+        <span className="plate-from">{renderFrom(open)}</span>
         <span className="plate-tools" role="group" aria-label={w.tools}>
           {!show && data.type === 'function' && data.params.length > 0 &&
             <IconButton data-tool="reset" data-idle="" label={w.reset}><RotateCcw /></IconButton>}
+          {!show && isDiagram &&
+            <IconButton label={w.larger} disabled={!plate} aria-haspopup="dialog" onClick={e => {
+              returnFocus.current = e.currentTarget;
+              setLarger(true);
+            }}><Maximize2 /></IconButton>}
           <IconButton label={show ? w.drawingBack : w.source} aria-pressed={show} onClick={() => {
             setDraft(undefined);
+            setLarger(false);
             setPreview(show ? undefined : plate);
           }}><Code /></IconButton>
           <IconButton data-tool="image" label={image === 'saved' ? w.imageSaved : w.image}
@@ -187,6 +222,14 @@ const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, sourc
             }}>{image === 'saved' ? <Check /> : <ImageDown />}</IconButton>
         </span>
       </div>
+      <Presence show={larger && !show && !!plate && isDiagram} onExited={() => {
+        returnFocus.current?.focus();
+        returnFocus.current = null;
+      }}>
+        {plate && isDiagram && <LargerDialog data={plate} sources={sources} open={open} words={w}
+          closeLabel={t('app.close')} from={renderFrom(i => { closeLarger(); open(i); })}
+          IconButton={IconButton} onClose={closeLarger} />}
+      </Presence>
       <span className="visually-hidden" role="status">{image === 'saved' && w.imageSaved}</span>
       {image === 'failed' && <p className="plate-note" role="alert">{w.imageFailed}</p>}
     </>;

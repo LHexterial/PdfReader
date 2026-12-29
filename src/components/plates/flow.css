@@ -2,21 +2,30 @@
 .plate-flow svg { display: block; margin-inline: auto; max-width: none; }
 .plate-flow text { font: var(--text-xs)/1 var(--sans); fill: var(--muted); }
 .plate-flow .plate-node text { font-size: var(--text-sm); fill: var(--ink); }
+.plate-node { outline: none; }
 .plate-node path { fill: var(--sheet); stroke: var(--muted); stroke-width: 1.25; stroke-linejoin: round; }
 .plate-node[data-main] path { stroke: var(--accent); stroke-width: 2; }
-.plate-node[role="button"] { cursor: pointer; outline: none; }
-.plate-node[role="button"]:is(:hover, :focus-visible) path { fill: var(--accent-fill); }
-.plate-node:focus-visible path { stroke: var(--focus-ring); stroke-width: 2.5; }
+.plate-node[role="button"] { cursor: pointer; }
+.plate-node[role="button"]:hover path { fill: var(--accent-fill); }
+/* Reserve the clay outline for the main node, even while navigating. */
+.plate-node:focus-visible path { fill: var(--accent-fill); stroke: var(--ink); stroke-width: 2.5; }
 .plate-edge { stroke: var(--muted); stroke-width: 1.25; fill: none; }
 .plate-edge[data-dashed] { stroke-dasharray: 4 4; }
 .plate-arrow { fill: var(--muted); }
 .plate-edge-label { paint-order: stroke; stroke: var(--sheet); stroke-width: 5px; stroke-linejoin: round; }
 .plate[data-print] .plate-flow svg > g { animation: motion-fade-in var(--dur-3) var(--ease-enter) calc(var(--stagger) * var(--n)) both; }
+.plate[data-revised] .plate-node[data-moved] > .plate-node-body { animation: plate-node-move var(--dur-3) var(--ease-standard) both; }
+.plate[data-revised] :is(.plate-node[data-added], .plate-flow-edge) { animation: motion-fade-in var(--dur-3) var(--ease-enter) both; }
+.plate[data-revised] .plate-node-out { pointer-events: none; animation: plate-node-out var(--dur-3) var(--ease-exit) both; }
+@keyframes plate-node-move { from { transform: translate(var(--dx, 0px), var(--dy, 0px)); } to { transform: none; } }
+@keyframes plate-node-out { from { opacity: 1; } to { opacity: 0; } }
 @media (forced-colors: active) {
   .plate-flow svg { forced-color-adjust: none; }
   .plate-flow text, .plate-flow .plate-node text, .plate-arrow { fill: CanvasText; }
-  .plate-node path { fill: Canvas; stroke: CanvasText; }
-  .plate-node[data-main] path, .plate-node:focus-visible path { stroke: Highlight; }
+  .plate-flow .plate-node path, .plate-node[role="button"]:hover path { fill: Canvas; stroke: CanvasText; }
+  .plate-flow .plate-node[data-main] path { stroke: Highlight; }
+  .plate-flow .plate-node:focus-visible path { fill: Highlight; stroke: Highlight; }
+  .plate-flow .plate-node:focus-visible text { fill: HighlightText; }
   .plate-edge { stroke: CanvasText; }
   .plate-edge-label { stroke: Canvas; }
 }
