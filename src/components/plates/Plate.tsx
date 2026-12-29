@@ -109,7 +109,7 @@ const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, sourc
       const [{ plateImage }, { pdfStem, shareOrDownloadFile }] = await Promise.all([
         import('../../core/plates/image'), import('../../utils/download'),
       ]);
-      const blob = await plateImage(data, { positions: snapshot, foot, words: w });
+      const blob = await plateImage(data, { positions: snapshot, foot, words: w, sources });
       const result = await shareOrDownloadFile(pdfStem(data.title) + '.png', blob, 'image/png');
       setImage(result === 'cancelled' ? undefined : 'saved');
     } catch { setImage('failed'); }
@@ -178,14 +178,15 @@ const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, sourc
     }
     const data = plate ?? preview!;
     const isDiagram = data.type === 'flow' || data.type === 'svg';
-    const example = isDiagram ? w.illustration : w.example;
+    const example = data.type === 'chart' || data.type === 'function' ? w.example : w.illustration;
+    const scale = data.type === 'timeline' && data.notToScale ? ' · ' + w.notToScale : '';
     const [before, after] = w.from.split('{pages}');
     const pages = new Map<number, number>();
     for (const i of data.cites) if (sources[i] && !pages.has(sources[i].page)) pages.set(sources[i].page, i);
     const renderFrom = (jump: (i: number) => void) => <>{mermaid ? credit : data.origin === 'paper' ? <>
       {before}{[...pages].map(([page, i]) => <button type="button" className="page-cite" key={page}
         onClick={() => jump(i)}>p. {page}</button>)}{after}{data.approximate && ' · ' + w.approximate}
-    </> : example}{edited && ' · ' + w.edited}</>;
+    </> : example}{scale}{edited && ' · ' + w.edited}</>;
     const closeLarger = () => setLarger(false);
     return <>
       <h4 className="plate-title">{data.title}</h4>
@@ -218,7 +219,7 @@ const Frame = memo(function Frame({ ui: { IconButton, Ornament, useI18n }, sourc
               const foot = mermaid ? credit : data.origin === 'paper'
                 ? before + [...pages.keys()].map(p => 'p. ' + p).join(', ') + after + (data.approximate ? ' · ' + w.approximate : '')
                 : example;
-              void saveImage(data, foot);
+              void saveImage(data, foot + scale);
             }}>{image === 'saved' ? <Check /> : <ImageDown />}</IconButton>
         </span>
       </div>

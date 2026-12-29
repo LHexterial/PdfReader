@@ -2,6 +2,8 @@
 
 Revision 2 · [Overview](32-37-ai-workspace.md) · Seven packages · Needs 34 and 35
 
+**2026-12-29 · WP1 implemented on `codex/phase36-study-plates`.** [Comparison and timeline checks](../design/phase36/evidence/WP1/notes.md). Live screen-reader review remains open. Next is WP2, concept maps.
+
 ## 1. What it does
 
 - **Concept map**: ideas and named links. Solid lines are stated in the paper and carry a supplied source. Dashed lines are the AI's inference.

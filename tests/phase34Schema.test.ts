@@ -19,12 +19,16 @@ it('matches the complete result including every reason, citation and summary', (
   expect([all.length, broken.length, later.length]).toEqual([16, 18, 3]);
   for (const [name, value] of [...Object.entries(good), ...broken, ...later]) {
     const raw = text(value);
+    if (name === 'a comparison') {
+      expect(readPlate(raw, sources).problems).toContain('columns: expected 1 to 6 items');
+      continue;
+    }
     if (name === 'a flowchart') {
       expect(readPlate(raw, sources).problems?.[0]).toMatch(/^nodes:/);
       continue;
     }
     const result = readPlate(raw, sources);
-    const expected = name === 'unknown type' ? { problems: ['type: expected function, chart, flow or svg'] } : reference.readPlate(raw, sources);
+    const expected = name === 'unknown type' ? { problems: ['type: expected function, chart, flow, svg, timeline or compare'] } : reference.readPlate(raw, sources);
     expect(result, name).toStrictEqual(expected);
     if (result.plate) {
       expect(summarise(result.plate)).toBe(reference.summarise(result.plate));

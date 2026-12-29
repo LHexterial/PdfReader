@@ -1,3 +1,4 @@
+import { normalizeRowCites } from './comparison';
 import { mapCites, mapPlateFences } from './fences';
 import type { Anchor } from '../notebook/model';
 
@@ -10,9 +11,17 @@ const CITE = /(`{3,}[^]*?(?:`{3,}|$)|`[^`\n]*`)|[ \t]?\[(?:(s\d+(?:\s*[,;，；�
 /** The notebook's QUOTE_LIMIT. This file takes types from there and nothing else. */
 const LIMIT = 1400;
 
-function plateCites(text: string, move: (id: string) => string | undefined) {
-  return mapPlateFences(text, (whole, open, body, close) =>
-    close === undefined ? whole : open + mapCites(body, move) + close);
+function plateCites(text: string, supplied: number, move: (id: string) => string | undefined) {
+  return mapPlateFences(text, (whole, open, body, close) => {
+    if (close === undefined) return whole;
+    if (body.length <= 16000 && body.includes('"compare"') && body.includes('[s')) {
+      try {
+        const raw = JSON.parse(body);
+        if (normalizeRowCites(raw, supplied)) body = JSON.stringify(raw) + '\n';
+      } catch { /* Keep malformed text available for manual repair. */ }
+    }
+    return open + mapCites(body, move) + close;
+  });
 }
 
 const numbers = (ids: string) => [...new Set(ids.match(/\d+/g)!.map(Number))];
@@ -43,7 +52,7 @@ export function bindCites(text: string, supplied: readonly Anchor[], own: readon
     return found.length === 1 ? found[0] : undefined;
   };
   const byPage = (n: number) => only(own, n) ?? only(supplied, n) ?? only(sheet, n);
-  const bound = plateCites(text, id => {
+  const bound = plateCites(text, supplied.length, id => {
     const page = /^p\. ?(\d{1,6})$/.exec(id);
     const source = page ? byPage(+page[1]) : /^s\d{1,4}$/.test(id) ? supplied[+id.slice(1) - 1] : undefined;
     return source && cite(source).slice(1, -1);
@@ -60,7 +69,7 @@ export function bindCites(text: string, supplied: readonly Anchor[], own: readon
 /** The same text with pages for ids: for the clipboard, the notebook and later requests, where the ids mean nothing. */
 export function citePages(text: string, sources: readonly { page: number }[] = []) {
   if (!sources.length) return text;
-  return plateCites(text, id => {
+  return plateCites(text, sources.length, id => {
     if (/^p\. ?\d{1,6}$/.test(id)) return sources.some(s => s.page === +id.slice(2)) ? id : undefined;
     const source = /^s\d{1,4}$/.test(id) && sources[+id.slice(1) - 1];
     return source ? 'p. ' + source.page : undefined;

@@ -5,11 +5,11 @@
  */
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import type { FlowPlate, PlateData, Positions, SvgPlate } from './schema';
+import type { ComparePlate, TimelinePlate, FlowPlate, PlateData, Positions, SvgPlate } from './schema';
 import { type Mark, layout, measure, paramText, wrap, LINE } from './geometry';
 import { DASHES, HATCHES, MAIN, POINTS, TILE } from './marks';
 
-interface Options { positions?: Positions; foot: string; words: { missing: string } }
+interface Options { sources?: readonly { page: number }[]; positions?: Positions; foot: string; words: { missing: string } }
 type Rectangle = Pick<NonNullable<Mark['rects']>[number], 'x' | 'y' | 'width' | 'height'>;
 type Style = { size?: number; ink?: string; face?: string; weight?: number; anchor?: 'start' | 'middle' | 'end' };
 
@@ -132,8 +132,52 @@ async function illustration(plate: SvgPlate, inks: Record<string, string>) {
   } finally { URL.revokeObjectURL(url); }
 }
 
-async function diagramImage(plate: FlowPlate | SvgPlate, foot: string, inks: Record<string, string>) {
+function studyScene(plate: ComparePlate | TimelinePlate, { sources, words }: Options, inks: Record<string, string>) {
+  const label = (s: string, refs: number[]) => s + refs.map(i => sources?.[i] ? ' p. ' + sources[i].page : '').join('');
+  const table = plate.type === 'compare';
+  const rows = table ? [['', ...plate.columns], ...plate.rows.map(row => [label(row.label, row.cites),
+    ...row.cells.map(cell => label(cell.text ?? words.missing, cell.cites))])]
+    : plate.events.map(e => [e.when, label(e.label, e.cites)]);
+  const width = Math.max(IMAGE.width - 2 * IMAGE.pad, rows[0].length * 160);
+  const col = table ? width / rows[0].length : 160;
+  let height = 0;
+  const lines = rows.map(row => {
+    const cells = row.map((text, j) => wrap(text, (table || !j ? col : width - col) - 32, 80, 14).lines);
+    const y = height + 20;
+    height += 16 + 18 * Math.max(...cells.map(cell => cell.length));
+    return { cells, y, bottom: height };
+  });
+  return { width, height, paint(c: CanvasRenderingContext2D) {
+    if (!table) {
+      c.fillStyle = inks['strong-line'];
+      c.fillRect(col, 16, 1, lines.at(-1)!.y - 20);
+    }
+    lines.forEach(({ cells, y, bottom }, i) => {
+      if (table) {
+        c.fillStyle = i ? inks.line : inks['strong-line'];
+        c.fillRect(0, bottom, width, 1);
+      } else {
+        c.beginPath();
+        c.arc(col, y - 4, 4, 0, 2 * Math.PI);
+        c.fillStyle = plate.events[i].main ? inks.accent : inks.sheet;
+        c.strokeStyle = plate.events[i].main ? inks.accent : inks.muted;
+        c.fill();
+        c.stroke();
+      }
+      cells.forEach((cell, j) => {
+        c.font = (table && (!i || !j) ? '560' : '420') + ' 13px ' + SANS;
+        c.fillStyle = (table ? !i || (j && plate.rows[i - 1].cells[j - 1].text === null) : !j) ? inks.muted : inks.ink;
+        c.textAlign = !table && !j ? 'right' : 'left';
+        cell.forEach((line, k) => c.fillText(line, table ? col * j + 8 : col + (j ? 16 : -16), y + k * 18));
+      });
+    });
+  } };
+}
+
+async function diagramImage(plate: FlowPlate | SvgPlate | TimelinePlate | ComparePlate, options: Options, inks: Record<string, string>) {
+  const { foot } = options;
   const scene = plate.type === 'svg' ? await illustration(plate, inks)
+    : plate.type === 'timeline' || plate.type === 'compare' ? studyScene(plate, options, inks)
     : (await import('./flow')).flowLayout(plate, IMAGE.width - IMAGE.pad * 2);
   const inner = Math.max(IMAGE.width - IMAGE.pad * 2, scene.width);
   const title = wrap(plate.title, inner, 3, 20).lines;
@@ -165,6 +209,7 @@ async function diagramImage(plate: FlowPlate | SvgPlate, foot: string, inks: Rec
   y += caption.length * 18 + gap;
   feet.forEach((s, i) => c.fillText(s, 0, y + i * 18));
   c.translate((inner - scene.width) / 2, top);
+  if ('paint' in scene) { scene.paint(c); return canvas; }
   if ('image' in scene) {
     c.drawImage(scene.image, 0, 0, scene.width, scene.height);
     return canvas;
@@ -212,7 +257,7 @@ export async function plateImage(plate: PlateData, options: Options) {
   const fonts = Promise.all([document.fonts.load(`500 20px ${SERIF}`, text), document.fonts.load(`420 12px ${SANS}`, text), document.fonts.load(`560 12px ${SANS}`, text)]).catch(() => {});
   await Promise.race([fonts, new Promise(done => setTimeout(done, 1500))]);
   const inks = lightInks();
-  const canvas = plate.type === 'flow' || plate.type === 'svg' ? await diagramImage(plate, options.foot, inks) : drawImage(plate, { ...options, inks });
+  const canvas = plate.type !== 'chart' && plate.type !== 'function' ? await diagramImage(plate, options, inks) : drawImage(plate, { ...options, inks });
   const blob = await new Promise<Blob | null>(done => canvas.toBlob(done, 'image/png'));
   if (!blob) throw new Error('No image');
   return blob;

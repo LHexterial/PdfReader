@@ -10,7 +10,15 @@ export interface FlowPlate extends Common {
   edges: { from: string; to: string; label?: string; dashed: boolean }[];
 }
 export type SvgPlate = Common & { type: 'svg' } & ParsedSvg;
-export type PlateData = FunctionPlate | ChartPlate | FlowPlate | SvgPlate;
+export interface TimelinePlate extends Common {
+  type: 'timeline'; notToScale: boolean;
+  events: { when: string; at: number; label: string; cites: number[]; main: boolean }[];
+}
+export type Cell = { text: string | null; cites: number[] };
+export interface ComparePlate extends Common {
+  type: 'compare'; columns: string[]; rows: { label: string; cells: Cell[]; cites: number[] }[];
+}
+export type PlateData = TimelinePlate | ComparePlate | FunctionPlate | ChartPlate | FlowPlate | SvgPlate;
 export type PlateResult = { plate: PlateData; problems?: undefined; later?: undefined }
   | { problems: string[]; plate?: undefined; later?: undefined } | { later: 'version' | 'type'; plate?: undefined; problems?: undefined };
 export type Positions = Readonly<Record<string, number>>;
@@ -27,12 +35,13 @@ export type Positions = Readonly<Record<string, number>>;
  * readPlate(source, sources) returns exactly one of { plate }, { problems } or { later }. It never throws.
  * `sources` is the list the block's citations count from: this answer's sources, or the block's anchors. s1 is the first.
  */
+import { normalizeRowCites } from '../sheet/comparison';
 import { parseSvg, type ParsedSvg } from './svg';
 import { compile, reserved } from './expr';
 
 export const PLATE_LIMITS = { source: 16000, svgSource: 82_000, points: 600, series: 6, curves: 5, params: 4, text: 160, svgCaption: 1200, name: 60, cites: 8, categories: 40 };
 export const SAMPLES = 241;
-const LATER = ['concept', 'timeline', 'compare'];
+const LATER = ['concept'];
 const MARKS = ['line', 'bar', 'scatter', 'area'];
 const ID = /^[a-z][a-z0-9_]{0,23}$/i;
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -83,7 +92,8 @@ export function readPlate(source: string, sources: readonly { page: number }[] =
   if (typeof raw.v === 'number' && Number.isInteger(raw.v) && raw.v > 1) return { later: 'version' };
   if (raw.v !== 1) return { problems: ['v: expected 1'] };
   if (typeof raw.type === 'string' && LATER.includes(raw.type)) return { later: 'type' };
-  if (raw.type !== 'function' && raw.type !== 'chart' && raw.type !== 'flow' && raw.type !== 'svg') return { problems: ['type: expected function, chart, flow or svg'] };
+  if (raw.type !== 'function' && raw.type !== 'chart' && raw.type !== 'flow' && raw.type !== 'svg' && raw.type !== 'timeline' && raw.type !== 'compare')
+    return { problems: ['type: expected function, chart, flow, svg, timeline or compare'] };
 
   const problems: string[] = [];
   const bad = (path: string, why: string) => { problems.push(path + ': ' + why); };
@@ -131,6 +141,10 @@ export function readPlate(source: string, sources: readonly { page: number }[] =
     if (!parsed.svg) bad('svg', parsed.problem);
     return problems.length ? { problems: problems.slice(0, 6) } : { plate: { ...common, type: 'svg', ...parsed.svg! } };
   }
+  const withSources = (nested: number[]): Common => {
+    const refs = [...new Set([...cites, ...nested])];
+    return { ...common, cites: refs, origin: raw.origin === 'paper' && refs.length ? 'paper' : 'illustration' };
+  };
   let plate: PlateData;
   if (raw.type === 'flow') {
     const nodes = array(raw.nodes, 'nodes', 40).map((entry, i): FlowPlate['nodes'][number] => {
@@ -145,9 +159,39 @@ export function readPlate(source: string, sources: readonly { page: number }[] =
       if (!ids.has(e.from) || !ids.has(e.to)) bad(path, 'joins a node that is not there');
       return { from: e.from as string, to: e.to as string, label: text(e.label, path + '.label'), dashed: e.dashed === true };
     });
-    const refs = [...new Set([...cites, ...nodes.flatMap(n => n.cites)])];
-    plate = { ...common, type: 'flow', nodes, edges, direction: raw.direction === 'right' || raw.direction === 'left' || raw.direction === 'up' ? raw.direction : 'down',
-      cites: refs, origin: raw.origin === 'paper' && refs.length ? 'paper' : 'illustration' };
+    plate = { ...withSources(nodes.flatMap(n => n.cites)), type: 'flow', nodes, edges,
+      direction: raw.direction === 'right' || raw.direction === 'left' || raw.direction === 'up' ? raw.direction : 'down' };
+  } else if (raw.type === 'timeline') {
+    const events = array(raw.events, 'events', 24).map((entry, i) => {
+      const path = 'events.' + i, e = isObject(entry) ? entry : {};
+      return { when: text(e.when, path + '.when', true)!, at: number(e.at, path + '.at'),
+        label: text(e.label, path + '.label', true)!, cites: resolve(e.cites), main: e.main === true };
+    }).sort((a, b) => a.at - b.at);
+    const gaps = events.slice(1).map((e, i) => e.at - events[i].at);
+    plate = { ...withSources(events.flatMap(e => e.cites)), type: 'timeline', events,
+      notToScale: gaps.length > 1 && Math.max(...gaps) > 2 * Math.min(...gaps) };
+  } else if (raw.type === 'compare') {
+    normalizeRowCites(raw, sources.length);
+    const columns = array(raw.columns, 'columns', 6).map((col, i) => text(col, 'columns.' + i, true)!);
+    const rows = array(raw.rows, 'rows', 12).map((entry, i) => {
+      const path = 'rows.' + i, r = isObject(entry) ? entry : {};
+      const cells = array(r.cells, path + '.cells', 6);
+      return { label: text(r.label, path + '.label', true)!, cites: resolve(r.cites),
+        cells: cells.map((c, j): Cell => {
+          const obj = isObject(c), value = obj ? c.text : c;
+          const missing = value === null || (typeof value === 'string' && !value.trim());
+          return { text: missing ? null : text(typeof value === 'number' && Number.isFinite(value) ? String(value) : value,
+            path + '.cells.' + j, true)!, cites: obj ? resolve(c.cites) : [] };
+        }) };
+    });
+    // Avoid shifting observations under the wrong header when a data column is absent.
+    if (rows.length > 1 && /^(group|arm|method|item|组别?|分组|方法|项目)$/i.test(columns[0]) &&
+        rows.every(r => r.cells.length === columns.length - 1)) columns.shift();
+    rows.forEach((r, i) => {
+      if (r.cells.length !== columns.length) bad('rows.' + i + '.cells', 'expected ' + columns.length + ', one per column');
+    });
+    plate = { ...withSources(rows.flatMap(r => [...r.cites, ...r.cells.flatMap(c => c.cites)])), type: 'compare', columns, rows };
+    return problems.length ? { problems: problems.slice(0, 6) } : { plate };
   } else if (raw.type === 'function') {
     plate = { ...common, type: 'function', params: [], curves: [] };
     if (plate.x.min === undefined || plate.x.max === undefined) bad('x', 'needs min and max');
@@ -237,7 +281,7 @@ export function readPlate(source: string, sources: readonly { page: number }[] =
   }
   // One clay mark at most: the first that asks for it. A picked-out bar takes it from the series.
   let clay = plate.type === 'chart' && plate.highlight !== undefined;
-  for (const item of plate.type === 'function' ? plate.curves : plate.type === 'flow' ? plate.nodes : plate.series) { if (clay) item.main = false; clay ||= item.main; }
+  for (const item of plate.type === 'function' ? plate.curves : plate.type === 'flow' ? plate.nodes : plate.type === 'timeline' ? plate.events : plate.series) { if (clay) item.main = false; clay ||= item.main; }
   return problems.length ? { problems: problems.slice(0, 6) } : { plate };
 }
 
@@ -268,6 +312,10 @@ export function formatSource(source: string, width = 72) {
 
 /** What an older plate costs in the conversation: one line instead of its source. */
 export function summarise(plate: PlateData) {
+  if (plate.type === 'compare' || plate.type === 'timeline') {
+    const items = plate.type === 'compare' ? plate.rows : plate.events;
+    return `[${plate.type} “${plate.title}”: ${items.map(item => item.label).join(', ').slice(0, 160)}]`;
+  }
   if (plate.type === 'svg') return `[illustration “${plate.title}”${plate.caption ? ': ' + plate.caption.slice(0, 160) : ''}]`;
   if (plate.type === 'flow') return `[flowchart “${plate.title}”: ${plate.nodes.map(n => n.label).join(', ').slice(0, 160)}]`;
   return `[${plate.type === 'chart' ? plate.mark + ' chart' : 'function plot'} “${plate.title}”: ${(plate.type === 'function' ? plate.curves : plate.series).map(p => p.label).join(', ').slice(0, 160)}]`;

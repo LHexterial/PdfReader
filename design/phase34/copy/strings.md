@@ -27,6 +27,7 @@ and has no room (brief §6). The two exceptions name their file.
 | `example` | Illustration by AI, with example values | AI 绘制的示意图，使用示例数值 | Source line of a function plate or a chart with no source. As in Phase 32 |
 | `edited` | Edited by you | 你已编辑 | Source line, after a ` · `, once the reader has changed the source |
 | `missing` | Not reported | 未报告 | Reading line and hidden table. As in Phase 32 |
+| `notToScale` | Not to scale | 未按比例绘制 | Timeline source line |
 | `read` | Read values | 读取数值 | Accessible name of the reading control |
 | `values` | Values in “{title}” | “{title}”中的数值 | Caption of the hidden table |
 | `some` | {shown} of {total} rows | 共 {total} 行，显示 {shown} 行 | Added to that caption when the table is cut |

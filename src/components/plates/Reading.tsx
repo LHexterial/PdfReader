@@ -1,6 +1,7 @@
 import { lazy, Suspense, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { layout, nearestStop, readingText, stopAt, table, type Scene } from '../../core/plates/geometry';
 import type { PlateData, Positions } from '../../core/plates/schema';
+import { Study } from './Study';
 import { Drawing, Key } from './Drawing';
 import type { plateLabels } from './labels';
 
@@ -122,7 +123,7 @@ export function Reading({ plate, words, positions, controls, sources, open, expa
     return () => { observer.disconnect(); cancelAnimationFrame(frame); };
   }, []);
   const scene = useMemo(() => {
-    if (!width || plate.type === 'flow' || plate.type === 'svg') return;
+    if (!width || (plate.type !== 'function' && plate.type !== 'chart')) return;
     if (plate.type !== 'function' || !positions) return layout(plate, width, words);
     // Resizing during a drag must use the current positions, including for the probe and table.
     const params = plate.params.map(p => ({ ...p, at: positions[p.id] }));
@@ -130,6 +131,10 @@ export function Reading({ plate, words, positions, controls, sources, open, expa
   }, [width, plate, words, positions]);
   const flowWidth = width || (expanded ? 520 : 0);
   return <div className="plate-body" ref={body}>
+    {(plate.type === 'timeline' || plate.type === 'compare') && <>
+      <Study plate={plate} missing={words.missing} sources={sources} open={open} />
+      {plate.caption && <p className="plate-caption">{plate.caption}</p>}
+    </>}
     {plate.type === 'svg' && <>
       <div className="plate-illustration scroll-area" role="img" aria-label={plate.title}
         aria-describedby={plate.caption ? id + '-caption' : undefined} tabIndex={0}>

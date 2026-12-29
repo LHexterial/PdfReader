@@ -19,14 +19,18 @@ export function withoutHalfPlate(text: string) {
   return last && !last.closed ? text.slice(0, last.index).trimEnd() : text;
 }
 
-// A correction has no access to the paper. Only the reader can change chart observations.
+// A correction has no access to the paper. Keep observations, missing values and their sources intact.
 function preservesData(failed: FailedPlate, source: string) {
   if (failed.problems.some(p => p.includes('mixed units'))) return false;
   let original;
   try { original = JSON.parse(failed.source); }
-  catch { return !/"points"\s*:/.test(failed.source); }
-  if (!Array.isArray(original?.series)) return true;
+  catch { return !/"(?:points|rows|events)"\s*:/.test(failed.source); }
   const fixed = JSON.parse(source);
+  if (original?.type === 'compare' || original?.type === 'timeline') {
+    const keys = original.type === 'compare' ? ['columns', 'rows'] : ['events'];
+    return fixed.type === original.type && [...keys, 'cites'].every(k => JSON.stringify(original[k]) === JSON.stringify(fixed[k]));
+  }
+  if (!Array.isArray(original?.series)) return true;
   if (fixed.type !== 'chart' || fixed.series.length !== original.series.length) return false;
   return original.series.every((series: unknown, i: number) =>
     series && typeof series === 'object' && 'points' in series &&

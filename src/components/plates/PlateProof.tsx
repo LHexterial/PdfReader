@@ -29,9 +29,10 @@ function Side({ source, sources, locale }: { source: string; sources: Sources; l
   const pages = [...new Set(plate.cites.map(i => sources[i].page))].map(page => 'p. ' + page).join(', ');
   return <div className="plate" data-type={plate.type} role="figure" aria-label={plate.title}>
     <h4 className="plate-title">{plate.title}</h4>
-    <Reading plate={plate} words={words} />
+    <Reading plate={plate} words={words} sources={sources} />
     <div className="plate-foot"><span className="plate-from">{plate.origin === 'paper'
-      ? words.from.replace('{pages}', pages) + (plate.approximate ? ' · ' + words.approximate : '') : plate.type === 'svg' || plate.type === 'flow' ? words.illustration : words.example}</span></div>
+      ? words.from.replace('{pages}', pages) + (plate.approximate ? ' · ' + words.approximate : '') : plate.type === 'function' || plate.type === 'chart' ? words.example : words.illustration}
+      {plate.type === 'timeline' && plate.notToScale && ' · ' + words.notToScale}</span></div>
   </div>;
 }
 
